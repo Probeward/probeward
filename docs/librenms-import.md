@@ -6,11 +6,54 @@ from a LibreNMS checkout on your machine, into Probeward [device templates](temp
 then names a recognised device for what it is and proposes its temperatures, fans, power supplies,
 optics, processors and memory, besides the usual SNMP sensors.
 
-Nothing from LibreNMS ships with Probeward. You fetch LibreNMS yourself and the converted templates
-are written on your server, marked as converted from LibreNMS and under its licence. See
-[licence](#licence).
+Nothing from LibreNMS ships with Probeward. You fetch LibreNMS yourself, or have the Compose
+installer fetch it for you, and the converted templates are written on your server, marked as
+converted from LibreNMS and under its licence. See [licence](#licence).
+
+## In the Compose installation
+
+The reference installation keeps its templates in the `templates` volume, mounted at
+`/var/lib/probeward/templates`, with `PROBEWARD_TEMPLATE_DIR` set to it. From `deploy/`:
+
+```sh
+./install.sh --with-librenms 26.10.2
+```
+
+After the stack is up, the installer downloads that LibreNMS release from GitHub
+(`https://codeload.github.com/librenms/librenms/tar.gz/refs/tags/26.10.2`) into a new temporary
+directory, prints the SHA-256 of the download, unpacks only the files the importer reads, runs
+`import-librenms --apply` in a one-off container of the `probeward` service with that directory
+mounted read-only, prints the summary and deletes the download. The download happens only because
+you asked for it; Probeward itself contains nothing from LibreNMS.
+
+The tag must be digits separated by dots. To have the download checked, give its checksum:
+
+```sh
+./install.sh --with-librenms 26.10.2 --librenms-sha256 51a8563f534d0b0053375ac816b68199abb533f4ee10150adef4d82641d19b97
+```
+
+Without `--librenms-sha256` the installer checks the checksum only for the release pinned for the
+importer's evidence test (26.10.2, in `scripts/fetch-librenms.sh`); for any other tag it prints the
+checksum and goes on. To re-import a newer release later, run it again with the newer tag: the
+importer replaces the files it wrote before (see [re-importing](#re-importing)). The volume survives
+`docker compose up --force-recreate`, upgrades and `docker compose down`; only `down -v` deletes
+it. `backup.sh` includes it (see [backup and restore](backup-restore.md)).
+
+To preview first, or to use a checkout you already have, run the same container by hand with the
+checkout mounted read-only. It must be readable by the container's user (uid 10001):
+
+```sh
+docker compose run --rm -T --no-deps -v /opt/librenms-src:/librenms:ro probeward \
+    admin import-librenms /librenms
+docker compose run --rm -T --no-deps -v /opt/librenms-src:/librenms:ro probeward \
+    admin import-librenms /librenms --apply
+```
+
+The image's entry point is the `probeward` binary, so the command starts at `admin`.
 
 ## Running it
+
+On a host install (the deb package or your own build):
 
 1. Get a LibreNMS release, for example into `/opt/librenms-src`:
 
@@ -55,8 +98,7 @@ are written on your server, marked as converted from LibreNMS and under its lice
 The server reads the template directory at the start of every discovery job, so no restart is
 needed. Run a discovery on a subnet with such devices and the proposal names the converted template.
 
-In the container install run it with `docker compose exec probeward probeward admin
-import-librenms ...` and mount the LibreNMS checkout into the container.
+For the Compose installation see [above](#in-the-compose-installation).
 
 | Option | Does |
 | :--- | :--- |

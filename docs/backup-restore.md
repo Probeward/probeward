@@ -10,6 +10,7 @@ paths are in [the section on the deb package](#the-deb-package) below.
 | :--- | :--- | :--- |
 | The PostgreSQL database (`database.dump`, `pg_dump -Fc`) | yes | The tree, settings, users and their sessions, incidents, timeline, audit log, notification history, scan history, and the **encrypted** credentials. |
 | The vault master key (`vault.key`, 32 bytes) | yes, unless `--without-key` | Without it the credentials in the dump cannot be decrypted. There is no recovery: a lost key means re-entering every credential. |
+| The template directory (`templates.tar`, the `templates` volume) | yes | [Device templates](templates.md) you wrote, and those [imported from LibreNMS](librenms-import.md). The imported ones can be imported again; your own cannot. |
 | `.env` (as `deploy.env`) and `Caddyfile` | yes | The deployment configuration. `.env` holds the database password. |
 | Caddy's certificates (`caddy-data` volume) | **no** | Caddy obtains or issues new ones. With a public domain this costs one certificate request; with the internal authority, browsers must trust the new root again. |
 | The container image | **no** | Rebuild it from the same source revision, or pull the same tag. |
@@ -36,7 +37,8 @@ From `deploy/`, with the stack running:
 ```
 
 The script runs `pg_dump -Fc` inside the PostgreSQL container, which gives a consistent snapshot without
-stopping anything, and reads the key out of the Probeward container. It writes `SHA256SUMS` for the files.
+stopping anything, and reads the key and a tar archive of the template directory out of the Probeward
+container. It writes `SHA256SUMS` for the files.
 Run it from cron at the interval your recovery point needs, and copy the result off the host.
 
 To fetch the key by hand:
@@ -56,6 +58,7 @@ scheduler:
 | The database | PostgreSQL | `sudo -u postgres pg_dump -Fc probeward > probeward-$(date +%F).dump` on the database host. |
 | The vault key | `/var/lib/probeward/vault/vault.key` | `sudo cp -p` it to a secret store apart from the dumps. It never changes unless you rotate it, so once is enough. |
 | The configuration | `/etc/probeward/probeward.env` | `sudo cp -p`. It holds the database password. |
+| The template directory, if you set `PROBEWARD_TEMPLATE_DIR` | That directory | Copy it with the configuration. Templates imported from LibreNMS can be imported again. |
 
 To restore onto a clean host: install the package, stop the service, put the old key in place
 (`/var/lib/probeward/vault/vault.key`, owner `probeward`, mode 0600, replacing the one the package made),
@@ -77,7 +80,9 @@ restore the environment file, create an empty database owned by the role, `pg_re
 
    The script stops Probeward and Caddy, drops and recreates the `probeward` database, loads the dump with
    `pg_restore --exit-on-error`, writes the key into the vault volume with the owner and mode the server
-   requires, starts the stack and waits for it to be healthy. It insists on `--yes` because it destroys the
+   requires, replaces the contents of the templates volume with `templates.tar` (a backup made before
+   templates were backed up has none, and the volume is left as it is), starts the stack and waits for it
+   to be healthy. It insists on `--yes` because it destroys the
    current data and replaces the current key. It does not touch `.env` or the Caddyfile: read `deploy.env` in the
    backup for the settings of the old installation and copy what you need.
 4. Sign in with a user from the backup. If a user has two-factor login, the same authenticator works: the

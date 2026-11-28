@@ -53,6 +53,13 @@ Milestones M2 (first public release) and M3 (broader site support). The version 
   programs. See [`docs/scripts.md`](docs/scripts.md).
 - Contribution, security and conduct documents, issue and pull request templates, and a check for
   broken links between documents (`just docs-check`).
+- A `templates` volume in the Compose reference installation, mounted at `/var/lib/probeward/templates`
+  with `PROBEWARD_TEMPLATE_DIR` set to it, so device templates survive recreating the container and
+  upgrades. `backup.sh` archives it as `templates.tar` and `restore.sh` puts it back.
+- `install.sh --with-librenms TAG` downloads that LibreNMS release from GitHub at the administrator's
+  request, prints its SHA-256 (checked against `--librenms-sha256 HEX` when given), and imports its device
+  definitions into the templates volume; run it again with a newer tag to re-import. Probeward still ships
+  nothing from LibreNMS. See [`docs/librenms-import.md`](docs/librenms-import.md).
 
 ### Changed
 

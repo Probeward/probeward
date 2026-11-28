@@ -1,11 +1,14 @@
 #!/bin/sh
-# Restore a backup made by backup.sh onto this installation, replacing its database and vault key.
+# Restore a backup made by backup.sh onto this installation, replacing its database, vault key and
+# template directory.
 #
 # Usage: ./restore.sh --yes [--key FILE] BACKUP_DIR
 #
 # Run it on a freshly installed stack (./install.sh), from the same directory. It stops Probeward
-# and Caddy, drops the probeward database, restores the dump, installs the vault key and starts
-# everything again. It destroys what is in the installation now, so it insists on --yes.
+# and Caddy, drops the probeward database, restores the dump, installs the vault key, replaces the
+# template directory with BACKUP_DIR/templates.tar (a backup without that file leaves the
+# directory as it is) and starts everything again. It destroys what is in the installation now,
+# so it insists on --yes.
 #
 #   --key FILE   take the vault key from FILE instead of BACKUP_DIR/vault.key (for a backup made
 #                with --without-key)
@@ -24,7 +27,7 @@ while [ $# -gt 0 ]; do
     case "$1" in
         --yes) yes=1; shift ;;
         --key) [ $# -ge 2 ] || { echo "--key needs a value" >&2; exit 2; }; keyfile=$2; shift 2 ;;
-        --help|-h) sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        --help|-h) sed -n '2,17p' "$(basename "$0")" | sed 's/^# \{0,1\}//'; exit 0 ;;
         -*) echo "unknown option: $1" >&2; exit 2 ;;
         *) [ -z "$backup" ] || { echo "only one backup directory" >&2; exit 2; }; backup=$1; shift ;;
     esac
@@ -69,6 +72,18 @@ docker compose run --rm -T --no-deps --user root --entrypoint sh probeward -c \
     'umask 077 && cat > /var/lib/probeward/vault/vault.key \
      && chown probeward:probeward /var/lib/probeward/vault/vault.key \
      && chmod 600 /var/lib/probeward/vault/vault.key' < "$keyfile"
+
+if [ -r "$backup/templates.tar" ]; then
+    echo "Replacing the template directory..."
+    # Extracted without the archive's owners, then handed to the service user, so a file in it
+    # cannot come out owned by anyone else.
+    docker compose run --rm -T --no-deps --user root --entrypoint sh probeward -c \
+        'find /var/lib/probeward/templates -mindepth 1 -delete \
+         && tar -xf - -o -C /var/lib/probeward/templates \
+         && chown -R probeward:probeward /var/lib/probeward/templates' < "$backup/templates.tar"
+else
+    echo "The backup has no templates.tar; the template directory is left as it is."
+fi
 
 echo "Starting the stack..."
 if ! docker compose up -d --wait --wait-timeout 240; then
