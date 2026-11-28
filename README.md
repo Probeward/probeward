@@ -1,5 +1,12 @@
 # Probeward
 
+[![CI](https://github.com/Probeward/probeward/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Probeward/probeward/actions/workflows/ci.yml)
+[![Nightly security scan](https://github.com/Probeward/probeward/actions/workflows/nightly-security.yml/badge.svg?branch=main)](https://github.com/Probeward/probeward/actions/workflows/nightly-security.yml)
+[![Documentation](https://github.com/Probeward/probeward/actions/workflows/docs.yml/badge.svg?branch=main)](https://probeward.github.io/probeward/)
+[![Licence: AGPL-3.0-only](https://img.shields.io/badge/licence-AGPL--3.0--only-blue)](LICENSE)
+[![Rust 2024](https://img.shields.io/badge/rust-2024_edition-orange)](Cargo.toml)
+[![PostgreSQL 18](https://img.shields.io/badge/PostgreSQL-18-336791)](docs/install.md)
+
 Probeward is an open-source **agentless** network and infrastructure monitoring tool. It keeps a
 tree of probes, groups, devices and sensors whose settings inherit downwards, finds devices on a subnet
 and proposes sensors for them, and notifies you when a sensor fails and again when it recovers. It is one
@@ -84,16 +91,17 @@ What is known to be missing or unproven:
 
 ## Documentation
 
-The documentation will be published at <https://probeward.github.io/probeward/>. Until then, read it here:
+The documentation is published at <https://probeward.github.io/probeward/>. The same pages are in [`docs/`](docs/) in this repository.
 
-1. [Install](docs/install.md), [your first alert](docs/first-alert.md) and [configuration](docs/configuration.md)
-2. [Sensors](docs/sensors/README.md), and the target set-up for [SNMP](docs/setup/snmp.md),
-   [Linux over SSH](docs/setup/linux-ssh.md) and Windows over [WinRM](docs/setup/windows-winrm.md) or
-   [WMI](docs/setup/windows-wmi.md)
-3. [Remote probes](docs/probes.md) and [Windows probes](docs/probes-windows.md)
-4. [Security](docs/security.md), [backup and restore](docs/backup-restore.md), [upgrade](docs/upgrade.md)
-5. [API](docs/api.md): OpenAPI at `/api/v1/openapi.json` on a running instance, rendered at `/api/docs`
-6. [Architecture](docs/architecture.md), for contributors
+1. [Install](https://probeward.github.io/probeward/install.html), [your first alert](https://probeward.github.io/probeward/first-alert.html) and [configuration](https://probeward.github.io/probeward/configuration.html)
+2. [Sensors](https://probeward.github.io/probeward/sensors/README.html), and the target set-up for [SNMP](https://probeward.github.io/probeward/setup/snmp.html),
+   [Linux over SSH](https://probeward.github.io/probeward/setup/linux-ssh.html) and Windows over [WinRM](https://probeward.github.io/probeward/setup/windows-winrm.html) or
+   [WMI](https://probeward.github.io/probeward/setup/windows-wmi.html)
+3. [Remote probes](https://probeward.github.io/probeward/probes.html) and [Windows probes](https://probeward.github.io/probeward/probes-windows.html)
+4. [Device templates](https://probeward.github.io/probeward/templates.html) and [LibreNMS import](https://probeward.github.io/probeward/librenms-import.html)
+5. [Security](https://probeward.github.io/probeward/security.html), [backup and restore](https://probeward.github.io/probeward/backup-restore.html), [upgrade](https://probeward.github.io/probeward/upgrade.html)
+6. [API](https://probeward.github.io/probeward/api.html): OpenAPI at `/api/v1/openapi.json` on a running instance, rendered at `/api/docs`
+7. [Architecture](https://probeward.github.io/probeward/architecture.html), for contributors
 
 ## Contributing
 
