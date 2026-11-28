@@ -87,6 +87,10 @@ Milestones M2 (first public release) and M3 (broader site support). The version 
   [`docs/sensors/proxmox.md`](docs/sensors/proxmox.md).
 - A Windows device only proposes service sensors for server roles, and a summary sensor covers the
   automatic services that are not running.
+- Applying discovery no longer merges into a device the caller may not change. A user without `administer`
+  who scans the address of a device in another branch is refused that address, and the preview marks it as
+  outside their access without naming the device or listing its sensors. See
+  [`docs/access-control.md`](docs/access-control.md).
 
 ### Security
 

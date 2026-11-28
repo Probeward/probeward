@@ -881,6 +881,21 @@ impl<'a> TreeRepo<'a> {
     }
 
     /// Devices with this address, for discovery to recognise what it already knows.
+    /// The device discovery merges an address into: the first created with it on the probe,
+    /// whichever group it is in. See [`TreeRepo::apply_discovered`].
+    pub async fn discovery_device(
+        &self,
+        probe: ProbeId,
+        address: IpAddr,
+    ) -> Result<Option<Device>> {
+        let row = sqlx::query_as::<_, DeviceRow>(&discovery_device_sql())
+            .bind(probe.0)
+            .bind(inet(address))
+            .fetch_optional(self.pool)
+            .await?;
+        Ok(row.map(Into::into))
+    }
+
     pub async fn devices_by_address(&self, probe: ProbeId, address: IpAddr) -> Result<Vec<Device>> {
         let rows = sqlx::query_as::<_, DeviceRow>(&format!(
             "SELECT {DEVICE_COLS} FROM devices WHERE probe_id = $1 AND address = $2 ORDER BY id"
@@ -1359,14 +1374,19 @@ impl<'a> TreeRepo<'a> {
             .execute(&mut *tx)
             .await?;
         let (probe_id, group_id) = resolve_parent(&mut tx, d.device.parent).await?;
-        let existing = sqlx::query_as::<_, DeviceRow>(&format!(
-            "SELECT {DEVICE_COLS} FROM devices WHERE probe_id = $1 AND address = $2
-             ORDER BY created_at, id LIMIT 1"
-        ))
-        .bind(probe_id)
-        .bind(inet(d.device.address))
-        .fetch_optional(&mut *tx)
-        .await?;
+        let existing = sqlx::query_as::<_, DeviceRow>(&discovery_device_sql())
+            .bind(probe_id)
+            .bind(inet(d.device.address))
+            .fetch_optional(&mut *tx)
+            .await?;
+        if let Reuse::Exactly(expected) = d.reuse
+            && existing.as_ref().map(|r| DeviceId(r.id)) != expected
+        {
+            return Err(Error::Conflict(format!(
+                "the devices at {} changed while discovery was being applied; preview and apply again",
+                d.device.address
+            )));
+        }
         let (device, device_created): (Device, bool) = match existing {
             Some(row) => (row.into(), false),
             None => {
@@ -1536,6 +1556,24 @@ impl<'a> TreeRepo<'a> {
     }
 }
 
+fn discovery_device_sql() -> String {
+    format!(
+        "SELECT {DEVICE_COLS} FROM devices WHERE probe_id = $1 AND address = $2
+         ORDER BY created_at, id LIMIT 1"
+    )
+}
+
+/// Which existing device an apply from discovery may merge into.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Reuse {
+    /// Whichever device has the address on the probe, as [`TreeRepo::discovery_device`] finds it.
+    #[default]
+    Any,
+    /// Only this device, or none (create one). Anything else under the lock is a conflict, so an
+    /// access decision the caller made about the device still holds when the change is written.
+    Exactly(Option<DeviceId>),
+}
+
 /// One device to apply from discovery; see [`TreeRepo::apply_discovered`].
 #[derive(Clone, Debug, PartialEq)]
 pub struct DiscoveredDevice {
@@ -1552,6 +1590,7 @@ pub struct DiscoveredDevice {
     pub secret_credential: Option<probeward_model::CredentialId>,
     /// Becomes the notification rule of the target group (or of the probe, without one) if it has none.
     pub notify_destination: Option<probeward_model::DestinationId>,
+    pub reuse: Reuse,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

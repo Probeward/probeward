@@ -524,6 +524,7 @@ async fn discovery_stores_the_windows_credential_without_replacing_one_already_s
             windows_credential: Some(cred),
             secret_credential: None,
             notify_destination: None,
+            reuse: Default::default(),
         }
     };
     let first = tree.apply_discovered(&discovered(found)).await?;
@@ -540,5 +541,53 @@ async fn discovery_stores_the_windows_credential_without_replacing_one_already_s
     assert!(!again.credentials_set);
     let dev = tree.device(first.device_id).await?;
     assert_eq!(dev.settings.windows_credential, Some(found));
+    Ok(())
+}
+
+#[tokio::test]
+async fn discovery_held_to_one_device_refuses_any_other_and_changes_nothing() -> R {
+    use probeward_store::{DiscoveredDevice, Reuse};
+    let db = db().await;
+    let tree = db.store().tree();
+    let s = small_tree(db.store()).await;
+    let address = "192.0.2.41".parse()?;
+    let discovered = |reuse: Reuse| {
+        let device = NewDevice::new(ParentRef::Group(s.group), "found", address);
+        let mut ping = NewSensor::new(device.id, "ping", "Ping");
+        ping.discovery_key = Some("ping".into());
+        DiscoveredDevice {
+            device,
+            sensors: vec![ping],
+            master_key: Some("ping".into()),
+            snmp_credential: None,
+            ssh_credential: None,
+            windows_credential: None,
+            secret_credential: None,
+            notify_destination: None,
+            reuse,
+        }
+    };
+    // Expecting no device while one exists, or another device than the one there, is refused.
+    let there = tree
+        .create_device(&NewDevice::new(ParentRef::Group(s.group), "there", address))
+        .await?;
+    assert_eq!(
+        tree.discovery_device(s.probe, address).await?.map(|d| d.id),
+        Some(there.id)
+    );
+    for expected in [None, Some(s.device)] {
+        let r = tree
+            .apply_discovered(&discovered(Reuse::Exactly(expected)))
+            .await;
+        assert!(matches!(r, Err(Error::Conflict(_))), "{expected:?}: {r:?}");
+    }
+    assert!(tree.sensors_of_device(there.id).await?.is_empty());
+    assert_eq!(tree.device(there.id).await?.master_sensor_id, None);
+    // Held to the device that is there, it merges.
+    let ok = tree
+        .apply_discovered(&discovered(Reuse::Exactly(Some(there.id))))
+        .await?;
+    assert_eq!(ok.device_id, there.id);
+    assert!(!ok.device_created && ok.master_set);
     Ok(())
 }

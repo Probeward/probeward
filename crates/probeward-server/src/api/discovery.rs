@@ -12,7 +12,7 @@ use crate::api::nodes::{check_limits, check_name, to_limits};
 use crate::api::publish_tree_changed;
 use crate::audit::Audit;
 use crate::auth::Ctx;
-use crate::authz::{Action, Node};
+use crate::authz::{Action, Authz, Node};
 use crate::discovery::{DiscoveryOptions, DiscoveryProposal, MAX_ADDRESSES, parse_ranges};
 use crate::error::{ApiError, ApiResult, ErrorBody, FieldError};
 use crate::events::ServerEvent;
@@ -29,8 +29,8 @@ use probeward_sensors::discovery::{
 };
 use probeward_sensors::registry::CredentialRequirement;
 use probeward_store::{
-    DiscoveredDevice, DiscoveryJob, DiscoveryJobId, DiscoveryResult, DiscoveryStatus, NewDevice,
-    NewDiscoveryJob, NewSensor, NewTimelineEntry, ParentRef, TimelineKind,
+    Device, DiscoveredDevice, DiscoveryJob, DiscoveryJobId, DiscoveryResult, DiscoveryStatus,
+    NewDevice, NewDiscoveryJob, NewSensor, NewTimelineEntry, ParentRef, Reuse, TimelineKind,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -502,8 +502,13 @@ pub struct ApplyResult {
 #[derive(Clone, Debug, Serialize, ToSchema)]
 pub struct AddressPreview {
     pub address: String,
-    /// The device already monitoring this address on the job's probe, if any.
+    /// The device already monitoring this address on the job's probe, if any and if the caller
+    /// can see it.
     pub existing_device_id: Option<Uuid>,
+    /// The address is already monitored by a device the caller may not change, so `apply` refuses
+    /// it. When the caller cannot see that device either, its id and sensors are left out and
+    /// every list is empty.
+    pub outside_access: bool,
     /// Discovery keys of sensors that would be added: the selected ones the device lacks.
     pub to_add: Vec<String>,
     /// Discovery keys of sensors that are proposed but not selected by default (a stopped guest, a
@@ -559,20 +564,17 @@ fn as_sensor_proposal(address: IpAddr, p: &DiscoveryProposal) -> SensorProposal 
 async fn preview_one(
     state: &AppState,
     registry: &Registry,
-    job: &DiscoveryJob,
+    az: &Authz,
     address: IpAddr,
     proposal: &DiscoveryProposal,
+    device: Option<&Device>,
 ) -> ApiResult<AddressPreview> {
     let tree = state.store.tree();
-    let device = tree
-        .devices_by_address(job.probe_id, address)
-        .await?
-        .into_iter()
-        .next();
     let Some(device) = device else {
         return Ok(AddressPreview {
             address: address.to_string(),
             existing_device_id: None,
+            outside_access: false,
             to_add: proposal
                 .sensors
                 .iter()
@@ -589,6 +591,18 @@ async fn preview_one(
             no_longer_proposed: Vec::new(),
         });
     };
+    let outside_access = !az.can(Action::Configure, Node::Device(device.id));
+    if !az.sees(Node::Device(device.id)) {
+        return Ok(AddressPreview {
+            address: address.to_string(),
+            existing_device_id: None,
+            outside_access,
+            to_add: Vec::new(),
+            optional: Vec::new(),
+            unchanged: Vec::new(),
+            no_longer_proposed: Vec::new(),
+        });
+    }
     let sensors = tree.sensors_of_device(device.id).await?;
     let existing: Vec<ExistingSensor> = sensors
         .iter()
@@ -626,6 +640,7 @@ async fn preview_one(
     Ok(AddressPreview {
         address: address.to_string(),
         existing_device_id: Some(device.id.0),
+        outside_access,
         to_add,
         optional,
         unchanged,
@@ -633,15 +648,22 @@ async fn preview_one(
     })
 }
 
+/// Apply one address. `existing` is the device it merges into (see
+/// [`probeward_store::TreeRepo::discovery_device`]), already checked against the caller's access;
+/// `reuse` makes the store hold to it.
+#[allow(clippy::too_many_arguments)]
 async fn apply_one(
     state: &AppState,
     registry: &Registry,
+    az: &Authz,
     job: &DiscoveryJob,
     address: IpAddr,
     proposal: &DiscoveryProposal,
+    existing: Option<&Device>,
+    reuse: Reuse,
     include: &[String],
 ) -> ApiResult<AppliedAddress> {
-    let preview = preview_one(state, registry, job, address, proposal).await?;
+    let preview = preview_one(state, registry, az, address, proposal, existing).await?;
     let parent = match job.target_group_id {
         Some(g) => ParentRef::Group(g),
         None => ParentRef::Probe(job.probe_id),
@@ -725,6 +747,7 @@ async fn apply_one(
             windows_credential: proposal.device.windows_credential_id.map(CredentialId),
             secret_credential: proposal.device.secret_credential_id.map(CredentialId),
             notify_destination: job.notify_destination_id,
+            reuse,
         })
         .await?;
     let out = AppliedAddress {
@@ -799,15 +822,19 @@ fn choose(
               (status = 404, body = ErrorBody)))]
 pub async fn preview(
     State(state): State<AppState>,
+    ctx: Ctx,
     Path(id): Path<Uuid>,
 ) -> ApiResult<axum::Json<PreviewResult>> {
+    let az = ctx.authz()?;
     let repo = state.store.discovery();
     let job = repo.job(DiscoveryJobId(id)).await?;
     let results = repo.results(job.id, true).await?;
     let registry = Registry::new();
+    let tree = state.store.tree();
     let mut addresses = Vec::new();
     for (addr, p) in choose(&results, &[])? {
-        addresses.push(preview_one(&state, &registry, &job, addr, &p).await?);
+        let device = tree.discovery_device(job.probe_id, addr).await?;
+        addresses.push(preview_one(&state, &registry, az, addr, &p, device.as_ref()).await?);
     }
     Ok(axum::Json(PreviewResult {
         job: (&job).into(),
@@ -868,24 +895,73 @@ pub async fn apply(
         None => ParentRef::Probe(job.probe_id),
     };
     let az = ctx.authz()?;
-    if !az.global(Action::Administer) {
-        let tree = state.store.tree().load().await?;
+    let admin = az.global(Action::Administer);
+    let tree = state.store.tree();
+    let mut existing = Vec::with_capacity(chosen.len());
+    for (addr, _) in &chosen {
+        existing.push(tree.discovery_device(job.probe_id, *addr).await?);
+    }
+    if !admin {
+        // Discovery merges into whichever device has the address on the probe, in any group, so
+        // without this a scan from one branch would add sensors and credentials to a device in
+        // another. The address is refused rather than skipped, and the device is not named.
+        let outside: Vec<FieldError> = chosen
+            .iter()
+            .zip(&existing)
+            .enumerate()
+            .filter(|(_, (_, d))| {
+                d.as_ref()
+                    .is_some_and(|d| !az.can(Action::Configure, Node::Device(d.id)))
+            })
+            .map(|(i, ((addr, _), _))| {
+                if body.addresses.is_empty() {
+                    FieldError::new(
+                        "addresses",
+                        format!(
+                            "{addr} is already monitored by a device outside your access; choose the other addresses"
+                        ),
+                    )
+                } else {
+                    FieldError::new(
+                        format!("addresses[{i}]"),
+                        "is already monitored by a device outside your access",
+                    )
+                }
+            })
+            .collect();
+        if !outside.is_empty() {
+            return Err(ApiError::validation(outside));
+        }
         let new: Vec<IpAddr> = chosen
             .iter()
-            .map(|(a, _)| *a)
-            .filter(|a| {
-                !tree
-                    .devices
-                    .iter()
-                    .any(|d| d.probe_id == job.probe_id && d.address == *a)
-            })
+            .zip(&existing)
+            .filter(|(_, d)| d.is_none())
+            .map(|((a, _), _)| *a)
             .collect();
         crate::authz::reach::check_new_devices(&state, az, parent, &new).await?;
     }
     let registry = Registry::new();
     let mut applied = Vec::new();
-    for (addr, proposal) in &chosen {
-        let a = apply_one(&state, &registry, &job, *addr, proposal, &body.include).await?;
+    for ((addr, proposal), device) in chosen.iter().zip(&existing) {
+        // An administrator merges into whatever is there when the change is written; anyone else
+        // only into the device checked above.
+        let reuse = if admin {
+            Reuse::Any
+        } else {
+            Reuse::Exactly(device.as_ref().map(|d| d.id))
+        };
+        let a = apply_one(
+            &state,
+            &registry,
+            az,
+            &job,
+            *addr,
+            proposal,
+            device.as_ref(),
+            reuse,
+            &body.include,
+        )
+        .await?;
         let summary = serde_json::to_value(&a).unwrap_or_default();
         repo.mark_applied(
             job.id,

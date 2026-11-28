@@ -18,6 +18,7 @@ mod config_roundtrip;
 mod config_scale;
 mod config_schema;
 mod contract;
+mod discovery_scope;
 mod discovery_secret;
 mod leaks;
 mod probes;

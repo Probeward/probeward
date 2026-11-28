@@ -1589,7 +1589,8 @@ export interface components {
             address: string;
             /**
              * Format: uuid
-             * @description The device already monitoring this address on the job's probe, if any.
+             * @description The device already monitoring this address on the job's probe, if any and if the caller
+             *     can see it.
              */
             existing_device_id?: string | null;
             /** @description Sensors the device has that discovery no longer proposes. Never removed automatically. */
@@ -1599,6 +1600,12 @@ export interface components {
              *     template) and that the device lacks. `apply` creates them only when named in `include`.
              */
             optional: string[];
+            /**
+             * @description The address is already monitored by a device the caller may not change, so `apply` refuses
+             *     it. When the caller cannot see that device either, its id and sensors are left out and
+             *     every list is empty.
+             */
+            outside_access: boolean;
             /** @description Discovery keys of sensors that would be added: the selected ones the device lacks. */
             to_add: string[];
             /** @description Discovery keys already monitored; left alone with their overrides and history. */

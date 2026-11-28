@@ -67,7 +67,7 @@ pub use tokens::{ApiToken, ApiTokens, NewApiToken, PushToken, PushTokens, TokenS
 pub use tree::{
     AppliedDiscovery, DeletePreview, Dependency, Dependent, Device, DeviceUpdate, DiscoveredDevice,
     Group, GroupUpdate, NewDevice, NewGroup, NewSensor, NodeRef, ParentRef, PathNode, Probe,
-    ProbeUpdate, Sensor, SensorUpdate, Tree, TreeRepo, TreeShape,
+    ProbeUpdate, Reuse, Sensor, SensorUpdate, Tree, TreeRepo, TreeShape,
 };
 pub use users::{
     LoginThrottle, NewSession, NewUser, Role, Session, Sessions, ThrottleState, User, UserUpdate,
