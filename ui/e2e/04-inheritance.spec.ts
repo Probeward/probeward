@@ -22,7 +22,7 @@ async function openNode(page: Page, kind: 'groups' | 'sensors', name: string) {
 
 const interval = (page: Page) => page.getByTestId('setting-interval_secs')
 
-test.describe('inherited settings (PRD 4.1)', () => {
+test.describe('inherited settings', () => {
   test.beforeEach(async ({ page }) => {
     await login(page, ADMIN_USER, ADMIN_PASSWORD)
   })

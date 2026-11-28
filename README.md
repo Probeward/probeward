@@ -1,6 +1,6 @@
 # Probeward
 
-Probeward is open-source network and infrastructure monitoring for the on-premises sysadmin. It keeps a
+Probeward is open-source agentless network and infrastructure monitoring. It keeps a
 tree of probes, groups, devices and sensors whose settings inherit downwards, finds devices on a subnet
 and proposes sensors for them, and notifies you when a sensor fails and again when it recovers. It is one
 binary plus PostgreSQL 18, with its own web interface and REST API, under the AGPL, with no sensor limits
@@ -68,8 +68,7 @@ server listens on `127.0.0.1:8080` and expects a reverse proxy for TLS.
 
 ## Status
 
-Version 0.3.0, not yet released. The [changelog](CHANGELOG.md) lists what is in it and the
-[product requirements](PRD.md) what is still to come. Migrations only go forward, so take a backup
+Version 0.3.0, not yet released. The [changelog](CHANGELOG.md) lists what is in it. Migrations only go forward, so take a backup
 before you [upgrade](docs/upgrade.md).
 
 What is known to be missing or unproven:

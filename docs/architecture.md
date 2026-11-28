@@ -1,7 +1,6 @@
 # Architecture
 
-How the code is cut up and which crate owns what. The [product requirements](https://github.com/Probeward/probeward/blob/main/PRD.md)
-say what the product must do; where the two disagree, the requirements win and this page is fixed.
+How the code is cut up and which crate owns what.
 
 ## Crates
 
@@ -19,7 +18,7 @@ Rules:
 
 - `model` is the contract. It changes rarely and deliberately.
 - `engine` never touches a socket, a file, the database or the system clock. Every entry point takes
-  `now` as an argument. This is how "time is injectable" (PRD section 9) is met.
+  `now` as an argument. This is how "time is injectable" is met.
 - `sensors` never touches the database. A sensor is given a target, parameters and a credential and
   returns a `PollOutcome`.
 - `store` knows nothing about HTTP.
@@ -44,7 +43,7 @@ Engine::next_wakeup() -> Option<Timestamp>
 - **Effects:** start a poll, record a sample, a sensor state change, an incident opened / repeated /
   recovered, a notification event to deliver, a timeline entry (state change, suppression with its
   reason, control action).
-- The engine also owns poll scheduling (PRD 4.12): the stable per-sensor offset, timeouts, the
+- The engine also owns poll scheduling: the stable per-sensor offset, timeouts, the
   per-device concurrency limit, never starting a poll twice, and counting missed intervals.
 - State is serialisable so the runtime can persist it and restore it after a restart without
   re-paging for incidents that are already open.
@@ -93,7 +92,7 @@ drift apart.
 
 ## Observation model
 
-Three aspects, kept apart (PRD 4.2):
+Three aspects, kept apart:
 
 - **Health** — `Up`, `Warning`, `Down`, from the last successful poll: the worst of the per-channel
   limit evaluations and the sensor's own verdict.

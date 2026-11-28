@@ -403,7 +403,7 @@ pub struct StateChangeSummary {
     pub after: SensorStatus,
 }
 
-/// A notification to deliver. It carries everything the PRD 4.5 webhook payload needs except
+/// A notification to deliver. It carries everything the webhook payload needs except
 /// what only the server knows (schema version, links, channel units, the `test` event type).
 /// The server delivers it to each of `destinations`, and retries reuse `event_id`.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -447,7 +447,7 @@ pub struct NotificationEvent {
 }
 
 impl NotificationEvent {
-    /// The payload event type of PRD 4.5: `simulated` for anything caused by Simulate Error,
+    /// The payload event type: `simulated` for anything caused by Simulate Error,
     /// otherwise `opened`, `repeated` or `recovered`. (`test` is the server's own.)
     pub fn payload_event_type(&self) -> &'static str {
         if self.simulated {

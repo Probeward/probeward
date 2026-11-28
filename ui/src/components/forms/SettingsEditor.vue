@@ -30,7 +30,7 @@ import { useTreeStore } from '@/stores/tree'
 import { useToastStore } from '@/stores/toast'
 
 /**
- * The inherited-settings editor (PRD 4.1). Each field shows its effective value, where it comes
+ * The inherited-settings editor. Each field shows its effective value, where it comes
  * from, and lets an operator override it here or clear the override to inherit again.
  */
 const props = defineProps<{

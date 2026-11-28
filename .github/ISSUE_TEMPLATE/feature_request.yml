@@ -5,8 +5,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        Probeward's scope is described in PRD.md. A request that fits it, and says what you are trying
-        to do, is much easier to act on than a request for a particular implementation.
+        A request that says what you are trying to do is much easier to act on than a request for a particular implementation.
   - type: textarea
     id: problem
     attributes:

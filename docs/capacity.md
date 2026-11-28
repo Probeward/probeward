@@ -65,8 +65,8 @@ started, 23 before the 50,000-sensor run and 6 before the 100,000-sensor run, on
 | Memory (RSS), end / peak | 394 / 463 MiB | 1,498 / 1,589 MiB | 2,216 / 2,397 MiB |
 | Write errors | none | none | none |
 
-What this says: the core keeps its schedule at ten times the benchmark size in section 7 of the
-PRD, and memory, at roughly 24 MiB per 1,000 sensors, is what a host is sized by. No size was
+What this says: the core keeps its schedule at ten times the benchmark size of 10,000 sensors at
+60-second intervals, and memory, at roughly 24 MiB per 1,000 sensors, is what a host is sized by. No size was
 found at which polls start late or samples are dropped; the runs stopped at 100,000.
 
 What it does not say: these runs start from an empty database and last five minutes, so they do

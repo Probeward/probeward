@@ -5,7 +5,7 @@ most useful contributions are the ones that are easy to review: a focused change
 it works, and a short explanation of why.
 
 Before you start on something large, open an issue and describe what you want to change. It saves
-you work if the idea does not fit the plan in [`PRD.md`](PRD.md).
+you work if the idea does not fit where the project is going.
 
 You do not have to write code to help. Device recordings (see [Fixtures](#fixtures-and-scrubbing)),
 bug reports with the exact steps, corrections to the documentation and reports of what a sensor does
@@ -64,8 +64,8 @@ These come from [`CLAUDE.md`](CLAUDE.md), which states them for everyone working
 - **Database tests run against real PostgreSQL**, started with `just dev-up`, each test in its own
   freshly created database. The database is never mocked. SQL uses the runtime-checked `sqlx::query*`
   functions, not the compile-time macros, so building needs no database.
-- **A change to alerting behaviour comes with its scenario test.** The acceptance table in section 6
-  of [`PRD.md`](PRD.md) is the source of truth for what must happen when a sensor fails and recovers.
+- **A change to alerting behaviour comes with its scenario test.** The scenarios in
+  [`docs/acceptance.md`](docs/acceptance.md) are the source of truth for what must happen when a sensor fails and recovers.
 - **Time is injectable.** The engine and the delivery logic never read the system clock. They are
   given the time.
 - **Protocol I/O sits behind traits**, so logic is tested with scripted results and no network. Where
