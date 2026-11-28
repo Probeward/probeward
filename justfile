@@ -96,6 +96,12 @@ shellcheck:
 deny:
     cargo deny check
 
+# Scan the history for secrets and the lock files for known vulnerabilities, as the nightly job does
+# (needs gitleaks and osv-scanner installed)
+scan:
+    gitleaks git --redact --no-banner --exit-code 1 .
+    osv-scanner scan source --recursive --config osv-scanner.toml .
+
 # UI type-check, lint and unit tests
 ui-check: ui-install
     cd ui && pnpm typecheck
