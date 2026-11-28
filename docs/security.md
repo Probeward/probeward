@@ -94,7 +94,7 @@ API tokens and push tokens are never shown again after the first time.
 
 Tests hold this: one plants a marker in every credential kind and every secret the product holds and fails if
 the marker reaches an export, a plan, an audit entry or any of the places above, and one per kind of token
-(`tests/api/tokens.rs`, `tests/runtime/push.rs`) searches every response, every table and the captured log for
+searches every response, every table and the captured log for
 the token. In the rehearsal described in [backup and restore](backup-restore.md), marker strings stored in two
 credentials did not appear in the container logs.
 

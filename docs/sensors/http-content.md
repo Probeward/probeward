@@ -70,7 +70,3 @@ trusts and that matches the device's host name.
 
 ## Verification
 
-Tested against real local HTTP and HTTPS servers (redirects, status, a slow server, a self-signed certificate,
-an expired one, a pinned one and a chain, request headers, POST bodies, bearer authentication) and with
-scripted answers for the content rules, the body cap, the redirect rule for secrets and which certificate a
-redirect reports.

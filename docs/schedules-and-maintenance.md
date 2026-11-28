@@ -10,7 +10,7 @@ Two kinds of calendar change what Probeward does without anyone touching a senso
   nobody is notified.
 
 Both are evaluated by the engine itself, on the injected clock, so their behaviour is covered by
-the same scenario tests as the rest of alerting (`crates/probeward-engine/tests/maintenance.rs`).
+the same scenario tests as the rest of alerting.
 
 ## Schedules
 
@@ -48,8 +48,7 @@ A local time means the first moment the local clock reaches or passes it on that
 - **Durations are elapsed time.** A four-hour maintenance window lasts four hours, whatever the
   clocks do.
 
-Worked examples, each checked by a test (`dst_*` in `tests/maintenance.rs`, and unit tests in
-`crates/probeward-engine/src/calendar.rs`):
+Worked examples:
 
 | Zone and night | Range or window | Opens | Closes |
 | :--- | :--- | :--- | :--- |

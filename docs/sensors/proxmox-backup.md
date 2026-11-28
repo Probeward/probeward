@@ -90,8 +90,6 @@ failed job in 48 h`, or for several guests `2 guests backed up, the stalest is t
 Run against a real Proxmox VE 9.1 host with a `PVEAuditor` token. Test containers were backed up with `vzdump` to the
 `local` storage: one alone, two in one job, and one backup that failed straight away (a bad `--tmpdir`). The sensor
 read the age and size of the single-guest and the multi-guest backups, counted the failed job, reported the guest
-whose only backup failed and a guest in no job as having no backup, and honoured `exclude_vmids`; the guest list, the
-task list and the three logs are recorded in `fixtures/proxmox/backup-*.json`, and the tests replay them (with the
-clock moved to test other ages). The same host showed that the auditor's content listing is empty, which is why the
+whose only backup failed and a guest in no job as having no backup, and honoured `exclude_vmids`. The same host showed that the auditor's content listing is empty, which is why the
 sensor does not use it. Not seen: a backup server target, a retention job removing an archive, a cluster with several
 nodes.

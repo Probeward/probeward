@@ -11,8 +11,6 @@ it; [acceptance](acceptance.md) lists them all, with what is not covered.
 ## 1. Sign in
 
 Open your Probeward URL and complete [first-run setup](install.md#first-run-setup) if you have not.
-*Tested: `10-onboarding.spec.ts`, "setup creates the administrator and hands over to discovery"; two-factor login in `14-totp.spec.ts`.*
-
 ## 2. Add a notification destination
 
 Settings, Notifications, Add. Credentials for a destination, such as a webhook URL, are kept in the vault and
@@ -55,9 +53,6 @@ enter the chat id (`-1001234567890` or `@channel`).
 recipients' addresses (1 to 50) and an optional subject prefix. A destination can use its own SMTP login
 instead of the global one.
 
-*Tested: `10-onboarding.spec.ts`, "a signed webhook and an email destination, each tested end to end": both are created in the UI, the
-webhook with a signing key whose signature the receiver checks.*
-
 ## 3. Send a test
 
 On the destination, choose **Send test**. A test message is clearly labelled `TEST` in every channel and says
@@ -66,9 +61,6 @@ nothing is wrong; no incident is created. Do this for every new destination befo
 If the test does not arrive, the destination's delivery status and `GET /api/v1/deliveries/attention` say
 why. A webhook receiver that answers with a 4xx other than 408 or 429 is a permanent failure; timeouts and 5xx
 answers are retried, up to `PROBEWARD_DELIVERY_MAX_ATTEMPTS` attempts in all (8 by default).
-
-*Tested: `10-onboarding.spec.ts`: "Sent." appears, the webhook test matches the payload schema and is signed, and
-the email test reaches the mail catcher.*
 
 ## 4. Choose who is told
 
@@ -97,14 +89,10 @@ created only if you tick it in the address's details.
 To monitor something that is always there, add the Probeward host itself, or any machine with an open SSH or web
 port. You can also add a sensor by hand: open the device, Actions, Add sensor.
 
-*Tested: `10-onboarding.spec.ts`, "discovering 127.0.0.1 finds the local listeners and applying it starts monitoring", then "a web check added by hand reports live, without a reload".*
-
 ## 6. See it working
 
 Open the new device. Within one interval its sensors show current values and a graph, and the device is Up. The
 tree updates live; you never need to reload.
-
-*Tested: `10-onboarding.spec.ts`, "a web check added by hand reports live, without a reload".*
 
 ## 7. Cause a failure
 
@@ -115,8 +103,6 @@ Either:
 - **Or simulate**: on the sensor's page, Actions, **Simulate error**. This marks the sensor as failing without
   touching the target, and everything it causes is labelled SIMULATED in the UI, in the timeline and in the
   message. Use **Clear simulated error** to end it.
-
-*Tested: stopping the web server in `11-first-alert.spec.ts`; simulation in `12-controls.spec.ts`.*
 
 ## 8. Watch the incident open
 
@@ -137,17 +123,11 @@ device.
 **Acknowledge** from the incident page, with a note if you like, to record that you own it and stop the repeats.
 The incident then shows who acknowledged it and when.
 
-*Tested: `11-first-alert.spec.ts`: exactly one opened webhook, valid against the schema and signed; the
-acknowledgement and its note shown with the user's name.*
-
 ## 9. Recover
 
 Restore the service (or **Clear simulated error**). The first good poll closes the incident and sends one
 **recovered** notification for the same incident, saying how long it lasted. The incident's timeline shows every
 step, including each delivery and who did what.
-
-*Tested: `11-first-alert.spec.ts`: exactly one recovered webhook, two delivery rows, the timeline with the
-deliveries and the acknowledgement.*
 
 ## If something does not arrive
 

@@ -46,8 +46,6 @@ an unreachable host is a collection failure with a message that names the cause.
 
 ## Verification
 
-A single node was checked against a real Proxmox VE 9.1 host (the answer is recorded in
-`fixtures/proxmox/cluster-status-standalone.json`). **A real cluster was not available**: the clustered answers, with
-and without quorum, are written by hand from the documented shape of `/cluster/status`
-(`fixtures/proxmox/handwritten-cluster-status-3-nodes.json`) and the tests change them to lose a node or the quorum.
+A single node was checked against a real Proxmox VE 9.1 host. **A real cluster was not available**: the clustered answers, with
+and without quorum, are written by hand from the documented shape of `/cluster/status`.
 Please report any difference.

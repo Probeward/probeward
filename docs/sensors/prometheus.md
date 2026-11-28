@@ -77,6 +77,4 @@ ignored) are read. The protobuf format is not. Metric names in quotes (the newer
 
 ## Verification
 
-Tested against a local exporter started by the test (gauges, a counter that rises between scrapes, a bearer
-token that is checked) and with scripted bodies for matchers, aggregation, resets, caps and malformed lines.
 It has not been run against every exporter; text that follows the format should work.

@@ -258,11 +258,9 @@ and which signals, when something was last delivered, since when it has been fai
 many items were dropped. The reason is one of a few fixed phrases; the collector's answer is never
 kept.
 
-The tests in `crates/probeward-server/tests/telemetry` run 240 sensors on the real runtime and the system
-clock against a collector that accepts the connection and never answers, and against one that answers
-500, and require polls to stay within 10% of their interval and the loop lag to stay flat, as without
-export. They also check the queue bounds, the single lines in the log, the recovery, and that shutdown
-is quick.
+A collector that accepts the connection and never answers, or answers 500, does not slow polling: with
+240 sensors, polls stay within 10% of their interval and the loop lag stays flat, as without export.
+Shutdown stays quick.
 
 ## The cost
 

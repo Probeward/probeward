@@ -6,8 +6,7 @@ backup jobs) and [`proxmox_cluster`](proxmox-cluster.md) (quorum and nodes onlin
 
 They were checked against a Proxmox VE 9.1 host, a single node with an LVM-thin and a directory storage,
 containers and virtual machines. Every value was compared with what the host itself reports (`free`, `df`, `lvs`,
-a container's cgroup, and the web interface's own API read with a password login). The fixtures that the
-always-run tests replay are recordings of that host (`crates/probeward-sensors/fixtures/proxmox`). A cluster of
+a container's cgroup, and the web interface's own API read with a password login). A cluster of
 several nodes, shared storage (NFS, Ceph), a disabled storage and an offline node were not available: those
 answers are written by hand in the tests, and marked so there. Please report any difference.
 
