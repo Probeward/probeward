@@ -467,6 +467,11 @@ are encrypted under the vault key. The package handles it like this:
   service user.
 - It is **never overwritten, rewritten or removed by an upgrade, a reinstall or `apt remove`**. If a
   key exists, the package only puts its owner and mode right, in case you restored it as root.
+- The package **refuses to configure** if `/var/lib/probeward`, its `vault` directory or the key is a
+  symbolic link, if the key is not a regular file, or if a key it would have to put right has a second
+  hard link. Code running as the service user could plant any of these to make the installer change
+  a file of its choosing as root. The message names the path; inspect it, put it right, and run
+  `sudo dpkg --configure -a`. To keep the state on another disk, bind-mount it rather than linking it.
 - **Back it up now**, apart from your database backups. Without it, a database backup holds
   credentials nobody can read: [backup and restore](backup-restore.md).
 - To restore onto a new host, install the package, stop the service, put the old key at

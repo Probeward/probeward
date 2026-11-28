@@ -30,24 +30,72 @@ create_user() {
         --gecos "Probeward monitoring server" --shell /usr/sbin/nologin probeward
 }
 
+refuse() {
+    echo "probeward: $1" >&2
+    echo "probeward: refusing to go on. Put $state right, then run 'dpkg --configure -a'." >&2
+    exit 1
+}
+
+# /var/lib/probeward belongs to the service user, so anything inside it can be replaced by code
+# running as that user (a compromised server, or a program a script sensor runs). Root therefore
+# never acts by path on anything in it that the user could swap for a link: see secure_vault.
 create_state() {
+    # Only root can write /var/lib, so this check cannot be raced. A link here would let whoever
+    # owns its target choose what root changes; a bind mount keeps the state elsewhere safely.
+    if [ -L "$state" ]; then
+        refuse "$state is a symbolic link; the package only works on a real directory."
+    fi
     install -d -o probeward -g probeward -m 0750 "$state"
-    install -d -o probeward -g probeward -m 0700 "$vault_dir"
+}
+
+# What the server needs: both owned by the service user, modes 0700 and 0600. Only reads, so a race
+# here can at worst send the next step down its careful path.
+vault_is_right() {
+    [ ! -L "$vault_dir" ] && [ -d "$vault_dir" ] && [ ! -L "$key" ] && [ -f "$key" ] &&
+        [ "$(stat -c %U:%G:%a "$vault_dir" 2>/dev/null)" = probeward:probeward:700 ] &&
+        [ "$(stat -c %U:%G:%a "$key" 2>/dev/null)" = probeward:probeward:600 ]
 }
 
 # Create the vault master key if there is none. A key that exists is never rewritten; only its owner
 # and mode are put right, in case it was restored by root. The key is 32 random bytes, and it must
 # be exactly that: the server refuses any other length.
-create_key() {
-    if [ -e "$key" ]; then
-        chown probeward:probeward "$key"
-        chmod 0600 "$key"
-        return 0
+#
+# Root works from inside the vault directory, reached by its real path so that a link put in its
+# place is noticed rather than followed, and takes the directory over first: once it is owned by
+# root with mode 0700 the service user can no longer add, rename or replace anything in it, so the
+# checks on the key still hold when root acts on it.
+secure_vault() (
+    vault_is_right && exit 0
+    real_state=$(cd -P "$state" && pwd -P)
+    mkdir "$vault_dir" 2>/dev/null || true
+    if [ -L "$vault_dir" ] || [ ! -d "$vault_dir" ]; then
+        refuse "$vault_dir is a symbolic link or not a directory."
     fi
-    old_umask=$(umask)
-    umask 077
-    tmp=$(mktemp "$vault_dir/.vault.key.XXXXXX")
-    umask "$old_umask"
+    cd -P "$vault_dir" || refuse "cannot enter $vault_dir."
+    if [ "$(pwd -P)" != "$real_state/vault" ]; then
+        refuse "$vault_dir was replaced while it was being checked."
+    fi
+    chown root:root .
+    chmod 0700 .
+    # However this ends, the directory goes back to the service user.
+    trap 'chown probeward:probeward .' EXIT
+
+    if [ -L vault.key ] || { [ -e vault.key ] && [ ! -f vault.key ]; }; then
+        refuse "$key is a symbolic link or not a regular file."
+    fi
+    if [ -f vault.key ]; then
+        if [ "$(stat -c %U:%G:%a vault.key)" != probeward:probeward:600 ]; then
+            # Another name for the same file could be anywhere, /etc/shadow for one.
+            if [ "$(stat -c %h vault.key)" -ne 1 ]; then
+                refuse "$key has other hard links; leave it one name, owner probeward and mode 0600."
+            fi
+            chown probeward:probeward vault.key
+            chmod 0600 vault.key
+        fi
+        exit 0
+    fi
+
+    tmp=$(umask 077 && mktemp .vault.key.XXXXXX)
     head -c 32 /dev/urandom > "$tmp"
     if [ "$(wc -c < "$tmp")" -ne 32 ]; then
         rm -f "$tmp"
@@ -56,12 +104,12 @@ create_key() {
     fi
     chown probeward:probeward "$tmp"
     chmod 0600 "$tmp"
-    # A hard link fails when the key already exists, so a key written meanwhile is never replaced.
-    ln "$tmp" "$key" 2>/dev/null || true
+    # A hard link fails when the name exists, so an existing key could never be replaced.
+    ln "$tmp" vault.key
     rm -f "$tmp"
     echo "probeward: created the vault master key $key."
     echo "probeward: back it up apart from your database backups; without it stored credentials cannot be read."
-}
+)
 
 apply_sysctl() {
     # Containers and some virtual servers do not allow it; the setting then comes from the host.
@@ -143,7 +191,7 @@ configure)
     create_user
     create_probe_user
     create_state
-    create_key
+    secure_vault
     apply_sysctl
     configure_unit
     start_unit
