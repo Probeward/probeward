@@ -8,12 +8,13 @@
 //!
 //! How a target is reached is decided by [`plan`], a pure function:
 //!
-//! - **This machine** (a loopback address, an address of one of its interfaces, or its own
-//!   name): a local COM connection as the service account. WMI refuses explicit credentials on
-//!   a local connection, so a credential is not used there.
-//! - **Another machine, credential with an account**: DCOM to `\\<name or address>\root\cimv2`
-//!   with that account. Negotiate (Kerberos when the target is addressed by name in a domain,
-//!   NTLM otherwise) unless the credential asks for NTLM.
+//! - **This machine** (a loopback address or an address of one of its interfaces): a local COM
+//!   connection as the service account. WMI refuses explicit credentials on a local
+//!   connection, so a credential is not used there.
+//! - **Another machine, credential with an account**: DCOM to `\\<address>\root\cimv2` with
+//!   that account, NTLM because the target is addressed by IP. The device's host name is never
+//!   the server: Windows would resolve it on its own, and the login would go wherever the name
+//!   points rather than to the address the credential was allowed for.
 //! - **Another machine, credential set to the service account**: DCOM as the probe's own
 //!   service identity, which on the network is the probe computer's domain account (or a
 //!   managed service account, if the service runs as one).
@@ -124,13 +125,10 @@ pub fn plan(target: &WinrmTarget, local: bool) -> Result<Plan, ProtoError> {
             identity: Identity::Service,
         });
     }
-    let server = target
-        .host
-        .as_deref()
-        .map(str::trim)
-        .filter(|h| !h.is_empty())
-        .map(str::to_owned)
-        .unwrap_or_else(|| unc_server(target.addr.ip()));
+    // Always the stored address, never the device's host name: the address is what the core
+    // checked against the credential's allowed ranges, and Windows would resolve a name itself
+    // (DNS, LLMNR, NetBIOS) and send the login to wherever that points.
+    let server = unc_server(target.addr.ip());
     let nonempty = |s: &Option<String>| {
         s.as_deref()
             .map(str::trim)
@@ -198,18 +196,13 @@ pub fn plan(target: &WinrmTarget, local: bool) -> Result<Plan, ProtoError> {
     })
 }
 
-/// Whether `target` is this machine: a loopback address, one this machine can bind to, or the
-/// machine's own name.
-pub fn is_local(target: &WinrmTarget, computer_name: Option<&str>) -> bool {
+/// Whether `target` is this machine: a loopback address, or one this machine can bind to.
+/// The device's host name is not consulted: a name that matched this machine's would have the
+/// probe read its own machine as the service account and report that as the device.
+pub fn is_local(target: &WinrmTarget) -> bool {
     let ip = target.addr.ip();
     if ip.is_loopback() {
         return true;
-    }
-    if let (Some(host), Some(me)) = (target.host.as_deref(), computer_name) {
-        let short = host.split('.').next().unwrap_or(host);
-        if short.eq_ignore_ascii_case(me) || host.eq_ignore_ascii_case("localhost") {
-            return true;
-        }
     }
     // Binding succeeds only for an address of one of this machine's interfaces.
     !ip.is_unspecified() && std::net::UdpSocket::bind(SocketAddr::new(ip, 0)).is_ok()
@@ -516,11 +509,11 @@ mod tests {
             false,
         )
         .unwrap();
-        assert_eq!(p.server.as_deref(), Some("srv1.corp.example"));
+        assert_eq!(p.server.as_deref(), Some("192.0.2.10"));
         assert_eq!(account(&p), ("CORP\\mon", None));
         assert_eq!(
             p.namespace_path("root/cimv2"),
-            "\\\\srv1.corp.example\\root\\cimv2"
+            "\\\\192.0.2.10\\root\\cimv2"
         );
 
         let p = plan(
@@ -596,20 +589,57 @@ mod tests {
         assert_eq!(unc_server("10.1.2.3".parse().unwrap()), "10.1.2.3");
     }
 
+    // The device's host name is set by whoever may configure the device, and the credential
+    // check on the core vets only the address; DCOM to the name would send the NTLM login to
+    // wherever Windows resolves it.
     #[test]
-    fn loopback_and_own_names_are_local() {
-        let mut t = target(None, win("mon", WindowsAuth::Negotiate, None));
-        t.addr = "127.0.0.1:5985".parse().unwrap();
-        assert!(is_local(&t, None));
-        let mut t = target(
-            Some("PROBE01.corp.example"),
-            win("mon", WindowsAuth::Negotiate, None),
-        );
-        assert!(is_local(&t, Some("probe01")));
-        assert!(!is_local(&t, Some("other")));
-        t.host = None;
+    fn the_host_name_never_becomes_the_connection_target() {
+        for host in ["attacker.example", "198.51.100.7", "PROBE01"] {
+            for auth in [WindowsAuth::Negotiate, WindowsAuth::Ntlm] {
+                let p = plan(&target(Some(host), win("CORP\\mon", auth, None)), false).unwrap();
+                assert_eq!(p.server.as_deref(), Some("192.0.2.10"), "{host}");
+                assert_eq!(
+                    p.namespace_path("root/cimv2"),
+                    "\\\\192.0.2.10\\root\\cimv2"
+                );
+                assert_eq!(p.target_key(), "192.0.2.10");
+            }
+            let p = plan(
+                &target(Some(host), win("", WindowsAuth::ServiceAccount, None)),
+                false,
+            )
+            .unwrap();
+            assert_eq!(p.server.as_deref(), Some("192.0.2.10"), "{host}");
+
+            let mut t = target(Some(host), win("mon", WindowsAuth::Negotiate, Some("CORP")));
+            t.addr = "[2001:db8::10]:5985".parse().unwrap();
+            let p = plan(&t, false).unwrap();
+            assert_eq!(p.server.as_deref(), Some("2001-db8--10.ipv6-literal.net"));
+            assert_eq!(
+                p.namespace_path("root/cimv2"),
+                "\\\\2001-db8--10.ipv6-literal.net\\root\\cimv2"
+            );
+        }
+    }
+
+    // A name matching the probe's own would otherwise poll the probe's machine as the service
+    // account and report what it reads there as the device.
+    #[test]
+    fn only_the_address_makes_a_target_local() {
         // 192.0.2.10 is a documentation address no test machine has.
-        assert!(!is_local(&t, None));
+        let mut t = target(None, win("mon", WindowsAuth::Negotiate, None));
+        assert!(!is_local(&t));
+        let host = std::env::var("COMPUTERNAME").unwrap_or_else(|_| "PROBE01".into());
+        for name in [host.as_str(), "localhost", "127.0.0.1"] {
+            t.host = Some(name.into());
+            assert!(!is_local(&t), "{name}");
+        }
+        t.addr = "127.0.0.1:5985".parse().unwrap();
+        t.host = Some("srv1.corp.example".into());
+        assert!(is_local(&t));
+        t.addr = "[::1]:5985".parse().unwrap();
+        t.host = None;
+        assert!(is_local(&t));
     }
 
     #[test]

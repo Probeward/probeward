@@ -122,16 +122,12 @@ fn batch(plan: &Plan, queries: &[WqlQuery]) -> Result<QueryResults, ProtoError> 
     Ok(results)
 }
 
-fn computer_name() -> Option<String> {
-    std::env::var("COMPUTERNAME").ok().filter(|n| !n.is_empty())
-}
-
 pub(super) async fn query(
     threads: &Arc<Threads>,
     target: &WinrmTarget,
     queries: &[WqlQuery],
 ) -> Result<QueryResults, ProtoError> {
-    let local = is_local(target, computer_name().as_deref());
+    let local = is_local(target);
     let plan = plan(target, local)?;
     let slot: Slot = threads.take(&plan.target_key())?;
     let what = format!(

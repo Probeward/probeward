@@ -137,8 +137,10 @@ setting is per device and only offered under a probe that runs on Windows or has
 API refuses it under a Linux probe (and the local probe, which is the core) with a message on
 `windows_transport`. The sensors and their results are the same; only the transport differs.
 
-- **The same machine** (`127.0.0.1`, `localhost`, its own name): local COM, no credential, no network.
-- **Another machine:** DCOM to TCP 135 and a dynamic RPC port on it, authenticated with NTLM and every
+- **The same machine** (address `127.0.0.1` or one of its own addresses): local COM, no credential, no
+  network.
+- **Another machine:** DCOM to the device's address, never its host name, on TCP 135 and a dynamic RPC
+  port, authenticated with NTLM and every
   packet encrypted (packet privacy), with the device's Windows credential (user name, password and
   domain) or with the service-account login. Set the target up as described in
   [Windows over WMI](setup/windows-wmi.md).
