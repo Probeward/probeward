@@ -2,3 +2,9 @@
 # esbuild ships its binary as an optional dependency, so its install script is not needed.
 allowBuilds:
   esbuild: false
+
+# VitePress 1.6.4, the newest stable release, still asks for vite 5, and the 5.x line carries
+# advisories that are fixed only in vite 6.4.4 and later. Its vue plugin accepts vite 6, so the
+# site is built on 6.4 until a stable VitePress moves on; drop this when it does.
+overrides:
+  vite: 6.4.6

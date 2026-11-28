@@ -1,0 +1,9 @@
+# Settings for the web UI's own install; the UI is not part of a workspace.
+
+# js-beautify 2.0.3 (pulled in by @vue/test-utils) still asks for glob 13 and editorconfig 3,
+# which bring glob and minimatch releases with known advisories and no fixed release on those
+# lines. Both only use APIs the fixed major releases still provide. Drop these when js-beautify
+# moves on.
+overrides:
+  'js-beautify>glob': 14.0.6
+  'editorconfig>minimatch': 11.0.8
