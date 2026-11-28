@@ -167,6 +167,18 @@ later as patched.
 
 Re-run `cargo tree -i rsa` and `just deny` after every dependency update to confirm this still holds.
 
+## Nightly scans
+
+Every night the `nightly-security` workflow scans the whole Git history for committed secrets with gitleaks
+and the lock files (`Cargo.lock`, `ui/pnpm-lock.yaml`, `docs/pnpm-lock.yaml`) for known vulnerabilities with
+osv-scanner. A failed run is reported by GitHub like any failed workflow. `just scan` runs the same checks
+locally.
+
+osv-scanner reads lock files, so it also reports crates that are locked but never compiled, such as
+`rsa 0.9.10` above. Advisories accepted for that reason are listed with their reason in `osv-scanner.toml`,
+matching the decisions in `deny.toml`. A test value that looks like a secret carries a `gitleaks:allow`
+comment on its line.
+
 ## Known gaps
 
 Limits that the rest of the documentation would otherwise hide.

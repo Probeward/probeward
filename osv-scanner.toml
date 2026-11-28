@@ -1,0 +1,15 @@
+# Advisories accepted by the nightly dependency scan (.github/workflows/nightly-security.yml).
+# osv-scanner reads lock files, so it also reports crates that are locked but never compiled. Each
+# entry here matches a decision recorded in deny.toml or docs/security.md; keep them in step.
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0543"
+reason = "chrono unmaintained notice with no vulnerability; replacing it is a larger change (see deny.toml)"
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2023-0071"
+reason = "rsa 0.9.10 is locked only through sqlx-mysql, which is not compiled; the SSH library uses the patched rsa 0.10.0"
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0459"
+reason = "libsqlite3-sys is locked only through sqlx-sqlite, which is not compiled; Probeward uses PostgreSQL only"
