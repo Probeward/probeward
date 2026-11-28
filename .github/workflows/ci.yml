@@ -55,6 +55,15 @@ jobs:
 
       - uses: Swatinem/rust-cache@v2
 
+      # The live sensor tests start real snmpd, sshd and dnsmasq processes as the runner user on
+      # free ports, and ping without raw sockets. dnsmasq-base has no service, so nothing takes port 53;
+      # the snmpd service the package starts is stopped because the tests run their own.
+      - name: Install the daemons the live tests run
+        run: |
+          sudo apt-get install --yes snmpd openssh-server dnsmasq-base
+          sudo systemctl disable --now snmpd
+          sudo sysctl -w net.ipv4.ping_group_range="0 2147483647"
+
       # The backup test runs pg_dump inside the database container, so it needs the container's name.
       - name: Find the database container
         run: |
