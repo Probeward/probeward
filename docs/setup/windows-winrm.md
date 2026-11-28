@@ -242,8 +242,8 @@ target's address and port.
 - HTTPS certificate verification, the self-signed switch and Basic: tested against a local TLS listener,
   not yet against a Windows HTTPS listener. NTLM over HTTPS with channel binding is not yet tested against
   Windows.
-- Kerberos: tested against an MIT Kerberos KDC and a WS-Management endpoint built on MIT's GSSAPI
-  (`crates/probeward-sensors/tests/kerberos-lab`), not yet against Active Directory and Windows.
+- Kerberos: tested against an MIT Kerberos KDC and a WS-Management endpoint built on MIT's GSSAPI,
+  not yet against Active Directory and Windows.
 - Keeping connections between polls: tested live with NTLM against Windows 11, against the local TLS
   listener (a different password never gets the kept connection), and with Kerberos in the lab (the kept
   ticket opens a new connection without asking the KDC).

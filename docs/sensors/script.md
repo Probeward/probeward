@@ -73,8 +73,7 @@ cannot rename `run_ms`.
 ## The incumbent's custom sensor result format
 
 A script written for the incumbent's custom sensors can print its result as it always did, and the sensor reads
-it with `output` set to `incumbent_json` or `incumbent_xml`. This is a claim about the format only, tested with
-representative documents and with a script in a real directory; scripts that need a particular runtime still need
+it with `output` set to `incumbent_json` or `incumbent_xml`. This is a claim about the format only; scripts that need a particular runtime still need
 that runtime on the probe host (see [scripts.md](../scripts.md#runtimes)).
 
 The JSON form is an object that holds a `result` list, `text` and `error`, either at the top or inside one

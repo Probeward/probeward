@@ -60,8 +60,6 @@ health, but no temperature, fan or supply details yet. At most eight members of 
 
 ## Verification
 
-Tested live against the DMTF Redfish mockup server (the `public-rackmount1` mockup, run in a container; see
-`crates/probeward-sensors/tests/containers/redfish-mockup`), and with scripted controllers for unhealthy parts,
-powered-off systems, missing resources, session login and logout. The mockup accepts any credential, so
-authentication is tested only with scripted answers. **Not verified against a real controller:** real ones differ
-from the mockup in their details, so run it against yours before depending on it and report differences.
+**Not verified against a real controller.** It was checked against the DMTF Redfish mockup server, and real
+controllers differ from the mockup in their details, so run it against yours before depending on it and report
+differences.

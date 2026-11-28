@@ -59,5 +59,3 @@ Suggested interval: 60 seconds. Credential: an optional `secret`, used when `aut
 
 ## Verification
 
-Tested against a local server with basic authentication and against scripted answers for paths, maps, expected
-values and failures.

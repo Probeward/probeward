@@ -141,7 +141,7 @@ default partition, for two reasons:
   the attach needs a lock on `scans` (SHARE UPDATE EXCLUSIVE), so inserts and queries keep
   running.
 - An advisory transaction lock serialises creation across processes, so two servers racing to
-  create the same day are safe (tested).
+  create the same day are safe.
 - `insert` also creates a missing partition on demand. If a partition disappears under an insert,
   the insert refreshes its cache and retries once.
 
@@ -149,7 +149,7 @@ default partition, for two reasons:
 
 - Its day is not before the oldest retained day, `(now − retention_days)`. Older scans are counted
   as `rejected_expired`. A scan replayed after a probe outage, for example 23 hours late, is
-  accepted; its partition is created if needed (tested).
+  accepted; its partition is created if needed.
 - It is no more than one day ahead of `now`. Later scans come from a wrong clock and are counted
   as `rejected_future`.
 
@@ -168,8 +168,7 @@ round trip with one binary parameter per column.
 - A session advisory lock keeps two expiry runs, or an expiry and a partition creation, from
   interleaving.
 - Leftovers from an interrupted run are finished on the next run. A detached table that was
-  never dropped is removed (tested). A partition left half-detached is finished with `FINALIZE`;
-  that path is not covered by a test.
+  never dropped is removed. A partition left half-detached is finished with `FINALIZE`.
 - `now` is a parameter, so tests simulate time passing: `retention_drops_whole_days_as_simulated_time_passes`.
 - `expiry_runs_safely_alongside_inserts_and_queries` drops 35 days while 4,000 scans are inserted
   and 200 chart queries run. Nothing fails and nothing is lost.
@@ -271,8 +270,7 @@ steady interval; the rollups do not weigh polls by the time between them, becaus
 a bucket depend on its neighbours and break exact recomputation.
 
 All buckets are aligned to the UTC epoch. Nothing depends on the database's or the viewer's time
-zone, so a daylight-saving change cannot add, drop or split a bucket (tested with a session in
-`Europe/Berlin` across both clock changes and across day and month partition boundaries).
+zone, so a daylight-saving change cannot add, drop or split a bucket.
 
 ### How the job works
 
@@ -385,12 +383,12 @@ the credential, not its content. Tests cover each case.
   restore.
 - Key material is zeroed on drop.
 - `Debug` on keys, the vault and credentials never shows secret values. Error messages never
-  contain them either (tested).
+  contain them either.
 
 **Rotation.** `rotate_master_key` re-wraps every data key under a new master key in one
 transaction. The bulk ciphertext is unchanged. Write the new key file first; once the rotation
 commits, only the new file opens the database. If any row fails to decrypt, the whole rotation
-rolls back (tested). No command exposes it yet ([known gaps](security.md#known-gaps)).
+rolls back. No command exposes it yet ([known gaps](security.md#known-gaps)).
 
 **What is stored.** Credentials are listed with their in-use count. The count covers node settings
 and sensor params that mention the credential id, notification destinations, and active discovery

@@ -140,10 +140,10 @@ The plugin's exit status becomes health, its first line the message, and its per
 the plugin by hand as the Probeward user first. Plugins that use the network need it from the probe host. A plugin
 that wants to run `sudo` will not work: Probeward does not allow it any rights.
 
-## Tested
+## What the runner guarantees
 
-The runner is tested with real programs in a temporary script directory: arguments with shell metacharacters stay
-single arguments and nothing they spell runs; a link that leaves the directory, a path, a hidden file and a file
-that is not executable are refused; the environment holds nothing but the fixed set; a program that sleeps is killed
-together with a child it started in the background; a program that floods its output is stopped; and nothing runs
-when the directory is unset. The API tests check that operators are refused and administrators are not.
+Arguments with shell metacharacters stay single arguments and nothing they spell runs; a link that leaves the
+directory, a path, a hidden file and a file that is not executable are refused; the environment holds nothing but
+the fixed set; a program that runs too long is killed together with any child it started in the background; a
+program that floods its output is stopped; and nothing runs when the directory is unset. Only administrators can
+attach these sensors.

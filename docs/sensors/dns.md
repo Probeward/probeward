@@ -49,6 +49,3 @@ A DNS server that answers the probe host on UDP and TCP port 53, or the port you
 
 ## Verification
 
-Tested against a real `dnsmasq` for A, AAAA, MX, TXT and CNAME answers, NXDOMAIN, no data, REFUSED and a dead
-port, and against a scripted resolver for SERVFAIL. The message decoder is tested against hand-built packets,
-including compression pointers, loops and truncated packets.
