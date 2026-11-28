@@ -81,7 +81,7 @@ without a root grant does not.
 | Deliveries needing attention | Those of incidents the user can see. | — |
 | Schedules | Every signed-in user sees the definitions, so they can attach one. Where a schedule is used is listed only for nodes the user can see. | `administer`; attaching one to a node is `configure` on the node |
 | Maintenance windows | `read` on the node the window hangs on. | create, change, delete: `configure`; end early, extend: `control` |
-| Discovery jobs and results | `read` on the job's target (its group, or its probe). | create, apply, cancel: `configure` on the target |
+| Discovery jobs and results | `read` on the job's target (its group, or its probe). The preview names an existing device at a scanned address only if the user can see it; otherwise the address is marked as outside their access and nothing about the device is shown. | create, apply, cancel: `configure` on the target. Applying an address that already belongs to a device also needs `configure` on that device: discovery merges into the device wherever it is on the probe, so an address whose device is outside the user's scope is refused, without naming the device. |
 | Incidents and their timelines | `read` on the incident's sensor (or device). A probe incident ("probe not reporting") needs `read` on the probe; users with grants only below it see their sensors go Unknown with the reason instead. | acknowledge: `control` |
 | Timeline | Entries about nodes the user can see. Entries about no node, or about removed nodes, are shown to root readers only. | — |
 | Audit record | `administer` | — (append-only) |
@@ -154,6 +154,9 @@ about addresses:
    for such users at all: only root admins put it on new targets.
 3. A user without `administer` may run discovery only with credentials whose ranges cover every
    address the job scans, and may apply its results only where rule 2 allows the new devices.
+   Applying merges an address into the device that already has it on the probe, in whatever
+   group, and writes the credentials that worked into that device's empty settings; such a user
+   may do that only to a device they may `configure`, and any other address is refused.
 4. Independently of who made the change, the runtime refuses to use a credential with allowed
    ranges on an address outside them. The sensor is not polled and shows a configuration failure
    that names the credential and says the address is outside its allowed ranges, never its value.
