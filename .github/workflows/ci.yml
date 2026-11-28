@@ -35,6 +35,12 @@ jobs:
           --health-interval 2s
           --health-timeout 2s
           --health-retries 30
+      # The email tests deliver through it and read the messages back, on the dev stack's ports.
+      mailpit:
+        image: axllent/mailpit:v1.33
+        ports:
+          - 127.0.0.1:54325:1025
+          - 127.0.0.1:54326:8025
     env:
       PROBEWARD_TEST_DATABASE_URL: postgres://probeward:probeward@127.0.0.1:5432/probeward
     steps:
@@ -54,6 +60,15 @@ jobs:
           sudo apt-get install --yes just
 
       - uses: Swatinem/rust-cache@v2
+
+      # The live sensor tests start real snmpd, sshd and dnsmasq processes as the runner user on
+      # free ports, and ping without raw sockets. dnsmasq-base has no service, so nothing takes port 53;
+      # the snmpd service the package starts is stopped because the tests run their own.
+      - name: Install the daemons the live tests run
+        run: |
+          sudo apt-get install --yes snmpd openssh-server dnsmasq-base
+          sudo systemctl disable --now snmpd
+          sudo sysctl -w net.ipv4.ping_group_range="0 2147483647"
 
       # The backup test runs pg_dump inside the database container, so it needs the container's name.
       - name: Find the database container
