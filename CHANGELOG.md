@@ -101,9 +101,6 @@ Milestones M2 (first public release) and M3 (broader site support). The version 
   sends anything, and the web clients refuse a request whose URL could connect anywhere but the stored
   address. A device already saved with such a host name fails its web sensors as a configuration error
   until the host name is corrected. See [`docs/access-control.md`](docs/access-control.md).
-
-### Security
-
 - The deb package's configure step no longer follows links in `/var/lib/probeward`, which the service
   user owns. Code running as that user could link the vault key or its directory to a system file and
   have the next upgrade give that file to the service user. The package now locks the vault directory
