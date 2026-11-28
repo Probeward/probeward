@@ -1,5 +1,5 @@
 use super::web_common::{
-    Header, Scheme, SecretUse, apply_tls, auth_header, header_pairs, host_for_url, request_for,
+    Header, Scheme, SecretUse, apply_tls, auth_header, header_pairs, request_for,
     validate_fingerprint, validate_path, validate_plain_headers, validate_secret_use,
 };
 use crate::proto::web::WebMethod;
@@ -270,18 +270,30 @@ impl HttpContentSensor {
         re_no: Option<Regex>,
     ) -> PollOutput {
         let p = &self.0;
-        let first = request_for(
+        let first = match request_for(
             ctx,
             p.scheme,
             p.port,
             &p.path,
             ctx.timeout,
             p.max_body_bytes as usize,
-        );
-        let origin_host = url::Url::parse(&first.url)
+        ) {
+            Ok(r) => r,
+            Err(e) => return PollOutput::from_error(e, previous),
+        };
+        let origin_host = match url::Url::parse(&first.url)
             .ok()
             .and_then(|u| u.host_str().map(str::to_ascii_lowercase))
-            .unwrap_or_else(|| host_for_url(ctx.target.address, None));
+        {
+            Some(h) => h,
+            None => {
+                return PollOutput::failed(
+                    FailureKind::Config,
+                    "cannot build a URL from the target and parameters",
+                    previous,
+                );
+            }
+        };
         let deadline = tokio::time::Instant::now() + ctx.timeout;
         let mut url = first.url.clone();
         let mut total = Duration::ZERO;

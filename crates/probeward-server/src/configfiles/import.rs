@@ -33,7 +33,7 @@ use super::yaml::{Parsed, Pos, Step, YamlLimits};
 use crate::api::calendars::{MAX_EXCEPTIONS, MAX_RANGES, MAX_REASON};
 use crate::api::destinations::check_with as check_destination;
 use crate::api::nodes::{
-    SettingsRefs, check_limits, check_name, check_params_with, settings_errors,
+    SettingsRefs, check_limits, check_name, check_params_with, parse_hostname, settings_errors,
 };
 use crate::catalog::SensorCatalog;
 use crate::dto::LimitsDto;
@@ -1511,6 +1511,13 @@ impl<'a> Builder<'a> {
                 return None;
             }
         };
+        let hostname = match parse_hostname("hostname", d.hostname.as_deref()) {
+            Ok(h) => h,
+            Err(f) => {
+                self.problem(o, "hostname", format!("{what}: {}", f.message));
+                return None;
+            }
+        };
         let found = self.match_in(
             d.id,
             &name,
@@ -1559,7 +1566,7 @@ impl<'a> Builder<'a> {
             group_id: group,
             name,
             address,
-            hostname: d.hostname.clone(),
+            hostname,
             protocol: d.protocol.clone(),
             windows_transport,
             template_id: d.template.as_ref().map(|t| t.id.clone()),

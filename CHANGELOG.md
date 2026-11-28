@@ -83,6 +83,16 @@ Milestones M2 (first public release) and M3 (broader site support). The version 
 - A Windows device only proposes service sensors for server roles, and a summary sensor covers the
   automatic services that are not running.
 
+### Security
+
+- A device's host name could send an inherited credential somewhere its allowed address ranges never
+  checked: web sensors put the host name in the URL, and a host name that was an IP address (in any spelling,
+  or behind `user@`) made the connection go there instead of to the stored address. Host names must now be
+  plain DNS names, checked in the API, in configuration import and again by every web sensor before it
+  sends anything, and the web clients refuse a request whose URL could connect anywhere but the stored
+  address. A device already saved with such a host name fails its web sensors as a configuration error
+  until the host name is corrected. See [`docs/access-control.md`](docs/access-control.md).
+
 ## [0.1.0] - 2026-11-28
 
 Milestone M1, the single-site pilot. It was an internal pilot build, not a public release.

@@ -648,7 +648,12 @@ async fn apply_one(
     };
     let name = check_name("name", &proposal.device.name).unwrap_or_else(|_| address.to_string());
     let mut device = NewDevice::new(parent, name, address);
-    device.hostname = proposal.device.hostname.clone();
+    // The name came from the scanned host itself, so one that is not a plain DNS name is left
+    // out rather than trusted.
+    device.hostname =
+        crate::api::nodes::parse_hostname("hostname", proposal.device.hostname.as_deref())
+            .ok()
+            .flatten();
     device.protocol = proposal.device.protocol.clone();
     device.template_id = proposal.device.template_id.clone();
     device.template_version = proposal.device.template_version.clone();

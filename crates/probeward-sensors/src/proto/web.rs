@@ -127,8 +127,10 @@ impl WebClient for SystemWeb {
             let config = super::pin::pinned_config(pin).map_err(ProtoError::internal)?;
             builder = builder.use_preconfigured_tls(config);
         }
-        if let (Some(addr), Some(host)) = (req.connect_addr, url.host_str()) {
-            builder = builder.resolve(host, addr);
+        if let Some(addr) = req.connect_addr
+            && let Some(name) = super::http::pinned_name(&url, addr)?
+        {
+            builder = builder.resolve(name, addr);
         }
         let client = builder
             .build()

@@ -8,9 +8,8 @@
 use super::fingerprint::{CheckResult, DiscoveryRequest};
 use crate::error::ProtoError;
 use crate::proto::pin::{display_fingerprint, fingerprint_of};
-use crate::proto::web::WebRequest;
 use crate::sensors::proxmox::{Tls, check_token, get, no_audit_message};
-use crate::sensors::web_common::host_for_url;
+use crate::sensors::web_common::{Scheme, pinned_get};
 use probeward_model::{CredentialId, PollTarget};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -193,15 +192,17 @@ pub(super) async fn probe_proxmox(
     };
 
     // Is it Proxmox? The login page says so without any credential.
-    let mut page = WebRequest::get(
-        format!(
-            "https://{}:{PROXMOX_PORT}/",
-            host_for_url(req.address, req.hostname.as_deref())
-        ),
+    let mut page = match pinned_get(
+        &target,
+        Scheme::Https,
+        PROXMOX_PORT,
+        "/",
         req.check_timeout,
         64 * 1024,
-    );
-    page.connect_addr = Some(addr);
+    ) {
+        Ok(p) => p,
+        Err(e) => return (None, vec![CheckResult::failed("proxmox", &e)]),
+    };
     page.tls_fingerprint = pin;
     let is_proxmox = match clients.web.request(&page).await {
         Ok(r) => String::from_utf8_lossy(&r.body).contains("Proxmox Virtual Environment"),

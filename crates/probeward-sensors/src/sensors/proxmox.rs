@@ -4,9 +4,9 @@
 //! Checked against a real Proxmox VE 9.1 host; the tests replay scrubbed recordings of its
 //! answers (`fixtures/proxmox`).
 
-use super::web_common::{apply_tls, host_for_url, required_secret, validate_fingerprint};
+use super::web_common::{Scheme, apply_tls, pinned_get, required_secret, validate_fingerprint};
 use crate::error::ProtoError;
-use crate::proto::web::{WebClient, WebRequest};
+use crate::proto::web::WebClient;
 use crate::rate::{CounterSample, per_second};
 use crate::registry::{CredentialRequirement, KindSpec, ParamError};
 use crate::sensor::{PollContext, PollOutput, Sensor, ms, step_timeout};
@@ -15,7 +15,6 @@ use probeward_model::{ChannelValue, FailureKind, Health, PollTarget};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use std::net::SocketAddr;
 
 pub(crate) fn default_port() -> u16 {
     8006
@@ -114,13 +113,14 @@ pub(crate) async fn get(
     timeout: std::time::Duration,
     path_and_query: &str,
 ) -> Result<(Value, std::time::Duration), ProtoError> {
-    let host = host_for_url(target.address, target.hostname.as_deref());
-    let mut req = WebRequest::get(
-        format!("https://{host}:{}/api2/json{path_and_query}", tls.port),
+    let mut req = pinned_get(
+        target,
+        Scheme::Https,
+        tls.port,
+        &format!("/api2/json{path_and_query}"),
         timeout,
         4 * 1024 * 1024,
-    );
-    req.connect_addr = Some(SocketAddr::new(target.address, tls.port));
+    )?;
     apply_tls(&mut req, tls.verify, &tls.pin);
     req.headers = vec![
         ("Authorization".into(), format!("PVEAPIToken={token}")),

@@ -690,6 +690,19 @@ async fn unknown_fields_wrong_types_and_bad_parameters_are_errors_with_a_place()
         &app,
     )
     .await;
+    // A host name that names another address would carry the device's credential there.
+    check(
+        &|d| find(d, "fw").expect("d")["hostname"] = json!("203.0.113.66"),
+        "not an IP address",
+        &app,
+    )
+    .await;
+    check(
+        &|d| find(d, "fw").expect("d")["hostname"] = json!("x@fw.example.org"),
+        "without a port, user name or path",
+        &app,
+    )
+    .await;
     check(&|d| d["format_version"] = json!(2), "newer", &app).await;
     check(&|d| {
         find(d, "Edge").expect("g")["maintenance_windows"] = json!([{"name": "x", "reason": "once", "timing": {"type": "once", "start": "a", "end": "b"}}]);
