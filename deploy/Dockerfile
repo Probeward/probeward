@@ -9,7 +9,7 @@ ARG PNPM_VERSION=12.6.0
 RUN npm install --global pnpm@${PNPM_VERSION}
 WORKDIR /src/ui
 # Dependencies first, so a source-only change does not reinstall them.
-COPY ui/package.json ui/pnpm-lock.yaml ./
+COPY ui/package.json ui/pnpm-lock.yaml ui/pnpm-workspace.yaml ./
 RUN --mount=type=cache,id=probeward-pnpm,target=/root/.local/share/pnpm/store \
     pnpm install --frozen-lockfile
 COPY ui/ ./
