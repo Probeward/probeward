@@ -6,18 +6,29 @@
 #   2. builds the Probeward image from this repository (or pulls it when PROBEWARD_IMAGE names a
 #      registry image and --no-build is given);
 #   3. starts the stack and waits until every service reports healthy;
-#   4. prints the URL and the next step.
+#   4. with --with-librenms, imports device templates from that LibreNMS release;
+#   5. prints the URL and the next step.
 #
 # It never overwrites an existing .env, and it never touches the vault key, which the server
 # creates inside its own volume on first start. Running it again is safe.
 #
-# Options (all optional; they only matter when .env is created):
-#   --domain NAME     site address: a domain name, an IP address or localhost
-#   --http-port N     host port for HTTP (default 80)
-#   --https-port N    host port for HTTPS (default 443)
-#   --no-build        do not build the image, pull it instead
+# Options (all optional; the first three only matter when .env is created):
+#   --domain NAME            site address: a domain name, an IP address or localhost
+#   --http-port N            host port for HTTP (default 80)
+#   --https-port N           host port for HTTPS (default 443)
+#   --no-build               do not build the image, pull it instead
+#   --with-librenms TAG      download the LibreNMS release TAG (for example 26.10.2) from GitHub
+#                            and convert its device definitions into templates in the templates
+#                            volume. Probeward ships nothing from LibreNMS: this downloads it at
+#                            your request, and the templates written stay under LibreNMS's licence
+#                            (GPL). Run again with a newer TAG to re-import. See
+#                            docs/librenms-import.md.
+#   --librenms-sha256 HEX    the SHA-256 the downloaded release must have. Without it, the
+#                            checksum is printed, and checked only for the release pinned in
+#                            ../scripts/fetch-librenms.sh.
 #   --help
 set -eu
+umask 077
 
 cd "$(dirname "$0")"
 
@@ -25,9 +36,11 @@ domain=""
 http_port=""
 https_port=""
 build=1
+librenms_tag=""
+librenms_sha256=""
 
 usage() {
-    sed -n '2,19p' "$0" | sed 's/^# \{0,1\}//'
+    sed -n '2,29p' "$(basename "$0")" | sed 's/^# \{0,1\}//'
 }
 
 while [ $# -gt 0 ]; do
@@ -36,16 +49,41 @@ while [ $# -gt 0 ]; do
         --http-port) [ $# -ge 2 ] || { echo "--http-port needs a value" >&2; exit 2; }; http_port=$2; shift 2 ;;
         --https-port) [ $# -ge 2 ] || { echo "--https-port needs a value" >&2; exit 2; }; https_port=$2; shift 2 ;;
         --no-build) build=0; shift ;;
+        --with-librenms) [ $# -ge 2 ] || { echo "--with-librenms needs a value" >&2; exit 2; }; librenms_tag=$2; shift 2 ;;
+        --librenms-sha256) [ $# -ge 2 ] || { echo "--librenms-sha256 needs a value" >&2; exit 2; }; librenms_sha256=$2; shift 2 ;;
         --help|-h) usage; exit 0 ;;
         *) echo "unknown option: $1" >&2; usage >&2; exit 2 ;;
     esac
 done
+
+# The tag goes into a URL and a path: digits separated by single dots, nothing else.
+if [ -n "$librenms_tag" ]; then
+    case "$librenms_tag" in
+        *[!0-9.]* | .* | *. | *..*)
+            echo "error: --with-librenms takes a release tag such as 26.10.2" >&2
+            exit 2 ;;
+    esac
+    [ "${#librenms_tag}" -le 32 ] || { echo "error: the LibreNMS tag is too long" >&2; exit 2; }
+fi
+if [ -n "$librenms_sha256" ]; then
+    [ -n "$librenms_tag" ] || { echo "error: --librenms-sha256 needs --with-librenms" >&2; exit 2; }
+    librenms_sha256=$(printf '%s' "$librenms_sha256" | tr 'A-F' 'a-f')
+    case "$librenms_sha256" in
+        *[!0-9a-f]*) echo "error: --librenms-sha256 takes 64 hexadecimal digits" >&2; exit 2 ;;
+    esac
+    [ "${#librenms_sha256}" = 64 ] || { echo "error: --librenms-sha256 takes 64 hexadecimal digits" >&2; exit 2; }
+fi
 
 need() {
     command -v "$1" >/dev/null 2>&1 || { echo "error: $1 is required but not installed" >&2; exit 1; }
 }
 
 need docker
+if [ -n "$librenms_tag" ]; then
+    need curl
+    need tar
+    need sha256sum
+fi
 docker compose version >/dev/null 2>&1 || {
     echo "error: the Docker Compose plugin (docker compose) is required" >&2
     exit 1
@@ -70,7 +108,6 @@ if [ -e .env ]; then
     echo "Keeping the existing .env."
 else
     [ -r .env.example ] || { echo "error: .env.example is missing" >&2; exit 1; }
-    umask 077
     cp .env.example .env
     set_var POSTGRES_PASSWORD "$(random_password)"
     if [ -n "$domain" ]; then
@@ -103,6 +140,75 @@ if ! docker compose up -d --wait --wait-timeout 240; then
     echo "error: the stack did not become healthy. Look at the logs with:" >&2
     echo "    docker compose logs --tail 100" >&2
     exit 1
+fi
+
+# Download the release, keep only what the importer reads, and run the importer in a one-off
+# container of the probeward service, which has the templates volume and PROBEWARD_TEMPLATE_DIR.
+# The importer replaces the files it wrote before, so running this again re-imports.
+import_librenms() {
+    tag=$1
+    expected=$2
+    # The release checksum pinned for the importer's evidence test, when the tag is that release.
+    pinned_script=../scripts/fetch-librenms.sh
+    if [ -z "$expected" ] && [ -r "$pinned_script" ] \
+        && [ "$(sed -n 's/^version="\(.*\)"$/\1/p' "$pinned_script")" = "$tag" ]; then
+        expected=$(sed -n 's/^sha256="\([0-9a-f]\{64\}\)"$/\1/p' "$pinned_script")
+    fi
+
+    tmp=$(mktemp -d)
+    trap 'rm -rf "$tmp"' EXIT
+    trap 'exit 1' HUP INT TERM
+
+    echo "Downloading LibreNMS $tag from GitHub (Probeward ships nothing from LibreNMS)..."
+    if ! curl --fail --location --silent --show-error --proto '=https' --proto-redir '=https' --tlsv1.2 \
+        --output "$tmp/librenms.tar.gz" \
+        "https://codeload.github.com/librenms/librenms/tar.gz/refs/tags/$tag"; then
+        echo "error: cannot download LibreNMS $tag; is it a release tag?" >&2
+        exit 1
+    fi
+    got=$(sha256sum "$tmp/librenms.tar.gz" | cut -d' ' -f1)
+    echo "SHA-256 of the download: $got"
+    if [ -n "$expected" ]; then
+        if [ "$got" != "$expected" ]; then
+            echo "error: checksum mismatch: expected $expected" >&2
+            exit 1
+        fi
+        echo "It matches the expected checksum."
+    else
+        echo "No checksum to compare with; pass --librenms-sha256 to have it checked."
+    fi
+
+    # The extracted tree must be readable by the container's user (uid 10001), so it is the one
+    # thing here not made under umask 077. Nothing in it is secret, and the directory above it
+    # stays private: the bind mount does not need it to be traversable.
+    src="$tmp/src"
+    top="librenms-$tag"
+    if ! (umask 022 && mkdir "$src" \
+        && tar -xzf "$tmp/librenms.tar.gz" -C "$src" --strip-components=1 \
+            --no-same-owner --no-same-permissions \
+            "$top/resources/definitions" "$top/mibs" "$top/includes/discovery" \
+            "$top/LibreNMS/OS" "$top/LibreNMS/Util/Version.php" "$top/composer.json"); then
+        echo "error: the download is not a LibreNMS release with the files the importer reads" >&2
+        exit 1
+    fi
+    rm -f "$tmp/librenms.tar.gz"
+
+    echo "Converting the LibreNMS definitions into device templates..."
+    if ! docker compose run --rm -T --no-deps -v "$src:/librenms:ro" probeward \
+        admin import-librenms /librenms --apply > "$tmp/import.log" 2>&1; then
+        tail -n 20 "$tmp/import.log" >&2
+        echo "error: the LibreNMS import failed" >&2
+        exit 1
+    fi
+    grep -E '^[0-9]+ systems: |^[0-9]+ new, |^Wrote ' "$tmp/import.log" || true
+    echo "The full report is librenms/import-report.json in the templates volume."
+
+    rm -rf "$tmp"
+    trap - EXIT HUP INT TERM
+}
+
+if [ -n "$librenms_tag" ]; then
+    import_librenms "$librenms_tag" "$librenms_sha256"
 fi
 
 url=$(get_var PROBEWARD_PUBLIC_URL)

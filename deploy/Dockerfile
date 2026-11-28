@@ -9,7 +9,7 @@ ARG PNPM_VERSION=12.6.0
 RUN npm install --global pnpm@${PNPM_VERSION}
 WORKDIR /src/ui
 # Dependencies first, so a source-only change does not reinstall them.
-COPY ui/package.json ui/pnpm-lock.yaml ./
+COPY ui/package.json ui/pnpm-lock.yaml ui/pnpm-workspace.yaml ./
 RUN --mount=type=cache,id=probeward-pnpm,target=/root/.local/share/pnpm/store \
     pnpm install --frozen-lockfile
 COPY ui/ ./
@@ -39,15 +39,20 @@ RUN --mount=type=cache,id=probeward-cargo-registry,target=/usr/local/cargo/regis
 # Alpine supplies CA certificates, time zone data and a busybox wget for the health check. The
 # binary itself needs none of the rest.
 FROM alpine:3 AS runtime
+# A named volume mounted on a directory of the image starts as a copy of it, owner and mode
+# included, which is why the vault and template directories are made here, owned by the service
+# user.
 RUN apk add --no-cache ca-certificates tzdata \
     && addgroup -S -g 10001 probeward \
     && adduser -S -u 10001 -G probeward -h /var/lib/probeward -s /sbin/nologin probeward \
-    && install -d -o probeward -g probeward -m 0700 /var/lib/probeward /var/lib/probeward/vault
+    && install -d -o probeward -g probeward -m 0700 /var/lib/probeward /var/lib/probeward/vault \
+        /var/lib/probeward/templates
 COPY --from=build /out/probeward /usr/local/bin/probeward
 USER probeward:probeward
 WORKDIR /var/lib/probeward
 ENV PROBEWARD_LISTEN=0.0.0.0:8080 \
-    PROBEWARD_VAULT_KEY_FILE=/var/lib/probeward/vault/vault.key
+    PROBEWARD_VAULT_KEY_FILE=/var/lib/probeward/vault/vault.key \
+    PROBEWARD_TEMPLATE_DIR=/var/lib/probeward/templates
 EXPOSE 8080
 # /readyz answers 200 only while the database answers too.
 HEALTHCHECK --interval=15s --timeout=3s --start-period=20s --retries=3 \

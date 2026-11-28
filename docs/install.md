@@ -43,6 +43,13 @@ With a domain name, or non-default ports:
 ./install.sh --domain 192.0.2.10 --https-port 8443 --http-port 8080
 ```
 
+With device templates converted from a LibreNMS release, which the installer downloads from GitHub
+at your request (see [device templates](#device-templates)):
+
+```sh
+./install.sh --with-librenms 26.10.2
+```
+
 What `install.sh` does:
 
 1. If `deploy/.env` does not exist, it creates it from `.env.example` with a random database password
@@ -52,7 +59,9 @@ What `install.sh` does:
    with Node and pnpm, then a statically linked Rust binary with the UI embedded, then a small Alpine
    image running as an unprivileged user (uid 10001).
 3. Starts the stack and waits until every service reports healthy.
-4. Prints the URL and the next step.
+4. With `--with-librenms TAG`, downloads that LibreNMS release, converts its device definitions into
+   templates in the `templates` volume and deletes the download.
+5. Prints the URL and the next step.
 
 It is safe to run again. Running it after `git pull` upgrades the installation.
 
@@ -148,6 +157,29 @@ can. Binaries for probe self-update go in `deploy/probe-binaries/` (mounted read
 `docker compose` command run from `deploy/`, `backup.sh` and `restore.sh` included, picks the extra file up
 from `.env`. For the probe hosts themselves see `deploy/probe/` and [probes](probes.md#systemd).
 
+## Device templates
+
+[Device templates](templates.md) of your own, and those [imported from LibreNMS](librenms-import.md),
+live in the `templates` volume, mounted at `/var/lib/probeward/templates` (`PROBEWARD_TEMPLATE_DIR`).
+It starts empty, and the server runs with an empty directory. The volume survives recreating the
+container and upgrades, and `backup.sh` includes it.
+
+`./install.sh --with-librenms TAG` imports a LibreNMS release, and running it again with a newer tag
+re-imports. Probeward ships nothing from LibreNMS: the installer downloads the release from GitHub only
+when you give the option, prints its SHA-256 and checks it against `--librenms-sha256 HEX` when you
+give one. [LibreNMS import](librenms-import.md#in-the-compose-installation) has the details and the
+commands to run by hand.
+
+To add a template of your own, write it through the container, so that the file belongs to the
+server's user (`docker compose cp` keeps your user id and mode, which the server may not be able to
+read):
+
+```sh
+docker compose exec -T probeward sh -c 'cat > /var/lib/probeward/templates/my-pdu.yaml' < my-pdu.yaml
+```
+
+The next discovery job reads it; no restart is needed.
+
 ## Upgrading
 
 Back up with `./backup.sh`, then `git pull` and run `./install.sh` again. [Upgrade](upgrade.md) has the whole
@@ -159,7 +191,7 @@ procedure and rolling back.
 cd deploy
 ./backup.sh            # if you may want the data back
 docker compose down    # removes the containers, keeps the volumes
-docker compose down -v # also deletes the database, the vault key and Caddy's certificates
+docker compose down -v # also deletes the database, the vault key, the templates and Caddy's certificates
 ```
 
 `down -v` is permanent: without the key file, a database dump cannot be read for its credentials.

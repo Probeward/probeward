@@ -11,7 +11,9 @@ Probeward ships its templates inside the binary. You can add your own, and templ
 ## The template directory
 
 Set `PROBEWARD_TEMPLATE_DIR` (see [configuration](configuration.md)) to a directory the server can
-read, for example `/etc/probeward/templates`. Every file ending in `.yaml` in it, and in its
+read, for example `/etc/probeward/templates`. The Compose reference installation sets it to
+`/var/lib/probeward/templates`, kept in the `templates` volume; see
+[install](install.md#device-templates) for how to put your own files there. Every file ending in `.yaml` in it, and in its
 subdirectories one level down, is read at the start of each discovery job, so a new or changed file
 is used by the next discovery without a restart. The LibreNMS importer writes into the `librenms`
 subdirectory by default.

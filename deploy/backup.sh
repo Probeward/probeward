@@ -1,6 +1,6 @@
 #!/bin/sh
 # Back up a running reference installation: the database (pg_dump, custom format), the vault
-# master key and a copy of the deployment settings (.env and Caddyfile).
+# master key, the template directory and a copy of the deployment settings (.env and Caddyfile).
 #
 # Usage: ./backup.sh [--output DIR] [--without-key]
 #
@@ -8,6 +8,7 @@
 # mode 0700 and holding:
 #   database.dump   pg_dump -Fc of the probeward database
 #   vault.key       the vault master key (left out with --without-key)
+#   templates.tar   the device templates in the templates volume, imported ones included
 #   deploy.env      a copy of .env (contains the database password)
 #   Caddyfile       a copy of the Caddy configuration
 #   SHA256SUMS      checksums of the files above
@@ -26,7 +27,7 @@ while [ $# -gt 0 ]; do
     case "$1" in
         --output) [ $# -ge 2 ] || { echo "--output needs a value" >&2; exit 2; }; output=$2; shift 2 ;;
         --without-key) with_key=0; shift ;;
-        --help|-h) sed -n '2,19p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        --help|-h) sed -n '2,18p' "$(basename "$0")" | sed 's/^# \{0,1\}//'; exit 0 ;;
         *) echo "unknown option: $1" >&2; exit 2 ;;
     esac
 done
@@ -59,6 +60,13 @@ if [ "$with_key" = 1 ]; then
     # The key is exactly 32 raw bytes.
     size=$(wc -c < "$output/vault.key" | tr -d ' ')
     [ "$size" = 32 ] || { echo "error: the key file has $size bytes, expected 32" >&2; rm -rf "$output"; exit 1; }
+fi
+
+echo "Archiving the template directory..."
+if ! docker compose exec -T probeward tar -cf - -C /var/lib/probeward/templates . > "$output/templates.tar"; then
+    echo "error: cannot read the template directory from the probeward container" >&2
+    rm -rf "$output"
+    exit 1
 fi
 
 cp .env "$output/deploy.env"

@@ -35,6 +35,9 @@ services:
       PROBEWARD_DATABASE_URL: postgres://probeward:${POSTGRES_PASSWORD}@postgres:5432/probeward
       PROBEWARD_PUBLIC_URL: ${PROBEWARD_PUBLIC_URL:-https://localhost}
       PROBEWARD_VAULT_KEY_FILE: /var/lib/probeward/vault/vault.key
+      # Device templates of this installation: your own and those imported from LibreNMS
+      # (./install.sh --with-librenms). In a volume so that recreating the container keeps them.
+      PROBEWARD_TEMPLATE_DIR: /var/lib/probeward/templates
       # Caddy reaches Probeward from the Compose network, so its X-Forwarded-For header is
       # believed from private ranges. Probeward publishes no port, so nothing else can connect.
       PROBEWARD_TRUSTED_PROXIES: ${PROBEWARD_TRUSTED_PROXIES:-172.16.0.0/12,10.0.0.0/8,192.168.0.0/16}
@@ -48,6 +51,7 @@ services:
     volumes:
       # The vault master key lives outside the database. Back it up separately: docs/backup-restore.md.
       - vault:/var/lib/probeward/vault
+      - templates:/var/lib/probeward/templates
     sysctls:
       # Sensors use unprivileged ICMP datagram sockets, which the kernel allows only for group
       # ids in this range. The image runs as gid 10001, so the range must cover it.
@@ -83,5 +87,6 @@ services:
 volumes:
   db:
   vault:
+  templates:
   caddy-data:
   caddy-config:
