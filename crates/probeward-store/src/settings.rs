@@ -16,7 +16,7 @@ pub const HEARTBEAT: &str = "heartbeat";
 pub const SMTP: &str = "smtp";
 pub const PUBLIC_URL: &str = "public_url";
 
-/// Where and how often the external heartbeat is sent (PRD 4.13).
+/// Where and how often the external heartbeat is sent.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct HeartbeatSettings {
     pub url: String,

@@ -2,8 +2,7 @@
 
 All notable changes to Probeward are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
-[Semantic Versioning](https://semver.org/). The product definition and the milestones are in
-[`PRD.md`](PRD.md).
+[Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 

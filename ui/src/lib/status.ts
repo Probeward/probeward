@@ -1,7 +1,7 @@
 /**
  * Status presentation and roll-up.
  *
- * Three aspects are kept apart (PRD 4.2): health, freshness and handling. This file never merges
+ * Three aspects are kept apart: health, freshness and handling. This file never merges
  * them into one value for display. `level` exists only to order things (worst child first, the
  * roll-up of a group); it is not a fourth aspect.
  */

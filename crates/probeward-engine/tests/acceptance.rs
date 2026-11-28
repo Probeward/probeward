@@ -1,4 +1,4 @@
-//! The acceptance scenarios of PRD section 6, one test each, on a simulated clock.
+//! The acceptance scenarios in docs/acceptance.md, one test each, on a simulated clock.
 
 mod common;
 

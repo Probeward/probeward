@@ -25,7 +25,7 @@
 //!
 //! # Observation
 //!
-//! Three aspects are kept apart (PRD 4.2). *Health* (`Up`, `Warning`, `Down`) comes only from a
+//! Three aspects are kept apart. *Health* (`Up`, `Warning`, `Down`) comes only from a
 //! successful poll: the worst of every channel's limit evaluation and the sensor's own verdict.
 //! *Freshness* is `Fresh` after a successful poll, `CollectionFailure` after a failed one (the
 //! last good sample stays available with its time), and `Unknown` with an [`UnknownReason`]:
@@ -135,7 +135,7 @@
 //! and pages. Simulate Error is refused for a paused sensor, a sensor whose probe is not
 //! reporting, or a sensor with a real incident open.
 //!
-//! # Scheduling (PRD 4.12)
+//! # Scheduling
 //!
 //! Each sensor's offset within its interval is a fixed hash of its id ([`poll_offset_ms`]), so
 //! it is stable across restarts and evenly spread. Regular polls fall on the grid

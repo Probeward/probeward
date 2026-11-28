@@ -1,4 +1,4 @@
-//! The versioned webhook payload (PRD 4.5), `schema_version` 1.
+//! The versioned webhook payload, `schema_version` 1.
 //!
 //! [`build`] turns an engine [`NotificationEvent`] into a [`Payload`] and [`build_test`] makes
 //! the payload of a test notification. Both are pure: everything the engine does not know

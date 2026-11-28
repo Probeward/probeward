@@ -1,7 +1,8 @@
 # Acceptance: what is tested, and where
 
-This maps the acceptance scenarios and pilot exercises in `PRD.md` section 6 to the tests that check them, and
-lists honestly what no test covers. Test names are given as `file` and function or test title.
+These are the acceptance scenarios, the source of truth for what must happen when a sensor fails and
+recovers, with the tests that check them and an honest list of what no test covers. A change to alerting
+behaviour arrives with its scenario test. Test names are given as `file` and function or test title.
 
 Three layers do the checking:
 

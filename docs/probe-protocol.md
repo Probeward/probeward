@@ -9,7 +9,7 @@ The probe opens one TCP connection to the core's probe listener (`PROBEWARD_PROB
 over it (rustls, no other versions), and then a WebSocket. Messages are JSON text frames, one message per
 frame. Binary frames carry only the chunks of an update file.
 
-An earlier draft of the PRD named gRPC. A WebSocket was chosen instead, and the PRD now says so, because:
+gRPC was considered. A WebSocket was chosen instead, because:
 
 - The traffic is a long-lived, two-way session in which either side speaks first (the core pushes polls,
   assignments and acknowledgements; the probe pushes results and replays). A WebSocket is exactly that,

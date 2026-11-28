@@ -1,4 +1,4 @@
-//! Scenario tests for remote probes (PRD section 7, probe continuity): a lost connection, replay
+//! Scenario tests for remote probes: a lost connection, replay
 //! of buffered samples, reconciling from fresh scans, and polls a probe could not carry out.
 
 mod common;

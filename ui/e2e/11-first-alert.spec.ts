@@ -12,7 +12,7 @@ import {
   validate,
 } from './runtime'
 
-// PRD acceptance: a real failure pages exactly once, an acknowledgement records who and why,
+// Acceptance: a real failure pages exactly once, an acknowledgement records who and why,
 // and recovery closes the incident with exactly one recovery message. Builds on 10-onboarding.
 test.describe.configure({ mode: 'serial' })
 

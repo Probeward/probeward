@@ -1,5 +1,5 @@
 /**
- * Presentation of inherited settings (PRD 4.1): every field shows its effective value and where
+ * Presentation of inherited settings: every field shows its effective value and where
  * the value comes from, and a field can be overridden or cleared back to the inherited value.
  */
 import type { EffectiveSettings, NodeRef, NodeSettings, Source } from '@/api/types'
