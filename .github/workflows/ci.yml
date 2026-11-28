@@ -35,6 +35,12 @@ jobs:
           --health-interval 2s
           --health-timeout 2s
           --health-retries 30
+      # The email tests deliver through it and read the messages back, on the dev stack's ports.
+      mailpit:
+        image: axllent/mailpit:v1.33
+        ports:
+          - 127.0.0.1:54325:1025
+          - 127.0.0.1:54326:8025
     env:
       PROBEWARD_TEST_DATABASE_URL: postgres://probeward:probeward@127.0.0.1:5432/probeward
     steps:
