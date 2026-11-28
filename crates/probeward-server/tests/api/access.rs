@@ -533,6 +533,100 @@ async fn credentials_stay_on_their_targets() -> R {
     Ok(())
 }
 
+/// Sensors put the host name into the URL and connect to the stored address. A host name that
+/// is an address in any spelling, or carries user information, would send an inherited
+/// credential to a place the ranges never checked, so it is refused as a field error.
+#[tokio::test]
+async fn a_host_name_cannot_aim_a_credential_off_its_target() -> R {
+    let app = App::new().await;
+    let mut admin = app.admin().await;
+    let probe = app.local_probe().await;
+    let a = group(&mut admin, probe.clone(), "Granted").await;
+    let ranged = id(&post_ok(
+        &mut admin,
+        "/api/v1/credentials",
+        json!({"name": "lab api", "credential": {"kind": "secret", "value": "host-name-test-secret"},
+               "allowed_ranges": ["192.0.2.0/24"]}),
+    )
+    .await);
+    let g = admin.get(&format!("/api/v1/groups/{a}")).await;
+    expect!(
+        admin
+            .patch(
+                &format!("/api/v1/nodes/group/{a}/settings"),
+                json!({"version": ver(&g.json), "settings": {"secret_credential": ranged}})
+            )
+            .await,
+        StatusCode::OK
+    );
+    let (uid, mut op) = branch_user(&app, &mut admin, "oscar").await;
+    grant(&mut admin, &uid, "group", &a, "operator").await;
+    let parent = json!({"type": "group", "id": a});
+    let r = op
+        .post(
+            "/api/v1/devices",
+            json!({"parent": parent, "name": "lab-1", "address": "192.0.2.20", "hostname": "lab-1.example.org"}),
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::CREATED, "{}", r.text);
+    let dev = id(&r.json);
+
+    let bad = [
+        "203.0.113.66",
+        "x@203.0.113.66",
+        "user:pw@203.0.113.66",
+        "3405803842",
+        "0xcb007142",
+        "203.0.113.066",
+        "2001:db8::66",
+        "[2001:db8::66]",
+        "lab-1.example.org:8443",
+        "lab-1.example.org/x",
+        "lab 1.example.org",
+    ];
+    for h in bad {
+        let d = op.get(&format!("/api/v1/devices/{dev}")).await;
+        let r = op
+            .patch(
+                &format!("/api/v1/devices/{dev}"),
+                json!({"version": ver(&d.json), "hostname": h}),
+            )
+            .await;
+        assert_eq!(r.status, StatusCode::BAD_REQUEST, "{h}: {}", r.text);
+        assert_eq!(r.json["error"]["fields"][0]["field"], "hostname", "{h}");
+        assert!(!r.text.contains("host-name-test-secret"));
+        let r = op
+            .post(
+                "/api/v1/devices",
+                json!({"parent": parent, "name": "other", "address": "192.0.2.21", "hostname": h}),
+            )
+            .await;
+        assert_eq!(r.status, StatusCode::BAD_REQUEST, "{h}: {}", r.text);
+        assert_eq!(r.json["error"]["fields"][0]["field"], "hostname", "{h}");
+    }
+    let d = op.get(&format!("/api/v1/devices/{dev}")).await;
+    assert_eq!(d.json["device"]["hostname"], "lab-1.example.org");
+
+    // A plain name is still fine, surrounding blanks are dropped and a blank one clears it.
+    let r = op
+        .patch(
+            &format!("/api/v1/devices/{dev}"),
+            json!({"version": ver(&d.json), "hostname": " lab-2.example.org "}),
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.text);
+    assert_eq!(r.json["hostname"], "lab-2.example.org");
+    let r = op
+        .patch(
+            &format!("/api/v1/devices/{dev}"),
+            json!({"version": ver(&r.json), "hostname": ""}),
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.text);
+    assert!(r.json["hostname"].is_null(), "{}", r.text);
+    Ok(())
+}
+
 #[tokio::test]
 async fn scoped_tokens_stay_within_their_owners_current_rights() -> R {
     let app = App::new().await;

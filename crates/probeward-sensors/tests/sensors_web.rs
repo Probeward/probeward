@@ -728,3 +728,86 @@ fn rest_json_validation() {
         assert!(r.validate("rest_json", &bad).is_err(), "{bad}");
     }
 }
+
+// ------------------------------------------------------------------------------- Host names
+
+/// A host name that is not a plain DNS name could aim the URL, and with it the credential, at
+/// somewhere other than the stored address that the reach rules check. A device saved before
+/// host names were checked fails its poll as misconfigured and nothing is sent.
+#[tokio::test]
+async fn web_sensors_send_nothing_when_the_host_name_could_name_another_address() {
+    let sensors = [
+        (
+            "http_content",
+            json!({"path": "/health", "auth": {"type": "bearer"}}),
+        ),
+        (
+            "prometheus",
+            json!({"port": 9100, "select": [{"key": "load", "metric": "node_load1"}], "auth": {"type": "bearer"}}),
+        ),
+        (
+            "rest_json",
+            json!({"path": "/api/status", "channels": [{"key": "s", "path": "status"}], "auth": {"type": "bearer"}}),
+        ),
+        ("redfish", json!({})),
+        ("proxmox_node", json!({"node": "pve"})),
+        ("http_status", json!({"path": "/health"})),
+    ];
+    for hostname in [
+        "203.0.113.66",
+        "x@203.0.113.66",
+        "user:pw@203.0.113.66",
+        "3405803842",
+        "0xcb007142",
+        "[2001:db8::66]",
+        "attacker.example:8443",
+        "attacker.example/x#",
+        "attacker.example\\x",
+    ] {
+        for (kind, p) in &sensors {
+            let f = Fakes::new();
+            let secret = match *kind {
+                "proxmox_node" => secret("root@pam!probeward=00000000-0000-0000-0000-000000000000"),
+                "redfish" => secret("admin:pw"),
+                _ => secret("tok"),
+            };
+            let mut ctx = f.ctx(Some(secret), at(0));
+            ctx.target.hostname = Some(hostname.into());
+            let out = build(kind, p.clone()).poll(&ctx, None).await;
+            let (k, m) = failure(&out);
+            assert_eq!(k, FailureKind::Config, "{kind} {hostname}: {m}");
+            assert!(m.contains("host name"), "{kind} {hostname}: {m}");
+            assert!(
+                !m.contains(hostname),
+                "{kind}: the message repeats {hostname}"
+            );
+            assert!(
+                f.web.requests().is_empty(),
+                "{kind} {hostname} sent a request"
+            );
+            assert!(
+                f.http.seen.lock().expect("lock").is_empty(),
+                "{kind} {hostname} sent a request"
+            );
+        }
+    }
+}
+
+#[tokio::test]
+async fn a_plain_host_name_is_still_used_in_the_url_and_pinned_to_the_address() {
+    let mut f = Fakes::new();
+    f.web = Arc::new(FakeWeb::default().ok("https://web1.example.org:443/health", "fine"));
+    let mut ctx = f.ctx(Some(secret("tok")), at(0));
+    ctx.target.hostname = Some("web1.example.org".into());
+    let out = build(
+        "http_content",
+        json!({"path": "/health", "auth": {"type": "bearer"}}),
+    )
+    .poll(&ctx, None)
+    .await;
+    assert_eq!(verdict(&out), None, "{}", message(&out));
+    assert_eq!(
+        f.web.requests()[0].connect_addr,
+        Some("192.0.2.10:443".parse().expect("addr"))
+    );
+}

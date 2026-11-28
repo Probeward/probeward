@@ -143,8 +143,15 @@ under a group that inherits the domain's SSH password, would hand that password 
 poll.
 
 Every sensor polls its device's address (web sensors take a path, not a host), so a credential
-reaches exactly the addresses of the devices below the node it is set on. The rule is therefore
-about addresses:
+reaches exactly the addresses of the devices below the node it is set on. A device's host name
+only names the device to the server it reaches (the HTTP `Host`, the TLS server name, the Kerberos
+service): the connection still goes to the stored address. For that reason a host name must be a
+plain DNS name, letters, digits, hyphens and dots. An IP address in any spelling a URL accepts
+(`203.0.113.5`, `3405803781`, `0xcb007105`, IPv6), a user name (`x@...`), a port, a path or any
+other character is refused when the device is saved or imported, and a stored host name that
+breaks the rule fails the poll as a configuration error without sending anything. The web clients
+also refuse any request whose URL could connect elsewhere than the stored address. The rule is
+therefore about addresses:
 
 1. Only root admins set, change or clear the credential fields of node settings.
 2. A user without `administer` may create a device, change a device's address, or move a device

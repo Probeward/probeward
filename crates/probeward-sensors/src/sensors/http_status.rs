@@ -1,4 +1,4 @@
-use super::web_common::validate_fingerprint;
+use super::web_common::{host_for_url, validate_fingerprint};
 use crate::proto::http::{HttpMethod, HttpRequest};
 use crate::registry::{CredentialRequirement, KindSpec, ParamError};
 use crate::sensor::{PollContext, PollOutput, Sensor, ms};
@@ -7,7 +7,6 @@ use probeward_model::{ChannelValue, Health};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::net::IpAddr;
 use std::ops::RangeInclusive;
 use std::time::Duration;
 
@@ -171,14 +170,6 @@ impl KindSpec for HttpStatus {
 
 struct HttpStatusSensor(HttpStatusParams);
 
-fn host_for_url(ip: IpAddr, hostname: Option<&str>) -> String {
-    match (hostname, ip) {
-        (Some(h), _) if !h.is_empty() => h.to_owned(),
-        (_, IpAddr::V6(v6)) => format!("[{v6}]"),
-        (_, ip) => ip.to_string(),
-    }
-}
-
 #[async_trait]
 impl Sensor for HttpStatusSensor {
     async fn poll(&self, ctx: &PollContext, previous: Option<Value>) -> PollOutput {
@@ -189,7 +180,10 @@ impl Sensor for HttpStatusSensor {
             .filter_map(|s| parse_status_spec(s))
             .collect();
         let port = p.port.unwrap_or_else(|| p.scheme.default_port());
-        let host = host_for_url(ctx.target.address, ctx.target.hostname.as_deref());
+        let host = match host_for_url(ctx.target.address, ctx.target.hostname.as_deref()) {
+            Ok(h) => h,
+            Err(e) => return PollOutput::from_error(e, previous),
+        };
         let first_url = format!("{}://{host}:{port}{}", p.scheme.as_str(), p.path);
         let origin_host = match url::Url::parse(&first_url) {
             Ok(u) => u.host_str().unwrap_or_default().to_ascii_lowercase(),

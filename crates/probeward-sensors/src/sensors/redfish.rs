@@ -114,12 +114,12 @@ fn split_login(secret: &str) -> Result<(&str, &str), ProtoError> {
 }
 
 impl<'a> Session<'a> {
-    fn req(&self, method: WebMethod, path: &str) -> WebRequest {
+    fn req(&self, method: WebMethod, path: &str) -> Result<WebRequest, ProtoError> {
         let left = self
             .deadline
             .saturating_duration_since(tokio::time::Instant::now())
             .max(Duration::from_millis(100));
-        let mut r = request_for(self.ctx, self.p.scheme, self.p.port, path, left, MAX_BODY);
+        let mut r = request_for(self.ctx, self.p.scheme, self.p.port, path, left, MAX_BODY)?;
         r.method = method;
         apply_tls(&mut r, self.p.verify_tls, &self.p.tls_fingerprint);
         r.headers = vec![
@@ -127,7 +127,7 @@ impl<'a> Session<'a> {
             ("Accept".into(), "application/json".into()),
             ("OData-Version".into(), "4.0".into()),
         ];
-        r
+        Ok(r)
     }
 
     async fn get(&self, path: &str) -> Result<(Value, WebResponse), ProtoError> {
@@ -135,7 +135,7 @@ impl<'a> Session<'a> {
             .ctx
             .clients
             .web
-            .request(&self.req(WebMethod::Get, path))
+            .request(&self.req(WebMethod::Get, path)?)
             .await?;
         check(&resp, path)?;
         let v = serde_json::from_slice(&resp.body)
@@ -149,7 +149,7 @@ impl<'a> Session<'a> {
             .ctx
             .clients
             .web
-            .request(&self.req(WebMethod::Get, path))
+            .request(&self.req(WebMethod::Get, path)?)
             .await?;
         if resp.status == 404 {
             return Ok(None);
@@ -287,7 +287,11 @@ impl Sensor for RedfishSensor {
             deadline,
         };
         if p.auth == RedfishAuth::Session {
-            let mut req = session.req(WebMethod::Post, "/redfish/v1/SessionService/Sessions");
+            let mut req = match session.req(WebMethod::Post, "/redfish/v1/SessionService/Sessions")
+            {
+                Ok(r) => r,
+                Err(e) => return PollOutput::from_error(e, previous),
+            };
             req.headers.retain(|(k, _)| k != "Authorization");
             req.json_body = Some(json!({"UserName": user, "Password": password}).to_string());
             let resp = match ctx.clients.web.request(&req).await {
@@ -318,8 +322,9 @@ impl Sensor for RedfishSensor {
         let result = collect(&session, p.components).await;
         if let Some(path) = session.logout.clone() {
             // Leave no session behind on the controller; a failure here changes nothing.
-            let req = session.req(WebMethod::Delete, &path);
-            let _ = ctx.clients.web.request(&req).await;
+            if let Ok(req) = session.req(WebMethod::Delete, &path) {
+                let _ = ctx.clients.web.request(&req).await;
+            }
         }
         let f = match result {
             Ok(f) => f,

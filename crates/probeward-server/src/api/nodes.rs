@@ -360,6 +360,18 @@ fn parse_address(field: &str, s: &str) -> Result<IpAddr, FieldError> {
         .map_err(|_| FieldError::new(field, "must be an IPv4 or IPv6 address"))
 }
 
+/// A device host name as entered: blank means none. Anything else must be a plain DNS name,
+/// because sensors put it into URLs and protocol targets, and it must not be able to send a
+/// credential anywhere but the stored address the reach rules check.
+pub fn parse_hostname(field: &str, s: Option<&str>) -> Result<Option<String>, FieldError> {
+    let Some(h) = s.map(str::trim).filter(|h| !h.is_empty()) else {
+        return Ok(None);
+    };
+    probeward_model::check_hostname(h)
+        .map(|()| Some(h.to_owned()))
+        .map_err(|why| FieldError::new(field, why))
+}
+
 fn fail(errors: Vec<FieldError>) -> ApiResult<()> {
     if errors.is_empty() {
         Ok(())
@@ -1014,7 +1026,10 @@ pub async fn create_device(
     let address = parse_address("address", &body.address)
         .map_err(|f| errors.push(f))
         .ok();
-    let (Some(name), Some(address)) = (name, address) else {
+    let hostname = parse_hostname("hostname", body.hostname.as_deref())
+        .map_err(|f| errors.push(f))
+        .ok();
+    let (Some(name), Some(address), Some(hostname)) = (name, address, hostname) else {
         return Err(ApiError::validation(errors));
     };
     let az = ctx.authz()?;
@@ -1029,7 +1044,7 @@ pub async fn create_device(
         let probe = probe_of_parent_row(&state, d.parent).await?;
         check_transport(&state, probe, d.windows_transport).await?;
     }
-    d.hostname = body.hostname.filter(|h| !h.trim().is_empty());
+    d.hostname = hostname;
     d.protocol = body.protocol.filter(|h| !h.trim().is_empty());
     d.settings = settings;
     d.position = body.position.unwrap_or(0);
@@ -1100,10 +1115,13 @@ pub async fn update_device(
             Err(f) => errors.push(f),
         }
     }
-    fail(errors)?;
-    if let Some(h) = body.hostname {
-        u.hostname = h.filter(|h| !h.trim().is_empty());
+    if let Some(h) = &body.hostname {
+        match parse_hostname("hostname", h.as_deref()) {
+            Ok(h) => u.hostname = h,
+            Err(f) => errors.push(f),
+        }
     }
+    fail(errors)?;
     if let Some(p) = body.protocol {
         u.protocol = p.filter(|p| !p.trim().is_empty());
     }

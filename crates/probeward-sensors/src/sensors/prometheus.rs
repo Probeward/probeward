@@ -493,14 +493,17 @@ impl Sensor for PrometheusSensor {
             Ok(a) => a,
             Err(e) => return PollOutput::from_error(e, previous),
         };
-        let mut req = request_for(
+        let mut req = match request_for(
             ctx,
             p.scheme,
             p.port,
             &p.path,
             step_timeout(ctx),
             p.max_body_bytes as usize,
-        );
+        ) {
+            Ok(r) => r,
+            Err(e) => return PollOutput::from_error(e, previous),
+        };
         apply_tls(&mut req, p.verify_tls, &p.tls_fingerprint);
         req.headers = header_pairs(&p.headers);
         req.headers.push((

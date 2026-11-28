@@ -245,11 +245,22 @@ pub(crate) fn auth_header(
     }))
 }
 
-pub(crate) fn host_for_url(ip: IpAddr, hostname: Option<&str>) -> String {
+/// The host part of a URL aimed at the device: its host name when it has one, else its address.
+///
+/// A stored host name that is not a plain DNS name fails the poll. It could have been saved
+/// before the rule existed, and in a URL it could name another place than the stored address
+/// the credential is allowed to reach.
+pub(crate) fn host_for_url(ip: IpAddr, hostname: Option<&str>) -> Result<String, ProtoError> {
     match (hostname, ip) {
-        (Some(h), _) if !h.is_empty() => h.to_owned(),
-        (_, IpAddr::V6(v6)) => format!("[{v6}]"),
-        (_, ip) => ip.to_string(),
+        (Some(h), _) if !h.is_empty() => match probeward_model::check_hostname(h) {
+            Ok(()) => Ok(h.to_owned()),
+            // The value is not repeated: a mistyped one may hold a password, as in `user:pw@host`.
+            Err(why) => Err(ProtoError::config(format!(
+                "the device's host name {why}; nothing was sent, correct it in the device settings"
+            ))),
+        },
+        (_, IpAddr::V6(v6)) => Ok(format!("[{v6}]")),
+        (_, ip) => Ok(ip.to_string()),
     }
 }
 
@@ -262,16 +273,29 @@ pub(crate) fn request_for(
     path: &str,
     timeout: Duration,
     max_body: usize,
-) -> WebRequest {
+) -> Result<WebRequest, ProtoError> {
     let port = port.unwrap_or_else(|| scheme.default_port());
-    let host = host_for_url(ctx.target.address, ctx.target.hostname.as_deref());
+    pinned_get(&ctx.target, scheme, port, path, timeout, max_body)
+}
+
+/// [`request_for`] without a poll context: what discovery uses, with the address it is looking
+/// at.
+pub(crate) fn pinned_get(
+    target: &probeward_model::PollTarget,
+    scheme: Scheme,
+    port: u16,
+    path: &str,
+    timeout: Duration,
+    max_body: usize,
+) -> Result<WebRequest, ProtoError> {
+    let host = host_for_url(target.address, target.hostname.as_deref())?;
     let mut req = WebRequest::get(
         format!("{}://{host}:{port}{path}", scheme.as_str()),
         timeout,
         max_body,
     );
-    req.connect_addr = Some(ctx.socket(port));
-    req
+    req.connect_addr = Some(std::net::SocketAddr::new(target.address, port));
+    Ok(req)
 }
 
 /// Send the request, and turn a refusal of the credential into an authentication failure.
@@ -304,6 +328,36 @@ pub(crate) fn require_ok(resp: &WebResponse, what: &str) -> Result<(), ProtoErro
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The host name rule and the URL parser must agree: whatever the rule lets through stays a
+    /// name, and so goes through the pin, never straight to an address.
+    #[test]
+    fn an_accepted_host_name_is_a_name_to_the_url_parser() {
+        let ip: IpAddr = "192.0.2.10".parse().expect("ip");
+        for name in [
+            "pve1",
+            "pve1.lab.example.org",
+            "pve1.lab.example.org.",
+            "WIN_SRV01.corp.example",
+            "0xhost.example",
+            "1host.example",
+            "xn--bcher-kva.example",
+        ] {
+            let host = host_for_url(ip, Some(name)).expect(name);
+            let url = url::Url::parse(&format!("https://{host}:443/")).expect(name);
+            assert!(
+                matches!(url.host(), Some(url::Host::Domain(_))),
+                "{name}: {:?}",
+                url.host()
+            );
+            assert_eq!(url.username(), "", "{name}");
+            assert_eq!(url.port_or_known_default(), Some(443), "{name}");
+        }
+        for name in ["203.0.113.66", "x@203.0.113.66", "0xcb007142", "[::1]"] {
+            let e = host_for_url(ip, Some(name)).expect_err(name);
+            assert_eq!(e.kind, probeward_model::FailureKind::Config);
+        }
+    }
 
     #[test]
     fn base64_matches_the_standard_vectors() {

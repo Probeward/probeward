@@ -58,6 +58,41 @@ fn error_chain(e: &dyn std::error::Error) -> String {
     s
 }
 
+/// Checks that a request pinned to `addr` can only connect there, and returns the name to
+/// point at it when the URL's host is a name.
+///
+/// The pin overrides name resolution only: the client connects straight to a host that is an IP
+/// address, so a URL host that is another address would bypass it. A credential must reach the
+/// stored address, which is what the reach rules check, and nowhere else.
+pub(crate) fn pinned_name(
+    url: &reqwest::Url,
+    addr: SocketAddr,
+) -> Result<Option<&str>, ProtoError> {
+    if !url.username().is_empty() || url.password().is_some() {
+        return Err(ProtoError::config(
+            "the URL carries a user name, which a request aimed at a device must not have",
+        ));
+    }
+    if url.port_or_known_default() != Some(addr.port()) {
+        return Err(ProtoError::config(format!(
+            "the URL's port does not match port {} of the device's address",
+            addr.port()
+        )));
+    }
+    let same = |ip: std::net::IpAddr| ip.to_canonical() == addr.ip().to_canonical();
+    match url.host() {
+        Some(url::Host::Domain(name)) => Ok(Some(name)),
+        Some(url::Host::Ipv4(ip)) if same(ip.into()) => Ok(None),
+        Some(url::Host::Ipv6(ip)) if same(ip.into()) => Ok(None),
+        Some(_) => Err(ProtoError::config(format!(
+            "the URL names an IP address other than the device's address {}: addresses belong \
+             in the address field, not the host name",
+            addr.ip()
+        ))),
+        None => Err(ProtoError::config("the URL has no host")),
+    }
+}
+
 #[async_trait]
 impl HttpClient for SystemHttp {
     async fn request(&self, req: &HttpRequest) -> Result<HttpResponse, ProtoError> {
@@ -78,8 +113,10 @@ impl HttpClient for SystemHttp {
             let config = super::pin::pinned_config(pin).map_err(ProtoError::internal)?;
             builder = builder.use_preconfigured_tls(config);
         }
-        if let (Some(addr), Some(host)) = (req.connect_addr, url.host_str()) {
-            builder = builder.resolve(host, addr);
+        if let Some(addr) = req.connect_addr
+            && let Some(name) = pinned_name(&url, addr)?
+        {
+            builder = builder.resolve(name, addr);
         }
         let client = builder
             .build()
