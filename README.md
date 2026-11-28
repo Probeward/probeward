@@ -1,4 +1,4 @@
-# Probeward
+# Probeward - agentless monitoring tool
 
 [![CI](https://github.com/Probeward/probeward/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Probeward/probeward/actions/workflows/ci.yml)
 [![Nightly security scan](https://github.com/Probeward/probeward/actions/workflows/nightly-security.yml/badge.svg?branch=main)](https://github.com/Probeward/probeward/actions/workflows/nightly-security.yml)
