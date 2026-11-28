@@ -24,6 +24,9 @@ use std::time::Duration;
 pub enum Behave {
     Up(f64),
     Fail(FailureKind, &'static str),
+    /// A successful poll with these channel values and message, as the real sensor of the
+    /// kind would report them.
+    Channels(&'static [(&'static str, f64)], &'static str),
 }
 
 #[derive(Default)]
@@ -97,6 +100,18 @@ impl Sensor for Scripted {
                     channels: vec![ChannelValue::new("response_time", v)],
                     verdict: None,
                     message: None,
+                    descriptors: Vec::new(),
+                },
+                state,
+            },
+            Behave::Channels(values, msg) => PollOutput {
+                outcome: PollOutcome::Ok {
+                    channels: values
+                        .iter()
+                        .map(|(k, v)| ChannelValue::new(*k, *v))
+                        .collect(),
+                    verdict: None,
+                    message: Some(msg.to_owned()),
                     descriptors: Vec::new(),
                 },
                 state,

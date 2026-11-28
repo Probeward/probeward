@@ -117,12 +117,29 @@ async fn a_pin_accepts_an_expired_certificate() {
     // Without the pin the dates are the problem.
     let (_, m) = failure(&poll("http_status", kinds(server.port, json!({}))[0].1.clone()).await);
     assert!(m.contains("expired"), "{m}");
+    // With the certificate check off, the pinned request is all there is, and it is healthy.
+    for (kind, p) in kinds(
+        server.port,
+        json!({"tls_fingerprint": fingerprint_of(&der), "check_certificate": false}),
+    ) {
+        let out = poll(kind, p).await;
+        assert_eq!(verdict(&out), None, "{kind}: {}", message(&out));
+    }
+    // With it on, the pin still accepts the connection and the request is answered, but the
+    // expiry is reported rather than hidden.
     for (kind, p) in kinds(
         server.port,
         json!({"tls_fingerprint": fingerprint_of(&der)}),
     ) {
         let out = poll(kind, p).await;
-        assert_eq!(verdict(&out), None, "{kind}: {}", message(&out));
+        assert_eq!(value(&out, "status_code"), 200.0, "{kind}");
+        assert!(value(&out, "cert_days_remaining") < 0.0, "{kind}");
+        assert_eq!(verdict(&out), Some(probeward_model::Health::Down), "{kind}");
+        assert!(
+            message(&out).contains("expired"),
+            "{kind}: {}",
+            message(&out)
+        );
     }
 }
 

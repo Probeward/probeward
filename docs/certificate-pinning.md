@@ -14,6 +14,10 @@ one, and a perfectly valid certificate from another key is refused. The TLS hand
 full, so the server has to hold the private key of the pinned certificate. `verify_tls` plays no part: a pin is
 not weakened by turning it off.
 
+The dates are not part of the decision, but they are still reported: over HTTPS the HTTP status and content
+sensors report how long the pinned certificate remains valid, so an expired pinned certificate is accepted for
+the connection and makes the sensor Down (see [certificate expiry](sensors/http-status.md#certificate-expiry)).
+
 A mismatch is a collection failure of kind `protocol`, before anything is sent, and the message shows both
 fingerprints:
 

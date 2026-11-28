@@ -449,3 +449,93 @@ async fn a_page_names_a_parameter_declared_channel_and_labels_its_state_untouche
     assert!(open[0].summary.contains("running"), "{}", open[0].summary);
     t.finish().await;
 }
+
+/// An HTTPS check reports its certificate's days on `cert_days_remaining`, which carries the
+/// certificate limits of the template (error below 7 days): a certificate about to expire makes
+/// the check Down and pages with that channel as the trigger. A plain HTTP check of the same
+/// kind reports no such channel and stays up.
+#[tokio::test]
+async fn a_certificate_about_to_expire_on_an_https_check_pages_through_its_default_limit() {
+    let mut t = Rt::new().await;
+    let g = t.group("Servers").await;
+    let hook = t.webhook("ops", "https://hooks.example/hook-1").await;
+    t.settings("group", &g, json!({"notify": [{"destination": hook}]}))
+        .await;
+    let web1 = t
+        .device(json!({"type": "group", "id": g}), "web1", "192.0.2.10")
+        .await;
+    let web2 = t
+        .device(json!({"type": "group", "id": g}), "web2", "192.0.2.11")
+        .await;
+    let https = t
+        .sensor(
+            &web1,
+            "http_status",
+            "HTTPS",
+            json!({"scheme": "https", "port": 443}),
+        )
+        .await;
+    let plain = t
+        .sensor(
+            &web2,
+            "http_status",
+            "HTTP",
+            json!({"scheme": "http", "port": 80}),
+        )
+        .await;
+    t.script.set(
+        "192.0.2.10",
+        "http_status",
+        Behave::Channels(
+            &[
+                ("status_code", 200.0),
+                ("response_ms", 40.0),
+                ("cert_days_remaining", 3.5),
+                ("chain_days_remaining", 3.5),
+            ],
+            "HTTP 200 in 40 ms; certificate for CN=web1 valid for another 3.5 days",
+        ),
+    );
+    t.script.set(
+        "192.0.2.11",
+        "http_status",
+        Behave::Channels(
+            &[("status_code", 200.0), ("response_ms", 40.0)],
+            "HTTP 200 in 40 ms",
+        ),
+    );
+    t.start().await;
+    t.advance(130).await;
+    let tr = t.transport.clone();
+    t.until("the opening page", || async {
+        tr.of_type("opened").len() == 1
+    })
+    .await;
+    let page = &tr.of_type("opened")[0];
+    assert_eq!(page.payload["sensor"]["id"], https.as_str());
+    let trigger = &page.payload["trigger"];
+    assert_eq!(trigger["type"], "limit", "{trigger}");
+    assert_eq!(
+        trigger["channel"]["key"], "cert_days_remaining",
+        "{trigger}"
+    );
+    assert_eq!(
+        trigger["channel"]["name"], "Days until the certificate expires",
+        "{trigger}"
+    );
+    assert_eq!(trigger["channel"]["unit"], "days", "{trigger}");
+    assert_eq!(trigger["bound"], "error_min", "{trigger}");
+    assert_eq!(trigger["limit"], 7.0, "{trigger}");
+    assert_eq!(trigger["health"], "down", "{trigger}");
+    let status = t.status(&https).await;
+    assert_eq!(status["health"], "down", "{status}");
+    assert_eq!(
+        status["message"], "HTTP 200 in 40 ms; certificate for CN=web1 valid for another 3.5 days",
+        "{status}"
+    );
+    let status = t.status(&plain).await;
+    assert_eq!(status["health"], "up", "{status}");
+    t.advance(300).await;
+    assert_eq!(tr.of_type("opened").len(), 1, "the plain check never pages");
+    t.finish().await;
+}

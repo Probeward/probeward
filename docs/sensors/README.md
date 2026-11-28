@@ -10,9 +10,9 @@ the target, and what its failures mean. The pages follow the sensor's code and i
 | [`ping`](ping.md) | ICMP round-trip time and packet loss | none | 60 s |
 | [`tcp_port`](tcp-port.md) | TCP connect time, optional greeting check | none | 60 s |
 | [`dns`](dns.md) | DNS lookup: response time, answers, expected values | none | 60 s |
-| [`http_status`](http-status.md) | HTTP status code and response time | none | 60 s |
-| [`http_content`](http-content.md) | HTTP(S) status and body content check | optional secret | 60 s |
-| [`tls_cert`](tls-cert.md) | Days until a TLS certificate expires | none | 3600 s |
+| [`http_status`](http-status.md) | HTTP status code and response time; certificate expiry over HTTPS | none | 60 s |
+| [`http_content`](http-content.md) | HTTP(S) status and body content check; certificate expiry over HTTPS | optional secret | 60 s |
+| [`tls_cert`](tls-cert.md) | Days until a TLS certificate expires, on any TLS port | none | 3600 s |
 | [`snmp_interface`](snmp-interface.md) | Traffic, errors, discards and status of one interface | SNMP | 60 s |
 | [`snmp_cpu`](snmp-cpu.md) | Processor load | SNMP | 60 s |
 | [`snmp_memory`](snmp-memory.md) | Physical memory use | SNMP | 60 s |

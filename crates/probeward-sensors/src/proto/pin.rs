@@ -125,13 +125,21 @@ pub(crate) fn pinned_config(pin: &str) -> Result<ClientConfig, String> {
         .with_safe_default_protocol_versions()
         .map_err(|e| format!("TLS setup: {e}"))?
         .dangerous()
-        .with_custom_certificate_verifier(Arc::new(Pinned {
-            provider,
-            pin: pin.to_owned(),
-        }))
+        .with_custom_certificate_verifier(pinned_verifier(provider, pin))
         .with_no_client_auth();
     config.alpn_protocols = vec![b"http/1.1".to_vec()];
     Ok(config)
+}
+
+/// The verifier behind [`pinned_config`], for configurations that wrap it.
+pub(crate) fn pinned_verifier(
+    provider: Arc<rustls::crypto::CryptoProvider>,
+    pin: &str,
+) -> Arc<dyn ServerCertVerifier> {
+    Arc::new(Pinned {
+        provider,
+        pin: pin.to_owned(),
+    })
 }
 
 /// The fingerprint of the certificate a server presents, read without trusting it. `None` when

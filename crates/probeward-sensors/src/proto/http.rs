@@ -22,6 +22,8 @@ pub struct HttpRequest {
     pub timeout: Duration,
     /// Read the whole body and report its size. Otherwise the body is not read.
     pub count_body: bool,
+    /// Keep the certificates an HTTPS server presents, in [`HttpResponse::peer_certificates`].
+    pub read_certificates: bool,
 }
 
 #[derive(Clone, PartialEq, Eq, Debug)]
@@ -32,6 +34,9 @@ pub struct HttpResponse {
     /// Time from sending the request to the end of the response (headers only when the
     /// body was not read).
     pub elapsed: Duration,
+    /// The certificates the server presented on this connection, leaf first, DER encoded.
+    /// Empty unless [`HttpRequest::read_certificates`] was set and the URL is HTTPS.
+    pub peer_certificates: Vec<Vec<u8>>,
 }
 
 #[async_trait]
@@ -102,17 +107,20 @@ impl HttpClient for SystemHttp {
 
         let url = reqwest::Url::parse(&req.url)
             .map_err(|e| ProtoError::config(format!("invalid URL {:?}: {e}", req.url)))?;
-        let mut builder = reqwest::Client::builder()
+        let builder = reqwest::Client::builder()
             .redirect(reqwest::redirect::Policy::none())
             .no_proxy()
             .timeout(req.timeout)
             .connect_timeout(req.timeout)
             .user_agent("Probeward")
             .danger_accept_invalid_certs(!req.verify_tls);
-        if let Some(pin) = &req.tls_fingerprint {
-            let config = super::pin::pinned_config(pin).map_err(ProtoError::internal)?;
-            builder = builder.use_preconfigured_tls(config);
-        }
+        let (mut builder, certificates) = with_tls(
+            builder,
+            &url,
+            req.verify_tls,
+            req.tls_fingerprint.as_deref(),
+            req.read_certificates,
+        )?;
         if let Some(addr) = req.connect_addr
             && let Some(name) = pinned_name(&url, addr)?
         {
@@ -172,7 +180,33 @@ impl HttpClient for SystemHttp {
             location,
             body_bytes,
             elapsed: started.elapsed(),
+            peer_certificates: certificates.map(|c| c.take()).unwrap_or_default(),
         })
+    }
+}
+
+/// Put the certificate rules on a client: the pin when there is one, else `verify_tls` as the
+/// builder already has it. When the certificates are wanted and the URL is HTTPS, the TLS
+/// configuration is one that keeps them, and the slot they land in is returned.
+pub(crate) fn with_tls(
+    builder: reqwest::ClientBuilder,
+    url: &reqwest::Url,
+    verify_tls: bool,
+    pin: Option<&str>,
+    read_certificates: bool,
+) -> Result<(reqwest::ClientBuilder, Option<super::tls::ChainSlot>), ProtoError> {
+    if read_certificates && url.scheme() == "https" {
+        let slot = super::tls::ChainSlot::default();
+        let config = super::tls::capturing_config(verify_tls, pin, slot.clone())
+            .map_err(ProtoError::internal)?;
+        return Ok((builder.use_preconfigured_tls(config), Some(slot)));
+    }
+    match pin {
+        Some(pin) => {
+            let config = super::pin::pinned_config(pin).map_err(ProtoError::internal)?;
+            Ok((builder.use_preconfigured_tls(config), None))
+        }
+        None => Ok((builder, None)),
     }
 }
 

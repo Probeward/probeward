@@ -1,4 +1,4 @@
-use super::web_common::{host_for_url, validate_fingerprint};
+use super::web_common::{certificate_check, host_for_url, validate_fingerprint};
 use crate::proto::http::{HttpMethod, HttpRequest};
 use crate::registry::{CredentialRequirement, KindSpec, ParamError};
 use crate::sensor::{PollContext, PollOutput, Sensor, ms};
@@ -95,6 +95,12 @@ pub struct HttpStatusParams {
     /// Also report the size of the response body. Reads the whole body.
     #[serde(default)]
     pub measure_body_size: bool,
+    /// With `https`, also report how many days the server's certificate, and the earliest
+    /// certificate in the chain it sent, remain valid (`cert_days_remaining`,
+    /// `chain_days_remaining`). They are read from the connection of the first request, the
+    /// one to the device, also when `verify_tls` is off or a pin is set. Ignored with `http`.
+    #[serde(default = "default_true")]
+    pub check_certificate: bool,
 }
 
 pub struct HttpStatus;
@@ -200,6 +206,8 @@ impl Sensor for HttpStatusSensor {
         let mut url = first_url;
         let mut total = Duration::ZERO;
         let mut hops = 0u8;
+        let read_certificates = p.check_certificate && p.scheme == Scheme::Https;
+        let mut certificate = None;
         loop {
             let remaining = deadline.saturating_duration_since(tokio::time::Instant::now());
             if remaining.is_zero() {
@@ -236,12 +244,21 @@ impl Sensor for HttpStatusSensor {
                 ),
                 timeout: remaining,
                 count_body: p.measure_body_size,
+                // The first request is the one aimed at the device; a redirect may lead to
+                // another host, whose certificate is not this device's to report.
+                read_certificates: read_certificates && hops == 0,
             };
             let resp = match ctx.clients.http.request(&req).await {
                 Ok(r) => r,
                 Err(e) => return PollOutput::from_error(e, previous),
             };
             total += resp.elapsed;
+            if req.read_certificates {
+                certificate = Some(certificate_check(
+                    &resp.peer_certificates,
+                    ctx.now.timestamp(),
+                ));
+            }
 
             let is_redirect = matches!(resp.status, 301 | 302 | 303 | 307 | 308);
             if is_redirect && hops < p.max_redirects {
@@ -275,7 +292,7 @@ impl Sensor for HttpStatusSensor {
                 });
             }
             let expected = ranges.iter().any(|r| r.contains(&resp.status));
-            let (verdict, message) = if expected {
+            let (mut verdict, mut message) = if expected {
                 (None, format!("HTTP {} in {:.0} ms", resp.status, ms(total)))
             } else {
                 let tail = if is_redirect {
@@ -292,6 +309,15 @@ impl Sensor for HttpStatusSensor {
                     ),
                 )
             };
+            if let Some(c) = certificate.take() {
+                channels.extend(c.channels);
+                // A healthy check says how long the certificate lasts; a failing one adds the
+                // certificate only when it is part of the problem.
+                if verdict.is_none() || c.verdict.is_some() {
+                    message = format!("{message}; {}", c.message);
+                }
+                verdict = verdict.max(c.verdict);
+            }
             return PollOutput::ok(channels, verdict, Some(message), previous);
         }
     }

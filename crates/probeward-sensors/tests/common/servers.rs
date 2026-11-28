@@ -64,17 +64,22 @@ pub async fn start_https(from_year: i32, to_year: i32) -> Server {
 pub async fn start_https_for(names: &[&str], from_year: i32, to_year: i32) -> (Server, Vec<u8>) {
     let (cert, key) = self_signed_for(names, from_year, to_year);
     let der = cert.as_ref().to_vec();
+    (start_https_with(vec![cert], key).await, der)
+}
+
+/// An HTTPS server that presents this chain, leaf first.
+pub async fn start_https_with(
+    chain: Vec<CertificateDer<'static>>,
+    key: PrivateKeyDer<'static>,
+) -> Server {
     let provider = Arc::new(rustls::crypto::ring::default_provider());
     let config = rustls::ServerConfig::builder_with_provider(provider)
         .with_safe_default_protocol_versions()
         .expect("protocol versions")
         .with_no_client_auth()
-        .with_single_cert(vec![cert], key)
+        .with_single_cert(chain, key)
         .expect("server config");
-    (
-        start(Some(tokio_rustls::TlsAcceptor::from(Arc::new(config)))).await,
-        der,
-    )
+    start(Some(tokio_rustls::TlsAcceptor::from(Arc::new(config)))).await
 }
 
 async fn start(tls: Option<tokio_rustls::TlsAcceptor>) -> Server {

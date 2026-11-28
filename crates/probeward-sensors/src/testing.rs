@@ -139,6 +139,7 @@ pub fn http_response(status: u16, ms: u64) -> HttpResponse {
         location: None,
         body_bytes: None,
         elapsed: Duration::from_millis(ms),
+        peer_certificates: Vec::new(),
     }
 }
 
@@ -636,6 +637,7 @@ pub fn web_response(status: u16, body: &str) -> WebResponse {
         body_len: body.len() as u64,
         truncated: false,
         elapsed: Duration::from_millis(12),
+        peer_certificates: Vec::new(),
     }
 }
 

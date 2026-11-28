@@ -5,11 +5,52 @@ use crate::error::ProtoError;
 use crate::proto::web::{WebClient, WebRequest, WebResponse};
 use crate::registry::ParamError;
 use crate::sensor::PollContext;
-use probeward_model::Credential;
+use probeward_model::{ChannelValue, Credential, Health};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use std::net::IpAddr;
 use std::time::Duration;
+
+/// Days until the certificate the HTTPS server answered with expires, as `days_remaining` of
+/// `tls_cert`.
+pub(crate) const CERT_DAYS: &str = "cert_days_remaining";
+/// The earliest expiry among the certificates it presented, as in `tls_cert`.
+pub(crate) const CHAIN_DAYS: &str = "chain_days_remaining";
+
+/// What the certificates of an HTTPS response say: the two channels, a verdict when a
+/// certificate is outside its dates, and a sentence for the message.
+///
+/// A chain that cannot be read leaves the channels unknown and says so, without failing the
+/// HTTP check: the request itself was answered.
+pub(crate) struct CertificateCheck {
+    pub channels: Vec<ChannelValue>,
+    pub verdict: Option<Health>,
+    pub message: String,
+}
+
+pub(crate) fn certificate_check(chain: &[Vec<u8>], now: i64) -> CertificateCheck {
+    match super::tls_cert::Expiry::read(chain, now) {
+        Ok(e) => {
+            let (verdict, message) = e.judge();
+            CertificateCheck {
+                channels: vec![
+                    ChannelValue::new(CERT_DAYS, e.leaf_days),
+                    ChannelValue::new(CHAIN_DAYS, e.chain_days),
+                ],
+                verdict,
+                message,
+            }
+        }
+        Err(why) => CertificateCheck {
+            channels: vec![
+                ChannelValue::unknown(CERT_DAYS),
+                ChannelValue::unknown(CHAIN_DAYS),
+            ],
+            verdict: None,
+            message: format!("{why}, so its expiry is unknown"),
+        },
+    }
+}
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "lowercase")]
