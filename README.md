@@ -1,6 +1,6 @@
 # Probeward
 
-Probeward is open-source **agentless** network and infrastructure monitoring tool. It keeps a
+Probeward is an open-source **agentless** network and infrastructure monitoring tool. It keeps a
 tree of probes, groups, devices and sensors whose settings inherit downwards, finds devices on a subnet
 and proposes sensors for them, and notifies you when a sensor fails and again when it recovers. It is one
 binary plus PostgreSQL 18, with its own web interface and REST API, under the AGPL, with no sensor limits
