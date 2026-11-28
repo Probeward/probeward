@@ -83,6 +83,14 @@ Milestones M2 (first public release) and M3 (broader site support). The version 
 - A Windows device only proposes service sensors for server roles, and a summary sensor covers the
   automatic services that are not running.
 
+### Security
+
+- The deb package's configure step no longer follows links in `/var/lib/probeward`, which the service
+  user owns. Code running as that user could link the vault key or its directory to a system file and
+  have the next upgrade give that file to the service user. The package now locks the vault directory
+  before it checks or creates the key, and refuses to go on when it finds a link, a key that is not a
+  regular file or one with a second hard link. See [`docs/install.md`](docs/install.md#the-vault-key).
+
 ## [0.1.0] - 2026-11-28
 
 Milestone M1, the single-site pilot. It was an internal pilot build, not a public release.
