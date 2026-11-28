@@ -1,0 +1,23 @@
+id: device.generic-linux-ssh
+version: 1
+name: Linux host (SSH)
+description: >-
+  A Linux host that accepts the SSH credential. Load and the fullness of each real disk
+  are read over SSH.
+role: primary
+priority: 40
+match:
+  all:
+    - ssh_ok: true
+    - uname_regex: "^Linux"
+protocol_chain: [ssh, icmp]
+sensors:
+  - kind: ping
+    name: Ping
+    when:
+      - icmp_reachable: true
+  - kind: ssh_load
+    name: Load
+  - kind: ssh_disk
+    name: "Disk {mount}"
+    expand: ssh_mounts

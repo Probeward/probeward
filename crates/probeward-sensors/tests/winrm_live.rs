@@ -1,0 +1,461 @@
+//! WinRM against a real Windows machine.
+//!
+//! Set `PROBEWARD_TEST_WINRM_HOST` (address, optionally `address:port`),
+//! `PROBEWARD_TEST_WINRM_USER` and `PROBEWARD_TEST_WINRM_PASSWORD` to run these. Without them
+//! each test prints one line saying so and returns. Nothing here changes the target: every
+//! request is a read-only WQL enumeration.
+//!
+//! `PROBEWARD_TEST_WQL` (and optionally `PROBEWARD_TEST_NS`) makes `record_raw` print the
+//! decrypted responses to one query, which is how the fixtures in `fixtures/winrm` were
+//! made before scrubbing.
+
+mod common;
+
+use common::{channels, failure, message};
+use probeward_model::{Credential, FailureKind, PollTarget, WindowsAuth};
+use probeward_sensors::discovery::{DiscoveryCredential, DiscoveryRequest, fingerprint, propose};
+use probeward_sensors::proto::Clients;
+use probeward_sensors::proto::winrm::{self, WinrmClient, WinrmTarget, WqlQuery};
+use probeward_sensors::templates::Templates;
+use probeward_sensors::{PollContext, PollOutput, Registry};
+use serde_json::{Value, json};
+use std::net::SocketAddr;
+use std::time::Duration;
+
+struct Live {
+    addr: SocketAddr,
+    user: String,
+    password: String,
+}
+
+fn live(test: &str) -> Option<Live> {
+    let host = std::env::var("PROBEWARD_TEST_WINRM_HOST").ok();
+    let user = std::env::var("PROBEWARD_TEST_WINRM_USER").ok();
+    let password = std::env::var("PROBEWARD_TEST_WINRM_PASSWORD").ok();
+    let (Some(host), Some(user), Some(password)) = (host, user, password) else {
+        println!(
+            "{test}: PROBEWARD_TEST_WINRM_HOST/USER/PASSWORD not set, live WinRM test not run"
+        );
+        return None;
+    };
+    let addr = host
+        .parse::<SocketAddr>()
+        .or_else(|_| format!("{host}:5985").parse::<SocketAddr>())
+        .expect("PROBEWARD_TEST_WINRM_HOST must be an IP address, optionally with a port");
+    Some(Live {
+        addr,
+        user,
+        password,
+    })
+}
+
+fn credential(l: &Live, password: &str) -> Credential {
+    Credential::Windows {
+        username: l.user.clone(),
+        password: password.to_owned(),
+        domain: None,
+        realm: None,
+        kdc: None,
+        auth: WindowsAuth::Negotiate,
+        tls_accept_self_signed: false,
+    }
+}
+
+fn target(l: &Live) -> WinrmTarget {
+    WinrmTarget {
+        addr: l.addr,
+        host: None,
+        https: false,
+        accept_self_signed: false,
+        credential: credential(l, &l.password),
+        timeout: Duration::from_secs(20),
+    }
+}
+
+fn id(n: u128) -> probeward_model::CredentialId {
+    format!("00000000-0000-0000-0000-{n:012}")
+        .parse()
+        .expect("valid uuid")
+}
+
+fn ctx(l: &Live, credential: Credential) -> PollContext {
+    PollContext {
+        target: PollTarget {
+            address: l.addr.ip(),
+            hostname: None,
+        },
+        credential: Some(credential),
+        timeout: Duration::from_secs(30),
+        now: chrono::Utc::now(),
+        clients: Clients::system(),
+    }
+}
+
+async fn poll(l: &Live, kind: &str, mut params: Value, previous: Option<Value>) -> PollOutput {
+    if l.addr.port() != 5985 {
+        params["port"] = json!(l.addr.port());
+    }
+    let sensor = Registry::new()
+        .build(kind, &params)
+        .unwrap_or_else(|e| panic!("{e}"));
+    sensor
+        .poll(&ctx(l, credential(l, &l.password)), previous)
+        .await
+}
+
+fn ok(kind: &str, out: &PollOutput) {
+    assert!(out.outcome.is_ok(), "{kind}: {:?}", out.outcome);
+    common::assert_channels_declared(kind, out);
+    println!("{kind}: {} {:?}", message(out), channels(out));
+}
+
+fn value(out: &PollOutput, key: &str) -> f64 {
+    common::value(out, key)
+}
+
+#[tokio::test]
+async fn every_windows_sensor_polls_through_the_registry() {
+    let Some(l) = live("every_windows_sensor_polls_through_the_registry") else {
+        return;
+    };
+
+    let first = poll(&l, "win_cpu", json!({"per_core": true}), None).await;
+    ok("win_cpu", &first);
+    assert!(common::is_unknown(&first, "cpu_pct"));
+    tokio::time::sleep(Duration::from_secs(2)).await;
+    let second = poll(
+        &l,
+        "win_cpu",
+        json!({"per_core": true}),
+        first.state.clone(),
+    )
+    .await;
+    ok("win_cpu", &second);
+    let cpu = value(&second, "cpu_pct");
+    assert!((0.0..=100.0).contains(&cpu), "{cpu}");
+    assert!(value(&second, "core_max_pct") >= value(&second, "core_min_pct"));
+
+    let mem = poll(&l, "win_memory", json!({}), None).await;
+    ok("win_memory", &mem);
+    assert!(value(&mem, "total_bytes") > 512.0 * 1024.0 * 1024.0);
+    assert!((0.0..=100.0).contains(&value(&mem, "used_pct")));
+    assert!(value(&mem, "commit_limit_bytes") >= value(&mem, "commit_bytes"));
+
+    let disk = poll(&l, "win_disk", json!({"volume": "C:"}), None).await;
+    ok("win_disk", &disk);
+    assert!(value(&disk, "total_bytes") > value(&disk, "free_bytes"));
+
+    let svc = poll(&l, "win_service", json!({"name": "WinRM"}), None).await;
+    ok("win_service", &svc);
+    // WinRM is running: it is answering this very query.
+    assert_eq!(value(&svc, "state"), 4.0);
+    assert_eq!(common::verdict(&svc), None);
+
+    let all = poll(&l, "win_services", json!({}), None).await;
+    ok("win_services", &all);
+    assert!(value(&all, "running") > 10.0);
+    // A stopped automatic service is a finding on any machine, so only the shape is checked.
+    let stopped = poll(
+        &l,
+        "win_services",
+        json!({"include_delayed": true, "exclude": []}),
+        None,
+    )
+    .await;
+    ok("win_services", &stopped);
+    assert!(value(&stopped, "not_running") >= value(&all, "not_running"));
+
+    let up = poll(&l, "win_uptime", json!({}), None).await;
+    ok("win_uptime", &up);
+    assert!(value(&up, "uptime_s") > 0.0);
+    let up2 = poll(&l, "win_uptime", json!({}), up.state.clone()).await;
+    assert_eq!(value(&up2, "restarted"), 0.0);
+
+    let ev = poll(
+        &l,
+        "win_eventlog",
+        json!({"levels": ["error", "warning"]}),
+        None,
+    )
+    .await;
+    ok("win_eventlog", &ev);
+    // History is not counted on the first poll.
+    assert!(common::is_unknown(&ev, "events"));
+    let ev2 = poll(
+        &l,
+        "win_eventlog",
+        json!({"levels": ["error", "warning"]}),
+        ev.state.clone(),
+    )
+    .await;
+    ok("win_eventlog", &ev2);
+    assert!(value(&ev2, "events") >= 0.0);
+
+    let upd = poll(&l, "win_update_age", json!({}), None).await;
+    ok("win_update_age", &upd);
+    assert!(value(&upd, "installed_updates") >= 1.0);
+    assert!(message(&upd).contains("cannot be seen through WQL"));
+}
+
+#[tokio::test]
+async fn a_wrong_password_is_an_authentication_failure() {
+    let Some(l) = live("a_wrong_password_is_an_authentication_failure") else {
+        return;
+    };
+    let sensor = Registry::new()
+        .build("win_memory", &json!({}))
+        .expect("build");
+    let out = sensor
+        .poll(
+            &ctx(&l, credential(&l, "definitely-not-the-password")),
+            None,
+        )
+        .await;
+    let (kind, msg) = failure(&out);
+    println!("wrong password: {msg}");
+    assert_eq!(kind, FailureKind::AuthFailed, "{msg}");
+    assert!(msg.contains("rejected the Windows credential"), "{msg}");
+    assert!(!msg.contains("definitely-not-the-password"));
+}
+
+#[tokio::test]
+async fn a_class_that_does_not_exist_is_a_configuration_failure() {
+    let Some(l) = live("a_class_that_does_not_exist_is_a_configuration_failure") else {
+        return;
+    };
+    let r = winrm::SystemWinrm::default()
+        .query(
+            &target(&l),
+            &[
+                WqlQuery::cimv2("SELECT Name FROM Win32_NoSuchClass"),
+                WqlQuery {
+                    namespace: "root/nosuchnamespace".into(),
+                    wql: "SELECT * FROM Win32_OperatingSystem".into(),
+                    limit: None,
+                },
+                WqlQuery::cimv2("SELEKT nonsense"),
+                // The session survives the faults above.
+                WqlQuery::cimv2("SELECT Caption FROM Win32_OperatingSystem"),
+            ],
+        )
+        .await
+        .expect("login works");
+    let class = r[0].as_ref().expect_err("no such class");
+    println!("wrong class: {class}");
+    assert_eq!(class.kind, FailureKind::Config);
+    assert!(class.message.contains("class does not exist"), "{class}");
+    let ns = r[1].as_ref().expect_err("no such namespace");
+    println!("wrong namespace: {ns}");
+    assert_eq!(ns.kind, FailureKind::Config);
+    assert!(ns.message.contains("namespace"), "{ns}");
+    let bad = r[2].as_ref().expect_err("bad WQL");
+    println!("bad WQL: {bad}");
+    assert_eq!(bad.kind, FailureKind::Config);
+    assert!(r[3].as_ref().is_ok_and(|o| o.len() == 1), "{:?}", r[3]);
+
+    let svc = poll(
+        &l,
+        "win_service",
+        json!({"name": "NoSuchServiceHere"}),
+        None,
+    )
+    .await;
+    assert_eq!(failure(&svc).0, FailureKind::Config);
+}
+
+#[tokio::test]
+async fn a_closed_port_is_unreachable_and_a_filtered_one_times_out() {
+    let Some(l) = live("a_closed_port_is_unreachable_and_a_filtered_one_times_out") else {
+        return;
+    };
+    // The Windows firewall drops connections to ports it does not allow, so a closed port
+    // on the target never answers: that is a timeout, as for the TCP port sensor.
+    let sensor = Registry::new()
+        .build("win_memory", &json!({"port": 5999}))
+        .expect("build");
+    let mut c = ctx(&l, credential(&l, &l.password));
+    c.timeout = Duration::from_secs(5);
+    let out = sensor.poll(&c, None).await;
+    let (kind, msg) = failure(&out);
+    println!("filtered port: {msg}");
+    assert_eq!(kind, FailureKind::Timeout, "{msg}");
+    assert!(msg.contains("filtered by a firewall"), "{msg}");
+
+    // A port that refuses the connection (a host with no firewall in the way) is
+    // unreachable. No local service listens on this port.
+    let refused = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
+    let port = refused.local_addr().expect("addr").port();
+    drop(refused);
+    let sensor = Registry::new()
+        .build("win_memory", &json!({ "port": port }))
+        .expect("build");
+    c.target.address = "127.0.0.1".parse().expect("ip");
+    let out = sensor.poll(&c, None).await;
+    let (kind, msg) = failure(&out);
+    println!("refused port: {msg}");
+    assert_eq!(kind, FailureKind::Unreachable, "{msg}");
+}
+
+#[tokio::test]
+async fn discovery_with_the_credential_proposes_the_windows_template() {
+    let Some(l) = live("discovery_with_the_credential_proposes_the_windows_template") else {
+        return;
+    };
+    let clients = Clients::system();
+    let mut req = DiscoveryRequest::new(l.addr.ip());
+    req.winrm_http_port = l.addr.port();
+    req.tcp_ports = vec![l.addr.port()];
+    req.windows_credentials = vec![
+        DiscoveryCredential {
+            id: id(1),
+            credential: credential(&l, "wrong-password"),
+        },
+        DiscoveryCredential {
+            id: id(2),
+            credential: credential(&l, &l.password),
+        },
+    ];
+    let fp = fingerprint(&clients, &req).await;
+    for c in &fp.checks {
+        println!("{} {} {}", c.check, c.ok, c.detail);
+    }
+    let w = fp.winrm.as_ref().expect("WinRM finding");
+    assert_eq!(w.credential_id, id(2));
+    assert!(w.caption.contains("Windows"), "{}", w.caption);
+    assert!(w.volumes.iter().any(|v| v == "C:"), "{:?}", w.volumes);
+    println!("role services: {:?}", w.services);
+
+    let templates = Templates::load_embedded().expect("templates");
+    let registry = Registry::new();
+    let p = propose(&templates, &registry, &fp);
+    assert_eq!(
+        p.template.as_ref().map(|t| t.id.as_str()),
+        Some("device.windows-winrm")
+    );
+    assert_eq!(p.protocol.as_ref().map(|b| b.label.as_str()), Some("WinRM"));
+    let kinds: Vec<&str> = p.sensors.iter().map(|s| s.kind.as_str()).collect();
+    for k in [
+        "win_cpu",
+        "win_memory",
+        "win_uptime",
+        "win_disk",
+        "win_services",
+        "win_eventlog",
+        "win_update_age",
+    ] {
+        assert!(kinds.contains(&k), "{k} not proposed: {kinds:?}");
+    }
+    println!(
+        "proposed {} sensors: {}",
+        p.sensors.len(),
+        p.sensors
+            .iter()
+            .map(|s| s.name.as_str())
+            .collect::<Vec<_>>()
+            .join(", ")
+    );
+    // One summary sensor instead of one per service; role services only on servers.
+    assert!(p.sensors.len() <= 15, "{}", p.sensors.len());
+    if w.product_type == Some(1) {
+        assert!(!kinds.contains(&"win_service"), "{kinds:?}");
+    }
+}
+
+/// What the proposed Windows sensors cost on the wire, polled once each with a fresh login
+/// per poll and then with sessions kept between polls. Prints the numbers. The counters are
+/// process-wide, so run it on its own (`--exact`) for clean figures.
+#[tokio::test]
+async fn what_one_round_of_the_proposed_sensors_costs() {
+    let Some(l) = live("what_one_round_of_the_proposed_sensors_costs") else {
+        return;
+    };
+    let mut req = DiscoveryRequest::new(l.addr.ip());
+    req.winrm_http_port = l.addr.port();
+    req.tcp_ports = vec![l.addr.port()];
+    req.windows_credentials = vec![DiscoveryCredential {
+        id: id(2),
+        credential: credential(&l, &l.password),
+    }];
+    let fp = fingerprint(&Clients::system(), &req).await;
+    let templates = Templates::load_embedded().expect("templates");
+    let registry = Registry::new();
+    let p = propose(&templates, &registry, &fp);
+    let sensors: Vec<_> = p
+        .sensors
+        .iter()
+        .filter(|s| s.kind.starts_with("win_"))
+        .map(|s| {
+            let mut params = s.params.clone();
+            if l.addr.port() != 5985 {
+                params["port"] = json!(l.addr.port());
+            }
+            (
+                s.name.clone(),
+                registry.build(&s.kind, &params).expect("build"),
+            )
+        })
+        .collect();
+    assert!(!sensors.is_empty());
+
+    for (label, client) in [
+        ("fresh login per poll", winrm::SystemWinrm::without_reuse()),
+        ("sessions kept", winrm::SystemWinrm::default()),
+    ] {
+        let mut clients = Clients::system();
+        clients.winrm = std::sync::Arc::new(client);
+        let mut c = ctx(&l, credential(&l, &l.password));
+        c.clients = clients;
+        // The first round warms up (and, with reuse, logs in); the second is the steady state
+        // a sensor sees between its polls.
+        let mut state: Vec<Option<Value>> = vec![None; sensors.len()];
+        for round in 0..2 {
+            let before = winrm::wire_counts();
+            let started = std::time::Instant::now();
+            let mut each = Vec::new();
+            for (i, (name, s)) in sensors.iter().enumerate() {
+                let t = std::time::Instant::now();
+                let out = s.poll(&c, state[i].take()).await;
+                assert!(out.outcome.is_ok(), "{name}: {:?}", out.outcome);
+                state[i] = out.state;
+                each.push(format!("{name} {} ms", t.elapsed().as_millis()));
+            }
+            println!("  {}", each.join(", "));
+            let ms = started.elapsed().as_secs_f64() * 1000.0;
+            let d = winrm::wire_counts() - before;
+            let n = sensors.len() as f64;
+            println!(
+                "{label}, round {}: {} polls, per poll {:.2} TCP connects, {:.2} logins, \
+                 {:.2} HTTP requests, {:.1} ms",
+                round + 1,
+                sensors.len(),
+                d.tcp_connects as f64 / n,
+                d.logins as f64 / n,
+                d.http_requests as f64 / n,
+                ms / n
+            );
+        }
+    }
+}
+
+#[tokio::test]
+async fn record_raw() {
+    let Some(l) = live("record_raw") else { return };
+    let Ok(wql) = std::env::var("PROBEWARD_TEST_WQL") else {
+        println!("record_raw: PROBEWARD_TEST_WQL not set, nothing to record");
+        return;
+    };
+    let ns = std::env::var("PROBEWARD_TEST_NS").unwrap_or("root/cimv2".into());
+    let r = winrm::record(
+        &target(&l),
+        &WqlQuery {
+            namespace: ns,
+            wql,
+            limit: None,
+        },
+    )
+    .await;
+    match r {
+        Ok(t) => println!("{t}"),
+        Err(e) => println!("ERR {e:?}"),
+    }
+}

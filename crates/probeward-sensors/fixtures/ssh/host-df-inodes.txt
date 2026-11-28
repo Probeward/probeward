@@ -1,0 +1,20 @@
+Filesystem       Inodes IUsed    IFree IUse% Mounted on
+/dev/nvme1n1p2        0     0        0     - /
+devtmpfs       16407394   740 16406654    1% /dev
+tmpfs          16448920    57 16448863    1% /dev/shm
+efivarfs              0     0        0     - /sys/firmware/efi/efivars
+tmpfs            819200  1810   817390    1% /run
+none               1024     1     1023    1% /run/credentials/systemd-journald.service
+none               1024     1     1023    1% /run/credentials/systemd-resolved.service
+/dev/nvme1n1p2        0     0        0     - /root
+/dev/nvme1n1p2        0     0        0     - /home
+/dev/nvme1n1p2        0     0        0     - /srv
+/dev/nvme1n1p2        0     0        0     - /var/cache
+/dev/nvme1n1p2        0     0        0     - /var/tmp
+/dev/nvme1n1p2        0     0        0     - /var/log
+/dev/nvme0n1   61054976 68124 60986852    1% /media/user/DATA
+/dev/nvme1n1p1        0     0        0     - /boot
+tmpfs          16448920 14892 16434028    1% /tmp
+tmpfs           3289784   215  3289569    1% /run/user/1000
+none               1024     2     1022    1% /run/credentials/libvirtd.service
+onedriver        100000     0   100000    0% /home/user/OneDrive

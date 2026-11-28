@@ -1,0 +1,33 @@
+{
+  "include": [
+    "vite.config.*",
+    "eslint.config.*",
+    "playwright.config.*",
+    "e2e/**/*.ts",
+    "src/lib/testData.ts",
+    "src/api/types.ts",
+    "scripts/**/*.mjs",
+    "src/lib/demoEstate.ts",
+    "dev/**/*.ts"
+  ],
+  "compilerOptions": {
+    "composite": true,
+    "noEmit": true,
+    "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.node.tsbuildinfo",
+    "target": "ES2023",
+    "lib": ["ES2023", "DOM"],
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "moduleDetection": "force",
+    "allowJs": true,
+    "allowImportingTsExtensions": true,
+    "resolveJsonModule": true,
+    "isolatedModules": true,
+    "verbatimModuleSyntax": true,
+    "skipLibCheck": true,
+    "strict": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "types": ["node"]
+  }
+}

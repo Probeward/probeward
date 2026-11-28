@@ -1,0 +1,134 @@
+-- An invented environmental monitor, written for the importer's tests.
+EXAMPLE-ENV-MIB DEFINITIONS ::= BEGIN
+
+IMPORTS
+    OBJECT-TYPE, Integer32 FROM SNMPv2-SMI
+    DisplayString FROM SNMPv2-TC
+    example FROM EXAMPLE-SMI;
+
+envMIB OBJECT IDENTIFIER ::= { example 2 }
+
+envVersion OBJECT-TYPE
+    SYNTAX DisplayString
+    MAX-ACCESS read-only
+    STATUS current
+    DESCRIPTION "Firmware name and version."
+    ::= { envMIB 2 }
+
+envTable OBJECT-TYPE
+    SYNTAX SEQUENCE OF EnvEntry
+    MAX-ACCESS not-accessible
+    STATUS current
+    DESCRIPTION "One row per probe."
+    ::= { envMIB 3 }
+
+envEntry OBJECT-TYPE
+    SYNTAX EnvEntry
+    MAX-ACCESS not-accessible
+    STATUS current
+    DESCRIPTION "A probe."
+    INDEX { envIndex }
+    ::= { envTable 1 }
+
+EnvEntry ::= SEQUENCE {
+    envIndex Integer32,
+    envDescr DisplayString,
+    envTemp Integer32,
+    envHigh Integer32,
+    envStatus INTEGER
+}
+
+envIndex OBJECT-TYPE
+    SYNTAX Integer32 (1..64)
+    MAX-ACCESS not-accessible
+    STATUS current
+    DESCRIPTION "Probe number."
+    ::= { envEntry 1 }
+
+envDescr OBJECT-TYPE
+    SYNTAX DisplayString
+    MAX-ACCESS read-only
+    STATUS current
+    DESCRIPTION "Where the probe is."
+    ::= { envEntry 2 }
+
+envTemp OBJECT-TYPE
+    SYNTAX Integer32
+    UNITS "0.1 degrees Celsius"
+    MAX-ACCESS read-only
+    STATUS current
+    DESCRIPTION "Temperature in tenths of a degree; -1 when no probe is fitted."
+    ::= { envEntry 3 }
+
+envHigh OBJECT-TYPE
+    SYNTAX Integer32
+    MAX-ACCESS read-only
+    STATUS current
+    DESCRIPTION "High threshold, in tenths of a degree."
+    ::= { envEntry 4 }
+
+envStatus OBJECT-TYPE
+    SYNTAX INTEGER { normal(1), warning(2), critical(3) }
+    MAX-ACCESS read-only
+    STATUS current
+    DESCRIPTION "Probe status."
+    ::= { envEntry 5 }
+
+envAmbient OBJECT-TYPE
+    SYNTAX DisplayString
+    MAX-ACCESS read-only
+    STATUS current
+    DESCRIPTION "Ambient temperature as text, such as 17.5 C."
+    ::= { envMIB 4 }
+
+cpuTable OBJECT-TYPE
+    SYNTAX SEQUENCE OF CpuEntry
+    MAX-ACCESS not-accessible
+    STATUS current
+    DESCRIPTION "One row per processor."
+    ::= { envMIB 5 }
+
+cpuEntry OBJECT-TYPE
+    SYNTAX CpuEntry
+    MAX-ACCESS not-accessible
+    STATUS current
+    DESCRIPTION "A processor."
+    INDEX { cpuIndex }
+    ::= { cpuTable 1 }
+
+cpuLoad OBJECT-TYPE
+    SYNTAX Integer32 (0..1000)
+    MAX-ACCESS read-only
+    STATUS current
+    DESCRIPTION "Load in tenths of a percent."
+    ::= { cpuEntry 2 }
+
+memPercent OBJECT-TYPE
+    SYNTAX Integer32 (0..100)
+    MAX-ACCESS read-only
+    STATUS current
+    DESCRIPTION "Memory in use, percent."
+    ::= { envMIB 6 }
+
+memUsed OBJECT-TYPE
+    SYNTAX Integer32
+    MAX-ACCESS read-only
+    STATUS current
+    DESCRIPTION "Memory in use, KiB."
+    ::= { envMIB 7 }
+
+memTotal OBJECT-TYPE
+    SYNTAX Integer32
+    MAX-ACCESS read-only
+    STATUS current
+    DESCRIPTION "Memory, KiB."
+    ::= { envMIB 8 }
+
+envFlow OBJECT-TYPE
+    SYNTAX Integer32
+    MAX-ACCESS read-only
+    STATUS current
+    DESCRIPTION "Air moved since start, a counter."
+    ::= { envMIB 9 }
+
+END

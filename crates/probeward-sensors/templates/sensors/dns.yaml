@@ -1,0 +1,21 @@
+id: sensor.dns
+version: 1
+kind: dns
+name: DNS query
+description: >-
+  Looks up a name and record type at a chosen resolver, at the monitored device (to check a DNS
+  server itself), or at the resolvers of the probe host. Reports the response time and the number
+  of answers, and can require certain values among them.
+failure: >-
+  No answer in time, or the server answered SERVFAIL or REFUSED. A name that does not exist
+  (NXDOMAIN), a name with no record of that type, or an answer without the expected values makes
+  the sensor Down.
+suggested_interval_secs: 60
+channels:
+  - key: response_ms
+    name: Response time
+    unit: ms
+    limits: { warn_max: 500, error_max: 2000 }
+  - key: answer_count
+    name: Answers
+    unit: ""

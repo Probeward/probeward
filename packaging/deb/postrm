@@ -1,0 +1,113 @@
+#!/bin/sh
+# postrm for probeward.
+#
+# remove  : the files of the package go; the configuration, the state directory and the vault key
+#           stay, so a reinstall picks up where it left off.
+# purge   : the configuration goes, and the remote probe's state directory and user with it
+#           (no question: its key and certificate are useless without the package). The vault key goes only if you confirm, or if
+#           PROBEWARD_PURGE_VAULT_KEY=yes is set in the environment. Without a confirmation the key,
+#           its directory and the service user and group stay, and a message says where. The
+#           database is never touched: it is not part of this package.
+# upgrade : nothing.
+set -e
+
+unit=probeward.service
+probe_unit=probeward-probe.service
+probe_state=/var/lib/probeward-probe
+state=/var/lib/probeward
+key=$state/vault/vault.key
+
+# Ask on the terminal, not on standard input, which dpkg may have redirected. Without a terminal
+# or with a non-interactive frontend the answer comes from PROBEWARD_PURGE_VAULT_KEY.
+confirm_key_removal() {
+    if [ "${PROBEWARD_PURGE_VAULT_KEY:-}" = yes ]; then
+        return 0
+    fi
+    [ "${DEBIAN_FRONTEND:-}" != noninteractive ] || return 1
+    # The redirection fails when there is no controlling terminal.
+    ( : < /dev/tty ) 2>/dev/null || return 1
+    {
+        echo
+        echo "probeward: delete the vault master key $key?"
+        echo "Credentials stored in the database (SNMP, SSH, Windows, webhook secrets, two-factor"
+        echo "secrets) can then never be decrypted, not even from a backup of the database."
+        printf 'Delete the key? [y/N] '
+    } > /dev/tty
+    answer=
+    read -r answer < /dev/tty || answer=
+    case "$answer" in
+    y | Y | yes | YES | Yes) return 0 ;;
+    *) return 1 ;;
+    esac
+}
+
+# Depends is not guaranteed to be present while a package is being removed.
+helper() {
+    if command -v deb-systemd-helper >/dev/null 2>&1; then
+        deb-systemd-helper "$@" >/dev/null || true
+    fi
+}
+
+remove_state_and_user() {
+    rm -rf "$state"
+    if command -v deluser >/dev/null 2>&1; then
+        deluser --quiet --system probeward >/dev/null 2>&1 || true
+    fi
+    if command -v delgroup >/dev/null 2>&1; then
+        delgroup --quiet --system probeward >/dev/null 2>&1 || true
+    fi
+}
+
+case "$1" in
+remove)
+    if [ -d /run/systemd/system ]; then
+        systemctl --system daemon-reload >/dev/null || true
+    fi
+    # Keep the unit masked while the package is removed but not purged, as debhelper does.
+    helper mask "$unit"
+    helper mask "$probe_unit"
+    ;;
+purge)
+    helper purge "$unit"
+    helper unmask "$unit"
+    helper purge "$probe_unit"
+    helper unmask "$probe_unit"
+    # An administrator's "systemctl enable" leaves a link the package did not make.
+    rm -f /etc/systemd/system/multi-user.target.wants/"$probe_unit"
+    # The probe's key and certificate are worthless once the package is gone, and the core would
+    # have to pair it again anyway, so its state goes without a question.
+    rm -rf "$probe_state"
+    rm -f /run/probeward-probe.restart-after-upgrade
+    if command -v deluser >/dev/null 2>&1; then
+        deluser --quiet --system probeward-probe >/dev/null 2>&1 || true
+    fi
+    if command -v delgroup >/dev/null 2>&1; then
+        delgroup --quiet --system probeward-probe >/dev/null 2>&1 || true
+    fi
+    if [ -d /run/systemd/system ]; then
+        systemctl --system daemon-reload >/dev/null || true
+    fi
+    rm -f /run/probeward.restart-after-upgrade
+    # dpkg has already removed the conffile; anything else an administrator put there is theirs.
+    rmdir --ignore-fail-on-non-empty /etc/probeward 2>/dev/null || true
+    if [ -e "$key" ]; then
+        if confirm_key_removal; then
+            remove_state_and_user
+            echo "probeward: deleted the vault master key and the state directory."
+        else
+            echo "probeward: kept the vault master key $key." >&2
+            echo "probeward: it is needed to read the credentials in the database. To delete it" >&2
+            echo "probeward: for good, run: rm -r $state && deluser --system probeward" >&2
+        fi
+    else
+        remove_state_and_user
+    fi
+    ;;
+upgrade | failed-upgrade | abort-install | abort-upgrade | disappear) ;;
+*)
+    echo "postrm called with unknown argument '$1'" >&2
+    exit 1
+    ;;
+esac
+
+exit 0

@@ -1,0 +1,21 @@
+id: sensor.prometheus
+version: 1
+kind: prometheus
+name: Prometheus scrape
+description: >-
+  Fetches the text exposition of a Prometheus exporter and turns the series you select, by
+  metric name and label matchers, into channels. Counters can be reported as a rate per second.
+  The number of series and the scrape time are always reported.
+failure: >-
+  The exporter did not answer, refused the token, answered with an error, sent something that is
+  not Prometheus text, or is larger than the limits. A selected series that is missing makes the
+  sensor Down.
+suggested_interval_secs: 60
+channels:
+  - key: scrape_ms
+    name: Scrape time
+    unit: ms
+    limits: { warn_max: 5000 }
+  - key: series_total
+    name: Series in the response
+    unit: ""

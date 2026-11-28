@@ -1,0 +1,18 @@
+id: sensor.win_services
+version: 1
+kind: win_services
+name: Windows automatic services
+description: >-
+  Counts the Windows services set to start automatically that are not running, with one WQL
+  query over WinRM. Delayed-start services and a list of services that stop by design are
+  left out; the message names the stopped ones. Discovery proposes one per Windows host.
+failure: >-
+  WinRM did not answer or refused the credential, or the account cannot list services.
+suggested_interval_secs: 300
+channels:
+  - key: not_running
+    name: Not running
+    unit: ""
+  - key: running
+    name: Running
+    unit: ""

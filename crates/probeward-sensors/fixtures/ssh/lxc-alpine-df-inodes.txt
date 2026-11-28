@@ -1,0 +1,2 @@
+Filesystem              Inodes      Used Available Capacity Mounted on
+/dev/mapper/pve-vm--9001--disk--0                 196608      1212    195396   1% /

@@ -1,0 +1,49 @@
+id: sensor.proxmox_node
+version: 2
+kind: proxmox_node
+name: Proxmox VE node
+description: >-
+  Reads one node of a Proxmox VE cluster through its API with a read-only token: whether it is
+  online, CPU use, memory use, root disk use and uptime.
+failure: >-
+  The API did not answer, refused the token, or does not list the node. A node reported offline
+  makes the sensor Down. A token that can list the node but not read its figures is a collection
+  failure.
+suggested_interval_secs: 60
+channels:
+  - key: online
+    name: Online
+    unit: ""
+    value_map:
+      - { value: 1, label: Online, health: up }
+      - { value: 0, label: Offline, health: down }
+  - key: cpu_pct
+    name: CPU
+    unit: "%"
+    limits: { warn_max: 85, error_max: 95 }
+  - key: mem_used_pct
+    name: Memory used
+    unit: "%"
+    limits: { warn_max: 90, error_max: 97 }
+  - key: mem_used_bytes
+    name: Memory used
+    unit: B
+  - key: mem_total_bytes
+    name: Memory total
+    unit: B
+  - key: uptime_s
+    name: Uptime
+    unit: s
+  - key: disk_used_pct
+    name: Root disk used
+    unit: "%"
+    limits: { warn_max: 85, error_max: 95 }
+  - key: disk_used_bytes
+    name: Root disk used
+    unit: B
+  - key: disk_total_bytes
+    name: Root disk size
+    unit: B
+  - key: api_ms
+    name: API response time
+    unit: ms

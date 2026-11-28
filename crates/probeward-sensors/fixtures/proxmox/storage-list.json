@@ -1,0 +1,28 @@
+{
+  "data": [
+    {
+      "active": 1,
+      "avail": 48246194176,
+      "content": "vztmpl,import,backup,iso",
+      "enabled": 1,
+      "shared": 0,
+      "storage": "local",
+      "total": 94256160768,
+      "type": "dir",
+      "used": 41174982656,
+      "used_fraction": 0.436841287832073
+    },
+    {
+      "active": 1,
+      "avail": 172275290604,
+      "content": "rootdir,images",
+      "enabled": 1,
+      "shared": 0,
+      "storage": "local-lvm",
+      "total": 394222632960,
+      "type": "lvmthin",
+      "used": 221947342356,
+      "used_fraction": 0.562999999998782
+    }
+  ]
+}

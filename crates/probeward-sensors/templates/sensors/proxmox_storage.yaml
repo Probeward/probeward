@@ -1,0 +1,34 @@
+id: sensor.proxmox_storage
+version: 2
+kind: proxmox_storage
+name: Proxmox VE storage
+description: >-
+  Reads one storage of a Proxmox VE node through its API with a read-only token: how full it is,
+  and whether it is active.
+failure: >-
+  The API did not answer, refused the token, or does not know the storage. A storage that is
+  inactive or disabled makes the sensor Down.
+suggested_interval_secs: 300
+channels:
+  - key: active
+    name: Active
+    unit: ""
+    value_map:
+      - { value: 1, label: Active, health: up }
+      - { value: 0, label: Inactive, health: down }
+  - key: used_pct
+    name: Space used
+    unit: "%"
+    limits: { warn_max: 85, error_max: 95 }
+  - key: used_bytes
+    name: Used
+    unit: B
+  - key: free_bytes
+    name: Free
+    unit: B
+  - key: total_bytes
+    name: Total
+    unit: B
+  - key: api_ms
+    name: API response time
+    unit: ms

@@ -1,0 +1,68 @@
+# A Probeward remote probe, run from the package's binary. Read docs/probes.md.
+#
+# This unit is installed but neither enabled nor started: a machine that installs the package to run
+# the core must not get a probe that tries to pair. To make this machine a probe, fill in
+# /etc/probeward/probeward-probe.env (the core's address and a pairing token), then:
+#   systemctl enable --now probeward-probe
+#
+# The binary is /usr/bin/probeward, owned by root, so the probe cannot replace it. Self-update is
+# off (PROBEWARD_PROBE_AUTO_UPDATE=false below) and the probe is updated with the package. The
+# standalone unit in deploy/probe/ keeps the binary in a directory the probe owns and updates itself.
+
+[Unit]
+Description=Probeward remote probe
+Documentation=man:probeward(8) https://github.com/Probeward/probeward/blob/main/docs/probes.md
+After=network-online.target time-sync.target
+Wants=network-online.target
+ConditionPathExists=/etc/probeward/probeward-probe.env
+
+[Service]
+Type=simple
+User=probeward-probe
+Group=probeward-probe
+# Defaults first; the environment file overrides them, except that the file does not list the
+# update setting: a root-owned binary cannot be replaced by the probe, so it must stay false.
+Environment=PROBEWARD_PROBE_AUTO_UPDATE=false
+Environment=PROBEWARD_PROBE_STATE_DIR=/var/lib/probeward-probe
+EnvironmentFile=/etc/probeward/probeward-probe.env
+ExecStart=/usr/bin/probeward probe
+Restart=on-failure
+RestartSec=5
+# Let the probe finish writing its buffer and say goodbye to the core.
+TimeoutStopSec=15
+
+# /var/lib/probeward-probe, created by systemd, owned by the probe user, mode 0700: the probe
+# refuses a state directory that others can read. It holds the probe's key and certificate.
+StateDirectory=probeward-probe
+StateDirectoryMode=0700
+WorkingDirectory=/var/lib/probeward-probe
+UMask=0077
+
+# Hardening, as in the standalone unit. The probe needs outbound network and its state directory.
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+LockPersonality=yes
+# No MemoryDenyWriteExecute: script and plugin sensors inherit it, and interpreters with a JIT
+# (Node.js, Java) cannot run under it.
+# ICMP sensors use unprivileged ping sockets: see /usr/lib/sysctl.d/60-probeward.conf, which the
+# package installs and which covers this user too.
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+SystemCallArchitectures=native
+RemoveIPC=yes
+
+[Install]
+WantedBy=multi-user.target

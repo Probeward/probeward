@@ -1,0 +1,173 @@
+# Sensors
+
+Each sensor has a page that says what it measures, which channels and parameters it has, what it needs on
+the target, and what its failures mean. The pages follow the sensor's code and its template under
+`crates/probeward-sensors`; a running instance serves the same facts at `GET /api/v1/sensor-kinds` and
+`GET /api/v1/sensor-kinds/{kind}`.
+
+| Kind | Measures | Credential | Suggested interval |
+| :--- | :--- | :--- | :--- |
+| [`ping`](ping.md) | ICMP round-trip time and packet loss | none | 60 s |
+| [`tcp_port`](tcp-port.md) | TCP connect time, optional greeting check | none | 60 s |
+| [`dns`](dns.md) | DNS lookup: response time, answers, expected values | none | 60 s |
+| [`http_status`](http-status.md) | HTTP status code and response time | none | 60 s |
+| [`http_content`](http-content.md) | HTTP(S) status and body content check | optional secret | 60 s |
+| [`tls_cert`](tls-cert.md) | Days until a TLS certificate expires | none | 3600 s |
+| [`snmp_interface`](snmp-interface.md) | Traffic, errors, discards and status of one interface | SNMP | 60 s |
+| [`snmp_cpu`](snmp-cpu.md) | Processor load | SNMP | 60 s |
+| [`snmp_memory`](snmp-memory.md) | Physical memory use | SNMP | 60 s |
+| [`snmp_disk`](snmp-disk.md) | Fullness of one storage entry (hrStorage) | SNMP | 300 s |
+| [`snmp_uptime`](snmp-uptime.md) | Uptime, and whether the device restarted | SNMP | 300 s |
+| [`snmp_ups`](snmp-ups.md) | UPS-MIB: battery, charge, runtime, voltages, load | SNMP | 60 s |
+| [`snmp_custom_oid`](snmp-custom-oid.md) | Any one SNMP object, with scale, value map or expected text | SNMP | 60 s |
+| [`snmp_custom_table`](snmp-custom-table.md) | Numeric columns of one row of any SNMP table | SNMP | 60 s |
+| [`ssh_load`](ssh-load.md) | Load averages and load per core | SSH | 60 s |
+| [`ssh_memory`](ssh-memory.md) | Memory and swap from `/proc/meminfo` | SSH | 60 s |
+| [`ssh_disk`](ssh-disk.md) | Fullness of one mount point | SSH | 300 s |
+| [`ssh_inodes`](ssh-inodes.md) | Inode use of one mount point | SSH | 300 s |
+| [`ssh_systemd`](ssh-systemd.md) | State of one systemd unit | SSH | 60 s |
+| [`ssh_process`](ssh-process.md) | Count, CPU and memory of processes matching a name or pattern | SSH | 60 s |
+| [`win_cpu`](win-cpu.md) | Processor load between two polls | Windows | 60 s |
+| [`win_memory`](win-memory.md) | Physical memory and commit charge | Windows | 60 s |
+| [`win_disk`](win-disk.md) | Fullness of one volume | Windows | 300 s |
+| [`win_service`](win-service.md) | State of one service | Windows | 60 s |
+| [`win_services`](win-services.md) | Automatic services that are not running, in one query | Windows | 300 s |
+| [`win_eventlog`](win-eventlog.md) | Matching events written since the previous poll | Windows | 300 s |
+| [`win_uptime`](win-uptime.md) | Uptime, and whether the machine restarted | Windows | 300 s |
+| [`win_update_age`](win-update-age.md) | Days since the newest installed update | Windows | 3600 s |
+| [`proxmox_node`, `proxmox_guest`, `proxmox_storage`](proxmox.md) | Proxmox VE node, VM or container, and storage | secret (API token) | 60 s, 60 s, 300 s |
+| [`proxmox_backup`](proxmox-backup.md) | Age and size of the newest Proxmox VE backup, and failed backup jobs | secret (API token) | 1 h |
+| [`proxmox_cluster`](proxmox-cluster.md) | Proxmox VE quorum and nodes online | secret (API token) | 60 s |
+| [`redfish`](redfish.md) | Server hardware health from the management controller | secret (`user:password`) | 300 s |
+| [`script`](script.md) | A program from the script directory, in the native or the incumbent's result format | optional secret | 300 s |
+| [`nagios_plugin`](nagios-plugin.md) | A Nagios-compatible plugin, unchanged | optional secret | 300 s |
+| [`prometheus`](prometheus.md) | Series selected from a Prometheus exporter | optional secret | 60 s |
+| [`rest_json`](rest-json.md) | Values from a JSON document | optional secret | 60 s |
+| [`http_push`](http-push.md) | A value a job, script or agent reports to the sensor's URL | none | 3600 s |
+
+## Channel names and units
+
+A channel's key is its identity, and history is stored under it. Its name and unit, which are for people, come from
+the best source available: the sensor's own parameters where they declare channels (a Prometheus selector, a REST
+value, a custom OID or table column, each with `name` and `unit`), then the sensor kind's template, then what the
+sensor's latest polls reported (a plugin's performance data, a script's result, the names a push sender sent). A
+parameter wins over the template, and the template wins over a poll, because text from the monitored side is the
+least trusted. `GET /api/v1/sensors/{id}` lists every channel the sensor is known to have with its name and unit,
+and `GET /api/v1/channel-names` serves the same for the sensors whose channels the template does not fully
+describe, so the tree can show them. Names are cut to 80 characters, units to 16, control characters are removed,
+and both are shown as plain text. A unit the interface formats (`s`, `ms`, `B`, `%`, `°C`, `#`) is mapped from the
+common spellings; any other unit is shown as written. A state label declared in a sensor's parameters (the
+`value_map` of `rest_json` and `snmp_custom_oid`) belongs to the channel the same way a template's does: the
+sensor page, the tree, incident pages and notifications show `Running` instead of `1`. Notifications (webhook,
+email, Discord, Telegram) use the same names, units and labels as the sensor page; the text is escaped for each
+destination, and the webhook's [channel names](../webhook.md#channel-names-units-and-labels) section says how.
+
+Only administrators can create the sensors that run programs (`script`, `nagios_plugin`), and the host has to be
+set up for them first; see [scripts, plugins and the security model](../scripts.md).
+
+## How each one was verified
+
+A sensor ships when it is verified (principle 7 of the product requirements). This is what each one was
+checked against. "Real" means a real daemon or server started by the test; "scripted" means canned
+answers; "written fixture" means a response written from documentation, not recorded from a device.
+
+| Sensors | Checked against |
+| :--- | :--- |
+| `ping`, `tcp_port`, `http_status`, `tls_cert` | Real sockets and servers (M1) |
+| `snmp_interface`, `snmp_cpu`, `snmp_memory`, `snmp_uptime` | A recording of a real net-snmp agent, and a real `snmpd` over v2c and v3 (M1) |
+| `ssh_disk`, `ssh_load` | Recordings of `df` and `/proc/loadavg` from a real host and two containers, and a real `sshd` (M1); then Debian 13, Alpine 3.24 and Rocky Linux 10 containers on a Proxmox host, recorded and run live |
+| `dns` | Real `dnsmasq` (A, AAAA, MX, TXT, CNAME, NXDOMAIN, no data, REFUSED), scripted SERVFAIL, hand-built packets |
+| `http_content` | Real local HTTP and HTTPS servers, scripted answers for the content rules |
+| `snmp_disk`, `snmp_custom_oid`, `snmp_custom_table` | The net-snmp recording and a real `snmpd`; net-snmp in Debian 13, Alpine 3.24 and Rocky Linux 10 containers, over v2c and v3, recorded and run live |
+| `snmp_ups` | **Scripted only**, built from RFC 1628. No UPS was available. |
+| `ssh_memory`, `ssh_inodes`, `ssh_systemd`, `ssh_process` | Output recorded on a real Linux host (`/proc/meminfo`, `df -i` including btrfs, `systemctl show`, `ps`) and a real `sshd` running the commands, with hostile parameter values |
+| `proxmox_node`, `proxmox_guest`, `proxmox_storage` | Recordings of a real Proxmox VE 9.1 host, and live tests against it. Not seen: a cluster of several nodes, shared storage, an offline node. |
+| `proxmox_backup`, `proxmox_cluster` | Run against a real Proxmox VE 9.1 host: real `vzdump` runs (one alone, two in a job, one failing) recorded with their task logs. A single node's cluster status is recorded too; **a clustered status is written by hand**, and the tests say so. See each page's Verification section. |
+| `redfish` | The DMTF Redfish mockup server (a mockup, not a real controller, in a container), and scripted controllers for the failure cases and session login |
+| `script`, incumbent result formats | Representative JSON and XML documents, and real programs in a script directory |
+| `nagios_plugin` | Representative plugin output, and the real Monitoring Plugins 2.3.3 (Debian) run unchanged |
+| `prometheus` | A local exporter started by the test, and scripted bodies |
+| `rest_json` | A local server, and scripted answers |
+| `win_cpu`, `win_memory`, `win_disk`, `win_service`, `win_services`, `win_eventlog`, `win_uptime`, `win_update_age` | WS-Man responses recorded from a real Windows 11 machine, and that machine live over NTLM with message encryption. Kerberos against an MIT KDC and an MIT GSSAPI endpoint, not against Active Directory |
+
+## How a sensor reports
+
+- A poll either **succeeds** and returns channel values, or it **fails** and returns a failure with a kind.
+  Failure kinds are `timeout`, `unreachable`, `auth_failed`, `protocol`, `config` and `internal`.
+  A failed poll is a collection failure: the last good value stays visible with its age, and the sensor's
+  health is not changed by it. Consecutive failed polls open an incident once the failure count is
+  reached (default 2).
+- A successful poll may still be **Down** when the sensor itself judges so (an unexpected HTTP status, an
+  expired certificate) or when a channel crosses an error limit. A warning limit gives **Warning**, which
+  shows in the tree but does not page unless a notification rule opts in.
+- Limits are per channel: `warn_max` and `error_max` trigger when the value rises above them,
+  `warn_min` and `error_min` when it falls below. The defaults on each page are the template's; you can
+  override them per sensor.
+- Every poll has a timeout (default 10 s, always shorter than the interval). Sensors that do several
+  steps share it.
+
+## Credentials
+
+Sensors that need a credential take it from the sensor, or else from the nearest group, device or probe
+above it that has one set (inheritance). Discovery attaches the credentials you give it to the
+devices it finds.
+
+- **SNMP** sensors need an `snmp_v2c` credential (community) or an `snmp_v3` credential (user name,
+  security level, authentication and privacy protocols and passwords).
+- **SSH** sensors need an `ssh_password` or an `ssh_key` credential. Use a read-only account.
+- **Windows** sensors need a `windows` credential (user name, password, and a domain for NTLM or a realm
+  for Kerberos), inherited through the Windows credential setting. The account's rights are in the set-up
+  guides for [WinRM](../setup/windows-winrm.md) and [native WMI](../setup/windows-wmi.md).
+- **Secret** sensors (Proxmox, Redfish, and optionally HTTP content, REST, Prometheus and scripts) take a
+  credential of kind `secret`: a token or a `user:password`, depending on the sensor. It is assigned the same
+  way, as the **secret credential** of the sensor, its device or a group above it. The value is sent in a
+  request header or an environment variable and never appears in parameters, messages or logs.
+
+A sensor with the wrong credential kind, or none, fails with kind `config` and a message that says which.
+A sensor that only uses a secret when it has one (marked "optional secret" above) runs without when none is set.
+Credential values are stored encrypted and are never shown by the API; see [security](../security.md).
+
+## Target-side prerequisites in short
+
+| Protocol | The probe host must reach | The target must allow |
+| :--- | :--- | :--- |
+| ICMP | the address | echo requests, in both directions |
+| TCP, HTTP, TLS | the port | connections from the probe host |
+| SNMP | UDP 161 (or the port you set) | the community or v3 user, read access to the standard MIBs |
+| WinRM | TCP 5985 or 5986, and TCP 88 to a domain controller for Kerberos | WinRM login and remote WMI read access; see [the setup guide](../setup/windows-winrm.md) |
+| Native WMI (Windows probe only) | TCP 135 and the dynamic RPC range, or a fixed WMI port | DCOM and remote WMI read access; see [the setup guide](../setup/windows-wmi.md) |
+| SSH | TCP 22 (or the port you set) | login with the credential; a POSIX shell with `cat`, `getconf` or `grep`, `df`, `env`, `ps` and, for the service sensor, `systemctl` |
+| DNS | UDP and TCP 53 of the resolver | answering the probe host |
+| HTTP content, REST, Prometheus | the port | a path that answers; for a secret, the token or login the sensor sends |
+| Proxmox VE | TCP 8006 | an API token with the `PVEAuditor` role |
+| Redfish | TCP 443 of the management controller | a read-only account |
+| Script, Nagios plugin | nothing on the target | the program and its runtime on the probe host, in `PROBEWARD_SCRIPT_DIR` |
+
+How to set the targets up: [SNMP](../setup/snmp.md), [Linux over SSH](../setup/linux-ssh.md),
+[Windows over WinRM](../setup/windows-winrm.md) or [native WMI](../setup/windows-wmi.md), [Proxmox](proxmox.md#the-token), [Redfish](redfish.md),
+[scripts and plugins](../scripts.md).
+
+Ping needs one kernel setting on the Probeward host; the Compose file and the package both make it. See
+[install](../install.md#ping-sensors).
+
+## Device templates
+
+Discovery decides which sensors to attach with these templates (`crates/probeward-sensors/templates/devices`):
+
+| Template | Matches | Attaches |
+| :--- | :--- | :--- |
+| SNMP device | the device answers SNMP | ping, uptime, CPU, memory and one interface sensor per interface, as far as the device offers the objects |
+| Linux host (net-snmp) | net-snmp agent, or a `sysDescr` starting with `Linux ` | the same as an SNMP device, named for what it is |
+| Linux host (SSH) | SSH login works and `uname` says Linux | ping, load, one disk sensor per real disk |
+| Windows host (WinRM) | a Windows credential logs in over WinRM and the operating system's name contains "Windows" | ping, CPU, memory, uptime, one disk sensor per fixed volume, one summary of the automatic services that are not running, one service sensor per server role present (DNS, DHCP, AD DS, IIS, SQL Server, Hyper-V, Exchange, print server), System log errors, installed update age |
+| Linux host extras (SSH) | add-on to a Linux host that accepts SSH | memory, inodes of each real disk, and the well-known services that are running and enabled (at most eight) |
+| SNMP disks | add-on to a device whose agent lists fixed disks | one disk sensor per disk, leaving out pseudo and container filesystems (at most twelve) |
+| UPS (SNMP) | add-on to a device that answers the UPS-MIB battery status | one UPS sensor |
+| Web server | port 80 or 443 open | an HTTP sensor for each, and a TLS certificate sensor when 443 is open |
+| Proxmox VE | 8006 open | a TCP check and a certificate check for the web interface; with an API token offered as a secret credential, also the cluster, each node, each enabled storage, each node's backups and each running guest (stopped guests and templates are listed, not selected), pinned to the certificate seen. See [Proxmox VE](proxmox.md#discovery) |
+| Well-known TCP services | any of 21, 22, 25, 53, 110, 143, 389, 445, 465, 587, 993, 995, 1433, 3306, 3389, 5432, 6379 open | one TCP port sensor per open port |
+| Reachability only | the address answers ping and nothing else is known | ping; the device is labelled "reachability only" |
+
+The [template format](../templates.md) says how to add your own in the template directory, and
+[LibreNMS import](../librenms-import.md) converts the device definitions of a LibreNMS checkout into
+more of them.

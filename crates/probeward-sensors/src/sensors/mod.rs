@@ -1,0 +1,41 @@
+//! The sensors: the ten of the pilot, then the rest of the first public release.
+
+pub mod http_push;
+pub mod http_status;
+pub mod ping;
+pub mod snmp_cpu;
+pub mod snmp_interface;
+pub mod snmp_memory;
+pub mod snmp_uptime;
+pub mod ssh_disk;
+pub mod ssh_load;
+pub mod tcp_port;
+pub mod tls_cert;
+pub mod win_cpu;
+pub mod win_disk;
+pub mod win_eventlog;
+pub mod win_memory;
+pub mod win_service;
+pub mod win_services;
+pub mod win_update_age;
+pub mod win_uptime;
+
+pub mod dns;
+pub mod http_content;
+pub mod prometheus;
+pub mod proxmox;
+pub mod proxmox_backup;
+pub mod proxmox_cluster;
+pub mod redfish;
+pub mod rest_json;
+pub mod script;
+pub mod snmp_custom;
+pub mod snmp_disk;
+pub mod snmp_ups;
+pub mod ssh_linux;
+
+pub mod script_result;
+pub(crate) mod snmp_common;
+pub(crate) mod ssh_common;
+pub(crate) mod web_common;
+pub mod win_common;

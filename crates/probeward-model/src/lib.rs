@@ -1,0 +1,36 @@
+//! Shared domain types for Probeward.
+//!
+//! This crate is the contract between the engine, the sensors, the store and the server.
+//! It has no I/O and no async. Keep it small: types that only one crate needs live in that crate.
+
+mod calendar;
+mod channel;
+mod credential;
+mod ids;
+mod limits;
+mod poll;
+mod settings;
+mod status;
+
+pub use calendar::{
+    LocalTime, MaintenanceAdjustment, MonthDay, ScheduleChoice, ScheduleSpec, WeekOfMonth, Weekday,
+    WeeklyRange, WindowTiming,
+};
+pub use channel::{
+    ChannelDescriptor, MAX_DESCRIPTORS, MAX_LABEL_CHARS, MAX_LABELS, MAX_NAME_CHARS,
+    MAX_UNIT_CHARS, ValueLabel, canonical_unit, clean_text,
+};
+pub use credential::{
+    Credential, SnmpAuthProtocol, SnmpPrivProtocol, SnmpV3Level, WindowsAuth, WindowsTransport,
+};
+pub use ids::{
+    ChannelKey, CredentialId, DestinationId, DeviceId, EventId, GroupId, IncidentId,
+    MaintenanceWindowId, ProbeId, ScheduleId, SensorId, UserId,
+};
+pub use limits::{Limits, evaluate_limits};
+pub use poll::{ChannelValue, FailureKind, PollOutcome, PollTarget};
+pub use settings::{NodeSettings, NotifyRule, Pause};
+pub use status::{Freshness, Health};
+
+/// All timestamps are UTC.
+pub type Timestamp = chrono::DateTime<chrono::Utc>;

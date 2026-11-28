@@ -1,0 +1,43 @@
+id: device.windows-winrm
+version: 2
+name: Windows host (WinRM)
+description: >-
+  A Windows workstation or server that accepts the Windows credential over WinRM. Processor
+  load, memory, the space on each fixed volume, the automatic services that are not running
+  (one summary sensor), errors in the System log, uptime and the age of the newest installed
+  update are read with WQL, without an agent. Server roles that are present (DNS, DHCP,
+  Active Directory, IIS, SQL Server, Hyper-V, Exchange, a print server) get one service
+  sensor each.
+role: primary
+priority: 70
+match:
+  all:
+    - winrm_ok: true
+    - windows_regex: "Windows"
+protocol_chain: [winrm, icmp]
+sensors:
+  - kind: ping
+    name: Ping
+    when:
+      - icmp_reachable: true
+  - kind: win_cpu
+    name: CPU load
+  - kind: win_memory
+    name: Memory
+  - kind: win_uptime
+    name: Uptime
+  - kind: win_disk
+    name: "Disk {volume}"
+    expand: windows_volumes
+  - kind: win_services
+    name: Automatic services
+  - kind: win_service
+    name: "Service {service}"
+    expand: windows_services
+  - kind: win_eventlog
+    name: System log errors
+    params:
+      log: System
+      levels: [error]
+  - kind: win_update_age
+    name: Installed updates

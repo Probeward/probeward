@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The Windows probe installer, compiled with wixl by packaging/windows/make-msi.sh, which also
+  sets what wixl cannot express (see there). Variables come from its -D options.
+
+  The UpgradeCode is the identity of the product across all its versions and never changes. The
+  ProductCode is derived from the version, so a rebuild of the same version is the same product.
+-->
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
+  <Product Id="$(var.ProductCode)" Name="Probeward probe" Language="1033"
+           Version="$(var.Version)" Manufacturer="Probeward"
+           UpgradeCode="fc614968-4938-4e3c-a2fb-e375304bde10">
+    <Package Id="$(var.PackageCode)" InstallerVersion="500" Compressed="yes"
+             InstallScope="perMachine"
+             Description="Probeward probe $(var.Version)"
+             Comments="Runs sensors near the devices it monitors and reports to a Probeward core."/>
+    <!-- The old version is removed before the new one is installed, which stops its service
+         cleanly. The state directory is no part of the product, so it stays. -->
+    <MajorUpgrade DowngradeErrorMessage="A newer version of the Probeward probe is installed already."/>
+    <Media Id="1" Cabinet="probe.cab" EmbedCab="yes"/>
+
+    <!-- Public properties for msiexec: the core's probe listener and a pairing token. -->
+    <Property Id="CORE" Secure="yes"/>
+    <Property Id="TOKEN" Secure="yes"/>
+    <Property Id="MsiHiddenProperties" Value="TOKEN"/>
+    <Property Id="ARPNOMODIFY" Value="1"/>
+    <Property Id="ARPURLINFOABOUT" Value="https://github.com/Probeward/probeward"/>
+
+    <!-- PROBECONF is set by a search make-msi.sh adds: a probe installed before has its settings. -->
+    <Condition Message="Give the address of the core's probe listener: msiexec /i probeward-probe.msi CORE=host:port TOKEN=PWP1-... (see docs/probes-windows.md)">Installed OR PROBECONF OR CORE</Condition>
+    <Condition Message="The Probeward probe needs 64-bit Windows.">VersionNT64</Condition>
+
+    <Directory Id="TARGETDIR" Name="SourceDir">
+      <Directory Id="ProgramFiles64Folder">
+        <Directory Id="INSTALLDIR" Name="Probeward">
+          <Component Id="Probe" Guid="430e509f-e689-43d5-94d6-1eb2eac09dbd" Win64="yes">
+            <File Id="probeward.exe" Name="probeward.exe" Source="$(var.Binary)" KeyPath="yes"/>
+            <ServiceInstall Id="ProbeService" Name="ProbewardProbe" DisplayName="Probeward probe"
+                            Description="Runs Probeward sensors and reports to the core. Settings and state are in %ProgramData%\Probeward."
+                            Type="ownProcess" Start="auto" ErrorControl="normal"
+                            Account="LocalSystem" Arguments="probe"/>
+            <ServiceControl Id="ProbeServiceControl" Name="ProbewardProbe"
+                            Start="install" Stop="both" Remove="uninstall" Wait="yes"/>
+          </Component>
+          <Component Id="Licences" Guid="e74ea233-9881-4966-90b2-02912f6144c9" Win64="yes">
+            <File Id="LICENSE.txt" Name="LICENSE.txt" Source="$(var.Licence)" KeyPath="yes"/>
+            <File Id="THIRD_PARTY_LICENSES.txt" Name="THIRD-PARTY-LICENSES.txt"
+                  Source="$(var.ThirdParty)"/>
+          </Component>
+        </Directory>
+      </Directory>
+    </Directory>
+
+    <!-- Protects %ProgramData%\Probeward, writes probe.conf and the pairing token, and sets the
+         service's recovery actions. Runs as LocalSystem before the service starts. The command
+         line carries the token, so make-msi.sh marks this action to keep it out of the log. -->
+    <CustomAction Id="ConfigureProbe" FileKey="probeward.exe"
+                  ExeCommand="service configure --core &quot;[CORE]&quot; --token &quot;[TOKEN]&quot;"
+                  Execute="deferred" Impersonate="no" Return="check"/>
+    <InstallExecuteSequence>
+      <Custom Action="ConfigureProbe" Before="StartServices">NOT REMOVE~="ALL"</Custom>
+    </InstallExecuteSequence>
+
+    <Feature Id="ProbeFeature" Title="Probeward probe" Level="1">
+      <ComponentRef Id="Probe"/>
+      <ComponentRef Id="Licences"/>
+    </Feature>
+  </Product>
+</Wix>

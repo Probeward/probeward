@@ -1,0 +1,18 @@
+{
+  "data": [
+    {
+      "cpu": 0.0168387413962635,
+      "disk": 41178177536,
+      "id": "node/pve",
+      "level": "",
+      "maxcpu": 8,
+      "maxdisk": 94256160768,
+      "maxmem": 53555453952,
+      "mem": 3327610880,
+      "node": "pve",
+      "status": "online",
+      "type": "node",
+      "uptime": 1835
+    }
+  ]
+}

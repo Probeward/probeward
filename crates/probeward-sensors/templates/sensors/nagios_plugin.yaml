@@ -1,0 +1,24 @@
+id: sensor.nagios_plugin
+version: 1
+kind: nagios_plugin
+name: Nagios / Monitoring plugin
+description: >-
+  Runs a Nagios-compatible plugin from the script directory on the Probeward host, unchanged.
+  Exit status 0 is Up, 1 is Warning and 2 is Down. The first line of output is the message and
+  every performance data entry becomes a channel with the unit the plugin gave it.
+failure: >-
+  The plugin is missing, not executable, timed out, wrote too much, or exited with status 3
+  (UNKNOWN) or any other status. Script execution may also be switched off on the Probeward host.
+suggested_interval_secs: 300
+channels:
+  - key: exit_status
+    name: Plugin status
+    unit: ""
+    value_map:
+      - { value: 0, label: OK, health: up }
+      - { value: 1, label: Warning, health: warning }
+      - { value: 2, label: Critical, health: down }
+  - key: run_ms
+    name: Run time
+    unit: ms
+    limits: { warn_max: 10000 }

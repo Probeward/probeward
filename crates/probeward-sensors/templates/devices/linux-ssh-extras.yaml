@@ -1,0 +1,23 @@
+id: device.linux-ssh-extras
+version: 1
+name: Linux host extras (SSH)
+description: >-
+  A Linux host that accepts the SSH credential. Adds memory, the inode use of each real disk, and
+  the well-known services that are running and enabled (a web server, a database, a mail or DNS
+  server and the like), capped at a handful. Added on top of the host's main template.
+role: addon
+priority: 25
+match:
+  all:
+    - ssh_ok: true
+    - uname_regex: "^Linux"
+protocol_chain: [ssh]
+sensors:
+  - kind: ssh_memory
+    name: Memory
+  - kind: ssh_inodes
+    name: "Inodes {mount}"
+    expand: ssh_mounts
+  - kind: ssh_systemd
+    name: "Service {unit}"
+    expand: ssh_services

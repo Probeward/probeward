@@ -1,0 +1,25 @@
+13340  1.3 /sbin/init
+15088  0.4 /usr/lib/systemd/systemd-journald
+ 6120  0.0 /usr/lib/systemd/systemd-userdbd
+ 4132  0.0 /usr/bin/dbus-broker-launch --scope system --audit
+ 2736  0.3 dbus-broker --log 4 --controller 9 --machine-id b99d4bd89e574e248040510027f285d7 --max-bytes 536870912 --max-fds 4096 --max-matches 131072 --audit
+ 7968  0.6 /usr/lib/systemd/systemd-logind
+18080  0.2 /usr/sbin/NetworkManager --no-daemon
+ 6044  0.6 sshd: /usr/sbin/sshd -D [listener] 0 of 10-100 startups
+ 2648  0.0 /sbin/agetty -o -- \u --noreset --noclear --keep-baud 115200,57600,38400,9600 - linux
+ 2756  0.0 /sbin/agetty -o -- \u --noreset --noclear - linux
+ 2748  0.0 /sbin/agetty -o -- \u --noreset --noclear - linux
+ 3620  0.0 /usr/sbin/crond -n
+ 8980  0.2 /usr/sbin/rsyslogd -n
+15304  0.4 /usr/sbin/snmpd -LS0-6d -f
+ 1964  0.0 nginx: master process /usr/sbin/nginx
+ 3648  0.0 nginx: worker process
+11188  0.0 /usr/lib/systemd/systemd --user
+ 2708  0.0 (sd-pam)
+ 7276  0.0 systemd-userwork: waiting...
+ 7244  0.0 systemd-userwork: waiting...
+ 6716  0.0 systemd-userwork: waiting...
+ 9808  0.0 sshd-session: probeward [priv]
+ 7100  0.0 sshd-session: probeward@notty
+ 3096  0.0 sh -c env LC_ALL=C ps -eww -o rss=,pcpu=,args= 2>/dev/null || { echo probeward-busybox-ps; env LC_ALL=C ps -o rss=,args=; }
+ 3340  0.0 ps -eww -o rss=,pcpu=,args=

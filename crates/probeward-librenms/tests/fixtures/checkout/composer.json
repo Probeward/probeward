@@ -1,0 +1,5 @@
+{
+    "name": "example/checkout",
+    "description": "Hand-written for the importer's tests: only the licence is read.",
+    "license": "GPL-3.0-or-later"
+}

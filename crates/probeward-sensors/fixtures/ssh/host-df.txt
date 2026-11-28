@@ -1,0 +1,20 @@
+Filesystem     1024-blocks      Used  Available Capacity Mounted on
+/dev/nvme1n1p2   996008244 631790708  357781900      64% /
+devtmpfs              4096         0       4096       0% /dev
+tmpfs             65795680     28276   65767404       1% /dev/shm
+efivarfs               246        82        160      34% /sys/firmware/efi/efivars
+tmpfs             26318276      3700   26314576       1% /run
+none                  1024         0       1024       0% /run/credentials/systemd-journald.service
+none                  1024         0       1024       0% /run/credentials/systemd-resolved.service
+/dev/nvme1n1p2   996008244 631790708  357781900      64% /root
+/dev/nvme1n1p2   996008244 631790708  357781900      64% /home
+/dev/nvme1n1p2   996008244 631790708  357781900      64% /srv
+/dev/nvme1n1p2   996008244 631790708  357781900      64% /var/cache
+/dev/nvme1n1p2   996008244 631790708  357781900      64% /var/tmp
+/dev/nvme1n1p2   996008244 631790708  357781900      64% /var/log
+/dev/nvme0n1     960303848 509905620  401543716      56% /media/user/DATA
+/dev/nvme1n1p1     4186104    957812    3228292      23% /boot
+tmpfs             65795680    341204   65454476       1% /tmp
+tmpfs             13159136       128   13159008       1% /run/user/1000
+none                  1024         4       1020       1% /run/credentials/libvirtd.service
+fuse.cloud       1105199104  58405684 1046793420       6% /home/user/OneDrive

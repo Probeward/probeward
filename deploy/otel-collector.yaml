@@ -1,0 +1,28 @@
+# The collector of compose.telemetry.yml: receives OTLP over HTTP and prints a short description of
+# every batch to its log. Replace the debug exporter with one for your backend, or point Probeward
+# at a collector you already run. See docs/telemetry.md.
+receivers:
+  otlp:
+    protocols:
+      http:
+        endpoint: 0.0.0.0:4318
+
+exporters:
+  debug:
+    # basic: one line per batch. normal: one per span, metric or record. detailed: everything.
+    verbosity: normal
+
+service:
+  telemetry:
+    metrics:
+      level: none
+  pipelines:
+    traces:
+      receivers: [otlp]
+      exporters: [debug]
+    metrics:
+      receivers: [otlp]
+      exporters: [debug]
+    logs:
+      receivers: [otlp]
+      exporters: [debug]

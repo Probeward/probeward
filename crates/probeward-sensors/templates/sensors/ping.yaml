@@ -1,0 +1,26 @@
+id: sensor.ping
+version: 1
+kind: ping
+name: Ping
+description: >-
+  Sends several ICMP echo requests per poll and reports the round-trip time and the share
+  of requests that went unanswered.
+failure: >-
+  Every echo request went unanswered: the device is down, unreachable, or filtering ICMP.
+  Partial loss is not a failure; the loss channel and its limits decide.
+suggested_interval_secs: 60
+channels:
+  - key: rtt_avg_ms
+    name: Round-trip time (average)
+    unit: ms
+    limits: { warn_max: 200, error_max: 1000 }
+  - key: rtt_min_ms
+    name: Round-trip time (minimum)
+    unit: ms
+  - key: rtt_max_ms
+    name: Round-trip time (maximum)
+    unit: ms
+  - key: loss_pct
+    name: Packet loss
+    unit: "%"
+    limits: { warn_max: 20, error_max: 50 }

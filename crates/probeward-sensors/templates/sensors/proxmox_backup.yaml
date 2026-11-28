@@ -1,0 +1,41 @@
+id: sensor.proxmox_backup
+version: 2
+kind: proxmox_backup
+name: Proxmox VE backups
+description: >-
+  Reads the backup task history and task logs of a Proxmox VE node through its API with a
+  read-only token: how old the newest successful backup of a guest (or of the stalest guest of the
+  node) is, how big it was, and whether backup jobs failed lately. A guest with no successful backup
+  in the history is Down.
+failure: >-
+  The API did not answer or refused the token. A
+  guest that has no backup at all makes the sensor Down; a backup that is too old is judged by the
+  age limits.
+suggested_interval_secs: 3600
+channels:
+  - key: newest_age_h
+    name: Age of the newest backup
+    unit: h
+    limits: { warn_max: 26, error_max: 50 }
+  - key: failed_jobs
+    name: Failed backup jobs
+    unit: ""
+    limits: { warn_max: 0 }
+  - key: last_job_ok
+    name: Last backup job
+    unit: ""
+    value_map:
+      - { value: 1, label: Succeeded, health: up }
+      - { value: 0, label: Failed, health: down }
+  - key: last_size_bytes
+    name: Size of the last backup
+    unit: B
+  - key: guests_checked
+    name: Guests checked
+    unit: ""
+  - key: guests_without_backup
+    name: Guests without a backup
+    unit: ""
+  - key: api_ms
+    name: API response time
+    unit: ms

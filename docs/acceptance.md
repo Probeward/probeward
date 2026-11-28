@@ -1,0 +1,119 @@
+# Acceptance: what is tested, and where
+
+This maps the acceptance scenarios and pilot exercises in `PRD.md` section 6 to the tests that check them, and
+lists honestly what no test covers. Test names are given as `file` and function or test title.
+
+Three layers do the checking:
+
+- **Engine** (`crates/probeward-engine/tests/`): the alerting rules with a scripted clock and scripted poll
+  results. Fast and exhaustive; no network, no database.
+- **Runtime** (`crates/probeward-server/tests/runtime/`, `tests/notify/`): the real server with its runtime,
+  real PostgreSQL (a fresh database per test), local targets, webhook receivers and a mail catcher.
+- **Browser** (`ui/e2e/1*.spec.ts`): the built UI and the `probeward serve` binary with its runtime, driven by
+  Playwright against a local web and TCP target, a webhook receiver and Mailpit. Run with `pnpm exec playwright
+  test` in `ui/`.
+
+## Acceptance scenarios
+
+| Scenario | Engine | Runtime | Browser |
+| :--- | :--- | :--- | :--- |
+| A service fails twice with failure count two, then recovers: the first failure is visible, the second opens one incident and one opening notification, the first good scan closes it with one recovery | `acceptance.rs` `a_service_fails_twice_with_failure_count_two_then_recovers` | `incidents.rs` `fails_twice_then_recovers_with_one_page_each_way`; `incidents.rs` `status_events_follow_the_failure_count_and_stay_quiet_while_nothing_moves` | `11-first-alert.spec.ts` "a stopped web service pages once, is acknowledged, and recovers once": "1 failed poll in a row" with no incident, then the incident, exactly one opened and one recovered webhook, both schema-valid and signed |
+| A device's master check fails: one page for the device, its other sensors suppressed with a recorded reason | `acceptance.rs` `a_devices_master_check_fails` | `incidents.rs` `a_failing_master_check_pages_once_and_suppresses_its_siblings` | not covered |
+| A designated switch check fails and two downstream checks also fail: one page for the switch, the affected checks and the reason recorded; after recovery they are polled again and a persistent independent failure pages after its own count | `acceptance.rs` `a_designated_switch_check_fails_and_two_downstream_checks_also_fail`; `switch_incident_lists_the_checks_suppressed_under_it` | `collection.rs` `a_dependency_added_while_running_suppresses_the_dependent` (suppression only) | not covered |
+| Two unrelated devices share a group and one fails: the other keeps polling and can page | `acceptance.rs` `two_unrelated_devices_share_a_group_and_one_fails` | not covered separately | not covered |
+| The webhook receiver is unavailable: failed delivery and retry status shown apart from sensor health, retries reuse the event id, exhausted retries stay visible | `acceptance.rs` `each_notification_event_has_its_own_event_id_emitted_once` | `outages.rs` `a_receiver_that_is_down_is_retried_with_one_event_id_and_stays_visible_when_exhausted`; `a_permanent_refusal_is_not_retried`; `delivery.rs` `back_off_grows_exponentially_and_attempts_are_bounded` | delivery rows on the incident page in `11-first-alert.spec.ts` (successful deliveries only); a down receiver is not driven through the browser |
+| A credential stops working during polling: a visible collection failure, no silent change of protocol | `acceptance.rs` `a_credential_stops_working_during_polling` | `collection.rs` `a_credential_that_stops_working_is_a_visible_collection_failure`; `a_missing_or_wrong_kind_credential_is_a_configuration_failure` | a refused connection shown as "Collection failure" with health kept, in `11-first-alert.spec.ts` (not a credential failure) |
+
+Related checks the scenarios rely on:
+
+- Simulated errors are labelled SIMULATED end to end: `incidents.rs` `a_simulated_error_is_marked_simulated_end_to_end`;
+  `12-controls.spec.ts` (sensor page, alarms list and a webhook whose summary starts with SIMULATED).
+- No page is lost or repeated across a restart or a database outage: `incidents.rs`
+  `a_restart_mid_incident_does_not_page_again_and_keeps_the_acknowledgement`; `outages.rs`
+  `a_database_outage_loses_no_incident_or_notification`; `crash.rs`
+  `a_crash_while_the_journal_is_held_back_does_not_lose_the_page`.
+- Webhook payloads match `docs/webhook-payload.schema.json` and carry a valid signature: `channels.rs`
+  `webhooks_carry_stable_ids_a_valid_signature_and_schema_valid_bodies`; every webhook in `10-onboarding`,
+  `11-first-alert` and `12-controls` is validated against the schema in the browser suite too.
+- Credentials never leak: `api/leaks.rs` `secrets_appear_nowhere_outside_the_vault`; `runtime/leaks.rs`
+  `no_secret_reaches_payloads_renderings_timeline_events_rows_or_logs`.
+- The heartbeat is withheld when Probeward cannot alert, and its URL never shown in full: `system.rs`
+  `the_heartbeat_is_sent_only_while_the_core_can_alert`; `the_heartbeat_url_is_never_logged_or_shown_in_full`.
+- The UI shows a status change before the database row is written: `collection.rs`
+  `the_api_shows_a_change_before_the_status_row_is_written`; `10-onboarding.spec.ts` "a web check added by hand
+  reports live, without a reload".
+
+## Schedules and maintenance windows
+
+The rules are in [schedules and maintenance](schedules-and-maintenance.md). Engine tests are in
+`crates/probeward-engine/tests/maintenance.rs` unless named otherwise; runtime tests in
+`crates/probeward-server/tests/runtime/calendars.rs`.
+
+| Behaviour | Engine | Runtime and API | Browser |
+| :--- | :--- | :--- | :--- |
+| A window opening on a failing sensor before its count is reached: no incident, no page; after the window a persistent failure pages after its own count, never as a burst | `failing_sensor_enters_maintenance_before_its_count_is_reached`; `a_window_ending_while_still_failing_pages_after_the_failure_count` | `a_window_keeps_a_failing_sensor_quiet_until_it_is_ended_early` | `17-maintenance.spec.ts`: the Maintenance handling appears on every sensor of the device and goes when the window is ended |
+| An open incident entering a window holds its reminders; a recovery inside closes it without a notification | `an_open_incident_entering_maintenance_holds_its_repeats_and_resumes_after`; `recovery_inside_a_window_closes_quietly` | not covered separately | not covered |
+| Overlapping windows, windows on a group, dependencies, pause, acknowledgement and simulation during a window | `overlapping_windows_hand_over_without_a_gap`; `a_group_window_covers_a_device_whose_master_check_fails`; `a_failing_parent_in_maintenance_still_suppresses_its_dependants`; `a_parent_in_a_stop_polling_window_does_not_suppress_its_dependants`; `a_manual_pause_overlapping_a_window`; `acknowledge_during_a_window`; `a_simulated_error_during_a_window_is_still_simulated_and_still_held` | not covered | not covered |
+| Stop polling, end early and extend | `a_stop_polling_window_halts_polls_and_polls_at_the_end`; `ending_a_window_early_and_extending_it_take_effect_at_once` | `api/calendars.rs` `operators_run_maintenance_windows_on_the_injected_clock` | End now from the device page in `17-maintenance.spec.ts` |
+| Weekly and monthly windows, the last day of a short month | `a_monthly_window_opens_on_its_day`; unit tests in `src/calendar.rs` | `api/calendars.rs` (upcoming occurrences) | not covered |
+| Outside the monitoring schedule nothing is polled or paged; a poll in flight is dropped; an open incident does not repeat; a sensor can opt out with "Always" | `outside_the_monitoring_schedule_nothing_is_polled_and_nothing_pages`; `the_monitoring_schedule_closes_while_a_poll_is_in_flight`; `an_open_incident_outside_the_monitoring_schedule_does_not_repeat`; `a_sensor_can_opt_out_of_an_inherited_schedule` | `outside_its_monitoring_schedule_a_sensor_is_not_polled` | `17-maintenance.spec.ts`: a schedule created in Settings and attached to the device shows Outside schedule on its sensors, and resetting to inherit removes it |
+| A notification schedule holds a destination and tells it once, marked delayed, when it opens; an incident over before it opens never reaches it; a window still wins | `a_notification_schedule_opening_on_an_open_incident_notifies_once_marked_delayed`; `an_incident_that_opens_and_recovers_outside_the_schedule_is_not_sent_there`; `a_notification_schedule_does_not_bypass_a_window` | `a_closed_notification_schedule_delays_the_page_until_it_opens` (payload validated against the schema) | not covered |
+| The daylight saving rule in two zones | `dst_spring_forward_opens_at_the_end_of_the_gap`; `dst_fall_back_uses_the_first_occurrence`; `dst_a_window_lasts_its_elapsed_duration` (Europe/Sarajevo and America/New_York) | not covered | not covered |
+| A restart mid-window, after a window ended during downtime, and with destinations still waiting; old snapshots load | `a_restart_mid_window_neither_pages_nor_loses_the_window`; `a_restart_after_a_window_ended_during_downtime_polls_before_deciding`; `a_restart_keeps_waiting_and_delayed_destinations`; `a_snapshot_from_before_schedules_still_loads` | `a_restart_mid_window_neither_pages_nor_loses_the_window` | not covered |
+| Remote probes: halted sensors are not polled while cut off, replayed samples from a window page nothing, a halted sensor waits on its probe | `probe_maintenance.rs` `halted_spans_cover_the_closed_schedule_and_stop_polling_windows_up_the_tree`; `a_sensor_outside_its_schedule_is_not_polled_on_reconnect_and_never_pages_for_the_loss`; `a_schedule_opening_while_the_probe_is_away_leaves_the_sensor_waiting_on_the_probe`; `failures_replayed_from_inside_a_maintenance_window_are_history_only`; agent unit test `offline_slots_skip_halted_spans` | `runtime/probes.rs` `a_sensor_outside_its_monitoring_schedule_is_not_polled_by_its_probe_while_cut_off`; `failures_the_probe_buffered_inside_a_window_are_replayed_as_history_and_page_nothing` | not covered |
+| A window on the probe quiets its own incident and opens it once if the probe is still away after; notification schedules hold probe incidents | `probe_maintenance.rs` `a_probe_lost_inside_its_window_and_back_before_the_end_never_opens_or_notifies`; `a_probe_still_away_when_its_window_ends_opens_once_then_and_repeats_from_there`; `a_window_starting_on_an_open_probe_incident_holds_its_repeats_and_closes_it_quietly`; `an_open_probe_incident_resumes_repeats_from_the_end_of_the_window`; `a_restart_keeps_a_held_probe_loss_and_a_window_that_ended_during_downtime_opens_once`; `a_probe_incident_waits_for_a_closed_notification_schedule_and_is_told_late_once`; `a_probe_back_before_the_notification_schedule_opens_is_never_told_to_the_waiting_destination` | `runtime/probes.rs` `a_window_on_the_probe_stops_its_own_polling_and_pages_only_if_it_is_still_away_after` | not covered |
+| Roles, audit and refusal of a schedule in use | `removing_a_schedule_still_in_use_is_refused` | `api/calendars.rs` `admins_edit_schedules_and_operators_attach_them`, `notification_rules_name_a_schedule`; `api/audit_coverage.rs`; store tests in `probeward-store/tests/db/calendars.rs` | `17-maintenance.spec.ts` checks the audit log |
+
+## Inherited permissions verified through UI and API
+
+The M3 exit criterion. The rules are in [access control](access-control.md), how routes declare
+them in [declaring access on a route](dev/route-access.md). API tests are in
+`crates/probeward-server/tests/api/` against real PostgreSQL; the browser test is
+`ui/e2e/19-scoped-access.spec.ts`.
+
+| Behaviour | API | Browser |
+| :--- | :--- | :--- |
+| Every route answers each principal by its declared need: 404 outside the scope, 403 without the action, allowed otherwise; seven principals (root admin, branch admin, branch operator, branch viewer, a user with no grants, a subtree token, an action-limited token), inside and outside the branch | `access_matrix.rs` `every_route_answers_each_principal_by_its_declared_need`; `every_route_declares_what_it_needs_and_nothing_new_is_open` | "an address outside the branch is not found, in the UI and at the API": a sensor outside the grant shows Sensor not found, and the API answers 404 to reading and to scanning it |
+| A grant reaches everything below its node; the highest role on the way counts; moving a node carries access with it and takes it away from the old branch | `access.rs` `grants_are_inherited_and_moves_carry_access_with_them` | "an administrator gives a user operator on one group and the Access panel says why": the grant shows as given on the group and as inherited on the device below it, with its source and what it allows |
+| The live event stream follows every change of access: after a grant is removed, a device moves out of the branch, the user is disabled, the session ends or a token is revoked, nothing about the lost nodes arrives and the rest still does, including for an event published between the change's commit and its announcement | `access.rs` `an_open_event_stream_follows_moves_and_grant_changes`; `stream_access.rs` (six tests); `ui/src/stores/tree.test.ts` "drops the nodes the caller lost as soon as their access changes" | not covered |
+| A branch user learns nothing about the rest of the tree: the tree, roll-ups, alarms, the timeline, searches, series, credentials, destinations, schedules usage | `access.rs` `a_branch_user_learns_nothing_about_the_rest_of_the_tree`; every answer in the matrix is searched for names and addresses from outside the branch; `leaks.rs` `secrets_appear_nowhere_outside_the_vault` | "the restricted operator sees and changes the branch, and nothing else": the tree shows the branch only, the device menu offers the operator's actions, the Access panel and the Users page are not offered |
+| Credentials stay on their targets: changes that would send one elsewhere are refused, and at run time a credential refused for the address fails the sensor loudly, naming it, on the local probe and on a remote one; the ranges are exported | `access.rs` `credentials_stay_on_their_targets`; `runtime/collection.rs` `a_credential_refused_for_the_address_is_a_configuration_failure_that_names_it`; `runtime/probes.rs` `a_credential_refused_for_the_address_fails_the_same_way_on_a_remote_probe`; `config_import.rs` `a_missing_credential_blocks_the_apply_and_is_listed`; `configfiles::export` `every_attribute_of_a_credential_is_exported_or_listed_as_not_configuration` | not covered |
+| Scoped tokens never exceed their owner's current rights | `access.rs` `scoped_tokens_stay_within_their_owners_current_rights` | not covered |
+| The last administrator cannot be locked out | `access.rs` `the_last_administrator_cannot_be_locked_out` | not covered |
+| Grants from provider groups follow the user's membership at every login | `sso.rs` `provisioned_at_first_login_with_grants_from_groups_each_time`; `sso_keycloak.rs` against Keycloak in a container (skipped, with a message, where Docker is missing) | not covered |
+| A single sign-on callback from another client is refused and does not cancel the user's sign-in, which their browser completes once | `sso.rs` `a_callback_from_another_browser_cannot_cancel_the_sign_in` | not covered |
+
+## Pilot exercises
+
+| Exercise | Covered by | What a test cannot tell |
+| :--- | :--- | :--- |
+| 1. Time from download, prerequisites apart | The install path is checked by building `deploy/Dockerfile` and bringing up `deploy/compose.yml` (setup, a ping sensor polling as a non-root user, a webhook test reaching a receiver). `10-onboarding.spec.ts` "setup creates the administrator and hands over to discovery". | How long a person takes, and where they get stuck. |
+| 2. Discovery timer: first device with a useful sensor | `10-onboarding.spec.ts` "discovering 127.0.0.1 finds the local listeners and applying it starts monitoring"; `runtime/discovery.rs` `discovery_applies_idempotently_and_rediscovery_never_deletes`, `a_selection_applies_only_the_chosen_addresses_and_unknown_ones_are_refused`, `without_a_target_group_the_destination_becomes_the_probes_rule` | Discovery against the pilots' own SNMP and SSH devices. The browser test finds TCP listeners and ping on 127.0.0.1 only. |
+| 3. Alert timer: a clearly labelled test incident arrives | `10-onboarding.spec.ts` "a signed webhook and an email destination, each tested end to end" (Send test reaches the webhook receiver and Mailpit); `12-controls.spec.ts` (a simulated incident pages as SIMULATED) | Whether the label is clear to the person reading it on their phone. |
+| 4. Cause and clear a controlled outage on the real polling path | `11-first-alert.spec.ts` stops and restarts a real web server | An outage on the pilots' own services and networks. |
+| 5. Recreate one existing group from their current tool | Not covered. Adding groups, devices, sensors, inherited settings, dependencies and rules by hand is exercised piecemeal (`04-inheritance.spec.ts`, `10-onboarding.spec.ts`, `collection.rs` `live_configuration_changes_take_effect`). | The count of manual edits and the time spent: that is the measurement. |
+| 6. Interview: what prompted the look, what keeps them, WinRM | Not testable. | Everything. |
+
+## Not covered
+
+Stated plainly so nobody assumes otherwise:
+
+- **Suppression and dependencies in the browser.** The master-check and switch scenarios are checked in the
+  engine and runtime suites, but no browser test shows a suppressed sensor with its reason.
+- **A down webhook receiver in the browser.** Retries, one event id and exhausted deliveries are checked in the
+  runtime suite; the "Notifications that need attention" list on the Alarms page is not driven by a browser test
+  against a failing receiver.
+- **Two unrelated devices in one group** is checked in the engine only, not against the running server.
+- **Discord and Telegram** are checked against local stand-ins for their APIs (`channels.rs`), never against the
+  real services.
+- **SNMP and SSH sensors against real devices.** The sensor suites use local daemons (`sensors_snmp.rs`,
+  `sensors_ssh.rs`), which are skipped where `PROBEWARD_SKIP_DAEMON_TESTS` is set. The browser suite has no SNMP
+  or SSH target, so discovery with credentials is not exercised in the browser.
+- **Repeat notifications** while an incident is unacknowledged are checked in the engine (`alerting.rs`), not in
+  the browser, which sets the repeat interval to 0 to keep the counts exact.
+- **Notification schedules in the browser.** Delayed pages are checked in the engine and runtime suites; the
+  browser suite attaches a monitoring schedule only.
+- **Schedules and windows on probe incidents in the browser.** Checked in the engine and runtime suites; the
+  browser suite has no remote probe.
+- **TLS through Caddy** is checked only by the manual Compose run, not by an automated test.
+- **Timing and usability** in the pilot exercises, and exercises 5 and 6, need people.

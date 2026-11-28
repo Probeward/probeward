@@ -1,0 +1,38 @@
+id: sensor.proxmox_cluster
+version: 1
+kind: proxmox_cluster
+name: Proxmox VE cluster
+description: >-
+  Reads the cluster state of a Proxmox VE node through its API with a read-only token: whether the
+  cluster has quorum and how many of its nodes are online. A node that is not part of a cluster
+  reads as healthy and standalone.
+failure: >-
+  The API did not answer or refused the token. A cluster that has lost quorum makes the sensor
+  Down; a node that is offline while quorum holds is a warning.
+suggested_interval_secs: 60
+channels:
+  - key: clustered
+    name: Part of a cluster
+    unit: ""
+    value_map:
+      - { value: 1, label: Cluster }
+      - { value: 0, label: Standalone }
+  - key: quorate
+    name: Quorum
+    unit: ""
+    value_map:
+      - { value: 1, label: Quorate, health: up }
+      - { value: 0, label: Quorum lost, health: down }
+  - key: nodes_expected
+    name: Nodes expected
+    unit: ""
+  - key: nodes_online
+    name: Nodes online
+    unit: ""
+  - key: nodes_offline
+    name: Nodes offline
+    unit: ""
+    limits: { warn_max: 0 }
+  - key: api_ms
+    name: API response time
+    unit: ms

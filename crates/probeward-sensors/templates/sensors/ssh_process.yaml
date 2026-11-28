@@ -1,0 +1,22 @@
+id: sensor.ssh_process
+version: 1
+kind: ssh_process
+name: Linux processes (SSH)
+description: >-
+  Lists the processes over SSH and counts those whose name, or whose command line, matches your
+  pattern, with their summed CPU share and resident memory. By default no matching process is an
+  error.
+failure: >-
+  The SSH connection or login failed, the host key changed, or ps is not available on the target.
+suggested_interval_secs: 60
+channels:
+  - key: count
+    name: Matching processes
+    unit: ""
+    limits: { error_min: 1 }
+  - key: cpu_pct
+    name: CPU share
+    unit: "%"
+  - key: rss_bytes
+    name: Resident memory
+    unit: B

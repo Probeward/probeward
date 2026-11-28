@@ -1,0 +1,34 @@
+id: device.web-server
+version: 1
+name: Web server
+description: >-
+  Port 80 or 443 is open. Checks that the site answers with a healthy status and, when 443
+  answers, how long its certificate is valid. Added on top of the device's main template.
+role: addon
+priority: 30
+match:
+  any:
+    - tcp_port_open: 80
+    - tcp_port_open: 443
+protocol_chain: [http]
+sensors:
+  - kind: http_status
+    name: HTTP
+    when:
+      - tcp_port_open: 80
+    params:
+      scheme: http
+      port: 80
+  - kind: http_status
+    name: HTTPS
+    when:
+      - tcp_port_open: 443
+    params:
+      scheme: https
+      port: 443
+  - kind: tls_cert
+    name: TLS certificate
+    when:
+      - tcp_port_open: 443
+    params:
+      port: 443

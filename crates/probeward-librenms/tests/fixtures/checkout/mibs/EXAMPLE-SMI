@@ -1,0 +1,17 @@
+-- An invented module under the enterprise number reserved for documentation (32473).
+-- Written for the importer's tests; it describes no real product.
+EXAMPLE-SMI DEFINITIONS ::= BEGIN
+
+IMPORTS
+    MODULE-IDENTITY, enterprises FROM SNMPv2-SMI;
+
+example MODULE-IDENTITY
+    LAST-UPDATED "202611010000Z"
+    ORGANIZATION "Example"
+    CONTACT-INFO "none"
+    DESCRIPTION "Root of the invented example modules."
+    ::= { enterprises 32473 }
+
+exampleProducts OBJECT IDENTIFIER ::= { example 1 }
+
+END

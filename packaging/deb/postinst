@@ -1,0 +1,158 @@
+#!/bin/sh
+# postinst for probeward. Safe to run again: every step checks before it acts.
+#
+# configure (fresh install and upgrade):
+#   1. the service user and group;
+#   2. the state directory and the vault key, created only if absent, never replaced;
+#   3. the sysctl setting that lets the service group send unprivileged ICMP;
+#   4. the unit's enabled state, and (re)starting the service when it is configured;
+#   5. the remote probe's user. Its unit is never enabled or started here: see below.
+set -e
+
+unit=probeward.service
+state=/var/lib/probeward
+vault_dir=$state/vault
+key=$vault_dir/vault.key
+env_file=/etc/probeward/probeward.env
+restart_marker=/run/probeward.restart-after-upgrade
+probe_unit=probeward-probe.service
+probe_state=/var/lib/probeward-probe
+probe_marker=/run/probeward-probe.restart-after-upgrade
+
+# The service only starts once the database is configured: before that it can only fail.
+is_configured() {
+    grep -Eq '^[[:space:]]*PROBEWARD_DATABASE_URL=[^[:space:]]' "$env_file" 2>/dev/null
+}
+
+create_user() {
+    # adduser exits 0 for an existing system user, so this is safe on upgrade.
+    adduser --quiet --system --group --home "$state" --no-create-home \
+        --gecos "Probeward monitoring server" --shell /usr/sbin/nologin probeward
+}
+
+create_state() {
+    install -d -o probeward -g probeward -m 0750 "$state"
+    install -d -o probeward -g probeward -m 0700 "$vault_dir"
+}
+
+# Create the vault master key if there is none. A key that exists is never rewritten; only its owner
+# and mode are put right, in case it was restored by root. The key is 32 random bytes, and it must
+# be exactly that: the server refuses any other length.
+create_key() {
+    if [ -e "$key" ]; then
+        chown probeward:probeward "$key"
+        chmod 0600 "$key"
+        return 0
+    fi
+    old_umask=$(umask)
+    umask 077
+    tmp=$(mktemp "$vault_dir/.vault.key.XXXXXX")
+    umask "$old_umask"
+    head -c 32 /dev/urandom > "$tmp"
+    if [ "$(wc -c < "$tmp")" -ne 32 ]; then
+        rm -f "$tmp"
+        echo "probeward: could not read 32 random bytes for the vault key" >&2
+        exit 1
+    fi
+    chown probeward:probeward "$tmp"
+    chmod 0600 "$tmp"
+    # A hard link fails when the key already exists, so a key written meanwhile is never replaced.
+    ln "$tmp" "$key" 2>/dev/null || true
+    rm -f "$tmp"
+    echo "probeward: created the vault master key $key."
+    echo "probeward: back it up apart from your database backups; without it stored credentials cannot be read."
+}
+
+apply_sysctl() {
+    # Containers and some virtual servers do not allow it; the setting then comes from the host.
+    if command -v sysctl >/dev/null 2>&1; then
+        sysctl -q -p /usr/lib/sysctl.d/60-probeward.conf >/dev/null 2>&1 || true
+    fi
+}
+
+configure_unit() {
+    # The core is enabled only once its environment file names a database: a service that cannot
+    # start must not be enabled, or a host that only runs the remote probe would show a failed unit
+    # at every boot. Until then the package only records the unit; "systemctl enable --now
+    # probeward" does the rest. Once configured, the sequence is debhelper's: enable on first
+    # installation, keep a "disabled" decision of the administrator on upgrade.
+    if command -v deb-systemd-helper >/dev/null 2>&1; then
+        deb-systemd-helper unmask "$unit" >/dev/null || true
+        if is_configured && deb-systemd-helper --quiet was-enabled "$unit"; then
+            deb-systemd-helper enable "$unit" >/dev/null || true
+        else
+            deb-systemd-helper update-state "$unit" >/dev/null || true
+        fi
+        # The probe unit is never enabled by the package: a machine that installs it to run the core
+        # must not get a probe that tries to pair. The administrator runs
+        # "systemctl enable --now probeward-probe" after filling in the probe's environment file.
+        deb-systemd-helper unmask "$probe_unit" >/dev/null || true
+        deb-systemd-helper update-state "$probe_unit" >/dev/null || true
+    fi
+}
+
+create_probe_user() {
+    # The state directory itself is made by systemd (StateDirectory), mode 0700, when the probe starts.
+    adduser --quiet --system --group --home "$probe_state" --no-create-home \
+        --gecos "Probeward remote probe" --shell /usr/sbin/nologin probeward-probe
+}
+
+# The note prerm left on an upgrade: active, inactive, or none.
+take_marker() {
+    was=none
+    if [ -e "$1" ]; then
+        was=$(cat "$1" 2>/dev/null || echo active)
+        rm -f "$1"
+    fi
+    echo "$was"
+}
+
+start_unit() {
+    [ -d /run/systemd/system ] || return 0
+    systemctl --system daemon-reload >/dev/null || true
+
+    # An upgrade starts the services again only if they were running. With no note (a first
+    # installation, or a reinstallation after "remove") the core starts if it is enabled and its
+    # environment file names a database.
+    was=$(take_marker "$restart_marker")
+    if [ "$was" = active ]; then
+        deb-systemd-invoke start "$unit" >/dev/null ||
+            echo "probeward: the service did not start; see 'journalctl -u probeward'." >&2
+    elif [ "$was" = none ]; then
+        if is_configured; then
+            if systemctl --quiet is-enabled "$unit" 2>/dev/null; then
+                deb-systemd-invoke start "$unit" >/dev/null ||
+                    echo "probeward: the service did not start; see 'journalctl -u probeward'." >&2
+            fi
+        else
+            echo "probeward: set PROBEWARD_DATABASE_URL in $env_file, then run 'systemctl enable --now probeward'."
+        fi
+    fi
+
+    # The probe: only if it was running before the upgrade, or is enabled (the administrator
+    # enabled it, then removed and reinstalled the package).
+    pwas=$(take_marker "$probe_marker")
+    if [ "$pwas" = active ] || { [ "$pwas" = none ] && systemctl --quiet is-enabled "$probe_unit" 2>/dev/null; }; then
+        deb-systemd-invoke start "$probe_unit" >/dev/null ||
+            echo "probeward: the probe did not start; see 'journalctl -u probeward-probe'." >&2
+    fi
+}
+
+case "$1" in
+configure)
+    create_user
+    create_probe_user
+    create_state
+    create_key
+    apply_sysctl
+    configure_unit
+    start_unit
+    ;;
+abort-upgrade | abort-remove | abort-deconfigure) ;;
+*)
+    echo "postinst called with unknown argument '$1'" >&2
+    exit 1
+    ;;
+esac
+
+exit 0

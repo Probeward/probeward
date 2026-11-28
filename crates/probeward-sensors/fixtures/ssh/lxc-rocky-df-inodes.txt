@@ -1,0 +1,2 @@
+Filesystem                        Inodes IUsed  IFree IUse% Mounted on
+/dev/mapper/pve-vm--9002--disk--0 196608 18525 178083   10% /

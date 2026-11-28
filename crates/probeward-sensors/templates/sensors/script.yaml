@@ -1,0 +1,19 @@
+id: sensor.script
+version: 1
+kind: script
+name: Script
+description: >-
+  Runs a program from the script directory on the Probeward host and reads its result in
+  Probeward's JSON format, or in the JSON or XML format that the incumbent's custom sensors
+  use. Every channel the program reports becomes a channel of the sensor; the run time is
+  added. The program may also say Warning or Down itself.
+failure: >-
+  The program is missing, not executable, timed out, wrote too much, exited with a failure
+  status, wrote output that cannot be read, or said it had an error. Script execution may also
+  be switched off on the Probeward host.
+suggested_interval_secs: 300
+channels:
+  - key: run_ms
+    name: Run time
+    unit: ms
+    limits: { warn_max: 10000 }

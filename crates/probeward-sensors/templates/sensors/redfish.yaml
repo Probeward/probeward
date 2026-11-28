@@ -1,0 +1,48 @@
+id: sensor.redfish
+version: 1
+kind: redfish
+name: Redfish hardware health
+description: >-
+  Reads a server's baseboard management controller over Redfish: the health roll-up of the system
+  and its chassis, the power state, temperatures, fans and power supplies. Warning and Critical
+  health of any part carry through, and the message names what is unhealthy.
+failure: >-
+  The controller did not answer, refused the credential, or is not a Redfish service. A Warning
+  or Critical roll-up, or a system that is powered off, makes the sensor Warning or Down.
+suggested_interval_secs: 300
+channels:
+  - key: health
+    name: Health roll-up
+    unit: ""
+    value_map:
+      - { value: 0, label: OK, health: up }
+      - { value: 1, label: Warning, health: warning }
+      - { value: 2, label: Critical, health: down }
+  - key: power_on
+    name: Powered on
+    unit: ""
+    value_map:
+      - { value: 1, label: "On", health: up }
+      - { value: 0, label: "Off", health: down }
+  - key: temp_max_c
+    name: Hottest sensor
+    unit: "°C"
+    limits: { warn_max: 75, error_max: 90 }
+  - key: temps_unhealthy
+    name: Unhealthy temperature sensors
+    unit: ""
+  - key: fans_unhealthy
+    name: Unhealthy fans
+    unit: ""
+  - key: psus_unhealthy
+    name: Unhealthy power supplies
+    unit: ""
+  - key: fan_min_reading
+    name: Slowest fan reading
+    unit: ""
+  - key: power_watts
+    name: Power consumed
+    unit: W
+  - key: api_ms
+    name: Time to read
+    unit: ms

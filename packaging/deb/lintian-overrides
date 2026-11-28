@@ -1,0 +1,26 @@
+# Lintian overrides for probeward, each with its reason. Run `just deb-lint` to check them.
+
+# One static executable is the design: the same binary runs as the server and as a probe, on any
+# Debian or Ubuntu release, without depending on their libraries. It is built for musl.
+probeward: statically-linked-binary [usr/bin/probeward]
+
+# A static-pie executable looks like a shared library to lintian. It has no libraries to list.
+probeward: shared-library-lacks-prerequisites [usr/bin/probeward]
+
+# Not libyaml, the C library: unsafe-libyaml-norway is a Rust translation of it, compiled into the
+# binary through the serde_norway crate that reads the sensor templates. It is listed with its
+# licence in /usr/share/doc/probeward/THIRD-PARTY-LICENSES.txt.gz.
+probeward: embedded-library libyaml [usr/bin/probeward]
+
+# The file holds the database password, so only root may read it. systemd reads the file as root
+# before it drops privileges, so the service needs no access of its own.
+probeward: non-standard-file-perm 0600 != 0644 [etc/probeward/probeward.env]
+
+# Purging the package asks whether to delete the vault master key, because that decides whether the
+# credentials in the database can ever be read again. The question is asked on the terminal only, the
+# answer is "no" without one, and PROBEWARD_PURGE_VAULT_KEY=yes answers it for unattended purges.
+# Adding debconf for one question on purge was judged the worse trade.
+probeward: read-in-maintainer-script [postrm:*]
+
+# The remote probe's file holds the pairing token, so only root may read it; systemd reads it as root.
+probeward: non-standard-file-perm 0600 != 0644 [etc/probeward/probeward-probe.env]

@@ -1,0 +1,28 @@
+# Telemetry export, to try: an OpenTelemetry Collector next to Probeward that prints what it receives,
+# and Probeward pointed at it. Not part of the default installation, and nothing in it is needed to
+# run Probeward. Turn it on with COMPOSE_FILE=compose.yml:compose.telemetry.yml in .env, then
+# `docker compose up -d` and `docker compose logs -f otel-collector`. See docs/telemetry.md.
+#
+# For real use, point OTEL_EXPORTER_OTLP_ENDPOINT at your own collector or observability service
+# (and OTEL_EXPORTER_OTLP_HEADERS at its token) and leave this file out.
+services:
+  probeward:
+    environment:
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
+      # Which of traces, metrics and logs are sent; the default is all three.
+      PROBEWARD_OTEL_SIGNALS: ${PROBEWARD_OTEL_SIGNALS:-traces,metrics,logs}
+      # One trace in a hundred by default; 1 keeps every one, which is only for a look.
+      OTEL_TRACES_SAMPLER: parentbased_traceidratio
+      OTEL_TRACES_SAMPLER_ARG: ${OTEL_TRACES_SAMPLER_ARG:-0.01}
+      # The first metrics arrive after this many milliseconds.
+      OTEL_METRIC_EXPORT_INTERVAL: ${OTEL_METRIC_EXPORT_INTERVAL:-60000}
+    depends_on:
+      - otel-collector
+
+  otel-collector:
+    image: otel/opentelemetry-collector:0.116.1
+    restart: unless-stopped
+    command: ["--config", "/etc/otelcol/config.yaml"]
+    volumes:
+      - ./otel-collector.yaml:/etc/otelcol/config.yaml:ro
+    # No ports: only Probeward, on the Compose network, sends to it.

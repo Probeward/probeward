@@ -1,0 +1,30 @@
+[package]
+name = "probeward-engine"
+description = "The Probeward state, scheduling and alert engine: pure, synchronous and deterministic"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+# Exposes the scenario-test harness (simulated clock, tree builder, scripted polls) so that
+# other crates can drive the engine the same way the engine's own tests do.
+testkit = ["dep:serde_json"]
+
+[dependencies]
+probeward-model = { path = "../probeward-model" }
+serde = { version = "1", features = ["derive"] }
+chrono = { version = "0.4", default-features = false, features = ["std", "serde"] }
+uuid = { version = "1", features = ["serde"] }
+# Time zone rules for schedules and maintenance windows. The database is bundled so results do
+# not depend on the host's zoneinfo files (distroless images have none).
+jiff = { version = "1", default-features = false, features = ["std", "tzdb-bundle-always"] }
+serde_json = { version = "1", optional = true }
+
+[dev-dependencies]
+serde_json = "1"
+# The crate's own tests always need the harness, whichever features the caller selected.
+probeward-engine = { path = ".", features = ["testkit"] }

@@ -1,0 +1,686 @@
+//! Export and import of the tree as files, against a real PostgreSQL.
+//!
+//! `rich` builds an installation that uses every feature of the model: deep nesting, settings
+//! overridden at several levels, every sensor kind with non-default parameters, dependencies
+//! across branches, schedules, recurring windows, notification destinations, a remote probe and
+//! names with awkward characters. The round-trip tests export it, import into an empty
+//! installation and export again.
+
+use crate::common::{App, R};
+use chrono::Utc;
+use probeward_model::{
+    ChannelKey, Credential, CredentialId, DestinationId, Limits, LocalTime, MaintenanceWindowId,
+    NodeSettings, NotifyRule, ScheduleChoice, ScheduleId, ScheduleSpec, SensorId, SnmpAuthProtocol,
+    SnmpPrivProtocol, SnmpV3Level, Weekday, WeeklyRange, WindowTiming, WindowsAuth,
+};
+use probeward_server::configfiles::doc::Layout;
+use probeward_server::configfiles::export::Target;
+use probeward_server::configfiles::import::{Importer, Options};
+use probeward_server::configfiles::layout::{FileSet, InputLimits, read_files};
+use probeward_server::configfiles::service::{self, ApplyResult, PlanResult};
+use probeward_store::{
+    Dependent, DestinationKind, NewDestination, NewGroup, NewMaintenanceWindow, NewSchedule,
+    NewSensor, NodeRef, ParentRef,
+};
+use serde_json::{Value, json};
+use std::collections::BTreeMap;
+
+pub const MARKER: &str = "ZQXMARKER";
+
+/// A valid, non-default parameter object for each sensor kind.
+fn params_for(kind: &str) -> Value {
+    match kind {
+        "ping" => {
+            json!({"count": 3, "payload_size": 64, "reply_timeout_ms": 1500, "spacing_ms": 200})
+        }
+        "tcp_port" => json!({"port": 2222, "expect_banner": "SSH-2.0", "banner_wait_ms": 500}),
+        "http_status" => {
+            json!({"scheme": "https", "port": 8443, "path": "/health?x=1&y=ü", "expected_status": ["200", "2xx", "300-399"], "max_redirects": 2, "verify_tls": false, "measure_body_size": true})
+        }
+        "tls_cert" => json!({"port": 8443, "server_name": "www.example.org"}),
+        "snmp_interface" => {
+            json!({"if_index": 3, "if_name": "Gi0/3", "if_descr": "Uplink: \"core\" #1", "port": 1161})
+        }
+        "snmp_cpu" | "snmp_memory" | "snmp_uptime" | "snmp_ups" => json!({"port": 1161}),
+        "ssh_disk" => json!({"mount": "/var/lib/data", "port": 2200}),
+        "ssh_inodes" => json!({"mount": "/srv", "port": 2200}),
+        "ssh_load" | "ssh_memory" => json!({"port": 2200}),
+        "win_cpu" => {
+            json!({"https": true, "port": 5986, "accept_self_signed": true, "per_core": true})
+        }
+        "win_memory" => json!({"https": true}),
+        "win_disk" => json!({"volume": "D:"}),
+        "win_service" => json!({"name": "Spooler"}),
+        "win_eventlog" => {
+            json!({"log": "System", "levels": ["error", "warning"], "event_id": 7036})
+        }
+        "win_uptime" | "win_update_age" => json!({}),
+        "script" => {
+            json!({"file": "check.sh", "args": ["--warn", "80", "it's \"quoted\""], "output": "native_json"})
+        }
+        "nagios_plugin" => json!({"file": "check_disk", "args": ["-w", "20%"]}),
+        "prometheus" => json!({"select": [{"key": "up", "metric": "up"}], "path": "/metrics"}),
+        "rest_json" => {
+            json!({"path": "/api/status", "channels": [{"key": "temp", "path": "$.temp", "scale": 0.5}]})
+        }
+        "dns" => {
+            json!({"name": "example.org", "record_type": "A", "expected": ["192.0.2.1"], "resolver": "192.0.2.53"})
+        }
+        "http_content" => json!({"must_contain": "ok", "path": "/status"}),
+        "snmp_disk" => json!({"storage_index": 1, "storage_descr": "/"}),
+        "snmp_custom_oid" => json!({"oid": "1.3.6.1.2.1.1.3.0", "scale": 0.01, "unit": "s"}),
+        "snmp_custom_table" => {
+            json!({"columns": [{"key": "in", "oid": "1.3.6.1.2.1.2.2.1.10"}], "row_index": "3"})
+        }
+        "ssh_systemd" => json!({"unit": "sshd.service"}),
+        "ssh_process" => json!({"match_by": "name", "pattern": "nginx"}),
+        "proxmox_node" => json!({"node": "pve1"}),
+        "proxmox_guest" => json!({"vmid": 101}),
+        "proxmox_storage" => json!({"node": "pve1", "storage": "local"}),
+        "proxmox_backup" => json!({"node": "pve1", "exclude_vmids": [105]}),
+        "proxmox_cluster" => {
+            json!({"tls_fingerprint": "AB:CD:EF:01:23:45:67:89:AB:CD:EF:01:23:45:67:89:AB:CD:EF:01:23:45:67:89:AB:CD:EF:01:23:45:67:89"})
+        }
+        "redfish" => json!({"components": true}),
+        "http_push" => json!({"grace_secs": 600, "stale_is_failure": true}),
+        "win_services" => json!({"exclude": ["Foo"], "max_not_running": 1}),
+        _ => json!({}),
+    }
+}
+
+pub struct Rich {
+    pub site_local: probeward_model::ProbeId,
+    pub site_branch: probeward_model::ProbeId,
+    pub servers: probeward_model::GroupId,
+    pub awkward: probeward_model::GroupId,
+    pub deep: probeward_model::GroupId,
+    pub core: probeward_model::DeviceId,
+    pub sensors: Vec<(String, SensorId)>,
+}
+
+/// Every secret-bearing field gets the marker, so that a test can look for it.
+pub async fn credentials(app: &App) -> BTreeMap<&'static str, CredentialId> {
+    let now = Utc::now();
+    let v = &app.state.vault;
+    let mut m = BTreeMap::new();
+    let all: Vec<(&'static str, Credential)> = vec![
+        (
+            "snmp",
+            Credential::SnmpV2c {
+                community: format!("{MARKER}-community"),
+            },
+        ),
+        (
+            "snmp3",
+            Credential::SnmpV3 {
+                username: format!("{MARKER}-user"),
+                level: SnmpV3Level::AuthPriv,
+                auth_protocol: Some(SnmpAuthProtocol::Sha256),
+                auth_password: Some(format!("{MARKER}-auth")),
+                priv_protocol: Some(SnmpPrivProtocol::Aes128),
+                priv_password: Some(format!("{MARKER}-priv")),
+            },
+        ),
+        (
+            "ssh",
+            Credential::SshPassword {
+                username: format!("{MARKER}-sshuser"),
+                password: format!("{MARKER}-sshpass"),
+            },
+        ),
+        (
+            "sshkey",
+            Credential::SshKey {
+                username: format!("{MARKER}-keyuser"),
+                private_key: format!(
+                    "-----BEGIN OPENSSH PRIVATE KEY-----\n{MARKER}-key\n-----END OPENSSH PRIVATE KEY-----\n"
+                ),
+                passphrase: Some(format!("{MARKER}-phrase")),
+            },
+        ),
+        (
+            "smtp",
+            Credential::Smtp {
+                username: format!("{MARKER}-smtpuser"),
+                password: format!("{MARKER}-smtppass"),
+            },
+        ),
+        (
+            "hook",
+            Credential::Secret {
+                value: format!("https://hooks.example.org/{MARKER}-hook"),
+            },
+        ),
+        (
+            "signing",
+            Credential::Secret {
+                value: format!("{MARKER}-signing"),
+            },
+        ),
+        (
+            "telegram",
+            Credential::Secret {
+                value: format!("123456:{MARKER}-bot"),
+            },
+        ),
+        (
+            "apitoken",
+            Credential::Secret {
+                value: format!("{MARKER}-api"),
+            },
+        ),
+        (
+            "windows",
+            Credential::Windows {
+                username: format!("{MARKER}-winuser"),
+                password: format!("{MARKER}-winpass"),
+                domain: Some("CORP".into()),
+                realm: Some("corp.example.org".into()),
+                kdc: Some("dc1.corp.example.org".into()),
+                auth: WindowsAuth::Kerberos,
+                tls_accept_self_signed: true,
+            },
+        ),
+    ];
+    for (key, c) in all {
+        let name = format!("cred-{key}");
+        let meta = v.create(&name, &c, now).await.expect("credential");
+        m.insert(key, meta.id);
+    }
+    let ranges: Vec<probeward_store::ipnetwork::IpNetwork> = ["192.0.2.0/24", "2001:db8::/32"]
+        .iter()
+        .filter_map(|r| r.parse().ok())
+        .collect();
+    v.set_targets(m["windows"], Some(&ranges))
+        .await
+        .expect("ranges");
+    m
+}
+
+pub async fn rich(app: &App) -> Rich {
+    let store = &app.state.store;
+    let tree = store.tree();
+    let now = Utc::now();
+    let creds = credentials(app).await;
+    let local = tree.local_probe().await.expect("q").expect("local");
+    let branch = store
+        .probes()
+        .create("Branch — Sarajevo", now)
+        .await
+        .expect("branch");
+
+    // Schedules and destinations.
+    let office = ScheduleId::new();
+    store
+        .schedules()
+        .create(&NewSchedule {
+            id: office,
+            name: "Office hours".into(),
+            spec: ScheduleSpec {
+                time_zone: "Europe/Sarajevo".into(),
+                ranges: vec![WeeklyRange {
+                    days: vec![
+                        Weekday::Mon,
+                        Weekday::Tue,
+                        Weekday::Wed,
+                        Weekday::Thu,
+                        Weekday::Fri,
+                    ],
+                    start: LocalTime::new(8, 0).expect("t"),
+                    end: LocalTime::new(17, 0).expect("t"),
+                }],
+                exceptions: vec!["2026-12-25".parse().expect("date")],
+            },
+        })
+        .await
+        .expect("schedule");
+    let nights = ScheduleId::new();
+    store
+        .schedules()
+        .create(&NewSchedule {
+            id: nights,
+            name: "Nights".into(),
+            spec: ScheduleSpec {
+                time_zone: "UTC".into(),
+                ranges: vec![WeeklyRange {
+                    days: vec![Weekday::Sat, Weekday::Sun],
+                    start: LocalTime::new(22, 0).expect("t"),
+                    end: LocalTime::new(6, 0).expect("t"),
+                }],
+                exceptions: vec![],
+            },
+        })
+        .await
+        .expect("schedule");
+    let d_mail = DestinationId::new();
+    store.destinations().create(&NewDestination { id: d_mail, name: "On-call email".into(), kind: DestinationKind::Email, config: json!({"to": ["ops@example.org", "noc@example.org"], "subject_prefix": "[PW] "}), credential_id: Some(creds["smtp"]), enabled: true }).await.expect("dest");
+    let d_hook = DestinationId::new();
+    store.destinations().create(&NewDestination { id: d_hook, name: "Webhook".into(), kind: DestinationKind::Webhook, config: json!({probeward_server::notify::SIGNING_CREDENTIAL_KEY: creds["signing"].to_string()}), credential_id: Some(creds["hook"]), enabled: false }).await.expect("dest");
+    let d_tg = DestinationId::new();
+    store
+        .destinations()
+        .create(&NewDestination {
+            id: d_tg,
+            name: "Telegram".into(),
+            kind: DestinationKind::Telegram,
+            config: json!({"chat_id": "-1001234567890"}),
+            credential_id: Some(creds["telegram"]),
+            enabled: true,
+        })
+        .await
+        .expect("dest");
+    let d_dc = DestinationId::new();
+    store
+        .destinations()
+        .create(&NewDestination {
+            id: d_dc,
+            name: "Discord #alerts".into(),
+            kind: DestinationKind::Discord,
+            config: json!({}),
+            credential_id: Some(creds["hook"]),
+            enabled: true,
+        })
+        .await
+        .expect("dest");
+
+    // Groups: nested, with settings at several levels and awkward names.
+    let mut g = NewGroup::new(ParentRef::Probe(local.id), "Servers");
+    g.settings = NodeSettings {
+        interval_secs: Some(30),
+        failure_count: Some(3),
+        snmp_credential: Some(creds["snmp"]),
+        ssh_credential: Some(creds["ssh"]),
+        notify: Some(vec![
+            NotifyRule {
+                destination: d_mail,
+                on_warning: true,
+                schedule: Some(office),
+            },
+            NotifyRule {
+                destination: d_tg,
+                on_warning: false,
+                schedule: None,
+            },
+        ]),
+        monitoring_schedule: Some(ScheduleChoice::Schedule(office)),
+        ..NodeSettings::default()
+    };
+    let servers = tree.create_group(&g).await.expect("group");
+    let mut g = NewGroup::new(ParentRef::Group(servers.id), "Linux — ünïcödé \"#1\": a/b");
+    g.settings = NodeSettings {
+        interval_secs: Some(60),
+        notify: Some(vec![]),
+        monitoring_schedule: Some(ScheduleChoice::Always),
+        ..NodeSettings::default()
+    };
+    let awkward = tree.create_group(&g).await.expect("group");
+    let mut g = NewGroup::new(ParentRef::Group(awkward.id), "日本語 グループ");
+    g.settings = NodeSettings {
+        timeout_secs: Some(5),
+        max_concurrent_polls: Some(2),
+        repeat_interval_secs: Some(0),
+        windows_credential: Some(creds["windows"]),
+        secret_credential: Some(creds["apitoken"]),
+        ..NodeSettings::default()
+    };
+    g.position = 5;
+    let deep = tree.create_group(&g).await.expect("group");
+    // Two siblings with the same name.
+    for _ in 0..2 {
+        tree.create_group(&NewGroup::new(ParentRef::Group(servers.id), "Twin"))
+            .await
+            .expect("twin");
+    }
+    let mut g = NewGroup::new(ParentRef::Probe(branch.id), "Branch group");
+    g.settings = NodeSettings {
+        interval_secs: Some(120),
+        ..NodeSettings::default()
+    };
+    let bg = tree.create_group(&g).await.expect("group");
+
+    // Devices.
+    let mut nd = probeward_store::NewDevice::new(
+        ParentRef::Group(servers.id),
+        "core-sw1",
+        "192.0.2.1".parse().expect("ip"),
+    );
+    nd.hostname = Some("core-sw1.example.org".into());
+    nd.protocol = Some("snmp_v2c".into());
+    // Not the default, so the round trip carries it.
+    nd.windows_transport = probeward_model::WindowsTransport::Wmi;
+    nd.template_id = Some("generic-switch".into());
+    nd.template_version = Some("1.2".into());
+    nd.settings = NodeSettings {
+        interval_secs: Some(10),
+        ..NodeSettings::default()
+    };
+    let core = tree.create_device(&nd).await.expect("device");
+    let mut nd = probeward_store::NewDevice::new(
+        ParentRef::Group(deep.id),
+        "web-1",
+        "192.0.2.10".parse().expect("ip"),
+    );
+    nd.position = 2;
+    let web = tree.create_device(&nd).await.expect("device");
+    let nd = probeward_store::NewDevice::new(
+        ParentRef::Probe(local.id),
+        "lonely",
+        "2001:db8::1".parse().expect("ip"),
+    );
+    let lonely = tree.create_device(&nd).await.expect("device");
+    let nd = probeward_store::NewDevice::new(
+        ParentRef::Group(bg.id),
+        "branch-fw",
+        "198.51.100.1".parse().expect("ip"),
+    );
+    let fw = tree.create_device(&nd).await.expect("device");
+    let nd = probeward_store::NewDevice::new(
+        ParentRef::Probe(branch.id),
+        "twin",
+        "198.51.100.2".parse().expect("ip"),
+    );
+    let twin_a = tree.create_device(&nd).await.expect("device");
+    let nd = probeward_store::NewDevice::new(
+        ParentRef::Probe(branch.id),
+        "twin",
+        "198.51.100.3".parse().expect("ip"),
+    );
+    tree.create_device(&nd).await.expect("device");
+
+    // Sensors of every kind.
+    let mut sensors = Vec::new();
+    let mut switch_ping = None;
+    let mut host = 0;
+    for k in app.state.catalog.kinds() {
+        let params = params_for(&k.kind);
+        if let Err(e) = app.state.catalog.validate_params(&k.kind, &params) {
+            panic!("the test's parameters for {} are invalid: {e:?}", k.kind);
+        }
+        let device = match host % 3 {
+            0 => core.id,
+            1 => web.id,
+            _ => lonely.id,
+        };
+        host += 1;
+        let mut s = NewSensor::new(device, k.kind.clone(), format!("{} — sensor", k.kind));
+        s.params = params;
+        s.enabled = host % 5 != 0;
+        s.position = host % 4;
+        if host % 7 == 0 {
+            s.template_id = Some("tpl".into());
+            s.template_version = Some("3".into());
+        }
+        if host % 4 == 0 {
+            s.discovery_key = Some(format!("key:{host}"));
+        }
+        if host % 2 == 0 {
+            s.channel_limits.insert(
+                ChannelKey::new("value"),
+                Limits {
+                    warn_max: Some(80.5),
+                    error_max: Some(95.0),
+                    ..Limits::default()
+                },
+            );
+            s.channel_limits.insert(
+                ChannelKey::new("rtt_ms"),
+                Limits {
+                    error_min: Some(0.0),
+                    warn_min: Some(1.0),
+                    ..Limits::default()
+                },
+            );
+        }
+        if host % 3 == 0 {
+            s.settings = NodeSettings {
+                failure_count: Some(5),
+                notify: Some(vec![NotifyRule {
+                    destination: d_dc,
+                    on_warning: false,
+                    schedule: Some(nights),
+                }]),
+                ..NodeSettings::default()
+            };
+        }
+        let sensor = tree.create_sensor(&s).await.expect("sensor");
+        if k.kind == "ping" {
+            switch_ping = Some(sensor.id);
+        }
+        sensors.push((k.kind.clone(), sensor.id));
+    }
+    let mut s = NewSensor::new(fw.id, "ping", "Ping");
+    s.params = params_for("ping");
+    let fw_ping = tree.create_sensor(&s).await.expect("sensor");
+    let mut s = NewSensor::new(twin_a.id, "ping", "Ping");
+    s.params = json!({});
+    tree.create_sensor(&s).await.expect("sensor");
+    // Duplicate sensor names on one device.
+    for _ in 0..2 {
+        let mut s = NewSensor::new(fw.id, "tcp_port", "Dup");
+        s.params = json!({"port": 443});
+        tree.create_sensor(&s).await.expect("sensor");
+    }
+    let switch_ping = switch_ping.expect("a ping kind");
+
+    // Master check, dependencies across branches and from a device, windows.
+    let dev = tree.device(core.id).await.expect("device");
+    tree.set_master_sensor(core.id, dev.version, Some(switch_ping))
+        .await
+        .expect("master");
+    let web_sensor = sensors
+        .iter()
+        .find(|(k, _)| k == "snmp_cpu")
+        .expect("kind")
+        .1;
+    tree.add_dependency(Dependent::Sensor(web_sensor), fw_ping.id)
+        .await
+        .expect("dep");
+    tree.add_dependency(Dependent::Device(web.id), switch_ping)
+        .await
+        .expect("dep");
+    tree.add_dependency(Dependent::Device(fw.id), switch_ping)
+        .await
+        .expect("dep");
+    for (node, name) in [
+        (NodeRef::Group(servers.id), "Patch window"),
+        (NodeRef::Device(core.id), "Firmware"),
+        (NodeRef::Probe(local.id), "Monthly: second Tuesday"),
+        (NodeRef::Sensor(switch_ping), "Sensor window"),
+    ] {
+        let timing = match name {
+            "Monthly: second Tuesday" => WindowTiming::Monthly {
+                time_zone: "Europe/Sarajevo".into(),
+                day: probeward_model::MonthDay::Weekday {
+                    week: probeward_model::WeekOfMonth::Second,
+                    weekday: Weekday::Tue,
+                },
+                start: LocalTime::new(2, 30).expect("t"),
+                duration_minutes: 90,
+            },
+            _ => WindowTiming::Weekly {
+                time_zone: "UTC".into(),
+                days: vec![Weekday::Sat, Weekday::Sun],
+                start: LocalTime::new(1, 0).expect("t"),
+                duration_minutes: 120,
+            },
+        };
+        store
+            .maintenance_windows()
+            .create(&NewMaintenanceWindow {
+                id: MaintenanceWindowId::new(),
+                name: name.into(),
+                reason: "Planned: \"reason\" #1".into(),
+                node,
+                timing,
+                stop_polling: name == "Firmware",
+                created_by: None,
+            })
+            .await
+            .expect("window");
+    }
+    // A one-off window and a pause are operational state; the export leaves them out.
+    store
+        .maintenance_windows()
+        .create(&NewMaintenanceWindow {
+            id: MaintenanceWindowId::new(),
+            name: "One-off".into(),
+            reason: "once".into(),
+            node: NodeRef::Device(web.id),
+            timing: WindowTiming::Once {
+                start: now,
+                end: now + chrono::TimeDelta::hours(1),
+            },
+            stop_polling: false,
+            created_by: None,
+        })
+        .await
+        .expect("window");
+    let g = tree.group(deep.id).await.expect("g");
+    let mut st = g.settings.clone();
+    st.pause = Some(probeward_model::Pause {
+        until: None,
+        by: None,
+        reason: Some("held".into()),
+    });
+    tree.set_settings(NodeRef::Group(deep.id), g.version, &st)
+        .await
+        .expect("pause");
+
+    Rich {
+        site_local: local.id,
+        site_branch: branch.id,
+        servers: servers.id,
+        awkward: awkward.id,
+        deep: deep.id,
+        core: core.id,
+        sensors,
+    }
+}
+
+pub fn admin() -> Importer {
+    Importer {
+        user: None,
+        admin: true,
+    }
+}
+
+pub async fn export_all(app: &App, layout: Layout) -> FileSet {
+    service::export_files(&app.state, Target::Tree, layout)
+        .await
+        .expect("export")
+}
+
+pub async fn plan_of(
+    app: &App,
+    files: &FileSet,
+    options: &Options,
+) -> probeward_server::configfiles::plan::Plan {
+    match service::plan(&app.state, files, options, &admin())
+        .await
+        .expect("plan")
+    {
+        PlanResult::Plan(p) => *p,
+        PlanResult::Invalid(p) => panic!("invalid files: {p:#?}"),
+    }
+}
+
+pub async fn apply_of(app: &App, files: &FileSet, options: &Options, plan_id: &str) -> ApplyResult {
+    let audit = probeward_server::configfiles::import::AuditContext {
+        actor: probeward_store::Actor::System,
+        ip: None,
+        import_id: uuid::Uuid::now_v7(),
+        via: "test".into(),
+    };
+    service::apply(&app.state, files, options, &admin(), audit, plan_id)
+        .await
+        .expect("apply")
+}
+
+/// Create in `app` the credentials that `files` name, as the importing installation's
+/// administrator would, so that the import is not blocked on them.
+pub async fn provide_credentials(app: &App, files: &FileSet) {
+    let root = read_files(files, &InputLimits::default()).expect("readable");
+    for c in &root.credentials {
+        let d = &c.details;
+        let text = |k: &str| d.get(k).and_then(Value::as_str).map(str::to_owned);
+        let cred = match c.kind.as_str() {
+            "snmp_v2c" => Credential::SnmpV2c {
+                community: "x".into(),
+            },
+            "snmp_v3" => Credential::SnmpV3 {
+                username: "x".into(),
+                level: serde_json::from_value(d["level"].clone()).expect("level"),
+                auth_protocol: d
+                    .get("auth_protocol")
+                    .and_then(|v| serde_json::from_value(v.clone()).ok()),
+                auth_password: Some("x".into()),
+                priv_protocol: d
+                    .get("priv_protocol")
+                    .and_then(|v| serde_json::from_value(v.clone()).ok()),
+                priv_password: Some("x".into()),
+            },
+            "ssh_password" => Credential::SshPassword {
+                username: "x".into(),
+                password: "x".into(),
+            },
+            "ssh_key" => Credential::SshKey {
+                username: "x".into(),
+                private_key: "x".into(),
+                passphrase: None,
+            },
+            "smtp" => Credential::Smtp {
+                username: "x".into(),
+                password: "x".into(),
+            },
+            "secret" => Credential::Secret { value: "x".into() },
+            _ => Credential::Windows {
+                username: "x".into(),
+                password: "x".into(),
+                domain: text("domain"),
+                realm: text("realm"),
+                kdc: text("kdc"),
+                auth: serde_json::from_value(d["auth"].clone()).expect("auth"),
+                tls_accept_self_signed: d
+                    .get("tls_accept_self_signed")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false),
+            },
+        };
+        let meta = app
+            .state
+            .vault
+            .create(&c.name, &cred, Utc::now())
+            .await
+            .expect("credential");
+        // The administrator gives it the ranges the files list, as the documentation says.
+        if let Some(r) = d.get("allowed_ranges").and_then(Value::as_array) {
+            let ranges: Vec<probeward_store::ipnetwork::IpNetwork> =
+                r.iter().filter_map(|x| x.as_str()?.parse().ok()).collect();
+            app.state
+                .vault
+                .set_targets(meta.id, Some(&ranges))
+                .await
+                .expect("ranges");
+        }
+    }
+}
+
+#[tokio::test]
+async fn the_rich_tree_exports_and_every_kind_is_covered() -> R {
+    let app = App::new().await;
+    let r = rich(&app).await;
+    assert!(r.sensors.len() >= 30, "{}", r.sensors.len());
+    let files = export_all(&app, Layout::Single).await;
+    assert_eq!(files.len(), 1);
+    let text = &files["probeward.yaml"];
+    assert!(text.contains("Linux — ünïcödé"), "{text}");
+    // Operational state is not configuration: a pause and a one-off window stay out.
+    assert!(
+        !text.contains("One-off") && !text.contains("held"),
+        "{text}"
+    );
+    if std::env::var("PW_DUMP").is_ok() {
+        println!("{text}");
+    }
+    Ok(())
+}

@@ -1,0 +1,18 @@
+id: sensor.rest_json
+version: 1
+kind: rest_json
+name: REST (JSON)
+description: >-
+  Requests a JSON document and reads the values you point at, with a JSON Pointer or a simple
+  path, into channels. Text states can be mapped to numbers, and a value can be required to
+  equal an expected one.
+failure: >-
+  The endpoint did not answer, refused the credential, did not return JSON, or is larger than the
+  limit. A value that is missing, not a number without a mapping, or different from the expected
+  one makes the sensor Down.
+suggested_interval_secs: 60
+channels:
+  - key: response_ms
+    name: Response time
+    unit: ms
+    limits: { warn_max: 5000 }

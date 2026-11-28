@@ -1,0 +1,12 @@
+{
+  "data": {
+    "active": 1,
+    "avail": 48242999296,
+    "content": "import,backup,iso,vztmpl",
+    "enabled": 1,
+    "shared": 0,
+    "total": 94256160768,
+    "type": "dir",
+    "used": 41178177536
+  }
+}

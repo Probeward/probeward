@@ -1,0 +1,979 @@
+//! Scripted protocol clients for tests, here and in the crates that drive sensors.
+//!
+//! Nothing in this module touches the network.
+
+use crate::error::ProtoError;
+use crate::proto::Clients;
+use crate::proto::dns::{DnsAnswer, DnsClient, DnsQuery};
+use crate::proto::exec::{ExecClient, ExecRequest, ExecResult};
+use crate::proto::http::{HttpClient, HttpRequest, HttpResponse};
+use crate::proto::icmp::{IcmpClient, PingRequest};
+use crate::proto::snmp::{Oid, SnmpClient, SnmpSession, SnmpValue, SnmpVarbind, SnmpVersion};
+use crate::proto::ssh::{HOST_KEY_CHANGED, SshClient, SshExecRequest, SshExecResult};
+use crate::proto::tcp::{BannerRead, TcpClient, TcpConnection};
+use crate::proto::tls::{TlsClient, TlsPeer};
+use crate::proto::web::{WebClient, WebRequest, WebResponse};
+use crate::proto::winrm::{
+    QueryResults, WinrmClient, WinrmProbe, WinrmTarget, WmiObject, WqlQuery,
+};
+use crate::sensor::PollContext;
+use async_trait::async_trait;
+use probeward_model::{Credential, PollTarget, Timestamp};
+use std::collections::{BTreeMap, HashMap, VecDeque};
+use std::net::{IpAddr, Ipv4Addr, SocketAddr};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(|p| p.into_inner())
+}
+
+/// A queue of scripted answers. Once only one is left it repeats.
+pub struct Script<T: Clone>(Mutex<VecDeque<T>>);
+
+impl<T: Clone> Script<T> {
+    pub fn new(items: impl IntoIterator<Item = T>) -> Self {
+        Script(Mutex::new(items.into_iter().collect()))
+    }
+    pub fn next(&self) -> Option<T> {
+        let mut q = lock(&self.0);
+        if q.len() > 1 {
+            q.pop_front()
+        } else {
+            q.front().cloned()
+        }
+    }
+    pub fn push(&self, item: T) {
+        lock(&self.0).push_back(item);
+    }
+}
+
+pub struct FakeIcmp {
+    pub script: Script<Result<Vec<Option<Duration>>, ProtoError>>,
+    pub requests: Mutex<Vec<PingRequest>>,
+}
+
+impl FakeIcmp {
+    pub fn new(items: impl IntoIterator<Item = Result<Vec<Option<Duration>>, ProtoError>>) -> Self {
+        Self {
+            script: Script::new(items),
+            requests: Mutex::default(),
+        }
+    }
+}
+
+#[async_trait]
+impl IcmpClient for FakeIcmp {
+    async fn ping(&self, req: &PingRequest) -> Result<Vec<Option<Duration>>, ProtoError> {
+        lock(&self.requests).push(req.clone());
+        self.script
+            .next()
+            .unwrap_or_else(|| Err(ProtoError::internal("no scripted ICMP answer")))
+    }
+}
+
+/// Answers per port; an unscripted port refuses the connection.
+#[derive(Default)]
+pub struct FakeTcp {
+    pub ports: Mutex<HashMap<u16, Result<TcpConnection, ProtoError>>>,
+}
+
+impl FakeTcp {
+    pub fn open(self, port: u16, connect: Duration, banner: Option<&str>) -> Self {
+        lock(&self.ports).insert(
+            port,
+            Ok(TcpConnection {
+                connect_time: connect,
+                banner: banner.map(|b| b.as_bytes().to_vec()),
+            }),
+        );
+        self
+    }
+    pub fn fail(self, port: u16, e: ProtoError) -> Self {
+        lock(&self.ports).insert(port, Err(e));
+        self
+    }
+}
+
+#[async_trait]
+impl TcpClient for FakeTcp {
+    async fn connect(
+        &self,
+        addr: SocketAddr,
+        _timeout: Duration,
+        banner: Option<BannerRead>,
+    ) -> Result<TcpConnection, ProtoError> {
+        match lock(&self.ports).get(&addr.port()) {
+            Some(Ok(c)) => Ok(TcpConnection {
+                connect_time: c.connect_time,
+                banner: banner.map(|_| c.banner.clone().unwrap_or_default()),
+            }),
+            Some(Err(e)) => Err(e.clone()),
+            None => Err(ProtoError::unreachable(format!(
+                "connect to {addr}: connection refused"
+            ))),
+        }
+    }
+}
+
+/// Answers per URL, in order; records every request it saw.
+#[derive(Default)]
+pub struct FakeHttp {
+    pub routes: Mutex<HashMap<String, VecDeque<Result<HttpResponse, ProtoError>>>>,
+    pub seen: Mutex<Vec<HttpRequest>>,
+}
+
+impl FakeHttp {
+    pub fn route(self, url: &str, answer: Result<HttpResponse, ProtoError>) -> Self {
+        lock(&self.routes)
+            .entry(url.to_owned())
+            .or_default()
+            .push_back(answer);
+        self
+    }
+}
+
+pub fn http_response(status: u16, ms: u64) -> HttpResponse {
+    HttpResponse {
+        status,
+        location: None,
+        body_bytes: None,
+        elapsed: Duration::from_millis(ms),
+    }
+}
+
+#[async_trait]
+impl HttpClient for FakeHttp {
+    async fn request(&self, req: &HttpRequest) -> Result<HttpResponse, ProtoError> {
+        lock(&self.seen).push(req.clone());
+        let mut routes = lock(&self.routes);
+        match routes.get_mut(&req.url) {
+            Some(q) if q.len() > 1 => q
+                .pop_front()
+                .unwrap_or_else(|| Err(ProtoError::internal("empty"))),
+            Some(q) => q
+                .front()
+                .cloned()
+                .unwrap_or_else(|| Err(ProtoError::internal("empty"))),
+            None => Err(ProtoError::unreachable(format!(
+                "no scripted route for {}",
+                req.url
+            ))),
+        }
+    }
+}
+
+pub struct FakeTls(pub Mutex<Result<TlsPeer, ProtoError>>);
+
+impl FakeTls {
+    pub fn chain(der: Vec<Vec<u8>>) -> Self {
+        FakeTls(Mutex::new(Ok(TlsPeer {
+            chain_der: der,
+            protocol: Some("TLSv1_3".into()),
+        })))
+    }
+    pub fn failing(e: ProtoError) -> Self {
+        FakeTls(Mutex::new(Err(e)))
+    }
+}
+
+#[async_trait]
+impl TlsClient for FakeTls {
+    async fn peer_chain(
+        &self,
+        _addr: SocketAddr,
+        _server_name: Option<&str>,
+        _timeout: Duration,
+    ) -> Result<TlsPeer, ProtoError> {
+        lock(&self.0).clone()
+    }
+}
+
+/// An in-memory agent. Edit `data` between polls to simulate counters moving or an
+/// interface disappearing.
+#[derive(Clone)]
+pub struct FakeSnmp {
+    pub data: Arc<Mutex<BTreeMap<Oid, SnmpValue>>>,
+    /// When set, `open` and every request fail with this.
+    pub failure: Arc<Mutex<Option<ProtoError>>>,
+    pub version: SnmpVersion,
+    /// Credentials the agent accepts, as `Credential::kind()` plus a secret check is out of
+    /// scope here: when set, any other credential kind is a timeout, as a wrong community is.
+    pub accepts: Option<&'static str>,
+}
+
+impl FakeSnmp {
+    pub fn new(rows: impl IntoIterator<Item = (Oid, SnmpValue)>) -> Self {
+        Self {
+            data: Arc::new(Mutex::new(rows.into_iter().collect())),
+            failure: Arc::default(),
+            version: SnmpVersion::V2c,
+            accepts: None,
+        }
+    }
+
+    /// Replay an `snmpwalk -On` recording.
+    pub fn from_walk(text: &str) -> Self {
+        Self::new(parse_walk(text))
+    }
+
+    pub fn set(&self, oid: &str, value: SnmpValue) {
+        if let Some(o) = Oid::parse(oid) {
+            lock(&self.data).insert(o, value);
+        }
+    }
+
+    pub fn remove(&self, oid: &str) {
+        if let Some(o) = Oid::parse(oid) {
+            lock(&self.data).remove(&o);
+        }
+    }
+
+    pub fn remove_subtree(&self, prefix: &str) {
+        if let Some(p) = Oid::parse(prefix) {
+            lock(&self.data).retain(|o, _| !o.starts_with(&p));
+        }
+    }
+
+    pub fn get_value(&self, oid: &str) -> Option<SnmpValue> {
+        Oid::parse(oid).and_then(|o| lock(&self.data).get(&o).cloned())
+    }
+
+    pub fn fail_with(&self, e: Option<ProtoError>) {
+        *lock(&self.failure) = e;
+    }
+}
+
+struct FakeSession(FakeSnmp);
+
+#[async_trait]
+impl SnmpClient for FakeSnmp {
+    async fn open(
+        &self,
+        _addr: SocketAddr,
+        credential: &Credential,
+        _timeout: Duration,
+    ) -> Result<Box<dyn SnmpSession>, ProtoError> {
+        if let Some(e) = lock(&self.failure).clone() {
+            return Err(e);
+        }
+        if let Some(kind) = self.accepts
+            && credential.kind() != kind
+        {
+            return Err(ProtoError::timeout("no SNMP answer"));
+        }
+        let mut s = self.clone();
+        s.version = match credential {
+            Credential::SnmpV3 { .. } => SnmpVersion::V3,
+            _ => SnmpVersion::V2c,
+        };
+        Ok(Box::new(FakeSession(s)))
+    }
+}
+
+#[async_trait]
+impl SnmpSession for FakeSession {
+    fn version(&self) -> SnmpVersion {
+        self.0.version
+    }
+    async fn get(&self, oids: &[Oid]) -> Result<Vec<SnmpVarbind>, ProtoError> {
+        if let Some(e) = lock(&self.0.failure).clone() {
+            return Err(e);
+        }
+        let data = lock(&self.0.data);
+        Ok(oids
+            .iter()
+            .map(|o| {
+                let value = data.get(o).cloned().unwrap_or_else(|| {
+                    // An unknown instance below a known column is noSuchInstance; a column
+                    // the agent has nothing under is noSuchObject.
+                    if data
+                        .keys()
+                        .any(|k| k.starts_with(&Oid(o.0[..o.0.len().saturating_sub(1)].to_vec())))
+                    {
+                        SnmpValue::NoSuchInstance
+                    } else {
+                        SnmpValue::NoSuchObject
+                    }
+                });
+                SnmpVarbind {
+                    oid: o.clone(),
+                    value,
+                }
+            })
+            .collect())
+    }
+    async fn walk(&self, root: &Oid) -> Result<Vec<SnmpVarbind>, ProtoError> {
+        if let Some(e) = lock(&self.0.failure).clone() {
+            return Err(e);
+        }
+        let data = lock(&self.0.data);
+        Ok(data
+            .range(root.clone()..)
+            .take_while(|(o, _)| o.starts_with(root))
+            .map(|(o, v)| SnmpVarbind {
+                oid: o.clone(),
+                value: v.clone(),
+            })
+            .collect())
+    }
+}
+
+/// What a [`CountingSnmp`] saw.
+#[derive(Clone, Default, Debug, PartialEq)]
+pub struct SnmpRequests {
+    pub sessions: usize,
+    /// GET requests, and the objects they asked for in order.
+    pub gets: usize,
+    pub objects: Vec<Oid>,
+    /// Walked subtrees, in order.
+    pub walks: Vec<Oid>,
+}
+
+/// Wraps an SNMP client and records every request, to test what discovery costs a device.
+#[derive(Clone)]
+pub struct CountingSnmp {
+    inner: Arc<dyn SnmpClient>,
+    seen: Arc<Mutex<SnmpRequests>>,
+}
+
+impl CountingSnmp {
+    pub fn new(inner: Arc<dyn SnmpClient>) -> Self {
+        Self {
+            inner,
+            seen: Arc::default(),
+        }
+    }
+    pub fn requests(&self) -> SnmpRequests {
+        lock(&self.seen).clone()
+    }
+    pub fn reset(&self) {
+        *lock(&self.seen) = SnmpRequests::default();
+    }
+}
+
+struct CountingSession {
+    inner: Box<dyn SnmpSession>,
+    seen: Arc<Mutex<SnmpRequests>>,
+}
+
+#[async_trait]
+impl SnmpClient for CountingSnmp {
+    async fn open(
+        &self,
+        addr: SocketAddr,
+        credential: &Credential,
+        timeout: Duration,
+    ) -> Result<Box<dyn SnmpSession>, ProtoError> {
+        lock(&self.seen).sessions += 1;
+        let inner = self.inner.open(addr, credential, timeout).await?;
+        Ok(Box::new(CountingSession {
+            inner,
+            seen: self.seen.clone(),
+        }))
+    }
+}
+
+#[async_trait]
+impl SnmpSession for CountingSession {
+    fn version(&self) -> SnmpVersion {
+        self.inner.version()
+    }
+    async fn get(&self, oids: &[Oid]) -> Result<Vec<SnmpVarbind>, ProtoError> {
+        {
+            let mut s = lock(&self.seen);
+            s.gets += 1;
+            s.objects.extend(oids.iter().cloned());
+        }
+        self.inner.get(oids).await
+    }
+    async fn walk(&self, root: &Oid) -> Result<Vec<SnmpVarbind>, ProtoError> {
+        lock(&self.seen).walks.push(root.clone());
+        self.inner.walk(root).await
+    }
+}
+
+/// Parse an `snmprec` recording (`oid|type|value` per line, the format of the SNMP simulator
+/// used by many monitoring projects for their device fixtures). Types: 2 integer, 4 text, 4x
+/// hex text, 5 null, 6 object identifier, 64 IP address, 65 counter, 66 gauge, 67 time ticks,
+/// 68 opaque, 70 64-bit counter. Lines it does not understand are skipped.
+pub fn parse_snmprec(text: &str) -> Vec<(Oid, SnmpValue)> {
+    let mut out = Vec::new();
+    for line in text.lines() {
+        let mut parts = line.splitn(3, '|');
+        let (Some(oid), Some(ty), Some(raw)) = (parts.next(), parts.next(), parts.next()) else {
+            continue;
+        };
+        let Some(oid) = Oid::parse(oid.trim()) else {
+            continue;
+        };
+        let hex = |s: &str| -> Option<Vec<u8>> {
+            let s = s.trim();
+            if !s.len().is_multiple_of(2) {
+                return None;
+            }
+            (0..s.len())
+                .step_by(2)
+                .map(|i| u8::from_str_radix(s.get(i..i + 2)?, 16).ok())
+                .collect()
+        };
+        let value = match ty.trim() {
+            "2" => raw.trim().parse().ok().map(SnmpValue::Integer),
+            "4" => Some(SnmpValue::OctetString(raw.as_bytes().to_vec())),
+            "4x" => hex(raw).map(SnmpValue::OctetString),
+            "5" => Some(SnmpValue::Null),
+            "6" => Oid::parse(raw.trim()).map(SnmpValue::ObjectId),
+            "64" => raw
+                .trim()
+                .parse::<Ipv4Addr>()
+                .ok()
+                .map(|a| SnmpValue::IpAddress(a.octets()))
+                .or_else(|| {
+                    hex(raw)
+                        .and_then(|b| <[u8; 4]>::try_from(b).ok())
+                        .map(SnmpValue::IpAddress)
+                }),
+            "64x" => hex(raw)
+                .and_then(|b| <[u8; 4]>::try_from(b).ok())
+                .map(SnmpValue::IpAddress),
+            "65" => raw.trim().parse().ok().map(SnmpValue::Counter32),
+            "66" => raw.trim().parse().ok().map(SnmpValue::Gauge32),
+            "67" => raw.trim().parse().ok().map(SnmpValue::TimeTicks),
+            "68" => Some(SnmpValue::Opaque(raw.as_bytes().to_vec())),
+            "68x" => hex(raw).map(SnmpValue::Opaque),
+            "70" => raw.trim().parse().ok().map(SnmpValue::Counter64),
+            _ => None,
+        };
+        if let Some(v) = value {
+            out.push((oid, v));
+        }
+    }
+    out
+}
+
+/// Parse `snmpwalk -On -Oe -OU -Ot` output (the format the fixtures are recorded in).
+/// Lines it does not understand are skipped, like a real walk's trailing "No more variables".
+pub fn parse_walk(text: &str) -> Vec<(Oid, SnmpValue)> {
+    let mut out: Vec<(Oid, SnmpValue)> = Vec::new();
+    let mut current: Option<(Oid, String)> = None;
+    let flush = |cur: &mut Option<(Oid, String)>, out: &mut Vec<(Oid, SnmpValue)>| {
+        if let Some((oid, raw)) = cur.take()
+            && let Some(v) = parse_value(&raw)
+        {
+            out.push((oid, v));
+        }
+    };
+    for line in text.lines() {
+        if line.starts_with('.')
+            && let Some((o, v)) = line.split_once(" = ")
+            && let Some(oid) = Oid::parse(o)
+        {
+            flush(&mut current, &mut out);
+            current = Some((oid, v.to_owned()));
+        } else if let Some((_, raw)) = current.as_mut() {
+            // A string value that contains a newline.
+            raw.push('\n');
+            raw.push_str(line);
+        }
+    }
+    flush(&mut current, &mut out);
+    out
+}
+
+fn parse_value(raw: &str) -> Option<SnmpValue> {
+    if raw.starts_with("No Such Object") {
+        return Some(SnmpValue::NoSuchObject);
+    }
+    if raw.starts_with("No Such Instance") {
+        return Some(SnmpValue::NoSuchInstance);
+    }
+    if raw.starts_with("No more variables") {
+        return Some(SnmpValue::EndOfMibView);
+    }
+    let (ty, val) = raw
+        .split_once(": ")
+        .unwrap_or((raw.trim_end_matches(':'), ""));
+    let num = |s: &str| {
+        s.split_whitespace()
+            .next()
+            .and_then(|t| t.trim_matches(|c| c == '(' || c == ')').parse::<i64>().ok())
+    };
+    Some(match ty {
+        "INTEGER" => SnmpValue::Integer(num(val)?),
+        "Counter32" => SnmpValue::Counter32(u32::try_from(num(val)?).ok()?),
+        "Counter64" => SnmpValue::Counter64(val.split_whitespace().next()?.parse().ok()?),
+        "Gauge32" | "Unsigned32" => SnmpValue::Gauge32(u32::try_from(num(val)?).ok()?),
+        "Timeticks" => SnmpValue::TimeTicks(u32::try_from(num(val)?).ok()?),
+        "STRING" => SnmpValue::OctetString(unquote(val).into_bytes()),
+        "Hex-STRING" => SnmpValue::OctetString(
+            val.split_whitespace()
+                .filter_map(|h| u8::from_str_radix(h, 16).ok())
+                .collect(),
+        ),
+        "OID" => SnmpValue::ObjectId(Oid::parse(val.trim())?),
+        "IpAddress" => {
+            let ip: Ipv4Addr = val.trim().parse().ok()?;
+            SnmpValue::IpAddress(ip.octets())
+        }
+        "Opaque" => SnmpValue::Opaque(Vec::new()),
+        _ => return None,
+    })
+}
+
+fn unquote(s: &str) -> String {
+    let t = s.trim_end();
+    t.strip_prefix('"')
+        .and_then(|x| x.strip_suffix('"'))
+        .unwrap_or(t)
+        .to_owned()
+}
+
+/// A scripted SSH host. Commands are matched by prefix. Like the real client it refuses
+/// a host key that differs from the one the caller expects before running anything.
+pub struct FakeSsh {
+    pub host_key: Mutex<String>,
+    pub commands: Mutex<Vec<(String, Result<SshExecResult, ProtoError>)>>,
+    pub auth_ok: Mutex<bool>,
+    pub executed: Mutex<Vec<String>>,
+}
+
+impl FakeSsh {
+    pub fn new(host_key: &str) -> Self {
+        Self {
+            host_key: Mutex::new(host_key.to_owned()),
+            commands: Mutex::default(),
+            auth_ok: Mutex::new(true),
+            executed: Mutex::default(),
+        }
+    }
+    pub fn on(self, prefix: &str, stdout: &str) -> Self {
+        let r = SshExecResult {
+            stdout: stdout.to_owned(),
+            stderr: String::new(),
+            exit_status: Some(0),
+            host_key: lock(&self.host_key).clone(),
+        };
+        lock(&self.commands).push((prefix.to_owned(), Ok(r)));
+        self
+    }
+    pub fn on_result(self, prefix: &str, r: Result<SshExecResult, ProtoError>) -> Self {
+        lock(&self.commands).push((prefix.to_owned(), r));
+        self
+    }
+    pub fn set_host_key(&self, key: &str) {
+        *lock(&self.host_key) = key.to_owned();
+    }
+}
+
+#[async_trait]
+impl SshClient for FakeSsh {
+    async fn exec(&self, req: &SshExecRequest) -> Result<SshExecResult, ProtoError> {
+        let key = lock(&self.host_key).clone();
+        if let Some(expected) = &req.expected_host_key
+            && *expected != key
+        {
+            return Err(ProtoError::protocol(format!(
+                "{HOST_KEY_CHANGED}: {} now presents {key} but {expected} was recorded",
+                req.addr
+            )));
+        }
+        if !*lock(&self.auth_ok) {
+            return Err(ProtoError::auth(format!(
+                "{} rejected the SSH credential",
+                req.addr
+            )));
+        }
+        lock(&self.executed).push(req.command.clone());
+        let commands = lock(&self.commands);
+        match commands
+            .iter()
+            .find(|(p, _)| req.command.contains(p.as_str()))
+        {
+            Some((_, Ok(r))) => Ok(SshExecResult {
+                host_key: key,
+                ..r.clone()
+            }),
+            Some((_, Err(e))) => Err(e.clone()),
+            None => Ok(SshExecResult {
+                stdout: String::new(),
+                stderr: format!("sh: {}: not found", req.command),
+                exit_status: Some(127),
+                host_key: key,
+            }),
+        }
+    }
+}
+
+/// Web answers per URL, in order (the last one repeats); records every request it saw.
+#[derive(Default)]
+pub struct FakeWeb {
+    pub routes: Mutex<HashMap<String, VecDeque<Result<WebResponse, ProtoError>>>>,
+    pub seen: Mutex<Vec<WebRequest>>,
+}
+
+impl FakeWeb {
+    pub fn route(self, url: &str, answer: Result<WebResponse, ProtoError>) -> Self {
+        lock(&self.routes)
+            .entry(url.to_owned())
+            .or_default()
+            .push_back(answer);
+        self
+    }
+    /// A 200 answer with a body.
+    pub fn ok(self, url: &str, body: &str) -> Self {
+        self.route(url, Ok(web_response(200, body)))
+    }
+    pub fn requests(&self) -> Vec<WebRequest> {
+        lock(&self.seen).clone()
+    }
+}
+
+pub fn web_response(status: u16, body: &str) -> WebResponse {
+    WebResponse {
+        status,
+        headers: Vec::new(),
+        body: body.as_bytes().to_vec(),
+        body_len: body.len() as u64,
+        truncated: false,
+        elapsed: Duration::from_millis(12),
+    }
+}
+
+#[async_trait]
+impl WebClient for FakeWeb {
+    async fn request(&self, req: &WebRequest) -> Result<WebResponse, ProtoError> {
+        lock(&self.seen).push(req.clone());
+        let mut routes = lock(&self.routes);
+        let answer = match routes.get_mut(&req.url) {
+            Some(q) if q.len() > 1 => q.pop_front(),
+            Some(q) => q.front().cloned(),
+            None => None,
+        };
+        let mut answer = answer.unwrap_or_else(|| {
+            Err(ProtoError::unreachable(format!(
+                "no scripted route for {}",
+                req.url
+            )))
+        });
+        // Like the real client, keep only as much body as was asked for.
+        if let Ok(r) = answer.as_mut()
+            && r.body.len() > req.max_body
+        {
+            r.body.truncate(req.max_body);
+            r.truncated = true;
+        }
+        answer
+    }
+}
+
+/// Scripted programs by file name; records every request.
+#[derive(Default)]
+pub struct FakeExec {
+    pub programs: Mutex<HashMap<String, Result<ExecResult, ProtoError>>>,
+    pub seen: Mutex<Vec<ExecRequest>>,
+}
+
+impl FakeExec {
+    pub fn program(self, file: &str, stdout: &str, exit_code: i32) -> Self {
+        lock(&self.programs).insert(
+            file.to_owned(),
+            Ok(ExecResult {
+                stdout: stdout.to_owned(),
+                stderr: String::new(),
+                exit_code: Some(exit_code),
+                elapsed: Duration::from_millis(20),
+            }),
+        );
+        self
+    }
+    pub fn fail(self, file: &str, e: ProtoError) -> Self {
+        lock(&self.programs).insert(file.to_owned(), Err(e));
+        self
+    }
+    pub fn requests(&self) -> Vec<ExecRequest> {
+        lock(&self.seen).clone()
+    }
+}
+
+#[async_trait]
+impl ExecClient for FakeExec {
+    async fn run(&self, req: &ExecRequest) -> Result<ExecResult, ProtoError> {
+        lock(&self.seen).push(req.clone());
+        lock(&self.programs)
+            .get(&req.file)
+            .cloned()
+            .unwrap_or_else(|| {
+                Err(ProtoError::config(format!(
+                    "there is no file named {} in the script directory",
+                    req.file
+                )))
+            })
+    }
+}
+
+/// A scripted WinRM target. Queries are answered by the first rule whose text the WQL
+/// contains (case-insensitively); an unanswered query is an invalid-class fault, as Windows
+/// gives for a class that does not exist. Every target and query is recorded.
+#[derive(Default)]
+pub struct FakeWinrm {
+    pub rules: Mutex<Vec<WinrmRule>>,
+    /// When set, connecting or logging in fails with this.
+    pub failure: Mutex<Option<ProtoError>>,
+    pub seen: Mutex<Vec<(WinrmTarget, WqlQuery)>>,
+    /// Listeners by port for unauthenticated probes; any other port is refused.
+    pub listeners: Mutex<Vec<(u16, WinrmProbe)>>,
+    /// When set, only a credential with this password logs in.
+    pub password: Mutex<Option<String>>,
+}
+
+/// The text a query must contain (lower-cased) and the scripted answer.
+pub type WinrmRule = (String, Result<Vec<WmiObject>, ProtoError>);
+
+impl FakeWinrm {
+    pub fn on(self, wql_contains: &str, objects: Vec<WmiObject>) -> Self {
+        lock(&self.rules).push((wql_contains.to_ascii_lowercase(), Ok(objects)));
+        self
+    }
+    /// Answer with the objects of a recorded WS-Man response (see `fixtures/winrm`).
+    pub fn on_fixture(self, wql_contains: &str, recorded: &str) -> Self {
+        let objects = crate::proto::winrm::parse_recording(recorded)
+            .unwrap_or_else(|e| panic!("bad WinRM fixture for {wql_contains}: {e}"));
+        self.on(wql_contains, objects)
+    }
+    pub fn on_error(self, wql_contains: &str, e: ProtoError) -> Self {
+        lock(&self.rules).push((wql_contains.to_ascii_lowercase(), Err(e)));
+        self
+    }
+    pub fn fail_with(&self, e: Option<ProtoError>) {
+        *lock(&self.failure) = e;
+    }
+    /// Replace the answer of an existing rule, for state that changes between polls.
+    pub fn set(&self, wql_contains: &str, objects: Vec<WmiObject>) {
+        let key = wql_contains.to_ascii_lowercase();
+        let mut rules = lock(&self.rules);
+        rules.retain(|(k, _)| *k != key);
+        rules.insert(0, (key, Ok(objects)));
+    }
+    pub fn queries(&self) -> Vec<String> {
+        lock(&self.seen)
+            .iter()
+            .map(|(_, q)| q.wql.clone())
+            .collect()
+    }
+    /// A listener on this port that offers Negotiate.
+    pub fn listen(self, port: u16) -> Self {
+        lock(&self.listeners).push((
+            port,
+            WinrmProbe {
+                auth_schemes: vec!["Negotiate".into()],
+                server: Some("Microsoft-HTTPAPI/2.0".into()),
+            },
+        ));
+        self
+    }
+    pub fn accept_only_password(self, password: &str) -> Self {
+        *lock(&self.password) = Some(password.to_owned());
+        self
+    }
+}
+
+#[async_trait]
+impl WinrmClient for FakeWinrm {
+    async fn query(
+        &self,
+        target: &WinrmTarget,
+        queries: &[WqlQuery],
+    ) -> Result<QueryResults, ProtoError> {
+        if let Some(e) = lock(&self.failure).clone() {
+            return Err(e);
+        }
+        if let Some(want) = lock(&self.password).clone()
+            && !matches!(&target.credential, Credential::Windows { password, .. } if *password == want)
+        {
+            return Err(ProtoError::auth(format!(
+                "{} rejected the Windows credential (NTLM)",
+                target.addr
+            )));
+        }
+        let rules = lock(&self.rules);
+        let mut out = Vec::new();
+        for q in queries {
+            lock(&self.seen).push((target.clone(), q.clone()));
+            let wql = q.wql.to_ascii_lowercase();
+            out.push(
+                rules
+                    .iter()
+                    .find(|(k, _)| wql.contains(k.as_str()))
+                    .map(|(_, r)| r.clone())
+                    .unwrap_or_else(|| {
+                        Err(ProtoError::config(format!(
+                            "the WMI class does not exist: no scripted answer for {}",
+                            q.wql
+                        )))
+                    }),
+            );
+        }
+        Ok(out)
+    }
+
+    async fn probe(
+        &self,
+        addr: SocketAddr,
+        _https: bool,
+        _timeout: Duration,
+    ) -> Result<WinrmProbe, ProtoError> {
+        lock(&self.listeners)
+            .iter()
+            .find(|(p, _)| *p == addr.port())
+            .map(|(_, l)| l.clone())
+            .ok_or_else(|| {
+                ProtoError::unreachable(format!("connect to {addr}: connection refused"))
+            })
+    }
+}
+
+/// Build a WMI object from `(property, value)` pairs, for tests.
+pub fn wmi(class: &str, props: &[(&str, &str)]) -> WmiObject {
+    WmiObject {
+        class: class.to_owned(),
+        props: props
+            .iter()
+            .map(|(k, v)| {
+                (
+                    (*k).to_owned(),
+                    crate::proto::winrm::WmiValue::Text((*v).to_owned()),
+                )
+            })
+            .collect(),
+    }
+}
+
+pub fn windows_ntlm() -> Credential {
+    Credential::Windows {
+        username: "monitor".into(),
+        password: "test-password".into(),
+        domain: None,
+        realm: None,
+        kdc: None,
+        auth: probeward_model::WindowsAuth::Negotiate,
+        tls_accept_self_signed: false,
+    }
+}
+
+/// Scripted DNS answers by name and type name (`example.org/A`).
+pub struct FakeDns {
+    pub answers: Mutex<HashMap<String, Result<DnsAnswer, ProtoError>>>,
+    pub resolvers: Mutex<Vec<SocketAddr>>,
+    pub seen: Mutex<Vec<DnsQuery>>,
+}
+
+impl FakeDns {
+    pub fn new(resolvers: Vec<SocketAddr>) -> Self {
+        Self {
+            answers: Mutex::default(),
+            resolvers: Mutex::new(resolvers),
+            seen: Mutex::default(),
+        }
+    }
+    pub fn answer(self, name: &str, rtype: &str, a: Result<DnsAnswer, ProtoError>) -> Self {
+        lock(&self.answers).insert(format!("{name}/{rtype}"), a);
+        self
+    }
+    pub fn queries(&self) -> Vec<DnsQuery> {
+        lock(&self.seen).clone()
+    }
+}
+
+#[async_trait]
+impl DnsClient for FakeDns {
+    async fn query(&self, q: &DnsQuery) -> Result<DnsAnswer, ProtoError> {
+        lock(&self.seen).push(q.clone());
+        lock(&self.answers)
+            .get(&format!("{}/{}", q.name, q.rtype.name()))
+            .cloned()
+            .unwrap_or_else(|| Err(ProtoError::timeout("no scripted DNS answer")))
+    }
+    fn system_resolvers(&self) -> Vec<SocketAddr> {
+        lock(&self.resolvers).clone()
+    }
+}
+
+/// Builder for a [`PollContext`] over fakes.
+pub struct Fakes {
+    pub icmp: Arc<FakeIcmp>,
+    pub tcp: Arc<FakeTcp>,
+    pub http: Arc<FakeHttp>,
+    pub tls: Arc<FakeTls>,
+    pub snmp: Arc<FakeSnmp>,
+    pub ssh: Arc<FakeSsh>,
+    pub winrm: Arc<FakeWinrm>,
+    pub dns: Arc<FakeDns>,
+    pub exec: Arc<FakeExec>,
+    pub web: Arc<FakeWeb>,
+    /// Native WMI, scripted the same way as WinRM.
+    pub wmi: Arc<FakeWinrm>,
+}
+
+impl Fakes {
+    /// A set of fakes that answer nothing: every protocol fails until a test scripts it.
+    // No `Default` on purpose: tests replace fields after construction, and a `Default`
+    // impl would make clippy ask for a struct-update literal at every one of those places.
+    #[allow(clippy::new_without_default)]
+    pub fn new() -> Self {
+        Self {
+            icmp: Arc::new(FakeIcmp::new([])),
+            tcp: Arc::new(FakeTcp::default()),
+            http: Arc::new(FakeHttp::default()),
+            tls: Arc::new(FakeTls::failing(ProtoError::unreachable("no scripted TLS"))),
+            snmp: Arc::new(FakeSnmp::new([])),
+            ssh: Arc::new(FakeSsh::new("SHA256:fake")),
+            winrm: Arc::new(FakeWinrm::default()),
+            dns: Arc::new(FakeDns::new(Vec::new())),
+            exec: Arc::new(FakeExec::default()),
+            web: Arc::new(FakeWeb::default()),
+            wmi: Arc::new(FakeWinrm::default()),
+        }
+    }
+
+    pub fn clients(&self) -> Clients {
+        Clients {
+            icmp: self.icmp.clone(),
+            tcp: self.tcp.clone(),
+            http: self.http.clone(),
+            tls: self.tls.clone(),
+            snmp: self.snmp.clone(),
+            ssh: self.ssh.clone(),
+            winrm: self.winrm.clone(),
+            dns: self.dns.clone(),
+            exec: self.exec.clone(),
+            web: self.web.clone(),
+            wmi: self.wmi.clone(),
+        }
+    }
+
+    pub fn ctx(&self, credential: Option<Credential>, now: Timestamp) -> PollContext {
+        PollContext {
+            target: PollTarget {
+                address: IpAddr::V4(Ipv4Addr::new(192, 0, 2, 10)),
+                hostname: None,
+            },
+            credential,
+            timeout: Duration::from_secs(5),
+            now,
+            clients: self.clients(),
+        }
+    }
+}
+
+pub fn snmp_v2c() -> Credential {
+    Credential::SnmpV2c {
+        community: "test-community".into(),
+    }
+}
+
+pub fn ssh_password() -> Credential {
+    Credential::SshPassword {
+        username: "monitor".into(),
+        password: "test-password".into(),
+    }
+}

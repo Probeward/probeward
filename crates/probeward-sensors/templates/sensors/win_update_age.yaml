@@ -1,0 +1,21 @@
+id: sensor.win_update_age
+version: 1
+kind: win_update_age
+name: Windows installed update age
+description: >-
+  Reads the installed updates from Win32_QuickFixEngineering over WinRM and reports how many
+  days ago the newest one was installed. That is what WQL can see. It cannot see updates
+  that are available but not yet installed, nor whether a restart is pending to finish an
+  installation.
+failure: >-
+  WinRM did not answer or refused the credential, or no installed update has a readable
+  date.
+suggested_interval_secs: 3600
+channels:
+  - key: days_since_update
+    name: Days since the newest update
+    unit: d
+    limits: { warn_max: 45, error_max: 90 }
+  - key: installed_updates
+    name: Installed updates listed
+    unit: ""

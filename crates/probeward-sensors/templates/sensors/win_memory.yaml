@@ -1,0 +1,32 @@
+id: sensor.win_memory
+version: 1
+kind: win_memory
+name: Windows memory
+description: >-
+  Reads physical memory and the commit charge from Win32_OperatingSystem over WinRM.
+  Commit is the memory Windows has promised to programs against RAM plus the page file;
+  when it reaches the limit, programs fail to allocate even if physical memory looks free.
+failure: >-
+  WinRM did not answer, refused the credential, or WMI returned no operating system object.
+suggested_interval_secs: 60
+channels:
+  - key: used_pct
+    name: Physical memory used
+    unit: "%"
+    limits: { warn_max: 90, error_max: 97 }
+  - key: free_bytes
+    name: Physical memory free
+    unit: B
+  - key: total_bytes
+    name: Physical memory total
+    unit: B
+  - key: commit_pct
+    name: Commit charge
+    unit: "%"
+    limits: { warn_max: 90, error_max: 97 }
+  - key: commit_bytes
+    name: Committed
+    unit: B
+  - key: commit_limit_bytes
+    name: Commit limit
+    unit: B

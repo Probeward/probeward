@@ -1,0 +1,33 @@
+id: device.generic-snmp
+version: 1
+name: SNMP device
+description: >-
+  Any device that answers SNMP with the supplied credential: switches, firewalls, printers,
+  UPSes and servers. Uptime, CPU, memory and one sensor per operational interface are
+  attached, as far as the device offers the objects.
+role: primary
+priority: 50
+match:
+  all:
+    - snmp_reachable: true
+protocol_chain: [snmp, icmp]
+sensors:
+  - kind: ping
+    name: Ping
+    when:
+      - icmp_reachable: true
+  - kind: snmp_uptime
+    name: Uptime
+    when:
+      - snmp_supports: uptime
+  - kind: snmp_cpu
+    name: CPU load
+    when:
+      - snmp_supports: cpu
+  - kind: snmp_memory
+    name: Memory
+    when:
+      - snmp_supports: memory
+  - kind: snmp_interface
+    name: "Interface {if_name}"
+    expand: snmp_interfaces

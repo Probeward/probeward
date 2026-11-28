@@ -1,0 +1,53 @@
+name: Device or sensor report
+description: A device a sensor does not handle, or a recording you can offer
+labels: [sensor, fixtures]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Recordings of real devices make the sensors better. Do not attach a raw recording here: it
+        may hold community strings, serial numbers, MAC addresses and real addresses. Describe the
+        device, and say that you can provide a scrubbed recording. CONTRIBUTING.md explains what
+        scrubbing means.
+  - type: input
+    id: device
+    attributes:
+      label: Device, model and firmware or software version
+    validations:
+      required: true
+  - type: dropdown
+    id: protocol
+    attributes:
+      label: Protocol
+      options:
+        - SNMP
+        - SSH
+        - WinRM
+        - HTTP or REST
+        - Redfish
+        - Other
+    validations:
+      required: true
+  - type: input
+    id: sensor
+    attributes:
+      label: Sensor kind
+      description: The sensor kind that misbehaves, for example snmp_cpu, or "none" if no sensor covers what you need.
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happens, or what you need to monitor
+    validations:
+      required: true
+  - type: dropdown
+    id: scrubbed
+    attributes:
+      label: Can you provide a scrubbed recording?
+      options:
+        - "Yes"
+        - "No"
+        - Not sure how
+    validations:
+      required: true

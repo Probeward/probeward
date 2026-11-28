@@ -1,0 +1,108 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  # The release workflow runs these gates before it builds anything.
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  ci:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: probeward
+          POSTGRES_PASSWORD: probeward
+          POSTGRES_DB: probeward
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U probeward"
+          --health-interval 2s
+          --health-timeout 2s
+          --health-retries 30
+    env:
+      PROBEWARD_TEST_DATABASE_URL: postgres://probeward:probeward@127.0.0.1:5432/probeward
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install the Rust toolchain
+        run: rustup toolchain install stable --profile minimal --component rustfmt --component clippy
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Install pnpm and just
+        run: |
+          npm install --global pnpm@12.6.0
+          sudo apt-get update
+          sudo apt-get install --yes just
+
+      - uses: Swatinem/rust-cache@v2
+
+      # The backup test runs pg_dump inside the database container, so it needs the container's name.
+      - name: Find the database container
+        run: |
+          name=$(docker ps --filter ancestor=postgres:18 --format '{{.Names}}' | head -n 1)
+          test -n "$name"
+          echo "PROBEWARD_TEST_PG_CONTAINER=$name" >> "$GITHUB_ENV"
+
+      # The server embeds ui/dist at compile time, and the tests build the server, so build it first.
+      - name: Build the UI
+        run: just ui-build
+
+      - name: Format, lint, test
+        run: just ci
+
+  # The Windows probe: clippy for x86_64-pc-windows-gnu in the cross toolchain container. The UI is
+  # embedded at compile time, so it is built first.
+  windows:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Install pnpm and just
+        run: |
+          npm install --global pnpm@12.6.0
+          sudo apt-get update
+          sudo apt-get install --yes just
+      - name: Build the UI
+        run: just ui-build
+      - name: Clippy for Windows
+        run: just windows-check
+
+  # Fast feedback: the same check is part of `just ci`, which runs in the job above.
+  docs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Links between documents and forbidden words
+        run: python3 -I scripts/docs-check.py
+
+  supply-chain:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: EmbarkStudios/cargo-deny-action@v2
+        with:
+          command: check

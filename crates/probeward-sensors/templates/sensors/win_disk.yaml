@@ -1,0 +1,22 @@
+id: sensor.win_disk
+version: 1
+kind: win_disk
+name: Windows disk space
+description: >-
+  Reads the size and free space of one volume by drive letter from Win32_LogicalDisk over
+  WinRM. Discovery proposes one sensor per fixed volume.
+failure: >-
+  WinRM did not answer or refused the credential, or the drive letter no longer exists on
+  the machine.
+suggested_interval_secs: 300
+channels:
+  - key: used_pct
+    name: Used
+    unit: "%"
+    limits: { warn_max: 85, error_max: 95 }
+  - key: free_bytes
+    name: Free
+    unit: B
+  - key: total_bytes
+    name: Size
+    unit: B

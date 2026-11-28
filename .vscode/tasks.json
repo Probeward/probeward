@@ -1,0 +1,114 @@
+{
+  // Tasks behind the launch configurations in launch.json. See docs/dev/vscode.md.
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "dev: services up",
+      "detail": "PostgreSQL and Mailpit from compose.dev.yml",
+      "type": "shell",
+      "command": "docker compose -f compose.dev.yml up -d --wait",
+      "problemMatcher": [],
+      "presentation": { "reveal": "silent", "panel": "shared" }
+    },
+    {
+      "label": "dev: services down (deletes the development data)",
+      "type": "shell",
+      "command": "docker compose -f compose.dev.yml down -v",
+      "problemMatcher": []
+    },
+    {
+      "label": "ui: install",
+      "type": "shell",
+      "command": "pnpm install --frozen-lockfile",
+      "options": { "cwd": "${workspaceFolder}/ui" },
+      "problemMatcher": [],
+      "presentation": { "reveal": "silent", "panel": "shared" }
+    },
+    {
+      "label": "ui: build if missing",
+      "detail": "The core embeds ui/dist at build time, so the directory has to exist",
+      "type": "shell",
+      "command": "test -f dist/index.html || pnpm build",
+      "options": { "cwd": "${workspaceFolder}/ui" },
+      "dependsOn": ["ui: install"],
+      "problemMatcher": [],
+      "presentation": { "reveal": "silent", "panel": "shared" }
+    },
+    {
+      "label": "core: build",
+      "type": "shell",
+      "command": "cargo build -p probeward-server --bin probeward",
+      "group": { "kind": "build", "isDefault": true },
+      "problemMatcher": ["$rustc"],
+      "presentation": { "reveal": "silent", "panel": "shared" }
+    },
+    {
+      "label": "core: prepare",
+      "detail": "Services up, UI present, core built",
+      "dependsOrder": "sequence",
+      "dependsOn": ["dev: services up", "ui: build if missing", "core: build"],
+      "problemMatcher": []
+    },
+    {
+      "label": "probe: prepare",
+      "detail": "Core built, and a state directory only you can read, which the probe insists on",
+      "type": "shell",
+      "command": "mkdir -p data/probe-state && chmod 700 data/probe-state",
+      "dependsOn": ["core: build"],
+      "problemMatcher": [],
+      "presentation": { "reveal": "silent", "panel": "shared" }
+    },
+    {
+      "label": "ui: dev server",
+      "detail": "Vite on http://localhost:5173, proxying /api to the core on 127.0.0.1:8080",
+      "type": "shell",
+      "command": "pnpm dev --strictPort",
+      "options": { "cwd": "${workspaceFolder}/ui" },
+      "dependsOn": ["ui: install"],
+      "isBackground": true,
+      "problemMatcher": {
+        "owner": "vite",
+        "pattern": { "regexp": "^\\s*(error).*$", "severity": 1 },
+        "background": {
+          "activeOnStart": true,
+          "beginsPattern": "VITE|vite",
+          "endsPattern": "Local:\\s+http"
+        }
+      },
+      "presentation": { "reveal": "always", "panel": "dedicated", "group": "probeward" }
+    },
+    {
+      "label": "check: fmt, clippy, UI",
+      "type": "shell",
+      "command": "just check && just ui-check",
+      "group": "test",
+      "problemMatcher": ["$rustc"]
+    },
+    {
+      "label": "test: Rust",
+      "type": "shell",
+      "command": "just test",
+      "group": "test",
+      "problemMatcher": ["$rustc"]
+    },
+    {
+      "label": "ui: demo server",
+      "detail": "Vite on http://localhost:5174 with a made-up estate instead of the core",
+      "type": "shell",
+      "command": "pnpm dev:demo --port 5174 --strictPort",
+      "options": { "cwd": "${workspaceFolder}/ui" },
+      "dependsOn": ["ui: install"],
+      "isBackground": true,
+      "problemMatcher": {
+        "owner": "vite",
+        "pattern": { "regexp": "^\\s*(error).*$", "severity": 1 },
+        "background": {
+          "activeOnStart": true,
+          "beginsPattern": "VITE|vite",
+          "endsPattern": "Local:\\s+http"
+        }
+      },
+      "presentation": { "reveal": "always", "panel": "dedicated", "group": "probeward" }
+    }
+  ]
+}

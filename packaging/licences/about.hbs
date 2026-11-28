@@ -1,0 +1,29 @@
+THIRD-PARTY LICENCES: RUST CRATES
+=================================
+
+Probeward is free software under the GNU Affero General Public License, version 3 only. It
+contains the Rust crates below, each under the licence shown. The list is generated from
+Cargo.lock for the shipped targets (x86_64-unknown-linux-musl and aarch64-unknown-linux-musl) by
+cargo-about, and the licence texts are those the crates carry.
+
+Summary
+-------
+{{#each overview}}
+{{{name}}}: {{count}} crate(s)
+{{/each}}
+
+Licences and the crates under each
+----------------------------------
+{{#each licenses}}
+
+================================================================================
+{{{name}}}
+================================================================================
+
+Used by:
+{{#each used_by}}
+  {{crate.name}} {{crate.version}}
+{{/each}}
+
+{{{text}}}
+{{/each}}

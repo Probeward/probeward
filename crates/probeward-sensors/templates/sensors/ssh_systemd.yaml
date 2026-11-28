@@ -1,0 +1,22 @@
+id: sensor.ssh_systemd
+version: 1
+kind: ssh_systemd
+name: systemd service (SSH)
+description: >-
+  Asks systemd over SSH for the state of one unit. A unit that is not active, or that has failed,
+  is Down (or the reverse, for a unit that must be stopped).
+failure: >-
+  The SSH connection or login failed, the host key changed, or the target has no systemd.
+suggested_interval_secs: 60
+channels:
+  - key: state
+    name: Unit state
+    unit: ""
+    value_map:
+      - { value: 0, label: Inactive }
+      - { value: 1, label: Active, health: up }
+      - { value: 2, label: Activating, health: warning }
+      - { value: 3, label: Deactivating, health: warning }
+      - { value: 4, label: Failed, health: down }
+      - { value: 5, label: Reloading, health: up }
+      - { value: 6, label: Other }

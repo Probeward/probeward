@@ -1,0 +1,1070 @@
+//! Wire types shared by several resources, with OpenAPI schemas.
+//!
+//! The model crate's types do not implement `utoipa::ToSchema` (the model has no dependency on
+//! the documentation layer), so the types that cross the API boundary are mirrored here with
+//! identical serde shapes and converted at the edge. Tests check that each mirror serialises
+//! exactly like its model type.
+
+use chrono::{DateTime, Utc};
+use probeward_model as m;
+use probeward_store as st;
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use std::fmt;
+use utoipa::ToSchema;
+use uuid::Uuid;
+
+// Tree nodes ----------------------------------------------------------------------------------
+
+/// The four kinds of tree node.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum NodeKind {
+    Probe,
+    Group,
+    Device,
+    Sensor,
+}
+
+impl NodeKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            NodeKind::Probe => "probe",
+            NodeKind::Group => "group",
+            NodeKind::Device => "device",
+            NodeKind::Sensor => "sensor",
+        }
+    }
+
+    pub fn node_ref(self, id: Uuid) -> st::NodeRef {
+        match self {
+            NodeKind::Probe => st::NodeRef::Probe(m::ProbeId(id)),
+            NodeKind::Group => st::NodeRef::Group(m::GroupId(id)),
+            NodeKind::Device => st::NodeRef::Device(m::DeviceId(id)),
+            NodeKind::Sensor => st::NodeRef::Sensor(m::SensorId(id)),
+        }
+    }
+}
+
+/// A reference to one tree node.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ToSchema)]
+pub struct NodeRefDto {
+    #[serde(rename = "type")]
+    pub kind: NodeKind,
+    pub id: Uuid,
+}
+
+impl From<st::NodeRef> for NodeRefDto {
+    fn from(n: st::NodeRef) -> Self {
+        match n {
+            st::NodeRef::Probe(i) => NodeRefDto {
+                kind: NodeKind::Probe,
+                id: i.0,
+            },
+            st::NodeRef::Group(i) => NodeRefDto {
+                kind: NodeKind::Group,
+                id: i.0,
+            },
+            st::NodeRef::Device(i) => NodeRefDto {
+                kind: NodeKind::Device,
+                id: i.0,
+            },
+            st::NodeRef::Sensor(i) => NodeRefDto {
+                kind: NodeKind::Sensor,
+                id: i.0,
+            },
+        }
+    }
+}
+
+impl From<probeward_engine::NodeRef> for NodeRefDto {
+    fn from(n: probeward_engine::NodeRef) -> Self {
+        use probeward_engine::NodeRef as E;
+        match n {
+            E::Probe(i) => NodeRefDto {
+                kind: NodeKind::Probe,
+                id: i.0,
+            },
+            E::Group(i) => NodeRefDto {
+                kind: NodeKind::Group,
+                id: i.0,
+            },
+            E::Device(i) => NodeRefDto {
+                kind: NodeKind::Device,
+                id: i.0,
+            },
+            E::Sensor(i) => NodeRefDto {
+                kind: NodeKind::Sensor,
+                id: i.0,
+            },
+        }
+    }
+}
+
+/// Where a group or device hangs: a probe or a group.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct ParentDto {
+    #[serde(rename = "type")]
+    pub kind: ParentKind,
+    pub id: Uuid,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum ParentKind {
+    Probe,
+    Group,
+}
+
+impl From<ParentDto> for st::ParentRef {
+    fn from(p: ParentDto) -> Self {
+        match p.kind {
+            ParentKind::Probe => st::ParentRef::Probe(m::ProbeId(p.id)),
+            ParentKind::Group => st::ParentRef::Group(m::GroupId(p.id)),
+        }
+    }
+}
+
+impl From<st::ParentRef> for ParentDto {
+    fn from(p: st::ParentRef) -> Self {
+        match p {
+            st::ParentRef::Probe(i) => ParentDto {
+                kind: ParentKind::Probe,
+                id: i.0,
+            },
+            st::ParentRef::Group(i) => ParentDto {
+                kind: ParentKind::Group,
+                id: i.0,
+            },
+        }
+    }
+}
+
+// Settings ------------------------------------------------------------------------------------
+
+/// Settings set on one node. Absent means "not set here, inherited".
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, ToSchema)]
+#[schema(as = NodeSettings)]
+pub struct NodeSettingsDto {
+    /// Scan interval in seconds.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub interval_secs: Option<u32>,
+    /// Poll timeout in seconds; clamped below the interval.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub timeout_secs: Option<u32>,
+    /// Consecutive failing polls before an incident opens.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub failure_count: Option<u32>,
+    /// Seconds between repeat notifications; 0 disables repeats.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub repeat_interval_secs: Option<u32>,
+    /// Concurrent polls allowed against one device.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_concurrent_polls: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub snmp_credential: Option<Uuid>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ssh_credential: Option<Uuid>,
+    /// A `windows` credential for the WinRM sensors.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub windows_credential: Option<Uuid>,
+    /// Replaces the inherited list as a whole; an empty list notifies nobody below here.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub notify: Option<Vec<NotifyRuleDto>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pause: Option<PauseDto>,
+    /// Generic `secret` credential for web API sensors.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub secret_credential: Option<Uuid>,
+    /// When the sensors below are polled. `"always"` here overrides a schedule set higher up.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub monitoring_schedule: Option<ScheduleChoiceDto>,
+}
+
+/// A monitoring schedule setting: always monitored, or only while a schedule is open.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+#[schema(as = ScheduleChoice)]
+pub enum ScheduleChoiceDto {
+    Always,
+    Schedule(Uuid),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[schema(as = NotifyRule)]
+pub struct NotifyRuleDto {
+    pub destination: Uuid,
+    /// Page on Warning as well as on Down and collection failure.
+    #[serde(default)]
+    pub on_warning: bool,
+    /// Notify this destination only while this schedule is open. Outside it incidents still
+    /// open; the destination is told once, marked delayed, when the schedule opens.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub schedule: Option<Uuid>,
+}
+
+impl From<m::ScheduleChoice> for ScheduleChoiceDto {
+    fn from(c: m::ScheduleChoice) -> Self {
+        match c {
+            m::ScheduleChoice::Always => ScheduleChoiceDto::Always,
+            m::ScheduleChoice::Schedule(id) => ScheduleChoiceDto::Schedule(id.0),
+        }
+    }
+}
+
+impl From<ScheduleChoiceDto> for m::ScheduleChoice {
+    fn from(c: ScheduleChoiceDto) -> Self {
+        match c {
+            ScheduleChoiceDto::Always => m::ScheduleChoice::Always,
+            ScheduleChoiceDto::Schedule(id) => m::ScheduleChoice::Schedule(m::ScheduleId(id)),
+        }
+    }
+}
+
+/// A pause. Without `until` it lasts until resumed.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[schema(as = Pause)]
+pub struct PauseDto {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub until: Option<DateTime<Utc>>,
+    /// The user who paused.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub by: Option<Uuid>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+}
+
+impl From<&m::NotifyRule> for NotifyRuleDto {
+    fn from(r: &m::NotifyRule) -> Self {
+        NotifyRuleDto {
+            destination: r.destination.0,
+            on_warning: r.on_warning,
+            schedule: r.schedule.map(|s| s.0),
+        }
+    }
+}
+
+impl From<&NotifyRuleDto> for m::NotifyRule {
+    fn from(r: &NotifyRuleDto) -> Self {
+        m::NotifyRule {
+            destination: m::DestinationId(r.destination),
+            on_warning: r.on_warning,
+            schedule: r.schedule.map(m::ScheduleId),
+        }
+    }
+}
+
+impl From<&m::Pause> for PauseDto {
+    fn from(p: &m::Pause) -> Self {
+        PauseDto {
+            until: p.until,
+            by: p.by.map(|u| u.0),
+            reason: p.reason.clone(),
+        }
+    }
+}
+
+impl From<&PauseDto> for m::Pause {
+    fn from(p: &PauseDto) -> Self {
+        m::Pause {
+            until: p.until,
+            by: p.by.map(m::UserId),
+            reason: p.reason.clone(),
+        }
+    }
+}
+
+impl From<&m::NodeSettings> for NodeSettingsDto {
+    fn from(s: &m::NodeSettings) -> Self {
+        NodeSettingsDto {
+            interval_secs: s.interval_secs,
+            timeout_secs: s.timeout_secs,
+            failure_count: s.failure_count,
+            repeat_interval_secs: s.repeat_interval_secs,
+            max_concurrent_polls: s.max_concurrent_polls,
+            snmp_credential: s.snmp_credential.map(|c| c.0),
+            ssh_credential: s.ssh_credential.map(|c| c.0),
+            windows_credential: s.windows_credential.map(|c| c.0),
+            notify: s
+                .notify
+                .as_ref()
+                .map(|v| v.iter().map(NotifyRuleDto::from).collect()),
+            pause: s.pause.as_ref().map(PauseDto::from),
+            secret_credential: s.secret_credential.map(|c| c.0),
+            monitoring_schedule: s.monitoring_schedule.map(Into::into),
+        }
+    }
+}
+
+impl From<&NodeSettingsDto> for m::NodeSettings {
+    fn from(s: &NodeSettingsDto) -> Self {
+        m::NodeSettings {
+            interval_secs: s.interval_secs,
+            timeout_secs: s.timeout_secs,
+            failure_count: s.failure_count,
+            repeat_interval_secs: s.repeat_interval_secs,
+            max_concurrent_polls: s.max_concurrent_polls,
+            snmp_credential: s.snmp_credential.map(m::CredentialId),
+            ssh_credential: s.ssh_credential.map(m::CredentialId),
+            windows_credential: s.windows_credential.map(m::CredentialId),
+            notify: s
+                .notify
+                .as_ref()
+                .map(|v| v.iter().map(m::NotifyRule::from).collect()),
+            pause: s.pause.as_ref().map(m::Pause::from),
+            secret_credential: s.secret_credential.map(m::CredentialId),
+            monitoring_schedule: s.monitoring_schedule.map(Into::into),
+        }
+    }
+}
+
+/// Warning and error bounds for one channel; each bound is optional and exclusive.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize, ToSchema)]
+#[schema(as = Limits)]
+pub struct LimitsDto {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error_min: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub warn_min: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub warn_max: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error_max: Option<f64>,
+}
+
+impl From<&m::Limits> for LimitsDto {
+    fn from(l: &m::Limits) -> Self {
+        LimitsDto {
+            error_min: l.error_min,
+            warn_min: l.warn_min,
+            warn_max: l.warn_max,
+            error_max: l.error_max,
+        }
+    }
+}
+
+impl From<&LimitsDto> for m::Limits {
+    fn from(l: &LimitsDto) -> Self {
+        m::Limits {
+            error_min: l.error_min,
+            warn_min: l.warn_min,
+            warn_max: l.warn_max,
+            error_max: l.error_max,
+        }
+    }
+}
+
+// Observation ---------------------------------------------------------------------------------
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+#[schema(as = Health)]
+pub enum HealthDto {
+    Up,
+    Warning,
+    Down,
+}
+
+impl From<m::Health> for HealthDto {
+    fn from(h: m::Health) -> Self {
+        match h {
+            m::Health::Up => HealthDto::Up,
+            m::Health::Warning => HealthDto::Warning,
+            m::Health::Down => HealthDto::Down,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+#[schema(as = Freshness)]
+pub enum FreshnessDto {
+    Fresh,
+    CollectionFailure,
+    Unknown,
+}
+
+impl From<m::Freshness> for FreshnessDto {
+    fn from(f: m::Freshness) -> Self {
+        match f {
+            m::Freshness::Fresh => FreshnessDto::Fresh,
+            m::Freshness::CollectionFailure => FreshnessDto::CollectionFailure,
+            m::Freshness::Unknown => FreshnessDto::Unknown,
+        }
+    }
+}
+
+/// One channel value; `null` means unknown for that scan (for example after a counter reset).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ToSchema)]
+#[schema(as = ChannelValue)]
+pub struct ChannelValueDto {
+    pub key: String,
+    pub value: Option<f64>,
+}
+
+impl From<&m::ChannelValue> for ChannelValueDto {
+    fn from(c: &m::ChannelValue) -> Self {
+        ChannelValueDto {
+            key: c.key.0.clone(),
+            value: c.value,
+        }
+    }
+}
+
+/// What the tree shows for one sensor: health, freshness with its reason, handling flags, the
+/// last good values and when they were taken.
+#[derive(Clone, Debug, PartialEq, Serialize, ToSchema)]
+#[schema(as = SensorStatus)]
+pub struct SensorStatusDto {
+    /// `null` until the first successful poll.
+    pub health: Option<HealthDto>,
+    pub freshness: FreshnessDto,
+    pub freshness_reason: Option<String>,
+    pub acknowledged: bool,
+    pub paused: bool,
+    pub suppressed: bool,
+    pub simulated: bool,
+    pub last_values: Vec<ChannelValueDto>,
+    pub last_good_at: Option<DateTime<Utc>>,
+    pub last_poll_at: Option<DateTime<Utc>>,
+    pub consecutive_failures: u32,
+    pub message: Option<String>,
+    pub open_incident_id: Option<Uuid>,
+    pub missed_intervals: u64,
+    pub updated_at: DateTime<Utc>,
+    /// In a maintenance window: no incident opens and nothing is notified.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub maintenance: Option<MaintenanceHandlingDto>,
+    /// Outside its monitoring schedule: not polled.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub outside_schedule: Option<OutsideScheduleDto>,
+}
+
+/// The maintenance window a sensor is in. With overlapping windows, the one that lasts
+/// longest; `stop_polling` is set when any of them stops polling.
+#[derive(Clone, Debug, PartialEq, Serialize, ToSchema)]
+#[schema(as = MaintenanceHandling)]
+pub struct MaintenanceHandlingDto {
+    pub window: Uuid,
+    #[schema(example = "Firmware upgrade")]
+    pub name: String,
+    pub until: DateTime<Utc>,
+    pub stop_polling: bool,
+}
+
+/// The monitoring schedule that is closed for a sensor.
+#[derive(Clone, Debug, PartialEq, Serialize, ToSchema)]
+#[schema(as = OutsideSchedule)]
+pub struct OutsideScheduleDto {
+    pub schedule: Uuid,
+    #[schema(example = "Office hours")]
+    pub name: String,
+    /// When it opens again; `null` if it never does.
+    pub until: Option<DateTime<Utc>>,
+}
+
+impl From<&st::SensorStatus> for SensorStatusDto {
+    fn from(s: &st::SensorStatus) -> Self {
+        SensorStatusDto {
+            health: s.health.map(Into::into),
+            freshness: s.freshness.into(),
+            freshness_reason: s.freshness_reason.clone(),
+            acknowledged: s.acknowledged,
+            paused: s.paused,
+            suppressed: s.suppressed,
+            simulated: s.simulated,
+            last_values: s.last_values.iter().map(Into::into).collect(),
+            last_good_at: s.last_good_at,
+            last_poll_at: s.last_poll_at,
+            consecutive_failures: s.consecutive_failures,
+            message: s.message.clone(),
+            open_incident_id: s.open_incident_id.map(|i| i.0),
+            missed_intervals: s.missed_intervals,
+            updated_at: s.updated_at,
+            maintenance: s.maintenance.as_ref().map(|m| MaintenanceHandlingDto {
+                window: m.window.0,
+                name: m.name.clone(),
+                until: m.until,
+                stop_polling: m.stop_polling,
+            }),
+            outside_schedule: s.outside_schedule.as_ref().map(|o| OutsideScheduleDto {
+                schedule: o.schedule.0,
+                name: o.name.clone(),
+                until: o.until,
+            }),
+        }
+    }
+}
+
+// Incidents and deliveries --------------------------------------------------------------------
+
+#[derive(Clone, Debug, PartialEq, Serialize, ToSchema)]
+#[schema(as = Incident)]
+pub struct IncidentDto {
+    pub id: Uuid,
+    /// `null` for a probe incident.
+    pub sensor_id: Option<Uuid>,
+    pub device_id: Option<Uuid>,
+    pub probe_id: Uuid,
+    /// e.g. `down`, `collection_failure`, `warning`, `probe_lost`.
+    pub severity: String,
+    pub summary: String,
+    pub opened_at: DateTime<Utc>,
+    pub acknowledged_at: Option<DateTime<Utc>>,
+    pub acknowledged_by: Option<Uuid>,
+    /// Who acknowledged, as shown to people: the display name, or the username without one.
+    /// `null` when nobody has, or the user was deleted.
+    #[schema(example = "Jo Admin")]
+    pub acknowledged_by_name: Option<String>,
+    pub ack_note: Option<String>,
+    pub closed_at: Option<DateTime<Utc>>,
+    pub simulated: bool,
+    /// The engine's facts: trigger, value and limit, dependency path.
+    #[schema(value_type = HashMap<String, serde_json::Value>)]
+    pub facts: Value,
+}
+
+impl From<&st::Incident> for IncidentDto {
+    fn from(i: &st::Incident) -> Self {
+        IncidentDto {
+            id: i.id.0,
+            sensor_id: i.sensor_id.map(|s| s.0),
+            device_id: i.device_id.map(|d| d.0),
+            probe_id: i.probe_id.0,
+            severity: i.severity.clone(),
+            summary: i.summary.clone(),
+            opened_at: i.opened_at,
+            acknowledged_at: i.acknowledged_at,
+            acknowledged_by: i.acknowledged_by.map(|u| u.0),
+            acknowledged_by_name: i.acknowledged_by_name.clone(),
+            ack_note: i.ack_note.clone(),
+            closed_at: i.closed_at,
+            simulated: i.simulated,
+            facts: i.facts.clone(),
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+#[schema(as = DeliveryStatus)]
+pub enum DeliveryStatusDto {
+    Pending,
+    Delivered,
+    Retrying,
+    Exhausted,
+}
+
+impl From<st::DeliveryStatus> for DeliveryStatusDto {
+    fn from(s: st::DeliveryStatus) -> Self {
+        match s {
+            st::DeliveryStatus::Pending => DeliveryStatusDto::Pending,
+            st::DeliveryStatus::Delivered => DeliveryStatusDto::Delivered,
+            st::DeliveryStatus::Retrying => DeliveryStatusDto::Retrying,
+            st::DeliveryStatus::Exhausted => DeliveryStatusDto::Exhausted,
+        }
+    }
+}
+
+/// One notification event to one destination. Retries reuse `event_id`.
+#[derive(Clone, Debug, PartialEq, Serialize, ToSchema)]
+#[schema(as = Delivery)]
+pub struct DeliveryDto {
+    pub event_id: Uuid,
+    pub destination_id: Uuid,
+    pub destination_name: String,
+    /// `opened`, `repeated`, `recovered`, `test` or `simulated`.
+    pub event_type: String,
+    pub incident_id: Option<Uuid>,
+    pub status: DeliveryStatusDto,
+    pub attempts: u32,
+    pub next_attempt_at: Option<DateTime<Utc>>,
+    pub last_attempt_at: Option<DateTime<Utc>>,
+    pub last_error: Option<String>,
+    pub delivered_at: Option<DateTime<Utc>>,
+    pub created_at: DateTime<Utc>,
+}
+
+impl From<&st::Delivery> for DeliveryDto {
+    fn from(d: &st::Delivery) -> Self {
+        DeliveryDto {
+            event_id: d.event_id.0,
+            destination_id: d.destination_id.0,
+            destination_name: d.destination_name.clone(),
+            event_type: d.event_type.clone(),
+            incident_id: d.incident_id.map(|i| i.0),
+            status: d.status.into(),
+            attempts: d.attempts,
+            next_attempt_at: d.next_attempt_at,
+            last_attempt_at: d.last_attempt_at,
+            last_error: d.last_error.clone(),
+            delivered_at: d.delivered_at,
+            created_at: d.created_at,
+        }
+    }
+}
+
+// Credentials ---------------------------------------------------------------------------------
+
+/// How a Windows credential logs in.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum WindowsAuthDto {
+    /// Kerberos when a realm is set, NTLM otherwise; never one after the other.
+    #[default]
+    Negotiate,
+    Kerberos,
+    Ntlm,
+    /// WinRM only, only over HTTPS, and only when chosen here.
+    Basic,
+    /// No account of its own: poll as the Windows probe's service account (its computer
+    /// account or managed service account on the network). Native WMI only; leave the user
+    /// name and password empty.
+    ServiceAccount,
+}
+
+/// How a device's Windows sensors reach it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum WindowsTransportDto {
+    /// WS-Management on TCP 5985 or 5986, from any probe.
+    #[default]
+    Winrm,
+    /// Native WMI over DCOM (or COM on the probe's own machine). Only from a Windows probe.
+    Wmi,
+}
+
+impl From<WindowsTransportDto> for m::WindowsTransport {
+    fn from(t: WindowsTransportDto) -> Self {
+        match t {
+            WindowsTransportDto::Winrm => m::WindowsTransport::Winrm,
+            WindowsTransportDto::Wmi => m::WindowsTransport::Wmi,
+        }
+    }
+}
+
+impl From<m::WindowsTransport> for WindowsTransportDto {
+    fn from(t: m::WindowsTransport) -> Self {
+        match t {
+            m::WindowsTransport::Winrm => WindowsTransportDto::Winrm,
+            m::WindowsTransport::Wmi => WindowsTransportDto::Wmi,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum SnmpV3LevelDto {
+    NoAuthNoPriv,
+    AuthNoPriv,
+    AuthPriv,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum SnmpAuthProtocolDto {
+    Md5,
+    Sha1,
+    Sha256,
+    Sha512,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum SnmpPrivProtocolDto {
+    Des,
+    Aes128,
+    Aes256,
+}
+
+/// A credential value, accepted on create and replace and never returned. The `kind` tag picks
+/// the variant.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+#[schema(as = CredentialValue)]
+pub enum CredentialInput {
+    SnmpV2c {
+        community: String,
+    },
+    SnmpV3 {
+        username: String,
+        level: SnmpV3LevelDto,
+        #[serde(default)]
+        auth_protocol: Option<SnmpAuthProtocolDto>,
+        #[serde(default)]
+        auth_password: Option<String>,
+        #[serde(default)]
+        priv_protocol: Option<SnmpPrivProtocolDto>,
+        #[serde(default)]
+        priv_password: Option<String>,
+    },
+    SshPassword {
+        username: String,
+        password: String,
+    },
+    SshKey {
+        username: String,
+        /// OpenSSH-format private key.
+        private_key: String,
+        #[serde(default)]
+        passphrase: Option<String>,
+    },
+    /// SMTP login for the email channel.
+    Smtp {
+        username: String,
+        password: String,
+    },
+    /// A secret URL or token: webhook URL, Discord webhook URL, Telegram bot token, HTTP bearer.
+    Secret {
+        value: String,
+    },
+    /// A Windows account for the WinRM sensors and discovery.
+    Windows {
+        /// `user`, `DOMAIN\\user` or `user@realm`. Empty, or left out, for `service_account`.
+        #[serde(default)]
+        username: String,
+        #[serde(default)]
+        password: String,
+        /// NetBIOS or DNS domain for NTLM; leave out for a local account.
+        #[serde(default)]
+        domain: Option<String>,
+        /// Kerberos realm, normally the Active Directory domain's DNS name. Setting it makes
+        /// `negotiate` use Kerberos.
+        #[serde(default)]
+        realm: Option<String>,
+        /// KDC as `host` or `host:port`; defaults to the realm's name.
+        #[serde(default)]
+        kdc: Option<String>,
+        #[serde(default)]
+        auth: WindowsAuthDto,
+        /// Accept a self-signed certificate on the HTTPS listener.
+        #[serde(default)]
+        tls_accept_self_signed: bool,
+    },
+}
+
+impl fmt::Debug for CredentialInput {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "CredentialInput({}, <redacted>)", self.kind())
+    }
+}
+
+impl CredentialInput {
+    pub fn kind(&self) -> &'static str {
+        match self {
+            CredentialInput::SnmpV2c { .. } => "snmp_v2c",
+            CredentialInput::SnmpV3 { .. } => "snmp_v3",
+            CredentialInput::SshPassword { .. } => "ssh_password",
+            CredentialInput::SshKey { .. } => "ssh_key",
+            CredentialInput::Smtp { .. } => "smtp",
+            CredentialInput::Secret { .. } => "secret",
+            CredentialInput::Windows { .. } => "windows",
+        }
+    }
+
+    /// Problems a value has that would only surface at the first poll otherwise. Field names
+    /// are relative to the credential object.
+    pub fn problems(&self) -> Vec<(&'static str, &'static str)> {
+        let mut out = Vec::new();
+        if let CredentialInput::Windows {
+            username,
+            password,
+            realm,
+            kdc,
+            auth,
+            ..
+        } = self
+        {
+            if *auth == WindowsAuthDto::ServiceAccount {
+                if !username.trim().is_empty() {
+                    out.push((
+                        "username",
+                        "the service account has no user name here; leave it empty",
+                    ));
+                }
+                if !password.is_empty() {
+                    out.push((
+                        "password",
+                        "the service account has no password here; leave it empty",
+                    ));
+                }
+            } else {
+                if username.trim().is_empty() {
+                    out.push(("username", "give the account name"));
+                }
+                if password.is_empty() {
+                    out.push(("password", "give the password"));
+                }
+            }
+            let realm = realm.as_deref().map(str::trim).filter(|r| !r.is_empty());
+            if *auth == WindowsAuthDto::Kerberos && realm.is_none() {
+                out.push(("realm", "Kerberos needs the realm"));
+            }
+            if realm.is_some()
+                && matches!(
+                    auth,
+                    WindowsAuthDto::Ntlm | WindowsAuthDto::Basic | WindowsAuthDto::ServiceAccount
+                )
+            {
+                out.push((
+                    "realm",
+                    "a realm is only used by Kerberos; clear it or choose kerberos or negotiate",
+                ));
+            }
+            if kdc.as_deref().is_some_and(|k| !k.trim().is_empty()) && realm.is_none() {
+                out.push(("kdc", "a KDC needs a realm"));
+            }
+        }
+        out
+    }
+
+    pub fn into_model(self) -> m::Credential {
+        match self {
+            CredentialInput::SnmpV2c { community } => m::Credential::SnmpV2c { community },
+            CredentialInput::SnmpV3 {
+                username,
+                level,
+                auth_protocol,
+                auth_password,
+                priv_protocol,
+                priv_password,
+            } => m::Credential::SnmpV3 {
+                username,
+                level: match level {
+                    SnmpV3LevelDto::NoAuthNoPriv => m::SnmpV3Level::NoAuthNoPriv,
+                    SnmpV3LevelDto::AuthNoPriv => m::SnmpV3Level::AuthNoPriv,
+                    SnmpV3LevelDto::AuthPriv => m::SnmpV3Level::AuthPriv,
+                },
+                auth_protocol: auth_protocol.map(|p| match p {
+                    SnmpAuthProtocolDto::Md5 => m::SnmpAuthProtocol::Md5,
+                    SnmpAuthProtocolDto::Sha1 => m::SnmpAuthProtocol::Sha1,
+                    SnmpAuthProtocolDto::Sha256 => m::SnmpAuthProtocol::Sha256,
+                    SnmpAuthProtocolDto::Sha512 => m::SnmpAuthProtocol::Sha512,
+                }),
+                auth_password,
+                priv_protocol: priv_protocol.map(|p| match p {
+                    SnmpPrivProtocolDto::Des => m::SnmpPrivProtocol::Des,
+                    SnmpPrivProtocolDto::Aes128 => m::SnmpPrivProtocol::Aes128,
+                    SnmpPrivProtocolDto::Aes256 => m::SnmpPrivProtocol::Aes256,
+                }),
+                priv_password,
+            },
+            CredentialInput::SshPassword { username, password } => {
+                m::Credential::SshPassword { username, password }
+            }
+            CredentialInput::SshKey {
+                username,
+                private_key,
+                passphrase,
+            } => m::Credential::SshKey {
+                username,
+                private_key,
+                passphrase,
+            },
+            CredentialInput::Smtp { username, password } => {
+                m::Credential::Smtp { username, password }
+            }
+            CredentialInput::Secret { value } => m::Credential::Secret { value },
+            CredentialInput::Windows {
+                username,
+                password,
+                domain,
+                realm,
+                kdc,
+                auth,
+                tls_accept_self_signed,
+            } => {
+                let blank_to_none =
+                    |v: Option<String>| v.map(|s| s.trim().to_owned()).filter(|s| !s.is_empty());
+                m::Credential::Windows {
+                    username: username.trim().to_owned(),
+                    password,
+                    domain: blank_to_none(domain),
+                    realm: blank_to_none(realm),
+                    kdc: blank_to_none(kdc),
+                    auth: match auth {
+                        WindowsAuthDto::Negotiate => m::WindowsAuth::Negotiate,
+                        WindowsAuthDto::Kerberos => m::WindowsAuth::Kerberos,
+                        WindowsAuthDto::Ntlm => m::WindowsAuth::Ntlm,
+                        WindowsAuthDto::Basic => m::WindowsAuth::Basic,
+                        WindowsAuthDto::ServiceAccount => m::WindowsAuth::ServiceAccount,
+                    },
+                    tls_accept_self_signed,
+                }
+            }
+        }
+    }
+}
+
+// Paging --------------------------------------------------------------------------------------
+
+/// Default and maximum page sizes for list endpoints.
+pub const DEFAULT_PAGE: usize = 50;
+pub const MAX_PAGE: usize = 500;
+
+pub fn page_limit(limit: Option<u32>) -> usize {
+    limit
+        .map(|l| (l as usize).clamp(1, MAX_PAGE))
+        .unwrap_or(DEFAULT_PAGE)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The mirrors must serialise exactly like the model types they stand for.
+    #[test]
+    fn mirrors_have_the_model_shape() {
+        let s = m::NodeSettings {
+            interval_secs: Some(30),
+            timeout_secs: None,
+            failure_count: Some(3),
+            repeat_interval_secs: Some(0),
+            max_concurrent_polls: None,
+            snmp_credential: Some(m::CredentialId(Uuid::from_u128(5))),
+            ssh_credential: None,
+            windows_credential: Some(m::CredentialId(Uuid::from_u128(6))),
+            notify: Some(vec![m::NotifyRule {
+                destination: m::DestinationId(Uuid::from_u128(7)),
+                on_warning: true,
+                schedule: Some(m::ScheduleId(Uuid::from_u128(8))),
+            }]),
+            pause: Some(m::Pause {
+                until: Some(Utc::now()),
+                by: Some(m::UserId(Uuid::from_u128(9))),
+                reason: Some("patching".into()),
+            }),
+            secret_credential: Some(m::CredentialId(Uuid::from_u128(11))),
+            monitoring_schedule: Some(m::ScheduleChoice::Schedule(m::ScheduleId(Uuid::from_u128(
+                12,
+            )))),
+        };
+        let dto = NodeSettingsDto::from(&s);
+        assert_eq!(
+            serde_json::to_value(m::ScheduleChoice::Always).unwrap(),
+            serde_json::to_value(ScheduleChoiceDto::Always).unwrap()
+        );
+        assert_eq!(
+            serde_json::to_value(&s).unwrap(),
+            serde_json::to_value(&dto).unwrap()
+        );
+        assert_eq!(m::NodeSettings::from(&dto), s);
+
+        let l = m::Limits {
+            warn_max: Some(80.0),
+            error_max: Some(95.0),
+            ..Default::default()
+        };
+        assert_eq!(
+            serde_json::to_value(l).unwrap(),
+            serde_json::to_value(LimitsDto::from(&l)).unwrap()
+        );
+    }
+
+    #[test]
+    fn credential_input_has_the_model_shape_and_a_redacted_debug() {
+        let json = serde_json::json!({
+            "kind": "snmp_v3", "username": "mon", "level": "auth_priv",
+            "auth_protocol": "sha256", "auth_password": "s3cret-auth",
+            "priv_protocol": "aes128", "priv_password": "s3cret-priv"
+        });
+        let input: CredentialInput = serde_json::from_value(json.clone()).unwrap();
+        assert!(!format!("{input:?}").contains("s3cret"));
+        let model = input.into_model();
+        assert_eq!(serde_json::to_value(&model).unwrap(), json);
+        for v in [
+            serde_json::json!({"kind": "snmp_v2c", "community": "c"}),
+            serde_json::json!({"kind": "ssh_password", "username": "u", "password": "p"}),
+            serde_json::json!({"kind": "ssh_key", "username": "u", "private_key": "k", "passphrase": null}),
+            serde_json::json!({"kind": "smtp", "username": "u", "password": "p"}),
+            serde_json::json!({"kind": "secret", "value": "v"}),
+            serde_json::json!({"kind": "windows", "username": "u", "password": "p",
+                "domain": "EXAMPLE", "realm": "EXAMPLE.ORG", "kdc": "dc1.example.org",
+                "auth": "kerberos", "tls_accept_self_signed": true}),
+            serde_json::json!({"kind": "windows", "username": "u", "password": "p",
+                "domain": null, "realm": null, "kdc": null, "auth": "negotiate",
+                "tls_accept_self_signed": false}),
+        ] {
+            let i: CredentialInput = serde_json::from_value(v.clone()).unwrap();
+            let kind = i.kind();
+            let model = i.into_model();
+            assert_eq!(model.kind(), kind);
+            let back: m::Credential = serde_json::from_value(v).unwrap();
+            assert_eq!(back, model);
+        }
+    }
+
+    #[test]
+    fn windows_credentials_are_checked_before_they_are_stored() {
+        let problems = |v: serde_json::Value| -> Vec<&'static str> {
+            let i: CredentialInput = serde_json::from_value(v).unwrap();
+            i.problems().into_iter().map(|(f, _)| f).collect()
+        };
+        assert!(
+            problems(serde_json::json!({"kind": "windows", "username": "u", "password": "p"}))
+                .is_empty()
+        );
+        assert!(
+            problems(
+                serde_json::json!({"kind": "windows", "username": "u", "password": "p",
+            "realm": "EXAMPLE.ORG"})
+            )
+            .is_empty()
+        );
+        assert_eq!(
+            problems(serde_json::json!({"kind": "windows", "username": " ", "password": ""})),
+            ["username", "password"]
+        );
+        assert_eq!(
+            problems(
+                serde_json::json!({"kind": "windows", "username": "u", "password": "p",
+            "auth": "kerberos", "realm": "  "})
+            ),
+            ["realm"]
+        );
+        assert_eq!(
+            problems(
+                serde_json::json!({"kind": "windows", "username": "u", "password": "p",
+            "auth": "ntlm", "realm": "EXAMPLE.ORG"})
+            ),
+            ["realm"]
+        );
+        assert_eq!(
+            problems(
+                serde_json::json!({"kind": "windows", "username": "u", "password": "p",
+            "kdc": "dc1"})
+            ),
+            ["kdc"]
+        );
+        // The probe's service account: no user name or password, and none accepted.
+        assert!(
+            problems(serde_json::json!({"kind": "windows", "auth": "service_account"})).is_empty()
+        );
+        assert_eq!(
+            problems(
+                serde_json::json!({"kind": "windows", "auth": "service_account",
+                "username": "u", "password": "p", "realm": "EXAMPLE.ORG"})
+            ),
+            ["username", "password", "realm"]
+        );
+        assert!(problems(serde_json::json!({"kind": "windows"})).contains(&"username"));
+        // Blank optional fields are stored as absent, so "negotiate" does not pick Kerberos.
+        let i: CredentialInput = serde_json::from_value(serde_json::json!({"kind": "windows",
+            "username": " u ", "password": "p", "domain": "", "realm": " "}))
+        .unwrap();
+        let m::Credential::Windows {
+            username,
+            domain,
+            realm,
+            ..
+        } = i.into_model()
+        else {
+            panic!("not a Windows credential");
+        };
+        assert_eq!((username.as_str(), domain, realm), ("u", None, None));
+        let i: CredentialInput = serde_json::from_value(serde_json::json!({"kind": "windows",
+            "username": "u", "password": "secret-value"}))
+        .unwrap();
+        assert!(!format!("{i:?}").contains("secret-value"));
+    }
+}

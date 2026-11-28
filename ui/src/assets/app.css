@@ -1,0 +1,23 @@
+/*
+ * Rules the app adds on top of the design tokens. Colours and measurements stay in tokens.css.
+ */
+
+body {
+  /* The base size is fractional (13.5px). Without this some engines round each glyph advance to
+   * whole pixels and the narrow word space of the text face disappears. */
+  text-rendering: geometricPrecision;
+  font-kerning: normal;
+}
+
+/* Fixed-height controls follow the density attribute like the rows do. */
+input[type='search']::-webkit-search-cancel-button {
+  cursor: pointer;
+}
+
+/* Native form controls should follow the theme in both directions. */
+:root {
+  color-scheme: light;
+}
+:root.dark {
+  color-scheme: dark;
+}

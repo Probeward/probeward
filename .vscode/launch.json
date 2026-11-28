@@ -1,0 +1,148 @@
+{
+  // Debugging the whole stack from VS Code. See docs/dev/vscode.md.
+  // The core needs the CodeLLDB extension (vadimcn.vscode-lldb).
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Core (serve)",
+      "type": "lldb",
+      "request": "launch",
+      "program": "${workspaceFolder}/target/debug/probeward",
+      "args": ["serve"],
+      "cwd": "${workspaceFolder}",
+      "preLaunchTask": "core: prepare",
+      "env": {
+        "PROBEWARD_DATABASE_URL": "postgres://probeward:probeward@127.0.0.1:54329/probeward",
+        "PROBEWARD_LISTEN": "127.0.0.1:8080",
+        "PROBEWARD_PUBLIC_URL": "http://localhost:5173",
+        "PROBEWARD_VAULT_KEY_FILE": "${workspaceFolder}/data/vault.key",
+        "PROBEWARD_LOG": "info,probeward_server=debug,probeward_engine=debug,sqlx::postgres::notice=warn",
+        "RUST_BACKTRACE": "1"
+      },
+      "sourceLanguages": ["rust"],
+      "terminal": "integrated",
+      "presentation": { "group": "1-stack", "order": 1 }
+    },
+    {
+      "name": "Core (serve, with the remote probe listener)",
+      "type": "lldb",
+      "request": "launch",
+      "program": "${workspaceFolder}/target/debug/probeward",
+      "args": ["serve"],
+      "cwd": "${workspaceFolder}",
+      "preLaunchTask": "core: prepare",
+      "env": {
+        "PROBEWARD_DATABASE_URL": "postgres://probeward:probeward@127.0.0.1:54329/probeward",
+        "PROBEWARD_LISTEN": "127.0.0.1:8080",
+        "PROBEWARD_PUBLIC_URL": "http://localhost:5173",
+        "PROBEWARD_VAULT_KEY_FILE": "${workspaceFolder}/data/vault.key",
+        "PROBEWARD_PROBE_LISTEN": "127.0.0.1:8443",
+        "PROBEWARD_LOG": "info,probeward_server=debug,probeward_engine=debug,sqlx::postgres::notice=warn",
+        "RUST_BACKTRACE": "1"
+      },
+      "sourceLanguages": ["rust"],
+      "terminal": "integrated",
+      "presentation": { "group": "2-parts", "order": 1 }
+    },
+    {
+      "name": "Remote probe (pairs with the core on 127.0.0.1:8443)",
+      "type": "lldb",
+      "request": "launch",
+      "program": "${workspaceFolder}/target/debug/probeward",
+      "args": ["probe"],
+      "cwd": "${workspaceFolder}",
+      "preLaunchTask": "probe: prepare",
+      "env": {
+        "PROBEWARD_PROBE_CORE_URL": "127.0.0.1:8443",
+        "PROBEWARD_PROBE_STATE_DIR": "${workspaceFolder}/data/probe-state",
+        "PROBEWARD_PROBE_AUTO_UPDATE": "false",
+        "PROBEWARD_PROBE_PAIRING_TOKEN": "${input:pairingToken}",
+        "RUST_BACKTRACE": "1"
+      },
+      "sourceLanguages": ["rust"],
+      "terminal": "integrated",
+      "presentation": { "group": "2-parts", "order": 2 }
+    },
+    {
+      "name": "UI (browser on the Vite dev server)",
+      "type": "chrome",
+      "request": "launch",
+      "url": "http://localhost:5173",
+      "webRoot": "${workspaceFolder}/ui",
+      "preLaunchTask": "ui: dev server",
+      // Any Chromium-based browser works. Remove the line to use Google Chrome.
+      "runtimeExecutable": "/usr/bin/chromium",
+      "userDataDir": "${workspaceFolder}/data/browser-profile",
+      "presentation": { "group": "1-stack", "order": 2 }
+    },
+    {
+      "name": "UI unit tests (Vitest, current file)",
+      "type": "node",
+      "request": "launch",
+      "cwd": "${workspaceFolder}/ui",
+      "runtimeExecutable": "pnpm",
+      "runtimeArgs": ["exec", "vitest", "run", "${relativeFile}"],
+      "console": "integratedTerminal",
+      "presentation": { "group": "3-tests", "order": 1 }
+    },
+    {
+      "name": "Rust tests (server, filter by name)",
+      "type": "lldb",
+      "request": "launch",
+      "cargo": {
+        "args": ["test", "--no-run", "-p", "probeward-server", "--all-features", "--test", "${input:serverTestBinary}"],
+        "filter": { "name": "${input:serverTestBinary}", "kind": "test" }
+      },
+      "args": ["${input:testFilter}", "--nocapture", "--test-threads=1"],
+      "cwd": "${workspaceFolder}/crates/probeward-server",
+      "preLaunchTask": "dev: services up",
+      "env": {
+        "PROBEWARD_TEST_DATABASE_URL": "postgres://probeward:probeward@127.0.0.1:54329/probeward",
+        "RUST_BACKTRACE": "1"
+      },
+      "sourceLanguages": ["rust"],
+      "presentation": { "group": "3-tests", "order": 2 }
+    },
+    {
+      "name": "UI demo (sample estate, no core)",
+      "type": "chrome",
+      "request": "launch",
+      "url": "http://localhost:5174",
+      "webRoot": "${workspaceFolder}/ui",
+      "preLaunchTask": "ui: demo server",
+      // Any Chromium-based browser works. Remove the line to use Google Chrome.
+      "runtimeExecutable": "/usr/bin/chromium",
+      "userDataDir": "${workspaceFolder}/data/browser-profile",
+      "presentation": { "group": "2-parts", "order": 3 }
+    }
+  ],
+  "compounds": [
+    {
+      "name": "Full stack: database, core and UI",
+      "configurations": ["Core (serve)", "UI (browser on the Vite dev server)"],
+      "stopAll": true,
+      "presentation": { "group": "0-all", "order": 1 }
+    }
+  ],
+  "inputs": [
+    {
+      "id": "pairingToken",
+      "type": "promptString",
+      "description": "Pairing token from Settings, Probes (leave empty once the probe is paired)",
+      "password": true
+    },
+    {
+      "id": "serverTestBinary",
+      "type": "pickString",
+      "description": "Which test binary of probeward-server",
+      "options": ["api", "runtime", "notify", "live"],
+      "default": "api"
+    },
+    {
+      "id": "testFilter",
+      "type": "promptString",
+      "description": "Test name or part of it (empty runs the whole binary)",
+      "default": ""
+    }
+  ]
+}

@@ -1,0 +1,17 @@
+{
+  "data": [
+    {
+      "n": 1,
+      "t": "INFO: notified via target `mail-to-root`"
+    },
+    {
+      "n": 2,
+      "t": ""
+    },
+    {
+      "n": 3,
+      "t": "TASK ERROR: tmpdir '/nonexistent' does not exist"
+    }
+  ],
+  "total": 3
+}

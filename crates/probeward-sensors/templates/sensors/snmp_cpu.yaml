@@ -1,0 +1,15 @@
+id: sensor.snmp_cpu
+version: 1
+kind: snmp_cpu
+name: SNMP CPU load
+description: >-
+  Reads the processor load over SNMP, averaged across all processors reported by the
+  Host Resources MIB, or from the UCD idle figure when the device offers only that.
+failure: >-
+  The device did not answer or offers neither of the two CPU objects.
+suggested_interval_secs: 60
+channels:
+  - key: cpu_pct
+    name: CPU load
+    unit: "%"
+    limits: { warn_max: 85, error_max: 95 }

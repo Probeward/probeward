@@ -1,0 +1,22 @@
+id: sensor.snmp_disk
+version: 1
+kind: snmp_disk
+name: SNMP disk space
+description: >-
+  Reads one entry of the host resources storage table over SNMP: how full it is, and its free and
+  total size. The entry is found again by its description if the agent renumbers the table.
+failure: >-
+  The device did not answer, or the storage entry is no longer listed (removed or renamed) and the
+  sensor needs review.
+suggested_interval_secs: 300
+channels:
+  - key: used_pct
+    name: Space used
+    unit: "%"
+    limits: { warn_max: 85, error_max: 95 }
+  - key: free_bytes
+    name: Free space
+    unit: B
+  - key: total_bytes
+    name: Total size
+    unit: B

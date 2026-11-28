@@ -1,0 +1,75 @@
+# Supply-chain policy, checked by `just deny` (cargo-deny) and in CI.
+# Probeward is distributed under AGPL-3.0-only, so every dependency must be under terms that allow
+# redistribution inside an AGPLv3 binary.
+
+[graph]
+# The server is released for Linux; the probe also for Windows (x86-64, mingw-w64). Crates for other
+# platforms in the lock file are not shipped.
+targets = [
+    "x86_64-unknown-linux-gnu",
+    "x86_64-unknown-linux-musl",
+    "aarch64-unknown-linux-musl",
+    "x86_64-pc-windows-gnu", # the Windows probe
+]
+all-features = true
+
+[licenses]
+confidence-threshold = 0.9
+# Permissive licences, and the weak copyleft or notice-only licences that are compatible with
+# AGPLv3 distribution. Anything else fails the check and needs a conscious decision here.
+allow = [
+    "AGPL-3.0-only", # Probeward's own crates
+    "MIT",
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "ISC",
+    "0BSD",
+    "Zlib",
+    "Unlicense",
+    "BSL-1.0",
+    "Unicode-3.0",
+    # Mozilla's root certificate list, bundled by webpki-roots.
+    "CDLA-Permissive-2.0",
+]
+
+[licenses.private]
+# Probeward's crates are not published to crates.io.
+ignore = true
+
+[bans]
+# Several crates are present in two major versions because the RustCrypto and SSH libraries are
+# ahead of the rest of the ecosystem. That costs binary size, not safety, so it is reported
+# and not an error. Revisit when the ecosystem catches up.
+multiple-versions = "warn"
+# The workspace crates depend on each other by path without a version and are not published, but
+# cargo-deny only exempts path dependencies of crates marked `publish = false`. External crates
+# are all pinned by Cargo.lock, so this check would only add noise.
+wildcards = "allow"
+highlight = "all"
+# The server uses rustls everywhere; a second TLS stack would be a surprise.
+deny = [
+    { crate = "openssl" },
+    { crate = "openssl-sys" },
+    { crate = "native-tls" },
+]
+
+[advisories]
+# Unmaintained crates reported by RustSec are warnings; vulnerabilities and unsound crates fail.
+unmaintained = "workspace"
+yanked = "deny"
+ignore = [
+    # chrono is reported as unmaintained, with no known vulnerability and no fix to upgrade to. It
+    # is part of the public types of the workspace crates and of sqlx, so replacing it is a
+    # project of its own. Revisit when the maintainers' position or the sqlx support changes.
+    { id = "RUSTSEC-2026-0543", reason = "chrono unmaintained notice, no vulnerability; replacement is a larger change" },
+    # RUSTSEC-2023-0071 (rsa, Marvin timing attack) is not listed here on purpose: it is patched in
+    # rsa 0.10.0, which is the version the SSH library uses. Cargo.lock also holds rsa 0.9.10, but
+    # only through sqlx-mysql, which is not compiled; see docs/security.md.
+]
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]

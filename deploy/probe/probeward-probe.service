@@ -1,0 +1,74 @@
+# A Probeward remote probe on a Linux host. Read docs/probes.md.
+#
+# Install:
+#   useradd --system --home-dir /var/lib/probeward-probe --shell /usr/sbin/nologin probeward-probe
+#   install -d -o probeward-probe -g probeward-probe -m 0755 /opt/probeward-probe
+#   install -o probeward-probe -g probeward-probe -m 0755 probeward /opt/probeward-probe/probeward
+#   install -d -m 0750 /etc/probeward-probe
+#   install -m 0640 -g probeward-probe probe.env.example /etc/probeward-probe/probe.env   (then edit it)
+#   install -m 0644 probeward-probe.service /etc/systemd/system/
+#   systemctl daemon-reload && systemctl enable --now probeward-probe
+#
+# The binary lives in /opt/probeward-probe, a directory the probe user owns: self-update writes
+# the new file next to the running one, keeps the old one as probeward.previous and renames the
+# new one over it, all in that directory. To update with your own tooling instead, set
+# PROBEWARD_PROBE_AUTO_UPDATE=false, make the directory root-owned and drop it from
+# ReadWritePaths.
+
+[Unit]
+Description=Probeward remote probe
+After=network-online.target time-sync.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=probeward-probe
+Group=probeward-probe
+EnvironmentFile=/etc/probeward-probe/probe.env
+# The state directory is created by systemd as /var/lib/probeward-probe, owned by the user, mode
+# 0700: the probe refuses a state directory others can read.
+StateDirectory=probeward-probe
+StateDirectoryMode=0700
+Environment=PROBEWARD_PROBE_STATE_DIR=/var/lib/probeward-probe
+ExecStart=/opt/probeward-probe/probeward probe
+# After a self-update the process replaces itself (same PID), so systemd sees no restart.
+Restart=always
+RestartSec=5
+# Let the probe finish writing its buffer and say goodbye to the core.
+TimeoutStopSec=15
+
+# Hardening. The probe needs outbound network, its state directory and its binary directory.
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/opt/probeward-probe
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+LockPersonality=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+SystemCallArchitectures=native
+UMask=0077
+# No MemoryDenyWriteExecute: script and plugin sensors inherit it, and interpreters with a JIT
+# (Node.js, Java) cannot run under it.
+CapabilityBoundingSet=
+# ICMP sensors use unprivileged ping sockets, which the kernel allows only for groups inside
+# net.ipv4.ping_group_range. Many distributions set it to "0 2147483647"; check with
+#   sysctl net.ipv4.ping_group_range
+# and if it reads "1 0", allow the probe's group in /etc/sysctl.d/60-probeward-probe.conf:
+#   net.ipv4.ping_group_range = 0 2147483647
+# A raw socket is the alternative: uncomment both lines below. Do not use setcap on the binary,
+# since a self-update replaces the file and the file capability with it.
+#AmbientCapabilities=CAP_NET_RAW
+#CapabilityBoundingSet=CAP_NET_RAW
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,17 @@
+id: sensor.tcp_port
+version: 1
+kind: tcp_port
+name: TCP port
+description: >-
+  Opens a TCP connection to a port and measures how long the connection takes. Optionally
+  reads the server's greeting and checks it.
+failure: >-
+  The connection was refused or timed out: the service is not listening or a firewall is
+  dropping the traffic. With a banner check, a greeting that does not match makes the
+  sensor Down although the port is open.
+suggested_interval_secs: 60
+channels:
+  - key: connect_ms
+    name: Connect time
+    unit: ms
+    limits: { warn_max: 1000, error_max: 3000 }

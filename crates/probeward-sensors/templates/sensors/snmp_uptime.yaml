@@ -1,0 +1,22 @@
+id: sensor.snmp_uptime
+version: 1
+kind: snmp_uptime
+name: SNMP uptime
+description: >-
+  Reads how long the device has been running, preferring the host's own uptime or the
+  SNMP engine time over sysUpTime, which only counts since the agent started. A smaller
+  value than at the previous poll means the device restarted.
+failure: >-
+  The device did not answer or returned no uptime object.
+suggested_interval_secs: 300
+channels:
+  - key: uptime_s
+    name: Uptime
+    unit: s
+  - key: restarted
+    name: Restarted since the previous poll
+    unit: ""
+    limits: { warn_max: 0 }
+    value_map:
+      - { value: 0, label: "No", health: up }
+      - { value: 1, label: "Yes", health: warning }

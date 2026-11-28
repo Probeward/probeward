@@ -1,0 +1,22 @@
+id: sensor.snmp_memory
+version: 1
+kind: snmp_memory
+name: SNMP memory
+description: >-
+  Reads physical memory use over SNMP from the UCD memory group, or from the Host Resources
+  storage table where UCD is not offered. Buffers and page cache are not counted as used where the device lets
+  us tell them apart.
+failure: >-
+  The device did not answer or reports no physical memory.
+suggested_interval_secs: 60
+channels:
+  - key: used_pct
+    name: Memory used
+    unit: "%"
+    limits: { warn_max: 85, error_max: 95 }
+  - key: used_bytes
+    name: Memory used
+    unit: B
+  - key: total_bytes
+    name: Memory installed
+    unit: B

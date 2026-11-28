@@ -1,0 +1,11 @@
+{
+  "data": [
+    {
+      "id": "node/pve",
+      "level": "",
+      "node": "pve",
+      "status": "online",
+      "type": "node"
+    }
+  ]
+}

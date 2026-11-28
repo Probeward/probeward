@@ -1,0 +1,33 @@
+id: device.linux-net-snmp
+version: 1
+name: Linux host (net-snmp)
+description: >-
+  A Linux host running the net-snmp agent. Same sensors as a generic SNMP device, matched
+  more specifically so the device is named for what it is.
+role: primary
+priority: 80
+match:
+  any:
+    - sys_object_id_prefix: "1.3.6.1.4.1.8072.3.2.10"
+    - sys_descr_regex: "^Linux "
+protocol_chain: [snmp, icmp]
+sensors:
+  - kind: ping
+    name: Ping
+    when:
+      - icmp_reachable: true
+  - kind: snmp_uptime
+    name: Uptime
+    when:
+      - snmp_supports: uptime
+  - kind: snmp_cpu
+    name: CPU load
+    when:
+      - snmp_supports: cpu
+  - kind: snmp_memory
+    name: Memory
+    when:
+      - snmp_supports: memory
+  - kind: snmp_interface
+    name: "Interface {if_name}"
+    expand: snmp_interfaces

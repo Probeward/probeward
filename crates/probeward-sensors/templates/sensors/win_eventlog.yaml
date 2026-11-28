@@ -1,0 +1,18 @@
+id: sensor.win_eventlog
+version: 1
+kind: win_eventlog
+name: Windows event log
+description: >-
+  Counts the events written to one classic event log since the previous poll, filtered by
+  level, and optionally by source and event id. The first poll only records where the log
+  stands, so events already in the log never raise an alert. Clearing the log restarts the
+  count.
+failure: >-
+  WinRM did not answer or refused the credential, or the account may not read this log
+  (the Security log needs more than Event Log Readers).
+suggested_interval_secs: 300
+channels:
+  - key: events
+    name: Matching events
+    unit: events
+    limits: { warn_max: 0 }

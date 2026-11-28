@@ -1,0 +1,14 @@
+os: exampleos
+text: 'Example Environmental Monitor'
+type: environment
+icon: generic
+mib_dir: example
+over:
+    - { graph: device_temperature, text: Temperature }
+discovery:
+    -
+        sysObjectID: .1.3.6.1.4.1.32473.2
+        snmpget:
+            oid: EXAMPLE-ENV-MIB::envVersion.0
+            op: starts
+            value: ExampleOS

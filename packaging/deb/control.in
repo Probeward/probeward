@@ -1,0 +1,26 @@
+Package: probeward
+Version: @VERSION@
+Architecture: @ARCH@
+Maintainer: @MAINTAINER@
+Installed-Size: @INSTALLED_SIZE@
+Depends: adduser, ca-certificates, init-system-helpers (>= 1.62), procps
+Recommends: postgresql-18 | postgresql (>= 18)
+Suggests: caddy | nginx, monitoring-plugins-basic, snmp
+Section: admin
+Priority: optional
+Homepage: @HOMEPAGE@
+Description: agentless network and infrastructure monitoring server
+ Probeward monitors devices and services without installing an agent on
+ them: ping, TCP, HTTP and TLS checks, SNMP, SSH, WinRM for Windows,
+ Proxmox, Redfish and more. It keeps a tree of groups, devices and
+ sensors with inherited settings, finds devices on a subnet, opens an
+ incident when a sensor fails and notifies by email, webhook, Discord
+ and Telegram when it opens and when it recovers.
+ .
+ The server is one static binary with the web interface embedded. It
+ stores its data in a PostgreSQL database (version 18 or later) that is
+ not part of this package, and it speaks plain HTTP on the loopback
+ interface: put a reverse proxy with TLS in front of it.
+ .
+ The package creates the service user and the credential vault's master
+ key. It never replaces or removes the key on upgrade or removal.

@@ -1,0 +1,114 @@
+# Changelog
+
+All notable changes to Probeward are listed here. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
+[Semantic Versioning](https://semver.org/). The product definition and the milestones are in
+[`PRD.md`](PRD.md).
+
+## [Unreleased]
+
+Milestones M2 (first public release) and M3 (broader site support). The version in `Cargo.toml` is
+0.3.0. No release has been tagged yet; M1 was built as 0.1.0.
+
+### Added
+
+- Optional export of Probeward's own logs, metrics and traces to an OpenTelemetry collector over OTLP/HTTP
+  (protobuf), for the core and for remote probes. Off unless `OTEL_EXPORTER_OTLP_ENDPOINT` is set: nothing is
+  created and no connection is made otherwise. Standard `OTEL_*` variables, `PROBEWARD_OTEL_SIGNALS` to choose
+  the signals, parent-based sampling at one trace in a hundred by default, bounded queues that drop the oldest
+  data and count it, one log line when export fails and one when it recovers, a line on the system status
+  page, and no credential, token, URL path or query ever exported. See [`docs/telemetry.md`](docs/telemetry.md).
+  `deploy/compose.telemetry.yml` adds a collector to try it with.
+- Export and import of the tree as files, for configuration kept in Git: a deterministic YAML format in a
+  directory or a single file, ids that keep history across renames and moves, references by name, no secrets
+  ever, an import that shows a plan before it changes anything and applies exactly that plan in one
+  transaction, `prune` and `clone`, `probeward admin export` and `import`, and Export and Import in the UI. See
+  [`docs/export-import.md`](docs/export-import.md).
+- Names and units for channels that are only known at run time: script and plugin channels, push
+  values, and the channels a Prometheus, REST or custom SNMP sensor's parameters define. They come
+  from the parameters, the sensor kind's template or what the polls reported, and show in the
+  channel table, graphs, tree rows and limits editor. See [`docs/sensors`](docs/sensors/README.md).
+- deb packages for Debian and Ubuntu on amd64 and arm64, built in containers from a static binary,
+  with a hardened systemd unit, a service user, an environment file and a vault key created on first
+  installation that upgrades and removal never touch. See [`docs/install.md`](docs/install.md).
+- Release tooling: `just deb`, `just release-artifacts` and a GitHub Actions workflow that builds
+  and attaches the artefacts to a tagged release. See [`docs/releasing.md`](docs/releasing.md).
+- Rollups of scan history into 5-minute and hourly buckets, with late samples folded in and
+  separate retention for each resolution, and long-term graphs with a range picker, the resolution
+  shown and availability. `probeward admin rollup` runs the job to completion.
+- Personal API tokens for scripts, and HTTP push sensors: a job or script reports its result to the
+  sensor's URL, and silence becomes staleness.
+- Windows monitoring without an agent over WinRM, with NTLMv2 and Kerberos, sessions and tickets
+  kept between polls, a Windows credential kind inherited down the tree, a Windows device template
+  and WinRM discovery. Sensors: `win_cpu`, `win_memory`, `win_disk`, `win_service`, `win_services`,
+  `win_eventlog`, `win_uptime`, `win_update_age`. Set-up with read-only accounts and a group policy
+  is described in [`docs/setup/windows-winrm.md`](docs/setup/windows-winrm.md).
+- More sensors: `dns`, `http_content`, `snmp_disk`, `snmp_custom_oid`, `snmp_custom_table`,
+  `snmp_ups`, `ssh_memory`, `ssh_inodes`, `ssh_systemd`, `ssh_process`, `proxmox_node`,
+  `proxmox_guest`, `proxmox_storage`, `redfish`, `script`,
+  `nagios_plugin`, `prometheus` and `rest_json`. Each has a page under
+  [`docs/sensors/`](docs/sensors/README.md).
+- A secret credential kind for API tokens and passwords of web-based sensors, and one directory
+  (`PROBEWARD_SCRIPT_DIR`) from which administrators may let the script and Nagios plugin sensors run
+  programs. See [`docs/scripts.md`](docs/scripts.md).
+- Contribution, security and conduct documents, issue and pull request templates, and a check for
+  broken links between documents (`just docs-check`).
+
+### Changed
+
+- The sensor catalogue lists 39 sensor kinds, up from 10.
+- Certificate pinning: a `tls_fingerprint` parameter on the HTTP status and content, REST JSON, Prometheus,
+  Redfish and Proxmox sensors accepts exactly one certificate by its SHA-256 fingerprint, whatever its chain, dates or
+  name say. A mismatch shows the presented and the pinned fingerprint. See
+  [`docs/certificate-pinning.md`](docs/certificate-pinning.md).
+- Discovery with a Proxmox VE API token: a `secret` credential can be offered to a discovery job, and a host whose
+  port 8006 answers as Proxmox is read for nodes, guests and storages and proposed with its certificate pinned.
+  Proposed sensors can be listed but not selected (stopped guests, templates), and `apply` creates them only when
+  named in `include`.
+- Sensors `proxmox_backup` (age and size of the newest backup, failed backup jobs, guests with no backup) and
+  `proxmox_cluster` (quorum and nodes online; a single node reads as healthy and standalone). The backup sensor works from the
+  backup task history and logs, because a `PVEAuditor` token cannot see backup volumes; both were run against a real
+  host. Only the clustered answers are hand-written fixtures.
+- Discovery no longer proposes a tmpfs such as `/tmp` as an SNMP disk. The SNMP setup page warns that
+  `net-snmp-create-v3-user` adds an unrestricted `rouser` line that lets the user read everything without privacy.
+- A notice, in the device form and in the Windows documentation, that native WMI against other Windows machines
+  with a device credential is not yet verified.
+- The Proxmox sensors were checked against a Proxmox VE 9.1 host and the Linux sensors against Debian 13,
+  Alpine 3.24 and Rocky Linux 10 containers on it, and their fixtures are now recordings. A virtual machine
+  no longer reads as 0 B of disk used; refusals carry Proxmox's explanation; a token without `Sys.Audit` is
+  told what it lacks; the node sensor reads the root disk; a guest's CPU has no error limit; a failed
+  certificate check says what to do; the process sensor works on BusyBox, with its CPU unknown, and the
+  systemd sensor says when a target has no systemd; discovery recognises port 8006. See
+  [`docs/sensors/proxmox.md`](docs/sensors/proxmox.md).
+- A Windows device only proposes service sensors for server roles, and a summary sensor covers the
+  automatic services that are not running.
+
+## [0.1.0] - 2026-11-28
+
+Milestone M1, the single-site pilot. It was an internal pilot build, not a public release.
+
+### Added
+
+- A Linux core with the web interface embedded and one local probe, serving a REST API described by
+  OpenAPI.
+- The ten pilot sensors: ping, TCP port, HTTP status, TLS certificate expiry, SNMP interface
+  traffic, SNMP CPU, SNMP memory, SNMP uptime, Linux disk space over SSH and Linux load over SSH.
+- A tree of probes, groups, devices and sensors; settings that inherit down the tree and show their
+  source; limits; device master checks and dependencies, with suppression of dependent alerts.
+- Incidents that open after a configurable number of failing polls, repeat while unacknowledged and
+  close on recovery, with notifications by email, webhook, Discord and Telegram, retried with
+  backoff and recorded. Webhooks carry a documented, schema-described payload and an optional
+  signature.
+- Subnet discovery with ICMP, TCP banners and SNMP fingerprinting, and templates that propose
+  sensors; instant controls (scan now, acknowledge, pause, simulate error); an audit log.
+- A credential vault: credentials are encrypted under a master key kept in a file outside the
+  database; local users with roles and optional TOTP two-factor login; session limits and a login
+  throttle.
+- A heartbeat URL that is fetched only while Probeward can actually alert, so an outside service
+  notices when it cannot.
+- A reference installation with Docker Compose, PostgreSQL 18 and Caddy, with backup and restore
+  scripts and a recorded restore rehearsal.
+- Documentation: install, first alert, sensors, configuration, security, backup and restore.
+
+[Unreleased]: https://github.com/Probeward/probeward/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/Probeward/probeward/releases/tag/v0.1.0

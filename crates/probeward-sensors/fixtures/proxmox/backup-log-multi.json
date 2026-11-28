@@ -1,0 +1,141 @@
+{
+  "data": [
+    {
+      "n": 1,
+      "t": "INFO: starting new backup job: vzdump 9000 9002 --storage local --compress zstd --mode stop"
+    },
+    {
+      "n": 2,
+      "t": "INFO: Starting Backup of VM 9000 (lxc)"
+    },
+    {
+      "n": 3,
+      "t": "INFO: Backup started at 2026-11-28 15:07:33"
+    },
+    {
+      "n": 4,
+      "t": "INFO: status = running"
+    },
+    {
+      "n": 5,
+      "t": "INFO: backup mode: stop"
+    },
+    {
+      "n": 6,
+      "t": "INFO: ionice priority: 7"
+    },
+    {
+      "n": 7,
+      "t": "INFO: CT Name: test-debian"
+    },
+    {
+      "n": 8,
+      "t": "INFO: including mount point rootfs ('/') in backup"
+    },
+    {
+      "n": 9,
+      "t": "INFO: stopping virtual guest"
+    },
+    {
+      "n": 10,
+      "t": "INFO: creating vzdump archive '/var/lib/vz/dump/vzdump-lxc-9000-2026_11_28-15_07_33.tar.zst'"
+    },
+    {
+      "n": 11,
+      "t": "INFO: Total bytes written: 732446720 (699MiB, 254MiB/s)"
+    },
+    {
+      "n": 12,
+      "t": "INFO: archive file size: 214MB"
+    },
+    {
+      "n": 13,
+      "t": "INFO: restarting vm"
+    },
+    {
+      "n": 14,
+      "t": "INFO: guest is online again after 5 seconds"
+    },
+    {
+      "n": 15,
+      "t": "INFO: Finished Backup of VM 9000 (00:00:05)"
+    },
+    {
+      "n": 16,
+      "t": "INFO: Backup finished at 2026-11-28 15:07:38"
+    },
+    {
+      "n": 17,
+      "t": "INFO: Starting Backup of VM 9002 (lxc)"
+    },
+    {
+      "n": 18,
+      "t": "INFO: Backup started at 2026-11-28 15:07:39"
+    },
+    {
+      "n": 19,
+      "t": "INFO: status = running"
+    },
+    {
+      "n": 20,
+      "t": "INFO: backup mode: stop"
+    },
+    {
+      "n": 21,
+      "t": "INFO: ionice priority: 7"
+    },
+    {
+      "n": 22,
+      "t": "INFO: CT Name: test-rocky"
+    },
+    {
+      "n": 23,
+      "t": "INFO: including mount point rootfs ('/') in backup"
+    },
+    {
+      "n": 24,
+      "t": "INFO: stopping virtual guest"
+    },
+    {
+      "n": 25,
+      "t": "INFO: creating vzdump archive '/var/lib/vz/dump/vzdump-lxc-9002-2026_11_28-15_07_38.tar.zst'"
+    },
+    {
+      "n": 26,
+      "t": "INFO: Total bytes written: 20070400 (20MiB, 388MiB/s)"
+    },
+    {
+      "n": 27,
+      "t": "INFO: archive file size: 8MB"
+    },
+    {
+      "n": 28,
+      "t": "INFO: restarting vm"
+    },
+    {
+      "n": 29,
+      "t": "INFO: guest is online again after 4 seconds"
+    },
+    {
+      "n": 30,
+      "t": "INFO: Finished Backup of VM 9002 (00:00:05)"
+    },
+    {
+      "n": 31,
+      "t": "INFO: Backup finished at 2026-11-28 15:07:43"
+    },
+    {
+      "n": 32,
+      "t": "INFO: Backup job finished successfully"
+    },
+    {
+      "n": 33,
+      "t": "INFO: notified via target `mail-to-root`"
+    },
+    {
+      "n": 34,
+      "t": "TASK OK"
+    }
+  ],
+  "total": 34
+}

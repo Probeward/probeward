@@ -1,0 +1,413 @@
+mod common;
+
+use probeward_sensors::templates::Templates;
+use probeward_sensors::{CredentialRequirement as Cred, Registry};
+use serde_json::json;
+
+#[test]
+fn every_kind_with_its_credential_requirement() {
+    let r = Registry::new();
+    let mut kinds = r.kinds();
+    kinds.sort_unstable();
+    assert_eq!(
+        kinds,
+        [
+            "dns",
+            "http_content",
+            "http_push",
+            "http_status",
+            "nagios_plugin",
+            "ping",
+            "prometheus",
+            "proxmox_backup",
+            "proxmox_cluster",
+            "proxmox_guest",
+            "proxmox_node",
+            "proxmox_storage",
+            "redfish",
+            "rest_json",
+            "script",
+            "snmp_cpu",
+            "snmp_custom_oid",
+            "snmp_custom_table",
+            "snmp_disk",
+            "snmp_interface",
+            "snmp_memory",
+            "snmp_ups",
+            "snmp_uptime",
+            "ssh_disk",
+            "ssh_inodes",
+            "ssh_load",
+            "ssh_memory",
+            "ssh_process",
+            "ssh_systemd",
+            "tcp_port",
+            "tls_cert",
+            "win_cpu",
+            "win_disk",
+            "win_eventlog",
+            "win_memory",
+            "win_service",
+            "win_services",
+            "win_update_age",
+            "win_uptime"
+        ]
+    );
+    for k in [
+        "ping",
+        "tcp_port",
+        "http_status",
+        "tls_cert",
+        "dns",
+        "http_push",
+    ] {
+        assert_eq!(r.required_credential(k), Some(Cred::None), "{k}");
+    }
+    for k in [
+        "snmp_interface",
+        "snmp_cpu",
+        "snmp_memory",
+        "snmp_uptime",
+        "snmp_disk",
+        "snmp_custom_oid",
+        "snmp_custom_table",
+        "snmp_ups",
+    ] {
+        assert_eq!(r.required_credential(k), Some(Cred::Snmp), "{k}");
+    }
+    for k in [
+        "ssh_disk",
+        "ssh_load",
+        "ssh_memory",
+        "ssh_inodes",
+        "ssh_systemd",
+        "ssh_process",
+    ] {
+        assert_eq!(r.required_credential(k), Some(Cred::Ssh), "{k}");
+    }
+    for k in [
+        "win_cpu",
+        "win_disk",
+        "win_eventlog",
+        "win_memory",
+        "win_service",
+        "win_services",
+        "win_update_age",
+        "win_uptime",
+    ] {
+        assert_eq!(r.required_credential(k), Some(Cred::Windows), "{k}");
+    }
+    for k in [
+        "proxmox_node",
+        "proxmox_guest",
+        "proxmox_storage",
+        "proxmox_backup",
+        "proxmox_cluster",
+        "redfish",
+    ] {
+        assert_eq!(r.required_credential(k), Some(Cred::Secret), "{k}");
+    }
+    for k in [
+        "http_content",
+        "prometheus",
+        "rest_json",
+        "script",
+        "nagios_plugin",
+    ] {
+        assert_eq!(r.required_credential(k), Some(Cred::OptionalSecret), "{k}");
+    }
+    assert_eq!(r.required_credential("nope"), None);
+}
+
+#[test]
+fn defaults_apply_when_parameters_are_omitted() {
+    let r = Registry::new();
+    for (kind, params) in [
+        ("ping", json!({})),
+        ("ping", json!(null)),
+        ("tcp_port", json!({"port": 22})),
+        ("http_status", json!({})),
+        ("http_push", json!({})),
+        (
+            "http_push",
+            json!({"grace_secs": 300, "stale_is_failure": true}),
+        ),
+        ("tls_cert", json!({})),
+        ("snmp_cpu", json!({})),
+        ("snmp_memory", json!({})),
+        ("snmp_uptime", json!({})),
+        ("snmp_interface", json!({"if_index": 2, "if_name": "eth0"})),
+        ("ssh_disk", json!({})),
+        ("ssh_load", json!({})),
+        ("win_cpu", json!({})),
+        ("win_memory", json!({})),
+        ("win_disk", json!({"volume": "C:"})),
+        ("win_service", json!({"name": "WinRM"})),
+        ("win_services", json!({})),
+        ("win_eventlog", json!({})),
+        ("win_uptime", json!({})),
+        ("win_update_age", json!({})),
+    ] {
+        r.validate(kind, &params)
+            .unwrap_or_else(|e| panic!("{kind}: {e}"));
+    }
+}
+
+#[test]
+fn rejections_name_the_offending_field() {
+    let r = Registry::new();
+    let cases = [
+        ("ping", json!({"count": 0}), "count"),
+        ("ping", json!({"count": 500}), "count"),
+        ("ping", json!({"cnt": 3}), "cnt"),
+        ("ping", json!({"count": "four"}), "count"),
+        ("tcp_port", json!({}), "port"),
+        ("tcp_port", json!({"port": 0}), "port"),
+        ("tcp_port", json!({"port": 70000}), "port"),
+        (
+            "tcp_port",
+            json!({"port": 22, "expect_banner": ""}),
+            "expect_banner",
+        ),
+        ("http_status", json!({"path": "no-slash"}), "path"),
+        (
+            "http_status",
+            json!({"expected_status": ["2xx", "bogus"]}),
+            "expected_status",
+        ),
+        (
+            "http_status",
+            json!({"expected_status": []}),
+            "expected_status",
+        ),
+        ("http_status", json!({"max_redirects": 99}), "max_redirects"),
+        ("http_status", json!({"scheme": "ftp"}), "scheme"),
+        (
+            "tls_cert",
+            json!({"server_name": "has space"}),
+            "server_name",
+        ),
+        ("snmp_interface", json!({"if_name": "eth0"}), "if_index"),
+        (
+            "snmp_interface",
+            json!({"if_index": 0, "if_name": "eth0"}),
+            "if_index",
+        ),
+        (
+            "snmp_interface",
+            json!({"if_index": 1, "if_name": " "}),
+            "if_name",
+        ),
+        ("snmp_cpu", json!({"port": 0}), "port"),
+        ("ssh_disk", json!({"mount": "var"}), "mount"),
+        ("http_push", json!({"grace_secs": 90000}), "grace_secs"),
+        ("http_push", json!({"interval_secs": 5}), "interval_secs"),
+        ("ssh_load", json!("not an object"), ""),
+        ("win_cpu", json!({"port": 0}), "port"),
+        ("win_disk", json!({}), "volume"),
+        ("win_disk", json!({"volume": "C"}), "volume"),
+        ("win_service", json!({"name": ""}), "name"),
+        ("win_service", json!({"name": "a\nb"}), "name"),
+        ("win_eventlog", json!({"log": " "}), "log"),
+        ("win_eventlog", json!({"levels": ["fatal"]}), "levels[0]"),
+        ("win_eventlog", json!({"source": ""}), "source"),
+    ];
+    for (kind, params, field) in cases {
+        let err = r
+            .validate(kind, &params)
+            .expect_err(&format!("{kind} {params} should be rejected"));
+        assert_eq!(err.kind, kind);
+        if !field.is_empty() {
+            assert_eq!(err.field.as_deref(), Some(field), "{kind} {params}: {err}");
+            assert!(err.to_string().contains(field), "{err}");
+        }
+    }
+    let err = r
+        .validate("nonesuch", &json!({}))
+        .expect_err("unknown kind");
+    assert!(err.to_string().contains("nonesuch"));
+    assert!(r.build("nonesuch", &json!({})).is_err());
+}
+
+#[test]
+fn every_kind_publishes_a_json_schema_for_forms() {
+    let r = Registry::new();
+    for kind in r.kinds() {
+        let schema = r.params_schema(kind).expect("schema");
+        assert_eq!(schema["type"], "object", "{kind}");
+        assert!(schema["properties"].is_object(), "{kind}: {schema}");
+        // Every field carries a description the form can show.
+        for (name, prop) in schema["properties"].as_object().expect("properties") {
+            assert!(
+                prop.get("description").is_some(),
+                "{kind}.{name} has no description"
+            );
+        }
+    }
+    let ping = r.params_schema("ping").expect("schema");
+    assert_eq!(ping["properties"]["count"]["default"], 4);
+    let tcp = r.params_schema("tcp_port").expect("schema");
+    assert_eq!(tcp["required"], json!(["port"]));
+    assert!(r.params_schema("nope").is_none());
+}
+
+#[test]
+fn identity_keys_are_stable_and_discriminating() {
+    let r = Registry::new();
+    let key = |k: &str, p: serde_json::Value| r.identity_key(k, &p).expect("key");
+    assert_eq!(key("ping", json!({})), key("ping", json!({"count": 9})));
+    assert_ne!(
+        key("tcp_port", json!({"port": 22})),
+        key("tcp_port", json!({"port": 25}))
+    );
+    // An interface keeps its identity when the device renumbers it.
+    assert_eq!(
+        key("snmp_interface", json!({"if_index": 2, "if_name": "eth0"})),
+        key("snmp_interface", json!({"if_index": 7, "if_name": "eth0"}))
+    );
+    assert_ne!(
+        key("ssh_disk", json!({"mount": "/"})),
+        key("ssh_disk", json!({"mount": "/var"}))
+    );
+    assert_eq!(
+        key("ssh_disk", json!({})),
+        key("ssh_disk", json!({"mount": "/"}))
+    );
+    assert_eq!(
+        key("http_status", json!({})),
+        key(
+            "http_status",
+            json!({"scheme": "http", "port": 80, "path": "/"})
+        )
+    );
+    assert_ne!(
+        key("http_status", json!({})),
+        key("http_status", json!({"scheme": "https"}))
+    );
+    // Drive letters and service names are case-insensitive on Windows.
+    assert_eq!(
+        key("win_disk", json!({"volume": "c:"})),
+        key("win_disk", json!({"volume": "C:", "port": 5986}))
+    );
+    assert_ne!(
+        key("win_disk", json!({"volume": "C:"})),
+        key("win_disk", json!({"volume": "D:"}))
+    );
+    assert_eq!(
+        key("win_service", json!({"name": "winrm"})),
+        key("win_service", json!({"name": "WinRM"}))
+    );
+    assert_ne!(
+        key("win_eventlog", json!({})),
+        key("win_eventlog", json!({"log": "Application"}))
+    );
+    assert_eq!(
+        key("win_eventlog", json!({"levels": ["warning", "error"]})),
+        key("win_eventlog", json!({"levels": ["error", "warning"]}))
+    );
+}
+
+#[test]
+fn templates_describe_exactly_the_registered_kinds_and_their_channels() {
+    let r = Registry::new();
+    let t = Templates::load_embedded().expect("templates");
+    for kind in r.kinds() {
+        let st = t.sensor_for_kind(kind).expect("sensor template");
+        assert!(
+            st.version >= 1 && st.suggested_interval_secs >= 10,
+            "{kind}"
+        );
+        assert!(!st.failure.is_empty());
+    }
+    assert_eq!(t.sensor_templates().len(), r.kinds().len());
+}
+
+fn declared(kind: &str, params: serde_json::Value) -> Vec<(String, String, String)> {
+    Registry::new()
+        .declared_channels(kind, &params)
+        .into_iter()
+        .map(|d| (d.key.to_string(), d.name, d.unit))
+        .collect()
+}
+
+fn triple(key: &str, name: &str, unit: &str) -> (String, String, String) {
+    (key.to_owned(), name.to_owned(), unit.to_owned())
+}
+
+#[test]
+fn parameters_declare_names_and_units_for_the_channels_they_define() {
+    let prom = json!({"select": [
+        {"key": "free", "metric": "node_filesystem_avail_bytes", "name": "Free space", "unit": "bytes"},
+        {"key": "load", "metric": "node_load1"},
+        {"key": "rx", "metric": "net_rx_bytes_total", "rate": true},
+    ]});
+    assert_eq!(
+        declared("prometheus", prom),
+        [
+            triple("free", "Free space", "B"),
+            triple("load", "load", ""),
+            triple("rx", "rx", "B/s"),
+        ]
+    );
+    let rest = json!({"path": "/status", "channels": [
+        {"key": "temp", "path": "/t", "name": "Inlet temperature", "unit": "celsius"},
+        {"key": "up", "path": "/u"},
+    ]});
+    assert_eq!(
+        declared("rest_json", rest),
+        [
+            triple("temp", "Inlet temperature", "°C"),
+            triple("up", "up", "")
+        ]
+    );
+    assert_eq!(
+        declared(
+            "snmp_custom_oid",
+            json!({"oid": "1.3.6.1.4.1.9999.1.0", "unit": "V", "name": "Supply voltage"})
+        ),
+        [triple("value", "Supply voltage", "V")]
+    );
+    assert!(declared("snmp_custom_oid", json!({"oid": "1.3.6.1.4.1.9999.1.0"})).is_empty());
+    assert_eq!(
+        declared(
+            "snmp_custom_table",
+            json!({"row_index": "3", "columns": [
+                {"key": "octets", "oid": "1.3.6.1.2.1.2.2.1.10", "name": "Received", "unit": "B"},
+                {"key": "errors", "oid": "1.3.6.1.2.1.2.2.1.14"}]})
+        ),
+        [
+            triple("octets", "Received", "B"),
+            triple("errors", "errors", "")
+        ]
+    );
+    // Parameters that do not validate, unknown kinds and kinds with fixed channels declare nothing.
+    assert!(declared("prometheus", json!({"select": []})).is_empty());
+    // The labels of a state channel come from its value map.
+    let labels = |kind: &str, params: serde_json::Value| -> Vec<(i64, String)> {
+        Registry::new()
+            .declared_channels(kind, &params)
+            .into_iter()
+            .flat_map(|d| d.labels)
+            .map(|l| (l.value, l.label))
+            .collect()
+    };
+    assert_eq!(
+        labels(
+            "rest_json",
+            json!({"path": "/s", "channels": [{"key": "svc", "path": "/svc", "value_map": [
+                {"from": "running", "to": 1}, {"from": true, "to": 2},
+                {"from": 5, "to": 3}, {"from": "half", "to": 0.5}]}]})
+        ),
+        [(1, "running".to_owned()), (2, "true".to_owned())]
+    );
+    assert_eq!(
+        labels(
+            "snmp_custom_oid",
+            json!({"oid": "1.3.6.1.4.1.9999.1.0", "value_map": [
+                {"value": 1, "label": "Normal", "health": "up"}]})
+        ),
+        [(1, "Normal".to_owned())]
+    );
+    assert!(declared("nope", json!({})).is_empty());
+    assert!(declared("ping", json!({})).is_empty());
+}

@@ -1,0 +1,117 @@
+.TH PROBEWARD 8 "2026-11-28" "probeward" "System Administration"
+.SH NAME
+probeward \- agentless network and infrastructure monitoring server
+.SH SYNOPSIS
+.B probeward
+[\fBserve\fR]
+.br
+.B probeward version
+.br
+.B probeward openapi
+.br
+.B probeward admin reset\-password
+.I USER
+.br
+.B probeward admin rollup
+.br
+.B probeward\-admin
+.I reset\-password USER
+|
+.I rollup
+.SH DESCRIPTION
+.B probeward
+monitors devices and services without installing an agent on them. It keeps a tree of probes,
+groups, devices and sensors, opens incidents when a sensor fails and notifies by email, webhook,
+Discord and Telegram, and serves its own web interface and REST API over plain HTTP. Put a reverse
+proxy with TLS in front of it.
+.PP
+The package starts it as the systemd service
+.BR probeward.service ,
+as the user and group \fBprobeward\fR. It stores its data in a PostgreSQL database
+(version 18 or later) that is not part of the package. It does nothing until
+.B PROBEWARD_DATABASE_URL
+is set in
+.IR /etc/probeward/probeward.env .
+.SH COMMANDS
+With no command,
+.B probeward
+runs
+.BR serve .
+.TP
+.B serve
+Run the server. Pending database migrations are applied before it starts to listen.
+.TP
+.B version
+Print the version.
+.TP
+.B openapi
+Print the OpenAPI description of the REST API as JSON.
+.TP
+.BI "admin reset\-password " USER
+Set the password of a user, read from standard input, and end the user's sessions.
+.TP
+.B admin rollup
+Run the rollup job to completion. The server does this on its own; use it after restoring a backup.
+.PP
+The
+.B admin
+commands need the same environment as the service. Run them through
+.BR probeward\-admin ,
+which starts them as the service user with the settings of the environment file:
+.PP
+.RS
+.nf
+printf '%s\en' 'a long new passphrase' | sudo probeward\-admin reset\-password alice
+.fi
+.RE
+.SH ENVIRONMENT
+The variables are read once, when the process starts. The package's service reads them from
+.IR /etc/probeward/probeward.env ,
+where each one is explained. The main ones:
+.TP
+.B PROBEWARD_DATABASE_URL
+PostgreSQL connection string. Required.
+.TP
+.B PROBEWARD_LISTEN
+Address and port of the HTTP listener. Default 127.0.0.1:8080.
+.TP
+.B PROBEWARD_PUBLIC_URL
+The URL browsers use, for cookies and links in notifications.
+.TP
+.B PROBEWARD_VAULT_KEY_FILE
+The credential vault's master key file. The package sets /var/lib/probeward/vault/vault.key.
+.TP
+.B PROBEWARD_TRUSTED_PROXIES
+Peers whose X\-Forwarded\-For header is believed.
+.TP
+.B PROBEWARD_LOG, PROBEWARD_LOG_FORMAT
+Log filter and format. Logs go to the journal.
+.PP
+The complete list is in the file named below and in docs/configuration.md of the source.
+.SH FILES
+.TP
+.I /etc/probeward/probeward.env
+Settings of the service. Readable by root only; it holds the database password.
+.TP
+.I /var/lib/probeward/vault/vault.key
+The vault master key: 32 random bytes. The package creates it on first installation and never
+replaces or removes it on upgrade or removal. Back it up apart from the database backups. Without it
+the credentials stored in the database cannot be decrypted.
+.TP
+.I /usr/lib/systemd/system/probeward.service
+The service unit.
+.TP
+.I /usr/lib/sysctl.d/60\-probeward.conf
+Allows unprivileged ICMP, which the ping sensor uses.
+.TP
+.I /usr/share/doc/probeward/
+Installation, upgrade, configuration, security and backup documentation.
+.SH EXIT STATUS
+0 on success, 1 on a configuration or runtime error, 2 on a usage error.
+.SH SEE ALSO
+.BR systemctl (1),
+.BR journalctl (1).
+.PP
+Project home and documentation: https://probeward.app and https://github.com/Probeward/probeward
+.SH LICENCE
+GNU Affero General Public License, version 3 only.

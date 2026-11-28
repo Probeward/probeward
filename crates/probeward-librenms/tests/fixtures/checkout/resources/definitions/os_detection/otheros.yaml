@@ -1,0 +1,12 @@
+os: otheros
+text: 'Other Example System'
+type: network
+discovery:
+    -
+        sysObjectID: .1.3.6.1.4.1.32473.9
+        snmpwalk:
+            oid: EXAMPLE-ENV-MIB::envTable
+            op: contains
+            value: Other
+    -
+        sysDescr_regex: '/^Other(?=OS)/'

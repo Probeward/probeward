@@ -1,0 +1,26 @@
+id: sensor.win_cpu
+version: 1
+kind: win_cpu
+name: Windows CPU load
+description: >-
+  Reads the processor time counters over WinRM and reports the average load across all
+  processors since the previous poll. With per_core set it also reports the busiest and the
+  least busy processor. The load is unknown for the first poll, which only takes the
+  starting reading, and after the machine restarts.
+failure: >-
+  WinRM did not answer, refused the credential, or the processor performance counters are
+  not available to the account.
+suggested_interval_secs: 60
+channels:
+  - key: cpu_pct
+    name: CPU load
+    unit: "%"
+    limits: { warn_max: 85, error_max: 95 }
+  - key: core_max_pct
+    name: Busiest processor
+    unit: "%"
+    optional: true
+  - key: core_min_pct
+    name: Least busy processor
+    unit: "%"
+    optional: true

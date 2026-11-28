@@ -1,0 +1,31 @@
+id: sensor.ssh_memory
+version: 1
+kind: ssh_memory
+name: Linux memory (SSH)
+description: >-
+  Reads /proc/meminfo over SSH and reports memory in use (total minus what is available without
+  swapping), the available memory, and swap use.
+failure: >-
+  The SSH connection or login failed, the host key changed, or the target has no /proc/meminfo.
+suggested_interval_secs: 60
+channels:
+  - key: used_pct
+    name: Memory used
+    unit: "%"
+    limits: { warn_max: 90, error_max: 97 }
+  - key: used_bytes
+    name: Memory used
+    unit: B
+  - key: available_bytes
+    name: Memory available
+    unit: B
+  - key: total_bytes
+    name: Memory total
+    unit: B
+  - key: swap_used_pct
+    name: Swap used
+    unit: "%"
+    limits: { warn_max: 50, error_max: 90 }
+  - key: swap_used_bytes
+    name: Swap used
+    unit: B

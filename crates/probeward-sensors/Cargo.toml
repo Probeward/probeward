@@ -1,0 +1,62 @@
+[package]
+name = "probeward-sensors"
+description = "Sensors, templates and discovery fingerprinting for Probeward"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+probeward-model = { path = "../probeward-model" }
+tokio = { version = "1", features = ["rt", "rt-multi-thread", "net", "time", "sync", "io-util", "macros", "process"] }
+async-trait = "0.1"
+futures = "0.3"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+serde_norway = "0.9"
+serde_path_to_error = "0.1"
+schemars = "1"
+include_dir = "0.7"
+ipnet = "2"
+x509-parser = "0.18"
+thiserror = "2"
+chrono = { version = "0.4", default-features = false, features = ["std", "clock", "serde"] }
+# SNMP v1/v2c/v3 in pure Rust (RustCrypto backend).
+async-snmp = "0.19"
+# SSH client; ring backend so the release build needs no C++ toolchain.
+russh = { version = "0.65", default-features = false, features = ["ring", "flate2", "rsa"] }
+reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+url = "2"
+regex = "1"
+tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12"] }
+# WinRM. Kerberos ASN.1 and RFC 3961/3962 crypto from picky-krb; NTLM, SPNEGO and the WinRM
+# message encryption are written here on RustCrypto primitives.
+picky-krb = "0.13"
+picky-asn1 = "0.10"
+picky-asn1-der = "0.5"
+oid = "0.2"
+md4 = "0.10"
+md-5 = "0.10"
+rc4 = "0.2"
+sha2 = "0.11"
+getrandom = "0.3"
+base64 = "0.22"
+roxmltree = "0.21"
+# The operating system's trust store for WinRM over HTTPS, where internal CAs live.
+rustls-platform-verifier = "0.7"
+
+[target.'cfg(unix)'.dependencies]
+# ICMP echo over unprivileged datagram sockets, falling back to raw sockets.
+surge-ping = "0.9"
+
+[target.'cfg(windows)'.dependencies]
+# Native WMI over COM and DCOM, with a safe API; also answers ping through Win32_PingStatus.
+wmi = { version = "0.18", default-features = false }
+
+[dev-dependencies]
+rcgen = "0.14"
+tempfile = "3"

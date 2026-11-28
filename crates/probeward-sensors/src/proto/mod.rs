@@ -1,0 +1,69 @@
+//! Protocol clients behind traits. Sensor and discovery logic only ever talks to these traits,
+//! so tests script the responses and need no network. The `System*` types are the real
+//! implementations.
+
+pub mod dns;
+pub mod exec;
+pub mod http;
+pub mod icmp;
+pub mod pin;
+pub mod snmp;
+pub mod ssh;
+pub mod tcp;
+pub mod tls;
+pub mod web;
+pub mod winrm;
+pub mod wmi;
+
+use probeward_model::WindowsTransport;
+use std::sync::Arc;
+
+/// The set of protocol clients a poll or a discovery run uses.
+#[derive(Clone)]
+pub struct Clients {
+    pub icmp: Arc<dyn icmp::IcmpClient>,
+    pub tcp: Arc<dyn tcp::TcpClient>,
+    pub http: Arc<dyn http::HttpClient>,
+    pub tls: Arc<dyn tls::TlsClient>,
+    pub snmp: Arc<dyn snmp::SnmpClient>,
+    pub ssh: Arc<dyn ssh::SshClient>,
+    pub winrm: Arc<dyn winrm::WinrmClient>,
+    pub dns: Arc<dyn dns::DnsClient>,
+    pub exec: Arc<dyn exec::ExecClient>,
+    pub web: Arc<dyn web::WebClient>,
+    /// WQL over native WMI (COM and DCOM). Only a Windows probe has a working one; elsewhere it
+    /// answers every query with a configuration failure that says so. See [`Clients::for_windows`].
+    pub wmi: Arc<dyn winrm::WinrmClient>,
+}
+
+impl Clients {
+    /// The real network clients.
+    pub fn system() -> Self {
+        Self {
+            icmp: Arc::new(icmp::SystemIcmp),
+            tcp: Arc::new(tcp::SystemTcp),
+            http: Arc::new(http::SystemHttp),
+            tls: Arc::new(tls::SystemTls),
+            snmp: Arc::new(snmp::SystemSnmp),
+            ssh: Arc::new(ssh::SystemSsh),
+            winrm: Arc::new(winrm::SystemWinrm::default()),
+            dns: Arc::new(dns::SystemDns),
+            exec: Arc::new(exec::SystemExec::from_env()),
+            web: Arc::new(web::SystemWeb),
+            wmi: Arc::new(wmi::NativeWmi::default()),
+        }
+    }
+
+    /// The clients a device's Windows sensors use: unchanged for WinRM, and with the native WMI
+    /// transport answering in WinRM's place when the device says so. The sensors cannot tell
+    /// the difference, which is the point.
+    pub fn for_windows(&self, transport: WindowsTransport) -> Clients {
+        match transport {
+            WindowsTransport::Winrm => self.clone(),
+            WindowsTransport::Wmi => Clients {
+                winrm: self.wmi.clone(),
+                ..self.clone()
+            },
+        }
+    }
+}

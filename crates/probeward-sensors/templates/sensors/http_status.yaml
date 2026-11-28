@@ -1,0 +1,24 @@
+id: sensor.http_status
+version: 1
+kind: http_status
+name: HTTP status
+description: >-
+  Requests a URL path from the device, follows a bounded number of redirects and checks the
+  final status code against the expected set (2xx and 3xx by default).
+failure: >-
+  The connection or TLS handshake failed, or no response arrived in time. A response with
+  an unexpected status code is not a collection failure: the sensor is Down and says which
+  status it got.
+suggested_interval_secs: 60
+channels:
+  - key: status_code
+    name: Status code
+    unit: ""
+  - key: response_ms
+    name: Response time
+    unit: ms
+    limits: { warn_max: 2000, error_max: 10000 }
+  - key: body_bytes
+    name: Body size
+    unit: B
+    optional: true

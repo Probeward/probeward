@@ -1,0 +1,22 @@
+id: sensor.ssh_disk
+version: 1
+kind: ssh_disk
+name: Linux disk space (SSH)
+description: >-
+  Runs df over SSH and reports how full one mount point is, and its free and total size.
+  The first connection records the server's host key; a later change fails the poll.
+failure: >-
+  The SSH connection or login failed, the host key changed, or the mount point is not
+  listed by df.
+suggested_interval_secs: 300
+channels:
+  - key: used_pct
+    name: Space used
+    unit: "%"
+    limits: { warn_max: 85, error_max: 95 }
+  - key: free_bytes
+    name: Free space
+    unit: B
+  - key: total_bytes
+    name: Total size
+    unit: B

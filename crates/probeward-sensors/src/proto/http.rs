@@ -1,0 +1,264 @@
+use crate::error::ProtoError;
+use async_trait::async_trait;
+use std::net::SocketAddr;
+use std::time::{Duration, Instant};
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum HttpMethod {
+    Get,
+    Head,
+}
+
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct HttpRequest {
+    pub url: String,
+    pub method: HttpMethod,
+    /// Connect here instead of resolving the URL's host. The URL still supplies the `Host`
+    /// header and the TLS server name.
+    pub connect_addr: Option<SocketAddr>,
+    pub verify_tls: bool,
+    /// See [`crate::proto::web::WebRequest::tls_fingerprint`].
+    pub tls_fingerprint: Option<String>,
+    pub timeout: Duration,
+    /// Read the whole body and report its size. Otherwise the body is not read.
+    pub count_body: bool,
+}
+
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct HttpResponse {
+    pub status: u16,
+    pub location: Option<String>,
+    pub body_bytes: Option<u64>,
+    /// Time from sending the request to the end of the response (headers only when the
+    /// body was not read).
+    pub elapsed: Duration,
+}
+
+#[async_trait]
+pub trait HttpClient: Send + Sync {
+    /// One request. Redirects are never followed here; the sensor decides.
+    async fn request(&self, req: &HttpRequest) -> Result<HttpResponse, ProtoError>;
+}
+
+pub struct SystemHttp;
+
+const MAX_COUNTED_BODY: u64 = 64 * 1024 * 1024;
+
+fn error_chain(e: &dyn std::error::Error) -> String {
+    let mut s = e.to_string();
+    let mut cur = e.source();
+    while let Some(inner) = cur {
+        let part = inner.to_string();
+        if !s.contains(&part) {
+            s.push_str(": ");
+            s.push_str(&part);
+        }
+        cur = inner.source();
+    }
+    s
+}
+
+#[async_trait]
+impl HttpClient for SystemHttp {
+    async fn request(&self, req: &HttpRequest) -> Result<HttpResponse, ProtoError> {
+        // reqwest's rustls backend needs a process-wide crypto provider. Another caller may
+        // have installed one already, which is fine.
+        let _ = rustls::crypto::ring::default_provider().install_default();
+
+        let url = reqwest::Url::parse(&req.url)
+            .map_err(|e| ProtoError::config(format!("invalid URL {:?}: {e}", req.url)))?;
+        let mut builder = reqwest::Client::builder()
+            .redirect(reqwest::redirect::Policy::none())
+            .no_proxy()
+            .timeout(req.timeout)
+            .connect_timeout(req.timeout)
+            .user_agent("Probeward")
+            .danger_accept_invalid_certs(!req.verify_tls);
+        if let Some(pin) = &req.tls_fingerprint {
+            let config = super::pin::pinned_config(pin).map_err(ProtoError::internal)?;
+            builder = builder.use_preconfigured_tls(config);
+        }
+        if let (Some(addr), Some(host)) = (req.connect_addr, url.host_str()) {
+            builder = builder.resolve(host, addr);
+        }
+        let client = builder
+            .build()
+            .map_err(|e| ProtoError::internal(format!("HTTP client setup: {}", error_chain(&e))))?;
+        let method = match req.method {
+            HttpMethod::Get => reqwest::Method::GET,
+            HttpMethod::Head => reqwest::Method::HEAD,
+        };
+
+        let started = Instant::now();
+        let mut resp = match client.request(method, url).send().await {
+            Ok(r) => r,
+            Err(e) => {
+                return Err(explain_error(
+                    &e,
+                    req.timeout,
+                    &req.url,
+                    req.connect_addr,
+                    req.tls_fingerprint.is_some(),
+                )
+                .await);
+            }
+        };
+        let status = resp.status().as_u16();
+        let location = resp
+            .headers()
+            .get(reqwest::header::LOCATION)
+            .and_then(|v| v.to_str().ok())
+            .map(str::to_owned);
+        let mut body_bytes = None;
+        if req.count_body {
+            if req.method == HttpMethod::Head {
+                body_bytes = resp.content_length();
+            } else {
+                let mut total = 0u64;
+                loop {
+                    match resp.chunk().await {
+                        Ok(Some(chunk)) => {
+                            total += chunk.len() as u64;
+                            if total > MAX_COUNTED_BODY {
+                                break;
+                            }
+                        }
+                        Ok(None) => break,
+                        Err(e) => return Err(map_error(&e, req.timeout)),
+                    }
+                }
+                body_bytes = Some(total);
+            }
+        }
+        Ok(HttpResponse {
+            status,
+            location,
+            body_bytes,
+            elapsed: started.elapsed(),
+        })
+    }
+}
+
+/// [`map_error`], and for a certificate that was refused, the fingerprint of the one the server
+/// presented, so that it can be compared and pinned.
+pub(crate) async fn explain_error(
+    e: &reqwest::Error,
+    timeout: Duration,
+    url: &str,
+    connect_addr: Option<std::net::SocketAddr>,
+    pinned: bool,
+) -> ProtoError {
+    let mut err = map_error(e, timeout);
+    if !pinned
+        && err.kind == probeward_model::FailureKind::Protocol
+        && (err.message.contains("is not trusted")
+            || err.message.contains("is not valid for the address"))
+    {
+        err.message =
+            super::pin::with_presented_fingerprint(err.message, url, connect_addr, timeout).await;
+    }
+    err
+}
+
+pub(crate) fn map_error(e: &reqwest::Error, timeout: Duration) -> ProtoError {
+    if e.is_timeout() {
+        return ProtoError::timeout(format!(
+            "no complete HTTP response within {} ms",
+            timeout.as_millis()
+        ));
+    }
+    let text = error_chain(e);
+    if let Some(at) = text.find(super::pin::MISMATCH_MARK) {
+        let rest = &text[at + super::pin::MISMATCH_MARK.len()..];
+        return ProtoError::protocol(format!(
+            "TLS error: {rest}. If the certificate was renewed, compare the fingerprint with the \
+             new one and update tls_fingerprint"
+        ));
+    }
+    let lower = text.to_ascii_lowercase();
+    if let Some(reason) = tls_reason(&lower) {
+        return ProtoError::protocol(format!("TLS error: {reason}"));
+    }
+    if lower.contains("certificate") || lower.contains("tls") || lower.contains("handshake") {
+        return ProtoError::protocol(format!("TLS error: {text}"));
+    }
+    if e.is_connect() {
+        return ProtoError::unreachable(format!("cannot connect: {}", root_cause(e)));
+    }
+    ProtoError::protocol(format!("HTTP error: {text}"))
+}
+
+/// The usual TLS failures in words that say what to do, matched on the lower-cased error text.
+/// Anything else keeps the library's own wording.
+fn tls_reason(lower: &str) -> Option<&'static str> {
+    if lower.contains("unknownissuer") || lower.contains("self signed") {
+        Some(
+            "the certificate is not trusted (self-signed, or issued by an authority this host \
+             does not know); install its authority on the probe host, or turn off verify_tls",
+        )
+    } else if lower.contains("notvalidforname") {
+        Some(
+            "the certificate is not valid for the address or host name used; use the name the \
+             certificate carries as the device's host name, or turn off verify_tls",
+        )
+    } else if lower.contains("certificate") && lower.contains("expired") {
+        Some("the server's certificate has expired")
+    } else if lower.contains("invalidcontenttype") || lower.contains("corrupt message") {
+        Some("the port does not speak TLS (the server answered something else)")
+    } else {
+        None
+    }
+}
+
+/// The innermost cause of a connection error, without the request URL the outer layers repeat
+/// and without the operating system's error number: `connection refused`, not
+/// `error sending request for url (...): client error (Connect): ... (os error 111)`.
+fn root_cause(e: &reqwest::Error) -> String {
+    let mut cause: &dyn std::error::Error = e;
+    while let Some(next) = cause.source() {
+        cause = next;
+    }
+    let text = cause.to_string();
+    let text = match text.rfind(" (os error ") {
+        Some(i) if text.ends_with(')') => &text[..i],
+        _ => text.as_str(),
+    };
+    let mut chars = text.chars();
+    match chars.next() {
+        Some(first) => first.to_lowercase().chain(chars).collect(),
+        None => "no further detail".to_owned(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::tls_reason;
+
+    // The wordings are what rustls produced against a real self-signed Proxmox host and
+    // against a plain SSH port.
+    #[test]
+    fn tls_failures_are_explained_in_words() {
+        let untrusted = tls_reason(
+            "error sending request for url (https://192.0.2.10:8006/): client error (connect): \
+             invalid peer certificate: unknownissuer",
+        )
+        .expect("untrusted");
+        assert!(untrusted.contains("not trusted") && untrusted.contains("verify_tls"));
+        assert!(
+            tls_reason("invalid peer certificate: notvalidforname")
+                .expect("name")
+                .contains("host name")
+        );
+        assert!(
+            tls_reason("invalid peer certificate: expired")
+                .expect("expired")
+                .contains("expired")
+        );
+        assert!(
+            tls_reason("received corrupt message of type invalidcontenttype")
+                .expect("plain")
+                .contains("does not speak TLS")
+        );
+        assert!(tls_reason("connection refused").is_none());
+    }
+}

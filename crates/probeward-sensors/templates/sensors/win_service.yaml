@@ -1,0 +1,24 @@
+id: sensor.win_service
+version: 1
+kind: win_service
+name: Windows service
+description: >-
+  Reads the state of one Windows service by its short name over WinRM. Running is up,
+  stopped is down, and anything in between (starting, stopping, paused) is a warning.
+  Discovery proposes the services that are set to start automatically and are running.
+failure: >-
+  WinRM did not answer or refused the credential, or no service of that name exists.
+suggested_interval_secs: 60
+channels:
+  - key: state
+    name: State
+    unit: ""
+    value_map:
+      - { value: 0, label: Unknown, health: warning }
+      - { value: 1, label: Stopped, health: down }
+      - { value: 2, label: Starting, health: warning }
+      - { value: 3, label: Stopping, health: warning }
+      - { value: 4, label: Running, health: up }
+      - { value: 5, label: Continuing, health: warning }
+      - { value: 6, label: Pausing, health: warning }
+      - { value: 7, label: Paused, health: warning }

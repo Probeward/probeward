@@ -1,0 +1,17 @@
+id: sensor.http_push
+version: 1
+kind: http_push
+name: HTTP push
+description: >-
+  Receives a result from a job, script or agent that reports by an HTTP request to the
+  sensor's own push URL. The report is the sensor's result: its status, message and named
+  values (each value becomes a channel of the same name). The sensor is never polled. Set
+  the sensor's interval to how often the sender is expected to report.
+failure: >-
+  A failed report means the sender said it failed, or sent a result that is Down. A sensor
+  that stops reporting turns Unknown (stale); with "silence is a failure" switched on, every
+  silent interval counts as a failed poll and opens an incident after the failure count.
+suggested_interval_secs: 3600
+channels: []
+# The sender names its values; each name becomes a channel of that key.
+dynamic_channels: true

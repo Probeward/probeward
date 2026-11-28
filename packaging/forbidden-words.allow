@@ -1,0 +1,5 @@
+# Files that state the rules themselves and so name the forbidden patterns.
+CLAUDE.md
+CONTRIBUTING.md
+packaging/forbidden-words.txt
+ui/src/api/schema.d.ts

@@ -1,0 +1,25 @@
+id: sensor.win_uptime
+version: 1
+kind: win_uptime
+name: Windows uptime
+description: >-
+  Reads the last boot time from Win32_OperatingSystem over WinRM and the uptime measured
+  against the machine's own clock. A boot time that moved since the previous poll means
+  the machine restarted.
+failure: >-
+  WinRM did not answer, refused the credential, or WMI returned no boot time.
+suggested_interval_secs: 300
+channels:
+  - key: uptime_s
+    name: Uptime
+    unit: s
+  - key: last_boot
+    name: Last boot (Unix time)
+    unit: s
+  - key: restarted
+    name: Restarted since the previous poll
+    unit: ""
+    limits: { warn_max: 0 }
+    value_map:
+      - { value: 0, label: "No", health: up }
+      - { value: 1, label: "Yes", health: warning }

@@ -1,0 +1,14 @@
+probeward-busybox-ps
+ 764 /sbin/init
+ 976 /sbin/syslogd -t -n
+ 888 /usr/sbin/crond -c /etc/crontabs -f
+ 824 /sbin/getty 38400 console
+ 800 /sbin/getty 38400 tty1
+ 788 /sbin/getty 38400 tty2
+9028 /usr/sbin/snmpd -f -p /run/snmpd.pid -LSwd -Lf /dev/null
+3892 sshd: /usr/sbin/sshd [listener] 0 of 10-100 startups
+2056 nginx: master process /usr/sbin/nginx -c /etc/nginx/nginx.conf
+2612 nginx: worker process
+5192 sshd-session: probeward [priv]
+4604 sshd-session: probeward@notty
+ 952 ps -o rss= args=

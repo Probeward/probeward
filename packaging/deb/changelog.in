@@ -1,0 +1,14 @@
+probeward (@VERSION@) unstable; urgency=medium
+
+  * First packaged release: the core server with the web interface embedded,
+    run by a hardened systemd unit as the unprivileged user probeward.
+  * The package creates the credential vault's master key on first
+    installation and never replaces or removes it on upgrade or removal.
+    Purging asks before it deletes the key.
+  * PostgreSQL 18 or later is required and not bundled. Database migrations
+    run when the service starts.
+  * The service does not start until PROBEWARD_DATABASE_URL is set in
+    /etc/probeward/probeward.env.
+  * The full list of changes is in changelog.gz (CHANGELOG.md of the source).
+
+ -- @MAINTAINER@  Sat, 28 Nov 2026 05:00:00 +0000

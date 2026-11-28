@@ -1,0 +1,58 @@
+id: sensor.snmp_ups
+version: 1
+kind: snmp_ups
+name: UPS (SNMP)
+description: >-
+  Reads an uninterruptible power supply that implements the standard UPS-MIB: battery status,
+  charge, runtime remaining, battery voltage, input and output voltage and frequency, load, and
+  whether the UPS is running on its battery. Running on the battery or a low battery is a
+  Warning; a depleted battery is Down.
+failure: >-
+  The device did not answer or does not offer the UPS-MIB battery group.
+suggested_interval_secs: 60
+channels:
+  - key: battery_status
+    name: Battery status
+    unit: ""
+    value_map:
+      - { value: 1, label: Unknown, health: warning }
+      - { value: 2, label: Normal, health: up }
+      - { value: 3, label: Low, health: warning }
+      - { value: 4, label: Depleted, health: down }
+  - key: on_battery
+    name: On battery
+    unit: ""
+    value_map:
+      - { value: 0, label: "No", health: up }
+      - { value: 1, label: "Yes", health: warning }
+  - key: charge_pct
+    name: Battery charge
+    unit: "%"
+    limits: { warn_min: 50, error_min: 20 }
+  - key: runtime_min
+    name: Runtime remaining
+    unit: min
+    limits: { warn_min: 10, error_min: 5 }
+  - key: battery_voltage
+    name: Battery voltage
+    unit: V
+  - key: battery_temp_c
+    name: Battery temperature
+    unit: "°C"
+    limits: { warn_max: 40, error_max: 50 }
+  - key: input_voltage
+    name: Input voltage
+    unit: V
+  - key: input_hz
+    name: Input frequency
+    unit: Hz
+  - key: output_voltage
+    name: Output voltage
+    unit: V
+  - key: output_hz
+    name: Output frequency
+    unit: Hz
+  - key: load_pct
+    name: Load
+    unit: "%"
+    limits: { warn_max: 80, error_max: 95 }

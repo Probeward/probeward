@@ -1,0 +1,18 @@
+//! Runtime integration tests on PostgreSQL: scripted sensors, a fake notification transport
+//! and a manual clock, driven through the API.
+
+#[allow(dead_code, unused_macros)]
+#[path = "../api/common.rs"]
+mod common;
+
+mod calendars;
+mod collection;
+mod crash;
+mod discovery;
+mod harness;
+mod incidents;
+mod leaks;
+mod outages;
+mod probes;
+mod push;
+mod system;

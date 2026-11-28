@@ -1,0 +1,16 @@
+/target
+# Build output wherever cargo was run from, not only at the root.
+target/
+**/node_modules
+/ui/dist
+.env
+*.local
+/data
+.claude/worktrees
+/deploy/backups
+/deploy/probe-binaries
+/dist
+/packaging/forbidden-words.local.txt
+/docs/node_modules
+/docs/.vitepress/dist
+/docs/.vitepress/cache

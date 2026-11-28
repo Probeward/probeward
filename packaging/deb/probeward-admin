@@ -1,0 +1,59 @@
+#!/bin/bash
+# Run `probeward admin ...` as the service user with the service's environment.
+#
+#   sudo probeward-admin reset-password alice
+#   sudo probeward-admin rollup
+#
+# The server reads its database address from /etc/probeward/probeward.env, which only root can
+# read, and the vault key belongs to the service user. This script reads the file as root, then
+# drops to the service user with exactly those variables and nothing else from your shell.
+# Standard input and output stay on your terminal: reset-password reads the new password from
+# standard input.
+set -eu
+
+env_file=/etc/probeward/probeward.env
+state=/var/lib/probeward
+
+if [ $# -eq 0 ] || [ "$1" = "--help" ] || [ "$1" = "-h" ]; then
+    echo "usage: probeward-admin reset-password USER | rollup" >&2
+    echo "Runs 'probeward admin ...' as the service user with the service's settings." >&2
+    [ $# -gt 0 ] && exit 0
+    exit 2
+fi
+if [ "$(id -u)" -ne 0 ]; then
+    echo "probeward-admin: run it as root, for example with sudo." >&2
+    exit 1
+fi
+if [ ! -r "$env_file" ]; then
+    echo "probeward-admin: cannot read $env_file" >&2
+    exit 1
+fi
+
+# The same defaults as the unit, then the file's own lines, which win. The format is systemd's:
+# KEY=value, # and ; start a comment, a value may be wrapped in single or double quotes.
+env_args=(
+    "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+    "HOME=$state"
+    "PROBEWARD_VAULT_KEY_FILE=$state/vault/vault.key"
+    "PROBEWARD_LISTEN=127.0.0.1:8080"
+)
+while IFS= read -r line || [ -n "$line" ]; do
+    line=${line#"${line%%[![:space:]]*}"}
+    case "$line" in
+        '' | '#'* | ';'*) continue ;;
+    esac
+    key=${line%%=*}
+    [ "$key" != "$line" ] || continue
+    value=${line#*=}
+    key=${key%"${key##*[![:space:]]}"}
+    [[ $key =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]] || continue
+    value=${value%"${value##*[![:space:]]}"}
+    if [[ $value =~ ^\"(.*)\"$ ]] || [[ $value =~ ^\'(.*)\'$ ]]; then
+        value=${BASH_REMATCH[1]}
+    fi
+    env_args+=("$key=$value")
+done < "$env_file"
+
+cd "$state"
+exec setpriv --reuid=probeward --regid=probeward --init-groups --no-new-privs \
+    env -i "${env_args[@]}" /usr/bin/probeward admin "$@"

@@ -1,0 +1,18 @@
+# Remote probes for the reference installation: turns on the probe listener and publishes its port.
+# Off by default. Turn it on with COMPOSE_FILE=compose.yml:compose.probes.yml in .env (see
+# .env.example and docs/probes.md), then `docker compose up -d`.
+#
+# The listener speaks mutual TLS itself, with the core's own probe CA. It is published straight
+# from the probeward container and must not go through Caddy, which would end the TLS session.
+services:
+  probeward:
+    environment:
+      PROBEWARD_PROBE_LISTEN: 0.0.0.0:8443
+      PROBEWARD_PROBE_GRACE_SECS: ${PROBEWARD_PROBE_GRACE_SECS:-60}
+      # Probe binaries and their manifest.json, for probe self-update. An empty directory offers
+      # no update.
+      PROBEWARD_PROBE_BINARIES_DIR: /var/lib/probeward/probe-binaries
+    volumes:
+      - ./probe-binaries:/var/lib/probeward/probe-binaries:ro
+    ports:
+      - "${PROBEWARD_PROBE_BIND_ADDRESS:-0.0.0.0}:${PROBEWARD_PROBE_PORT:-8443}:8443"

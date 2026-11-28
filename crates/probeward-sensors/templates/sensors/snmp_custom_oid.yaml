@@ -1,0 +1,23 @@
+id: sensor.snmp_custom_oid
+version: 1
+kind: snmp_custom_oid
+name: SNMP custom OID
+description: >-
+  Reads any single SNMP object. A numeric value is scaled and reported as the channel; a state
+  value can be named and given a health in the sensor's value map. A text object is shown in the
+  message, and can be required to equal an expected text.
+failure: >-
+  The device did not answer or does not have the object. With an expected text, any other text
+  makes the sensor Down.
+suggested_interval_secs: 60
+channels:
+  - key: value
+    name: Value
+    unit: ""
+  - key: matches
+    name: Text matches
+    unit: ""
+    optional: true
+    value_map:
+      - { value: 1, label: Matches, health: up }
+      - { value: 0, label: Does not match, health: down }

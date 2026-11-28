@@ -1,0 +1,26 @@
+id: sensor.ssh_load
+version: 1
+kind: ssh_load
+name: Linux load (SSH)
+description: >-
+  Reads /proc/loadavg over SSH and reports the 1, 5 and 15 minute load averages, and the
+  five-minute load divided by the number of processor cores. The first connection records
+  the server's host key; a later change fails the poll.
+failure: >-
+  The SSH connection or login failed, the host key changed, or the target does not expose
+  /proc/loadavg.
+suggested_interval_secs: 60
+channels:
+  - key: load1
+    name: Load average (1 minute)
+    unit: ""
+  - key: load5
+    name: Load average (5 minutes)
+    unit: ""
+  - key: load15
+    name: Load average (15 minutes)
+    unit: ""
+  - key: load_per_core
+    name: Load per core (5 minutes)
+    unit: ""
+    limits: { warn_max: 1.5, error_max: 3 }

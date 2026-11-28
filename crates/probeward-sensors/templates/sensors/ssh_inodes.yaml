@@ -1,0 +1,21 @@
+id: sensor.ssh_inodes
+version: 1
+kind: ssh_inodes
+name: Linux inodes (SSH)
+description: >-
+  Runs df -i over SSH and reports how many inodes one mount point has used. A full inode table
+  stops file creation even when there is free space.
+failure: >-
+  The SSH connection or login failed, the host key changed, or the mount point is not listed by df.
+suggested_interval_secs: 300
+channels:
+  - key: used_pct
+    name: Inodes used
+    unit: "%"
+    limits: { warn_max: 85, error_max: 95 }
+  - key: free_inodes
+    name: Free inodes
+    unit: ""
+  - key: total_inodes
+    name: Total inodes
+    unit: ""

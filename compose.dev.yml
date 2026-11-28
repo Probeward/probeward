@@ -1,0 +1,22 @@
+# Development and test services. Not the reference install: see deploy/ for that.
+name: probeward-dev
+services:
+  postgres:
+    image: postgres:18
+    environment:
+      POSTGRES_USER: probeward
+      POSTGRES_PASSWORD: probeward
+      POSTGRES_DB: probeward
+    ports:
+      - "127.0.0.1:54329:5432"
+    command: ["postgres", "-c", "max_connections=400", "-c", "fsync=off"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U probeward"]
+      interval: 2s
+      timeout: 2s
+      retries: 30
+  mailpit:
+    image: axllent/mailpit:v1.33
+    ports:
+      - "127.0.0.1:54325:1025"
+      - "127.0.0.1:54326:8025"

@@ -1,0 +1,12 @@
+{
+  "data": {
+    "active": 1,
+    "avail": 172275290604,
+    "content": "images,rootdir",
+    "enabled": 1,
+    "shared": 0,
+    "total": 394222632960,
+    "type": "lvmthin",
+    "used": 221947342356
+  }
+}

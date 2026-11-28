@@ -1,0 +1,59 @@
+name: Bug report
+description: Something does not work as the documentation says
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for the report. Do not paste credentials, vault keys, tokens or database dumps.
+        If this is a security problem, stop here and read SECURITY.md instead.
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: The output of `probeward version`, or the image tag.
+    validations:
+      required: true
+  - type: dropdown
+    id: install
+    attributes:
+      label: How it is installed
+      options:
+        - deb package
+        - Docker Compose reference installation
+        - Built from source
+        - Other
+    validations:
+      required: true
+  - type: input
+    id: platform
+    attributes:
+      label: Operating system and PostgreSQL version
+      placeholder: Debian 13, PostgreSQL 18.1
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: What happened
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: The sensor kind and its parameters, if one is involved, with addresses and names replaced.
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Log lines
+      description: From `journalctl -u probeward` or `docker compose logs probeward`. Remove anything that identifies your network.
+      render: text

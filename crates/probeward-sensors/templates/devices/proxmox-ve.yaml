@@ -1,0 +1,52 @@
+id: device.proxmox-ve
+version: 2
+name: Proxmox VE
+description: >-
+  Port 8006 is open: the Proxmox VE web interface and API. Checks that the port answers and how
+  long the interface's certificate is valid. When a secret credential holding an API token is
+  offered to discovery and Proxmox accepts it, the nodes, guests and storages are read and
+  proposed as sensors: one per node, one per enabled storage, the cluster's quorum, the age of
+  the newest backup per node, and one per running guest. Stopped guests and templates are listed
+  but not selected, so that a parked machine does not page. The sensors pin the certificate
+  discovery saw. Without a token only the port and certificate checks are proposed. Added on top
+  of the device's main template.
+role: addon
+priority: 30
+match:
+  any:
+    - tcp_port_open: 8006
+    - proxmox_web: true
+protocol_chain: [http]
+sensors:
+  - kind: tcp_port
+    name: Proxmox web interface (TCP 8006)
+    params:
+      port: 8006
+  - kind: tls_cert
+    name: Proxmox web certificate
+    params:
+      port: 8006
+  - kind: proxmox_cluster
+    name: Cluster
+    when:
+      - proxmox_api: true
+  - kind: proxmox_node
+    name: "Node {node}"
+    when:
+      - proxmox_api: true
+    expand: proxmox_nodes
+  - kind: proxmox_storage
+    name: "Storage {storage}"
+    when:
+      - proxmox_api: true
+    expand: proxmox_storages
+  - kind: proxmox_backup
+    name: "Backups on {node}"
+    when:
+      - proxmox_api: true
+    expand: proxmox_nodes
+  - kind: proxmox_guest
+    name: "Guest {vmid}"
+    when:
+      - proxmox_api: true
+    expand: proxmox_guests

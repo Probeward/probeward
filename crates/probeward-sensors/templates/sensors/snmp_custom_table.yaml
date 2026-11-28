@@ -1,0 +1,16 @@
+id: sensor.snmp_custom_table
+version: 1
+kind: snmp_custom_table
+name: SNMP custom table row
+description: >-
+  Reads numeric columns of one row of any SNMP table. The row is chosen by its index, or by a name
+  column so that the sensor follows the row if the device renumbers it. Each column you list is a
+  channel.
+failure: >-
+  The device did not answer, the named row is missing or ambiguous, or the row has no numeric
+  value in any chosen column.
+suggested_interval_secs: 60
+channels:
+  - key: columns_read
+    name: Columns read
+    unit: ""

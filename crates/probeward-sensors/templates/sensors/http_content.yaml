@@ -1,0 +1,30 @@
+id: sensor.http_content
+version: 1
+kind: http_content
+name: HTTP(S) with content check
+description: >-
+  Requests a page, follows redirects, and checks the status against the set you expect and the
+  body against text or regular expressions it must or must not contain. Request headers can be
+  set; a token or password for the request comes from a secret credential.
+failure: >-
+  No response in time or the connection failed. An unexpected status, or a body that lacks
+  required text or holds forbidden text, makes the sensor Down.
+suggested_interval_secs: 60
+channels:
+  - key: status_code
+    name: Status code
+    unit: ""
+  - key: response_ms
+    name: Response time
+    unit: ms
+    limits: { warn_max: 2000, error_max: 10000 }
+  - key: body_bytes
+    name: Body size
+    unit: B
+  - key: content_match
+    name: Content check
+    unit: ""
+    optional: true
+    value_map:
+      - { value: 1, label: Matches, health: up }
+      - { value: 0, label: Does not match, health: down }

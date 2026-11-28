@@ -1,0 +1,59 @@
+id: sensor.proxmox_guest
+version: 2
+kind: proxmox_guest
+name: Proxmox VE guest
+description: >-
+  Reads one virtual machine or container of a Proxmox VE cluster through its API with a
+  read-only token: status, CPU, memory, disk, uptime and network and disk rates. The guest is
+  found wherever it runs, so a migration does not break the sensor.
+failure: >-
+  The API did not answer, refused the token, or the guest is not visible to it. A guest that is
+  not running makes the sensor Down unless the sensor is set to expect it stopped.
+suggested_interval_secs: 60
+channels:
+  - key: status
+    name: Status
+    unit: ""
+    value_map:
+      - { value: 1, label: Running, health: up }
+      - { value: 0, label: Stopped }
+      - { value: 2, label: Paused, health: warning }
+      - { value: 3, label: Other, health: warning }
+  - key: cpu_pct
+    name: CPU
+    unit: "%"
+    limits: { warn_max: 90 }
+  - key: mem_used_pct
+    name: Memory used
+    unit: "%"
+    limits: { warn_max: 90, error_max: 97 }
+  - key: mem_used_bytes
+    name: Memory used
+    unit: B
+  - key: mem_total_bytes
+    name: Memory total
+    unit: B
+  - key: disk_used_bytes
+    name: Disk used
+    unit: B
+  - key: disk_total_bytes
+    name: Disk size
+    unit: B
+  - key: uptime_s
+    name: Uptime
+    unit: s
+  - key: net_in_bps
+    name: Network in
+    unit: bit/s
+  - key: net_out_bps
+    name: Network out
+    unit: bit/s
+  - key: disk_read_bps
+    name: Disk read
+    unit: B/s
+  - key: disk_write_bps
+    name: Disk write
+    unit: B/s
+  - key: api_ms
+    name: API response time
+    unit: ms

@@ -1,0 +1,39 @@
+#!/bin/sh
+# prerm for probeward. Stops the service and the probe before its files are replaced or removed. Nothing here
+# touches the vault key or the configuration.
+set -e
+
+unit=probeward.service
+restart_marker=/run/probeward.restart-after-upgrade
+probe_unit=probeward-probe.service
+probe_marker=/run/probeward-probe.restart-after-upgrade
+
+note() {
+    if systemctl --quiet is-active "$1" 2>/dev/null; then
+        echo active > "$2"
+    else
+        echo inactive > "$2"
+    fi
+}
+
+case "$1" in
+remove | upgrade | deconfigure)
+    if [ -d /run/systemd/system ]; then
+        # Remember whether each service was running, so that the new version starts it again
+        # afterwards and an administrator's deliberate "stop" is kept.
+        if [ "$1" = upgrade ]; then
+            note "$unit" "$restart_marker"
+            note "$probe_unit" "$probe_marker"
+        fi
+        deb-systemd-invoke stop "$unit" >/dev/null || true
+        deb-systemd-invoke stop "$probe_unit" >/dev/null || true
+    fi
+    ;;
+failed-upgrade) ;;
+*)
+    echo "prerm called with unknown argument '$1'" >&2
+    exit 1
+    ;;
+esac
+
+exit 0

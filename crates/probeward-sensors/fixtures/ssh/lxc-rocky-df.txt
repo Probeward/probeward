@@ -1,0 +1,2 @@
+Filesystem                        1024-blocks   Used Available Capacity Mounted on
+/dev/mapper/pve-vm--9002--disk--0     3021608 446828   2401112      16% /

@@ -1,0 +1,202 @@
+import { copyFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { defineConfig } from 'vitepress'
+
+// The JSON Schemas sit beside the pages that link to them, and the site serves them at the same place.
+const schemas = ['export-import.schema.json', 'webhook-payload.schema.json']
+
+// The site is served under this path. GitHub Pages serves a project site under /<repository>/; a
+// custom domain serves it under /. See docs/releasing.md, "The documentation site".
+const base = process.env.DOCS_BASE ?? '/probeward/'
+
+const repo = 'https://github.com/Probeward/probeward'
+
+const sensor = (text: string, file: string) => ({ text, link: `/sensors/${file}` })
+
+export default defineConfig({
+  title: 'Probeward',
+  description: 'Open-source, agentless network and infrastructure monitoring for the on-premises sysadmin.',
+  lang: 'en-GB',
+  base,
+  cleanUrls: false,
+  lastUpdated: false,
+  head: [['link', { rel: 'icon', type: 'image/svg+xml', href: `${base}favicon.svg` }]],
+  buildEnd(site) {
+    for (const file of schemas) copyFileSync(join(site.srcDir, file), join(site.outDir, file))
+  },
+  markdown: {
+    // The pages are written for GitHub too, and inline code such as `{{ $index }}` must stay text
+    // rather than become a Vue expression.
+    config(md) {
+      const render = md.renderer.rules.code_inline!
+      md.renderer.rules.code_inline = (tokens, idx, options, env, self) =>
+        render(tokens, idx, options, env, self).replace(/^<code/, '<code v-pre')
+    },
+  },
+  themeConfig: {
+    logo: '/favicon.svg',
+    search: { provider: 'local' },
+    outline: { level: [2, 3], label: 'On this page' },
+    socialLinks: [{ icon: 'github', link: repo }],
+    editLink: { pattern: `${repo}/edit/main/docs/:path`, text: 'Edit this page' },
+    footer: { message: 'AGPL-3.0-only' },
+    nav: [
+      { text: 'Install', link: '/install' },
+      { text: 'Sensors', link: '/sensors/README' },
+      { text: 'Changelog', link: `${repo}/blob/main/CHANGELOG.md` },
+    ],
+    sidebar: [
+      {
+        text: 'Getting started',
+        items: [
+          { text: 'Introduction', link: '/' },
+          { text: 'Install', link: '/install' },
+          { text: 'Your first alert', link: '/first-alert' },
+          { text: 'Configuration', link: '/configuration' },
+          { text: 'The overview', link: '/overview' },
+        ],
+      },
+      {
+        text: 'Monitoring',
+        items: [
+          { text: 'Sensors', link: '/sensors/README' },
+          {
+            text: 'Setting up the targets',
+            items: [
+              { text: 'SNMP', link: '/setup/snmp' },
+              { text: 'Linux over SSH', link: '/setup/linux-ssh' },
+              { text: 'Windows over WinRM', link: '/setup/windows-winrm' },
+              { text: 'Windows over native WMI', link: '/setup/windows-wmi' },
+            ],
+          },
+          {
+            text: 'Basics',
+            collapsed: true,
+            items: [
+              sensor('Ping', 'ping'),
+              sensor('TCP port', 'tcp-port'),
+              sensor('DNS', 'dns'),
+              sensor('HTTP status', 'http-status'),
+              sensor('HTTP content', 'http-content'),
+              sensor('TLS certificate', 'tls-cert'),
+            ],
+          },
+          {
+            text: 'SNMP',
+            collapsed: true,
+            items: [
+              sensor('Interface', 'snmp-interface'),
+              sensor('CPU', 'snmp-cpu'),
+              sensor('Memory', 'snmp-memory'),
+              sensor('Disk', 'snmp-disk'),
+              sensor('Uptime', 'snmp-uptime'),
+              sensor('UPS', 'snmp-ups'),
+              sensor('Custom OID', 'snmp-custom-oid'),
+              sensor('Custom table', 'snmp-custom-table'),
+            ],
+          },
+          {
+            text: 'Linux over SSH',
+            collapsed: true,
+            items: [
+              sensor('Load', 'ssh-load'),
+              sensor('Memory', 'ssh-memory'),
+              sensor('Disk', 'ssh-disk'),
+              sensor('Inodes', 'ssh-inodes'),
+              sensor('systemd unit', 'ssh-systemd'),
+              sensor('Process', 'ssh-process'),
+            ],
+          },
+          {
+            text: 'Windows',
+            collapsed: true,
+            items: [
+              sensor('CPU', 'win-cpu'),
+              sensor('Memory', 'win-memory'),
+              sensor('Disk', 'win-disk'),
+              sensor('One service', 'win-service'),
+              sensor('Automatic services', 'win-services'),
+              sensor('Event log', 'win-eventlog'),
+              sensor('Uptime', 'win-uptime'),
+              sensor('Update age', 'win-update-age'),
+            ],
+          },
+          {
+            text: 'Proxmox VE',
+            collapsed: true,
+            items: [
+              sensor('Node, guest and storage', 'proxmox'),
+              sensor('Backups', 'proxmox-backup'),
+              sensor('Cluster', 'proxmox-cluster'),
+            ],
+          },
+          {
+            text: 'Hardware and your own checks',
+            collapsed: true,
+            items: [
+              sensor('Redfish', 'redfish'),
+              sensor('Script', 'script'),
+              sensor('Nagios plugin', 'nagios-plugin'),
+              sensor('Prometheus', 'prometheus'),
+              sensor('REST (JSON)', 'rest-json'),
+              sensor('HTTP push', 'http-push'),
+            ],
+          },
+          { text: 'Device templates', link: '/templates' },
+          { text: 'Scripts and plugins', link: '/scripts' },
+        ],
+      },
+      {
+        text: 'Alerting',
+        items: [
+          { text: 'Schedules and maintenance', link: '/schedules-and-maintenance' },
+          { text: 'Webhook', link: '/webhook' },
+          { text: 'Acceptance tests', link: '/acceptance' },
+        ],
+      },
+      {
+        text: 'Remote probes',
+        items: [
+          { text: 'Remote probes', link: '/probes' },
+          { text: 'Windows probes', link: '/probes-windows' },
+          { text: 'Probe protocol', link: '/probe-protocol' },
+        ],
+      },
+      {
+        text: 'Access',
+        items: [
+          { text: 'Single sign-on', link: '/sso' },
+          { text: 'Access control', link: '/access-control' },
+          { text: 'API and tokens', link: '/api' },
+        ],
+      },
+      {
+        text: 'Operations',
+        items: [
+          { text: 'Security', link: '/security' },
+          { text: 'Backup and restore', link: '/backup-restore' },
+          { text: 'Upgrade', link: '/upgrade' },
+          { text: 'Storage', link: '/storage' },
+          { text: 'Capacity', link: '/capacity' },
+          { text: 'Telemetry export', link: '/telemetry' },
+          { text: 'Export and import', link: '/export-import' },
+          { text: 'LibreNMS import', link: '/librenms-import' },
+          { text: 'Certificate pinning', link: '/certificate-pinning' },
+        ],
+      },
+      {
+        text: 'Development',
+        collapsed: true,
+        items: [
+          { text: 'Architecture', link: '/architecture' },
+          { text: 'Contributing', link: `${repo}/blob/main/CONTRIBUTING.md` },
+          { text: 'VS Code', link: '/dev/vscode' },
+          { text: 'Building the Windows probe', link: '/dev/windows-build' },
+          { text: 'Declaring access on a route', link: '/dev/route-access' },
+          { text: 'Releasing', link: '/releasing' },
+          { text: 'The LibreNMS licence', link: '/dev/librenms-licence' },
+        ],
+      },
+    ],
+  },
+})

@@ -1,0 +1,15 @@
+# Keep the build context small and free of local state.
+# Hidden entries in the repository root: version control, CI and tool state.
+.*
+!.dockerignore
+target
+data
+**/node_modules
+ui/dist
+ui/playwright-report
+ui/test-results
+ui/e2e
+deploy/.env
+deploy/backups
+*.local
+dist

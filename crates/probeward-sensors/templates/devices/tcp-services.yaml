@@ -1,0 +1,51 @@
+id: device.tcp-services
+version: 1
+name: Well-known TCP services
+description: >-
+  One TCP port check for each well-known service found listening. Web ports are left to
+  the web server template. Added on top of the device's main template.
+role: addon
+priority: 20
+match:
+  any:
+    - tcp_port_open: 21
+    - tcp_port_open: 22
+    - tcp_port_open: 25
+    - tcp_port_open: 53
+    - tcp_port_open: 110
+    - tcp_port_open: 143
+    - tcp_port_open: 389
+    - tcp_port_open: 445
+    - tcp_port_open: 465
+    - tcp_port_open: 587
+    - tcp_port_open: 993
+    - tcp_port_open: 995
+    - tcp_port_open: 1433
+    - tcp_port_open: 3306
+    - tcp_port_open: 3389
+    - tcp_port_open: 5432
+    - tcp_port_open: 6379
+protocol_chain: [icmp]
+sensors:
+  - kind: tcp_port
+    name: "{service} (TCP {port})"
+    expand:
+      open_tcp_ports:
+        ports:
+          - { port: 21, service: FTP }
+          - { port: 22, service: SSH }
+          - { port: 25, service: SMTP }
+          - { port: 53, service: DNS }
+          - { port: 110, service: POP3 }
+          - { port: 143, service: IMAP }
+          - { port: 389, service: LDAP }
+          - { port: 445, service: SMB }
+          - { port: 465, service: SMTPS }
+          - { port: 587, service: Submission }
+          - { port: 993, service: IMAPS }
+          - { port: 995, service: POP3S }
+          - { port: 1433, service: SQL Server }
+          - { port: 3306, service: MySQL }
+          - { port: 3389, service: RDP }
+          - { port: 5432, service: PostgreSQL }
+          - { port: 6379, service: Redis }

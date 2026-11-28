@@ -1,0 +1,12 @@
+os: plainos
+text: 'Plain Example System'
+type: server
+discovery:
+    -
+        sysDescr:
+            - 'PlainOS'
+            - 'Plain OS'
+        sysObjectID_except:
+            - .1.3.6.1.4.1.32473.2
+    -
+        sysDescr_regex: '/^plain\s+\d/i'

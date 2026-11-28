@@ -1,0 +1,2803 @@
+//! The engine: a synchronous, deterministic state machine.
+
+mod calendars;
+
+use crate::config::{
+    ConfigError, DependencyKind, DeviceConfig, EngineConfig, GroupConfig, GroupParent, ProbeConfig,
+    SensorConfig, effective_dependencies, validate_config,
+};
+use crate::inherit::clamp_timeout_ms;
+use crate::schedule::{CATCH_UP_WINDOW_MS, add_ms, duration_ms, next_slot_after, poll_offset_ms};
+use crate::state::{
+    DeviceChanges, EngineState, PauseState, ProbeState, STATE_VERSION, ScheduledDelivery,
+    SensorState, SimulationState,
+};
+use crate::types::*;
+use probeward_model::{
+    ChannelValue, DestinationId, DeviceId, EventId, FailureKind, Freshness, GroupId, Health,
+    IncidentId, Limits, NotifyRule, Pause, PollOutcome, ProbeId, ScheduleId, SensorId, Timestamp,
+    UserId, evaluate_limits,
+};
+use std::cmp::{Ordering, Reverse};
+use std::collections::{BTreeMap, BinaryHeap, HashMap, HashSet, VecDeque};
+use std::fmt;
+use uuid::Uuid;
+
+/// A sensor whose last completed poll is older than this many intervals (plus its timeout) is
+/// shown as `Unknown` with reason `Stale`. Polls normally always complete, because a poll that
+/// overruns its deadline counts as a failed poll; staleness therefore means polls are not
+/// getting to run at all (for example a device's concurrency limit is starving them).
+pub const STALE_AFTER_INTERVALS: i64 = 3;
+
+/// How many state changes per device are kept for the "recent state changes" of a payload.
+pub const RECENT_CHANGES_PER_DEVICE: usize = 10;
+
+/// Why the engine could not be built.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum EngineError {
+    InvalidConfig(Vec<ConfigError>),
+    UnsupportedStateVersion { found: u32, supported: u32 },
+}
+
+impl fmt::Display for EngineError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            EngineError::InvalidConfig(errs) => {
+                let s: Vec<String> = errs.iter().map(|e| e.to_string()).collect();
+                write!(f, "invalid configuration: {}", s.join("; "))
+            }
+            EngineError::UnsupportedStateVersion { found, supported } => write!(
+                f,
+                "engine state version {found} is not supported (expected {supported})"
+            ),
+        }
+    }
+}
+
+impl std::error::Error for EngineError {}
+
+/// A read-only view of one sensor's current state.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SensorView {
+    pub id: SensorId,
+    pub status: SensorStatus,
+    pub last_good: Option<GoodSample>,
+    pub last_result: Option<LastResult>,
+    /// What is currently wrong, if anything: the failure or the limit crossed.
+    pub trigger: Option<Trigger>,
+    pub consecutive_failures: u32,
+    pub open_incident: Option<Incident>,
+    pub missed_intervals: u64,
+    /// The next slot on the sensor's regular grid.
+    pub next_due: Timestamp,
+    pub offset_ms: u64,
+    pub polling: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+enum Owner {
+    Sensor(SensorId),
+    Probe(ProbeId),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum WakeKind {
+    Due(SensorId),
+    Extra(SensorId),
+    Deadline(SensorId, PollId),
+    Repeat(Owner, IncidentId),
+    PauseExpiry(SensorId),
+    Stale(SensorId),
+    /// A schedule or maintenance window changes state.
+    Calendar(calendars::CalKey),
+    /// Repeats for destinations that were told late, on their own cadence.
+    ScheduledRepeat(SensorId, IncidentId, ScheduleId),
+    /// The same for a probe incident.
+    ProbeScheduledRepeat(ProbeId, IncidentId, ScheduleId),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Wake {
+    at: Timestamp,
+    seq: u64,
+    kind: WakeKind,
+}
+
+impl Ord for Wake {
+    fn cmp(&self, other: &Self) -> Ordering {
+        (self.at, self.seq).cmp(&(other.at, other.seq))
+    }
+}
+impl PartialOrd for Wake {
+    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+struct Running {
+    poll: PollId,
+    started: Timestamp,
+    deadline: Timestamp,
+    reason: PollReason,
+}
+
+struct SensorRt {
+    cfg: SensorConfig,
+    probe: ProbeId,
+    deps: Vec<(SensorId, DependencyKind)>,
+    interval_ms: i64,
+    timeout_ms: i64,
+    offset_ms: i64,
+    next_due: Timestamp,
+    extra: Option<(Timestamp, PollReason)>,
+    running: Option<Running>,
+    queued: Option<PollReason>,
+    stale_check: Option<Timestamp>,
+    /// Push sensors only: where the silence is measured from. The last report, or when the
+    /// sensor was installed, resumed or its probe reconnected, whichever is later. Not
+    /// persisted: after a restart a sender gets a full window to report.
+    push_anchor: Timestamp,
+    /// When the engine started the last poll that completed. Not persisted: after a restart a
+    /// dependency simply counts as not yet verified.
+    last_poll_started: Option<Timestamp>,
+    st: SensorState,
+}
+
+struct DeviceRt {
+    cfg: DeviceConfig,
+    running: u32,
+    queue: VecDeque<SensorId>,
+}
+
+/// A probe that is not connected and has no incident was lost during a maintenance window
+/// covering it: its incident opens when the window ends, if it is still away then.
+struct ProbeRt {
+    cfg: ProbeConfig,
+    connected: bool,
+    incident: Option<Incident>,
+    scheduled: Vec<ScheduledDelivery>,
+}
+
+enum DepVerdict {
+    Blocked(SensorId),
+    Unverified(Vec<SensorId>),
+    Clear,
+}
+
+/// The engine. See the crate documentation for the rules it implements.
+pub struct Engine {
+    now: Timestamp,
+    probes: BTreeMap<ProbeId, ProbeRt>,
+    groups: HashMap<GroupId, GroupConfig>,
+    devices: HashMap<DeviceId, DeviceRt>,
+    device_order: Vec<DeviceId>,
+    sensors: HashMap<SensorId, SensorRt>,
+    sensor_order: Vec<SensorId>,
+    dependents: HashMap<SensorId, Vec<SensorId>>,
+    heap: BinaryHeap<Reverse<Wake>>,
+    seq: u64,
+    next_id: u64,
+    next_poll: u64,
+    recent: HashMap<DeviceId, VecDeque<StateChangeSummary>>,
+    touched: Vec<(SensorId, SensorStatus)>,
+    reeval: VecDeque<SensorId>,
+    cal: calendars::CalendarRt,
+}
+
+fn health_trigger(
+    outcome: &PollOutcome,
+    limits: &BTreeMap<probeward_model::ChannelKey, Limits>,
+) -> (Option<Health>, Option<Trigger>) {
+    match outcome {
+        PollOutcome::Failed { kind, message } => (
+            None,
+            Some(Trigger::Failure {
+                kind: *kind,
+                message: message.clone(),
+            }),
+        ),
+        PollOutcome::Ok {
+            channels,
+            verdict,
+            message,
+            ..
+        } => {
+            let mut worst = Health::Up;
+            let mut trigger = None;
+            for ChannelValue { key, value } in channels {
+                let (Some(v), Some(l)) = (value, limits.get(key)) else {
+                    continue;
+                };
+                let h = evaluate_limits(*v, l);
+                if h > worst {
+                    worst = h;
+                    let (bound, limit) = breached_bound(*v, l, h);
+                    trigger = Some(Trigger::Limit {
+                        channel: key.clone(),
+                        value: *v,
+                        bound,
+                        limit,
+                        health: h,
+                    });
+                }
+            }
+            if let Some(vd) = verdict
+                && *vd > worst
+            {
+                worst = *vd;
+                trigger = Some(Trigger::Verdict {
+                    health: *vd,
+                    message: message.clone(),
+                });
+            }
+            (Some(worst), trigger)
+        }
+    }
+}
+
+fn breached_bound(v: f64, l: &Limits, h: Health) -> (LimitBound, f64) {
+    let pick = |max: Option<f64>, min: Option<f64>, bmax, bmin| match (max, min) {
+        (Some(m), _) if v > m => (bmax, m),
+        (_, Some(m)) => (bmin, m),
+        (Some(m), None) => (bmax, m),
+        (None, None) => (bmax, f64::NAN),
+    };
+    match h {
+        Health::Down => pick(
+            l.error_max,
+            l.error_min,
+            LimitBound::ErrorMax,
+            LimitBound::ErrorMin,
+        ),
+        _ => pick(
+            l.warn_max,
+            l.warn_min,
+            LimitBound::WarnMax,
+            LimitBound::WarnMin,
+        ),
+    }
+}
+
+fn dedup_destinations<'a>(rules: impl Iterator<Item = &'a NotifyRule>) -> Vec<DestinationId> {
+    let mut out: Vec<DestinationId> = Vec::new();
+    for r in rules {
+        if !out.contains(&r.destination) {
+            out.push(r.destination);
+        }
+    }
+    out
+}
+
+fn pause_active(p: &Pause, now: Timestamp) -> bool {
+    p.until.is_none_or(|u| u > now)
+}
+
+impl Engine {
+    /// Build an engine from a configuration and, after a restart, the last snapshot.
+    ///
+    /// Returns the effects of construction: closing incidents of sensors that no longer exist,
+    /// ending pauses that expired during the downtime, and the first polls that are already
+    /// due. Restoring never re-pages an incident that is already open.
+    pub fn new(
+        config: EngineConfig,
+        restored: Option<EngineState>,
+        now: Timestamp,
+    ) -> Result<(Engine, Vec<Effect>), EngineError> {
+        validate_config(&config).map_err(EngineError::InvalidConfig)?;
+        let mut e = Engine {
+            now,
+            probes: BTreeMap::new(),
+            groups: HashMap::new(),
+            devices: HashMap::new(),
+            device_order: Vec::new(),
+            sensors: HashMap::new(),
+            sensor_order: Vec::new(),
+            dependents: HashMap::new(),
+            heap: BinaryHeap::new(),
+            seq: 0,
+            next_id: 0,
+            next_poll: 0,
+            recent: HashMap::new(),
+            touched: Vec::new(),
+            reeval: VecDeque::new(),
+            cal: calendars::CalendarRt::default(),
+        };
+        let mut restored_sensors = HashMap::new();
+        let mut restored_probes = HashMap::new();
+        if let Some(state) = restored {
+            if state.version != STATE_VERSION {
+                return Err(EngineError::UnsupportedStateVersion {
+                    found: state.version,
+                    supported: STATE_VERSION,
+                });
+            }
+            e.next_id = state.next_id;
+            e.next_poll = state.next_poll;
+            for dc in state.recent_changes {
+                e.recent.insert(dc.device, dc.changes.into_iter().collect());
+            }
+            for s in state.sensors {
+                restored_sensors.insert(s.id, s);
+            }
+            for p in state.probes {
+                restored_probes.insert(p.id, p);
+            }
+        }
+        let mut out = Vec::new();
+        e.install(now, config, restored_sensors, restored_probes, &mut out);
+        e.run_timers(now, &mut out);
+        e.flush(now, &mut out);
+        Ok((e, out))
+    }
+
+    /// Apply a new configuration at runtime. State of sensors that still exist is kept; removed
+    /// sensors' state is dropped and their open incidents are closed without a recovery page.
+    /// An invalid configuration (including a dependency cycle) is rejected and nothing changes.
+    pub fn apply_config(
+        &mut self,
+        now: Timestamp,
+        config: EngineConfig,
+    ) -> Result<Vec<Effect>, Vec<ConfigError>> {
+        validate_config(&config)?;
+        self.advance(now);
+        let mut out = Vec::new();
+        self.install(now, config, HashMap::new(), HashMap::new(), &mut out);
+        self.run_timers(now, &mut out);
+        self.flush(now, &mut out);
+        Ok(out)
+    }
+
+    /// Feed one input. Timers due at or before `now` run after the input.
+    pub fn handle(&mut self, now: Timestamp, input: Input) -> Vec<Effect> {
+        self.advance(now);
+        let mut out = Vec::new();
+        self.calendar_catch_up(now, &mut out);
+        match input {
+            Input::Tick => {}
+            Input::PollFinished {
+                sensor,
+                poll,
+                started,
+                finished,
+                outcome,
+            } => self.poll_finished(now, sensor, poll, started, finished, outcome, &mut out),
+            Input::ReplayedSample {
+                sensor,
+                started,
+                finished,
+                outcome,
+            } => self.replayed(sensor, started, finished, outcome, &mut out),
+            Input::Pushed {
+                sensor,
+                at,
+                outcome,
+            } => self.pushed(now, sensor, at, outcome, &mut out),
+            Input::ScanNow { sensor, by } => self.scan_now(now, sensor, by, &mut out),
+            Input::Acknowledge { target, by, note } => {
+                self.acknowledge(now, target, by, note, &mut out)
+            }
+            Input::SimulateError { sensor, by } => self.simulate(now, sensor, by, &mut out),
+            Input::ClearSimulation { sensor, by } => {
+                self.clear_simulation(now, sensor, by, &mut out)
+            }
+            Input::ProbeDisconnected { probe } => self.on_probe_disconnected(now, probe, &mut out),
+            Input::ProbeConnected { probe } => self.on_probe_connected(now, probe, &mut out),
+            Input::PollAbandoned { sensor, poll } => self.abandon_poll(now, sensor, poll, &mut out),
+        }
+        self.flush(now, &mut out);
+        self.run_timers(now, &mut out);
+        self.flush(now, &mut out);
+        out
+    }
+
+    /// When the engine next needs [`Input::Tick`] (or any input). `None` only when there are no
+    /// sensors and no open incidents with repeats. It may occasionally return a time at which
+    /// nothing turns out to be due; a tick then does nothing.
+    pub fn next_wakeup(&self) -> Option<Timestamp> {
+        self.heap.peek().map(|Reverse(w)| w.at)
+    }
+
+    /// A serialisable snapshot of the engine's state.
+    pub fn snapshot(&self) -> EngineState {
+        let sensors = self
+            .sensor_order
+            .iter()
+            .filter_map(|id| self.sensors.get(id))
+            .map(|s| {
+                let mut st = s.st.clone();
+                st.next_due = Some(s.next_due);
+                st.interval_ms = s.interval_ms;
+                st
+            })
+            .collect();
+        let probes = self
+            .probes
+            .values()
+            .map(|p| ProbeState {
+                id: p.cfg.id,
+                connected: p.connected,
+                incident: p.incident.clone(),
+                scheduled: p.scheduled.clone(),
+            })
+            .collect();
+        let recent_changes = self
+            .device_order
+            .iter()
+            .filter_map(|d| {
+                self.recent.get(d).map(|c| DeviceChanges {
+                    device: *d,
+                    changes: c.iter().cloned().collect(),
+                })
+            })
+            .collect();
+        EngineState {
+            version: STATE_VERSION,
+            taken_at: self.now,
+            next_id: self.next_id,
+            next_poll: self.next_poll,
+            sensors,
+            probes,
+            recent_changes,
+        }
+    }
+
+    // ----- read accessors -------------------------------------------------------------
+
+    pub fn sensor(&self, id: SensorId) -> Option<SensorView> {
+        let s = self.sensors.get(&id)?;
+        Some(SensorView {
+            id,
+            status: self.status(s),
+            last_good: s.st.last_good.clone(),
+            last_result: s.st.last_result.clone(),
+            trigger: s.st.trigger.clone(),
+            consecutive_failures: s.st.fail_streak,
+            open_incident: s.st.incident.clone(),
+            missed_intervals: s.st.missed,
+            next_due: s.next_due,
+            offset_ms: u64::try_from(s.offset_ms).unwrap_or(0),
+            polling: s.running.is_some(),
+        })
+    }
+
+    pub fn sensor_status(&self, id: SensorId) -> Option<SensorStatus> {
+        self.sensors.get(&id).map(|s| self.status(s))
+    }
+
+    /// Every open incident, probe incidents first, then sensors in configuration order.
+    pub fn open_incidents(&self) -> Vec<&Incident> {
+        let mut v: Vec<&Incident> = self
+            .probes
+            .values()
+            .filter_map(|p| p.incident.as_ref())
+            .collect();
+        v.extend(
+            self.sensor_order
+                .iter()
+                .filter_map(|id| self.sensors.get(id))
+                .filter_map(|s| s.st.incident.as_ref()),
+        );
+        v
+    }
+
+    pub fn incident(&self, id: IncidentId) -> Option<&Incident> {
+        self.open_incidents().into_iter().find(|i| i.id == id)
+    }
+
+    pub fn probe_connected(&self, id: ProbeId) -> Option<bool> {
+        self.probes.get(&id).map(|p| p.connected)
+    }
+
+    /// Recent state changes of a device, oldest first.
+    pub fn recent_changes(&self, device: DeviceId) -> Vec<StateChangeSummary> {
+        self.recent
+            .get(&device)
+            .map(|c| c.iter().cloned().collect())
+            .unwrap_or_default()
+    }
+
+    // ----- internals: bookkeeping ---------------------------------------------------
+
+    fn advance(&mut self, now: Timestamp) {
+        if now > self.now {
+            self.now = now;
+        }
+    }
+
+    fn push_wake(&mut self, at: Timestamp, kind: WakeKind) {
+        self.seq += 1;
+        self.heap.push(Reverse(Wake {
+            at,
+            seq: self.seq,
+            kind,
+        }));
+    }
+
+    /// Deterministic, time-ordered identifiers: the 48-bit millisecond timestamp of `now`
+    /// followed by a counter that survives restarts in the snapshot.
+    fn new_uuid(&mut self, now: Timestamp) -> Uuid {
+        self.next_id += 1;
+        let mut bytes = [0u8; 10];
+        bytes[0] = 0x50;
+        bytes[1] = 0x57;
+        bytes[2..10].copy_from_slice(&self.next_id.to_be_bytes());
+        let ms = u64::try_from(now.timestamp_millis()).unwrap_or(0);
+        uuid::Builder::from_unix_timestamp_millis(ms, &bytes).into_uuid()
+    }
+
+    fn status(&self, s: &SensorRt) -> SensorStatus {
+        SensorStatus {
+            health: s.st.health,
+            freshness: s.st.freshness,
+            unknown_reason: s.st.unknown_reason,
+            failing: s.st.last_failed || s.st.health == Some(Health::Down),
+            handling: Handling {
+                acknowledged: s
+                    .st
+                    .incident
+                    .as_ref()
+                    .is_some_and(|i| i.acknowledged.is_some()),
+                paused: s.st.paused.is_some(),
+                suppressed_by: s.st.suppressed_by,
+                awaiting_dependency: s.st.awaiting,
+                simulated: s.st.simulation.is_some(),
+                maintenance: s.st.maintenance.clone().map(Box::new),
+                outside_schedule: s.st.outside_schedule.clone().map(Box::new),
+            },
+        }
+    }
+
+    /// Remember a sensor's status before changing it, so [`Self::flush`] can report the change.
+    fn touch(&mut self, id: SensorId) {
+        if self.touched.iter().any(|(t, _)| *t == id) {
+            return;
+        }
+        if let Some(s) = self.sensors.get(&id) {
+            let st = self.status(s);
+            self.touched.push((id, st));
+        }
+    }
+
+    /// Emit a state change for every touched sensor whose status differs.
+    fn flush(&mut self, now: Timestamp, out: &mut Vec<Effect>) {
+        let touched = std::mem::take(&mut self.touched);
+        for (id, before) in touched {
+            let Some(s) = self.sensors.get(&id) else {
+                continue;
+            };
+            let after = self.status(s);
+            if after == before {
+                continue;
+            }
+            let device = s.cfg.device;
+            let simulated = before.handling.simulated || after.handling.simulated;
+            let summary = StateChangeSummary {
+                at: now,
+                sensor: id,
+                sensor_name: s.cfg.name.clone(),
+                before: before.clone(),
+                after: after.clone(),
+            };
+            let ring = self.recent.entry(device).or_default();
+            ring.push_back(summary);
+            while ring.len() > RECENT_CHANGES_PER_DEVICE {
+                ring.pop_front();
+            }
+            out.push(Effect::SensorStateChanged {
+                sensor: id,
+                device,
+                at: now,
+                before: before.clone(),
+                after: after.clone(),
+                simulated,
+            });
+            out.push(Effect::Timeline(TimelineEntry {
+                at: now,
+                sensor: Some(id),
+                device: Some(device),
+                probe: None,
+                incident: None,
+                simulated,
+                kind: TimelineKind::StateChanged { before, after },
+            }));
+        }
+    }
+
+    fn timeline(&self, now: Timestamp, sensor: SensorId, kind: TimelineKind) -> Effect {
+        let s = self.sensors.get(&sensor);
+        Effect::Timeline(TimelineEntry {
+            at: now,
+            sensor: Some(sensor),
+            device: s.map(|s| s.cfg.device),
+            probe: s.map(|s| s.probe),
+            incident: s.and_then(|s| s.st.incident.as_ref().map(|i| i.id)),
+            simulated: s.is_some_and(|s| s.st.simulation.is_some()),
+            kind,
+        })
+    }
+
+    /// A push sensor's reports arrive at the core whatever its probe does, so it never waits
+    /// on its probe's connection.
+    fn probe_ok(&self, s: &SensorRt) -> bool {
+        s.cfg.push.is_some() || self.probes.get(&s.probe).is_some_and(|p| p.connected)
+    }
+
+    /// Not paused (by hand, by its monitoring schedule or by a window that stops polling) and
+    /// its probe is reporting: results count towards its state.
+    fn active(&self, s: &SensorRt) -> bool {
+        !Self::halted(s) && self.probe_ok(s)
+    }
+
+    /// A push sensor is never polled: its senders report on their own schedule.
+    fn can_poll(&self, s: &SensorRt) -> bool {
+        self.active(s) && s.cfg.push.is_none()
+    }
+
+    // ----- configuration ------------------------------------------------------------
+
+    fn install(
+        &mut self,
+        now: Timestamp,
+        mut config: EngineConfig,
+        mut restored_sensors: HashMap<SensorId, SensorState>,
+        mut restored_probes: HashMap<ProbeId, ProbeState>,
+        out: &mut Vec<Effect>,
+    ) {
+        self.install_calendars(
+            now,
+            std::mem::take(&mut config.schedules),
+            std::mem::take(&mut config.windows),
+        );
+
+        // Probes.
+        let mut probes = BTreeMap::new();
+        for pc in config.probes {
+            let rt = match self.probes.remove(&pc.id) {
+                Some(mut rt) => {
+                    rt.cfg = pc;
+                    rt
+                }
+                None => match restored_probes.remove(&pc.id) {
+                    Some(ps) => {
+                        if let Some(inc) = &ps.incident
+                            && let Some(at) = inc.next_repeat
+                        {
+                            let at = at.max(now);
+                            self.push_wake(at, WakeKind::Repeat(Owner::Probe(pc.id), inc.id));
+                        }
+                        let mut incident = ps.incident;
+                        if let Some(i) = incident.as_mut()
+                            && let Some(at) = i.next_repeat
+                        {
+                            i.next_repeat = Some(at.max(now));
+                        }
+                        let current = incident.as_ref().map(|i| i.id);
+                        let mut scheduled = ps.scheduled;
+                        scheduled.retain(|d| Some(d.incident) == current);
+                        ProbeRt {
+                            cfg: pc,
+                            connected: ps.connected,
+                            incident,
+                            scheduled,
+                        }
+                    }
+                    None => ProbeRt {
+                        cfg: pc,
+                        connected: true,
+                        incident: None,
+                        scheduled: Vec::new(),
+                    },
+                },
+            };
+            probes.insert(rt.cfg.id, rt);
+        }
+        let removed_probes = std::mem::replace(&mut self.probes, probes);
+        let mut leftover_probes: Vec<ProbeState> = restored_probes.into_values().collect();
+        leftover_probes.sort_by_key(|p| p.id);
+        let leftover_probes = leftover_probes.into_iter().map(|p| (p.id, p.incident));
+        for (id, incident) in removed_probes
+            .into_iter()
+            .map(|(id, rt)| (id, rt.incident))
+            .chain(leftover_probes)
+        {
+            if let Some(inc) = incident {
+                out.push(Effect::IncidentClosed {
+                    incident: inc.id,
+                    at: now,
+                    reason: CloseReason::ProbeRemoved,
+                });
+            }
+            out.push(Effect::Timeline(TimelineEntry {
+                at: now,
+                sensor: None,
+                device: None,
+                probe: Some(id),
+                incident: None,
+                simulated: false,
+                kind: TimelineKind::ProbeRemoved,
+            }));
+        }
+
+        self.groups = config.groups.into_iter().map(|g| (g.id, g)).collect();
+
+        // Devices: keep queues; running counts are recomputed below.
+        let mut devices = HashMap::new();
+        self.device_order = config.devices.iter().map(|d| d.id).collect();
+        for dc in config.devices {
+            let queue = self
+                .devices
+                .remove(&dc.id)
+                .map(|d| d.queue)
+                .unwrap_or_default();
+            devices.insert(
+                dc.id,
+                DeviceRt {
+                    cfg: dc,
+                    running: 0,
+                    queue,
+                },
+            );
+        }
+        self.devices = devices;
+        self.recent.retain(|d, _| self.devices.contains_key(d));
+
+        // Sensors.
+        let mut sensors = HashMap::new();
+        let mut fresh: HashSet<SensorId> = HashSet::new();
+        self.sensor_order = config.sensors.iter().map(|s| s.id).collect();
+        for sc in config.sensors {
+            let Some(dev) = self.devices.get(&sc.device) else {
+                continue;
+            };
+            let probe = dev.cfg.probe;
+            let deps = effective_dependencies(&sc, &dev.cfg);
+            let interval_ms = duration_ms(sc.interval).max(1);
+            let (timeout_ms, _) = clamp_timeout_ms(
+                u64::try_from(duration_ms(sc.timeout)).unwrap_or(0),
+                u64::try_from(interval_ms).unwrap_or(1),
+            );
+            let timeout_ms = i64::try_from(timeout_ms).unwrap_or(interval_ms / 2);
+            let offset_ms = i64::try_from(poll_offset_ms(
+                sc.id,
+                u64::try_from(interval_ms).unwrap_or(1),
+            ))
+            .unwrap_or(0);
+            let id = sc.id;
+            let rt = match self.sensors.remove(&id) {
+                Some(mut rt) => {
+                    if rt.cfg.device != sc.device {
+                        // Moved to another device: forget polls counted against the old one.
+                        if let Some(r) = rt.running.take() {
+                            out.push(Effect::CancelPoll {
+                                sensor: id,
+                                poll: r.poll,
+                            });
+                        }
+                        rt.queued = None;
+                    }
+                    let regrid = rt.interval_ms != interval_ms;
+                    rt.cfg = sc;
+                    rt.probe = probe;
+                    rt.deps = deps;
+                    rt.interval_ms = interval_ms;
+                    rt.timeout_ms = timeout_ms;
+                    rt.offset_ms = offset_ms;
+                    if regrid {
+                        rt.next_due = next_slot_after(now, offset_ms, interval_ms);
+                        let at = rt.next_due;
+                        sensors.insert(id, rt);
+                        self.push_wake(at, WakeKind::Due(id));
+                        continue;
+                    }
+                    rt
+                }
+                None => {
+                    let mut st = restored_sensors
+                        .remove(&id)
+                        .unwrap_or_else(|| SensorState::new(id));
+                    st.awaiting = None;
+                    let keep_slot = st.interval_ms == interval_ms
+                        && st.next_due.is_some_and(|d| d > now)
+                        && st.last_result.is_some();
+                    let next_due = match st.next_due {
+                        Some(d) if keep_slot => d,
+                        _ => now,
+                    };
+                    if let Some(inc) = st.incident.as_mut()
+                        && let Some(at) = inc.next_repeat
+                    {
+                        // A repeat that fell due during downtime is sent once, now.
+                        inc.next_repeat = Some(at.max(now));
+                    }
+                    let rt = SensorRt {
+                        cfg: sc,
+                        probe,
+                        deps,
+                        interval_ms,
+                        timeout_ms,
+                        offset_ms,
+                        next_due,
+                        extra: None,
+                        running: None,
+                        queued: None,
+                        stale_check: None,
+                        push_anchor: now,
+                        last_poll_started: None,
+                        st,
+                    };
+                    if !keep_slot {
+                        fresh.insert(id);
+                    }
+                    rt
+                }
+            };
+            sensors.insert(id, rt);
+        }
+        // Sensors restored or kept: (re)arm their timers. Pushing duplicates is harmless,
+        // because a wake is honoured only if it still matches the sensor's state.
+        let removed = std::mem::replace(&mut self.sensors, sensors);
+        let mut removed: Vec<(SensorId, SensorRt)> = removed.into_iter().collect();
+        removed.sort_by_key(|(id, _)| *id);
+        for (id, rt) in removed {
+            if let Some(r) = rt.running {
+                out.push(Effect::CancelPoll {
+                    sensor: id,
+                    poll: r.poll,
+                });
+            }
+            self.sensor_removed(now, id, rt.cfg.device, rt.probe, rt.st.incident, out);
+        }
+        let mut leftovers: Vec<SensorState> = restored_sensors.into_values().collect();
+        leftovers.sort_by_key(|s| s.id);
+        for st in leftovers {
+            if let Some(inc) = st.incident {
+                let (device, probe) = match inc.subject {
+                    IncidentSubject::Sensor { device, probe, .. } => (Some(device), Some(probe)),
+                    IncidentSubject::Probe { probe } => (None, Some(probe)),
+                };
+                out.push(Effect::IncidentClosed {
+                    incident: inc.id,
+                    at: now,
+                    reason: CloseReason::SensorRemoved,
+                });
+                out.push(Effect::Timeline(TimelineEntry {
+                    at: now,
+                    sensor: Some(st.id),
+                    device,
+                    probe,
+                    incident: Some(inc.id),
+                    simulated: false,
+                    kind: TimelineKind::SensorRemoved,
+                }));
+            }
+        }
+
+        // Dependents index, in configuration order.
+        self.dependents.clear();
+        for id in self.sensor_order.clone() {
+            let deps: Vec<SensorId> = self
+                .sensors
+                .get(&id)
+                .map(|s| s.deps.iter().map(|(d, _)| *d).collect())
+                .unwrap_or_default();
+            for d in deps {
+                self.dependents.entry(d).or_default().push(id);
+            }
+        }
+
+        self.index_coverage();
+
+        // Timers.
+        for id in self.sensor_order.clone() {
+            let fresh_one = fresh.contains(&id);
+            let Some(s) = self.sensors.get_mut(&id) else {
+                continue;
+            };
+            let mut wakes = Vec::new();
+            if fresh_one {
+                wakes.extend(Self::first_poll_plan(s, now));
+            } else {
+                wakes.push((s.next_due, WakeKind::Due(id)));
+            }
+            if let Some(inc) = &s.st.incident
+                && let Some(at) = inc.next_repeat
+            {
+                wakes.push((at, WakeKind::Repeat(Owner::Sensor(id), inc.id)));
+            }
+            if let Some(PauseState { until: Some(u), .. }) = &s.st.paused {
+                wakes.push((*u, WakeKind::PauseExpiry(id)));
+            }
+            for (at, k) in wakes {
+                self.push_wake(at, k);
+            }
+            self.arm_stale(id);
+        }
+
+        // Running counts and queues.
+        for d in self.devices.values_mut() {
+            d.running = 0;
+        }
+        for s in self.sensors.values() {
+            if s.running.is_some()
+                && let Some(d) = self.devices.get_mut(&s.cfg.device)
+            {
+                d.running += 1;
+            }
+        }
+        for did in self.device_order.clone() {
+            let Some(d) = self.devices.get_mut(&did) else {
+                continue;
+            };
+            let sensors = &self.sensors;
+            let mut seen = HashSet::new();
+            d.queue.retain(|sid| {
+                seen.insert(*sid)
+                    && sensors
+                        .get(sid)
+                        .is_some_and(|s| s.queued.is_some() && s.cfg.device == did)
+            });
+            self.drain_queue(now, did, out);
+        }
+
+        // Pauses, then dependency decisions under the new graph.
+        for id in self.sensor_order.clone() {
+            self.sync_pause(now, id, out);
+        }
+        self.sync_all_calendars(now, out);
+        for id in self.sensor_order.clone() {
+            if let Some(s) = self.sensors.get(&id)
+                && (s.st.fail_streak > 0 || s.st.suppressed_by.is_some())
+            {
+                self.reeval.push_back(id);
+            }
+        }
+        self.process_reeval(now, out);
+    }
+
+    /// Plan the first poll of an overdue or new sensor: its next regular slot if that is close,
+    /// otherwise a catch-up poll spread over [`CATCH_UP_WINDOW_MS`] by the sensor's offset.
+    fn first_poll_plan(s: &mut SensorRt, now: Timestamp) -> Vec<(Timestamp, WakeKind)> {
+        let id = s.cfg.id;
+        let slot = next_slot_after(add_ms(now, -1), s.offset_ms, s.interval_ms);
+        s.next_due = slot;
+        let mut v = vec![(slot, WakeKind::Due(id))];
+        let window = s.interval_ms.clamp(1, CATCH_UP_WINDOW_MS);
+        if (slot - now).num_milliseconds() > window {
+            let at = add_ms(now, s.offset_ms % window);
+            s.extra = Some((at, PollReason::CatchUp));
+            v.push((at, WakeKind::Extra(id)));
+        }
+        v
+    }
+
+    fn sensor_removed(
+        &mut self,
+        now: Timestamp,
+        id: SensorId,
+        device: DeviceId,
+        probe: ProbeId,
+        incident: Option<Incident>,
+        out: &mut Vec<Effect>,
+    ) {
+        let inc_id = incident.as_ref().map(|i| i.id);
+        if let Some(i) = incident {
+            out.push(Effect::IncidentClosed {
+                incident: i.id,
+                at: now,
+                reason: CloseReason::SensorRemoved,
+            });
+        }
+        out.push(Effect::Timeline(TimelineEntry {
+            at: now,
+            sensor: Some(id),
+            device: Some(device),
+            probe: Some(probe),
+            incident: inc_id,
+            simulated: false,
+            kind: TimelineKind::SensorRemoved,
+        }));
+    }
+
+    // ----- timers ----------------------------------------------------------------------
+
+    fn run_timers(&mut self, now: Timestamp, out: &mut Vec<Effect>) {
+        while let Some(Reverse(w)) = self.heap.peek().copied() {
+            if w.at > now {
+                break;
+            }
+            self.heap.pop();
+            match w.kind {
+                WakeKind::Due(id) => self.on_due(now, id, w.at, out),
+                WakeKind::Extra(id) => self.on_extra(now, id, w.at, out),
+                WakeKind::Deadline(id, poll) => self.on_deadline(now, id, poll, out),
+                WakeKind::Repeat(owner, inc) => self.on_repeat(now, owner, inc, w.at, out),
+                WakeKind::PauseExpiry(id) => {
+                    let matches = self
+                        .sensors
+                        .get(&id)
+                        .and_then(|s| s.st.paused.as_ref())
+                        .is_some_and(|p| p.until == Some(w.at));
+                    if matches {
+                        self.sync_pause(now, id, out);
+                    }
+                }
+                WakeKind::Stale(id) => self.on_stale(now, id, w.at, out),
+                WakeKind::Calendar(key) => self.on_calendar(now, key, w.at, out),
+                WakeKind::ScheduledRepeat(id, inc, sched) => {
+                    self.on_scheduled_repeat(now, id, inc, sched, w.at, out)
+                }
+                WakeKind::ProbeScheduledRepeat(id, inc, sched) => {
+                    self.on_probe_scheduled_repeat(now, id, inc, sched, w.at, out)
+                }
+            }
+            self.flush(now, out);
+        }
+    }
+
+    fn on_due(&mut self, now: Timestamp, id: SensorId, at: Timestamp, out: &mut Vec<Effect>) {
+        let Some(s) = self.sensors.get_mut(&id) else {
+            return;
+        };
+        if s.next_due != at {
+            return;
+        }
+        let mut next = add_ms(at, s.interval_ms);
+        let mut lagged = 0u64;
+        if next <= now {
+            // The runtime fell behind by more than an interval: those slots are gone.
+            lagged = u64::try_from((now - at).num_milliseconds() / s.interval_ms).unwrap_or(0);
+            next = next_slot_after(now, s.offset_ms, s.interval_ms);
+        }
+        s.next_due = next;
+        self.push_wake(next, WakeKind::Due(id));
+        let Some(s) = self.sensors.get(&id) else {
+            return;
+        };
+        if !self.can_poll(s) {
+            return;
+        }
+        let busy_regular = matches!(s.running, Some(r) if r.reason == PollReason::Regular)
+            || s.queued == Some(PollReason::Regular);
+        let busy = s.running.is_some() || s.queued.is_some();
+        if (busy_regular || lagged > 0)
+            && let Some(s) = self.sensors.get_mut(&id)
+        {
+            s.st.missed += u64::from(busy_regular) + lagged;
+            out.push(Effect::IntervalMissed {
+                sensor: id,
+                slot: at,
+                total: s.st.missed,
+            });
+        }
+        if busy {
+            // An extra poll (scan now, verification, catch-up) covers this slot.
+            return;
+        }
+        self.request_poll(now, id, PollReason::Regular, out);
+    }
+
+    fn on_extra(&mut self, now: Timestamp, id: SensorId, at: Timestamp, out: &mut Vec<Effect>) {
+        let Some(s) = self.sensors.get_mut(&id) else {
+            return;
+        };
+        let Some((when, reason)) = s.extra else {
+            return;
+        };
+        if when != at {
+            return;
+        }
+        s.extra = None;
+        self.request_poll(now, id, reason, out);
+    }
+
+    fn on_deadline(&mut self, now: Timestamp, id: SensorId, poll: PollId, out: &mut Vec<Effect>) {
+        let Some(s) = self.sensors.get(&id) else {
+            return;
+        };
+        let Some(r) = s.running else { return };
+        if r.poll != poll {
+            return;
+        }
+        let secs = s.timeout_ms as f64 / 1000.0;
+        let outcome = PollOutcome::failed(
+            FailureKind::Timeout,
+            format!("no result within the {secs} s timeout"),
+        );
+        self.complete_poll(now, id, r, r.started, r.deadline, outcome, out);
+    }
+
+    fn on_repeat(
+        &mut self,
+        now: Timestamp,
+        owner: Owner,
+        inc_id: IncidentId,
+        at: Timestamp,
+        out: &mut Vec<Effect>,
+    ) {
+        let (interval_ms, hold) = match owner {
+            Owner::Sensor(id) => {
+                let Some(s) = self.sensors.get(&id) else {
+                    return;
+                };
+                let hold = Self::halted(s)
+                    || Self::quiet(s)
+                    || !self.probe_ok(s)
+                    || s.st.suppressed_by.is_some();
+                (duration_ms(s.cfg.repeat_interval), hold)
+            }
+            Owner::Probe(id) => {
+                let Some(p) = self.probes.get(&id) else {
+                    return;
+                };
+                (
+                    duration_ms(p.cfg.repeat_interval),
+                    self.probe_quiet(id).is_some(),
+                )
+            }
+        };
+        let inc = match owner {
+            Owner::Sensor(id) => self
+                .sensors
+                .get_mut(&id)
+                .and_then(|s| s.st.incident.as_mut()),
+            Owner::Probe(id) => self.probes.get_mut(&id).and_then(|p| p.incident.as_mut()),
+        };
+        let Some(inc) = inc else { return };
+        if inc.id != inc_id || inc.next_repeat != Some(at) || inc.acknowledged.is_some() {
+            return;
+        }
+        if interval_ms <= 0 {
+            inc.next_repeat = None;
+            return;
+        }
+        let mut next = add_ms(at, interval_ms);
+        if next <= now {
+            next = add_ms(now, interval_ms);
+        }
+        inc.next_repeat = Some(next);
+        let snapshot = inc.clone();
+        self.push_wake(next, WakeKind::Repeat(owner, inc_id));
+        if hold {
+            // Paused, outside its schedule, in maintenance, probe not reporting or
+            // suppressed: no repeat now, keep the cadence.
+            return;
+        }
+        let to = self.recipients(&snapshot, EventKind::Repeated);
+        if to.is_empty() && !snapshot.destinations.is_empty() {
+            // Every destination is outside its notification schedule.
+            return;
+        }
+        let inc = match owner {
+            Owner::Sensor(id) => self
+                .sensors
+                .get_mut(&id)
+                .and_then(|s| s.st.incident.as_mut()),
+            Owner::Probe(id) => self.probes.get_mut(&id).and_then(|p| p.incident.as_mut()),
+        };
+        let Some(inc) = inc else { return };
+        inc.repeats_sent += 1;
+        let n = inc.repeats_sent;
+        let snapshot = inc.clone();
+        out.push(Effect::IncidentRepeated {
+            incident: inc_id,
+            at: now,
+            repeat_number: n,
+        });
+        self.notify_to(now, &snapshot, EventKind::Repeated, to, false, None, out);
+    }
+
+    /// When a sensor becomes silent. A polled sensor is stale [`STALE_AFTER_INTERVALS`] intervals
+    /// plus its timeout after its last result; a push sensor one interval plus its grace after
+    /// its last report.
+    fn stale_due(s: &SensorRt) -> Option<Timestamp> {
+        match s.cfg.push {
+            Some(p) => Some(add_ms(s.push_anchor, s.interval_ms + duration_ms(p.grace))),
+            None => s.st.last_result.as_ref().map(|r| {
+                add_ms(
+                    r.finished,
+                    s.interval_ms * STALE_AFTER_INTERVALS + s.timeout_ms,
+                )
+            }),
+        }
+    }
+
+    fn arm_stale(&mut self, id: SensorId) {
+        let Some(s) = self.sensors.get_mut(&id) else {
+            return;
+        };
+        let Some(at) = Self::stale_due(s) else {
+            return;
+        };
+        if s.stale_check.is_some_and(|c| c <= at) {
+            return;
+        }
+        s.stale_check = Some(at);
+        self.push_wake(at, WakeKind::Stale(id));
+    }
+
+    fn on_stale(&mut self, now: Timestamp, id: SensorId, at: Timestamp, out: &mut Vec<Effect>) {
+        let Some(s) = self.sensors.get_mut(&id) else {
+            return;
+        };
+        if s.stale_check != Some(at) {
+            return;
+        }
+        s.stale_check = None;
+        let Some(due) = Self::stale_due(s) else {
+            return;
+        };
+        if due > now {
+            s.stale_check = Some(due);
+            self.push_wake(due, WakeKind::Stale(id));
+            return;
+        }
+        if s.cfg.push.is_some() {
+            self.on_push_silent(now, id, due, out);
+            return;
+        }
+        let last = s.st.last_result.as_ref().map(|r| r.finished);
+        let Some(s) = self.sensors.get(&id) else {
+            return;
+        };
+        if Self::halted(s) || !self.probe_ok(s) || s.st.freshness == Freshness::Unknown {
+            return;
+        }
+        self.touch(id);
+        if let Some(s) = self.sensors.get_mut(&id) {
+            s.st.freshness = Freshness::Unknown;
+            s.st.unknown_reason = Some(UnknownReason::Stale { last_result: last });
+        }
+    }
+
+    /// A push sensor's sender did not report within the interval plus grace. By default the
+    /// sensor only becomes `Unknown` (stale). With `stale_is_failure` the silent interval is a
+    /// failed poll, and the next one is measured a full interval later, so the failure count
+    /// opens an incident after that many silent intervals in a row.
+    fn on_push_silent(
+        &mut self,
+        now: Timestamp,
+        id: SensorId,
+        due: Timestamp,
+        out: &mut Vec<Effect>,
+    ) {
+        let Some(s) = self.sensors.get(&id) else {
+            return;
+        };
+        let Some(p) = s.cfg.push else {
+            return;
+        };
+        // Paused or cut off from the core: re-armed when that ends.
+        if Self::halted(s) || !self.probe_ok(s) {
+            return;
+        }
+        if p.stale_is_failure {
+            let message = format!(
+                "no report received within {} s plus {} s grace",
+                s.interval_ms / 1000,
+                duration_ms(p.grace) / 1000
+            );
+            if let Some(s) = self.sensors.get_mut(&id) {
+                s.push_anchor = add_ms(due, -duration_ms(p.grace));
+            }
+            let outcome = PollOutcome::failed(FailureKind::Timeout, message);
+            self.apply_result(now, id, None, due, due, due, outcome, out);
+            return;
+        }
+        if s.st.freshness == Freshness::Unknown {
+            return;
+        }
+        let last = s.st.last_result.as_ref().map(|r| r.finished);
+        self.touch(id);
+        if let Some(s) = self.sensors.get_mut(&id) {
+            s.st.freshness = Freshness::Unknown;
+            s.st.unknown_reason = Some(UnknownReason::Stale { last_result: last });
+        }
+    }
+
+    /// A push sensor's sender reported: the report is the poll result.
+    fn pushed(
+        &mut self,
+        now: Timestamp,
+        id: SensorId,
+        at: Timestamp,
+        outcome: PollOutcome,
+        out: &mut Vec<Effect>,
+    ) {
+        let Some(s) = self.sensors.get(&id) else {
+            out.push(Effect::ControlRejected(Rejection::UnknownSensor));
+            return;
+        };
+        if s.cfg.push.is_none() {
+            out.push(Effect::ControlRejected(Rejection::UnknownSensor));
+            return;
+        }
+        // Paused, outside its schedule or in a stop-polling window: kept as history, never state.
+        if Self::halted(s) {
+            self.record_history(id, at, at, outcome, out);
+            return;
+        }
+        if let Some(s) = self.sensors.get_mut(&id) {
+            s.push_anchor = at.min(now);
+        }
+        self.apply_result(now, id, None, at, at, at, outcome, out);
+    }
+
+    // ----- polling -------------------------------------------------------------------
+
+    /// Start a poll now, or queue it for a device slot. Does nothing if the sensor is paused,
+    /// its probe is not reporting, or a poll is already running or queued.
+    fn request_poll(
+        &mut self,
+        now: Timestamp,
+        id: SensorId,
+        reason: PollReason,
+        out: &mut Vec<Effect>,
+    ) {
+        let Some(s) = self.sensors.get(&id) else {
+            return;
+        };
+        if !self.can_poll(s) || s.running.is_some() || s.queued.is_some() {
+            return;
+        }
+        let did = s.cfg.device;
+        let Some(d) = self.devices.get_mut(&did) else {
+            return;
+        };
+        if d.running < d.cfg.max_concurrent_polls {
+            self.start_poll(now, id, reason, out);
+        } else {
+            if reason.is_priority() {
+                d.queue.push_front(id);
+            } else {
+                d.queue.push_back(id);
+            }
+            if let Some(s) = self.sensors.get_mut(&id) {
+                s.queued = Some(reason);
+            }
+        }
+    }
+
+    fn start_poll(
+        &mut self,
+        now: Timestamp,
+        id: SensorId,
+        reason: PollReason,
+        out: &mut Vec<Effect>,
+    ) {
+        self.next_poll += 1;
+        let poll = PollId(self.next_poll);
+        let Some(s) = self.sensors.get_mut(&id) else {
+            return;
+        };
+        let deadline = add_ms(now, s.timeout_ms);
+        s.running = Some(Running {
+            poll,
+            started: now,
+            deadline,
+            reason,
+        });
+        s.queued = None;
+        // Any poll satisfies a pending catch-up.
+        s.extra = None;
+        let req = PollRequest {
+            poll,
+            sensor: id,
+            device: s.cfg.device,
+            probe: s.probe,
+            kind: s.cfg.kind.clone(),
+            reason,
+            started: now,
+            deadline,
+        };
+        if let Some(d) = self.devices.get_mut(&req.device) {
+            d.running += 1;
+        }
+        self.push_wake(deadline, WakeKind::Deadline(id, poll));
+        out.push(Effect::StartPoll(req));
+    }
+
+    /// Fill free slots of a device from its queue, in order.
+    fn drain_queue(&mut self, now: Timestamp, did: DeviceId, out: &mut Vec<Effect>) {
+        loop {
+            let Some(d) = self.devices.get_mut(&did) else {
+                return;
+            };
+            if d.running >= d.cfg.max_concurrent_polls {
+                return;
+            }
+            let Some(id) = d.queue.pop_front() else {
+                return;
+            };
+            let Some(s) = self.sensors.get(&id) else {
+                continue;
+            };
+            let Some(reason) = s.queued else { continue };
+            if s.cfg.device != did || !self.can_poll(s) {
+                if let Some(s) = self.sensors.get_mut(&id) {
+                    s.queued = None;
+                }
+                continue;
+            }
+            self.start_poll(now, id, reason, out);
+        }
+    }
+
+    /// Forget a running or queued poll (pause, probe loss). A late result is then ignored.
+    fn cancel_poll(&mut self, now: Timestamp, id: SensorId, out: &mut Vec<Effect>) {
+        let Some(s) = self.sensors.get_mut(&id) else {
+            return;
+        };
+        s.queued = None;
+        s.extra = None;
+        if let Some(r) = s.running.take() {
+            out.push(Effect::CancelPoll {
+                sensor: id,
+                poll: r.poll,
+            });
+            let did = s.cfg.device;
+            if let Some(d) = self.devices.get_mut(&did) {
+                d.running = d.running.saturating_sub(1);
+            }
+            self.drain_queue(now, did, out);
+        }
+    }
+
+    /// Forget a running poll the runtime could not carry out. Unlike a cancel there is nothing
+    /// to stop, and unlike a timeout it is not evidence about the target.
+    fn abandon_poll(&mut self, now: Timestamp, id: SensorId, poll: PollId, out: &mut Vec<Effect>) {
+        let Some(s) = self.sensors.get_mut(&id) else {
+            return;
+        };
+        if s.running.is_none_or(|r| r.poll != poll) {
+            return;
+        }
+        s.running = None;
+        let did = s.cfg.device;
+        if let Some(d) = self.devices.get_mut(&did) {
+            d.running = d.running.saturating_sub(1);
+        }
+        self.drain_queue(now, did, out);
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn poll_finished(
+        &mut self,
+        now: Timestamp,
+        id: SensorId,
+        poll: PollId,
+        started: Timestamp,
+        finished: Timestamp,
+        outcome: PollOutcome,
+        out: &mut Vec<Effect>,
+    ) {
+        let Some(s) = self.sensors.get(&id) else {
+            return;
+        };
+        let Some(r) = s.running else { return };
+        if r.poll != poll {
+            // A result for a poll that timed out or was abandoned.
+            return;
+        }
+        let outcome = if finished > r.deadline {
+            let secs = s.timeout_ms as f64 / 1000.0;
+            PollOutcome::failed(
+                FailureKind::Timeout,
+                format!("result arrived after the {secs} s timeout"),
+            )
+        } else {
+            outcome
+        };
+        let finished = finished.min(r.deadline);
+        self.complete_poll(now, id, r, started, finished, outcome, out);
+    }
+
+    fn replayed(
+        &mut self,
+        id: SensorId,
+        started: Timestamp,
+        finished: Timestamp,
+        outcome: PollOutcome,
+        out: &mut Vec<Effect>,
+    ) {
+        // A push sensor is never polled by a probe, so nothing of it can be replayed.
+        if self.sensors.get(&id).is_some_and(|s| s.cfg.push.is_none()) {
+            self.record_history(id, started, finished, outcome, out);
+        }
+    }
+
+    /// A result that goes into history and changes no state.
+    fn record_history(
+        &mut self,
+        id: SensorId,
+        started: Timestamp,
+        finished: Timestamp,
+        outcome: PollOutcome,
+        out: &mut Vec<Effect>,
+    ) {
+        let Some(s) = self.sensors.get(&id) else {
+            return;
+        };
+        let (health, _) = health_trigger(&outcome, &s.cfg.limits);
+        out.push(Effect::RecordSample(SampleRecord {
+            sensor: id,
+            device: s.cfg.device,
+            poll: None,
+            started,
+            finished,
+            duration_ms: (finished - started).num_milliseconds(),
+            outcome,
+            health,
+            replayed: true,
+        }));
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn complete_poll(
+        &mut self,
+        now: Timestamp,
+        id: SensorId,
+        r: Running,
+        started: Timestamp,
+        finished: Timestamp,
+        outcome: PollOutcome,
+        out: &mut Vec<Effect>,
+    ) {
+        self.touch(id);
+        let Some(s) = self.sensors.get_mut(&id) else {
+            return;
+        };
+        s.running = None;
+        let did = s.cfg.device;
+        if let Some(d) = self.devices.get_mut(&did) {
+            d.running = d.running.saturating_sub(1);
+        }
+        self.apply_result(
+            now,
+            id,
+            Some(r.poll),
+            r.started,
+            started,
+            finished,
+            outcome,
+            out,
+        );
+        self.drain_queue(now, did, out);
+    }
+
+    /// Take a result into the sensor's state and decide what it means: the sample, health,
+    /// failure streaks, suppression and incidents. A finished poll and a push report both end
+    /// here; `poll` is `None` for a push, and `poll_started` is when the engine began the work
+    /// that produced the result (the push time for a push).
+    #[allow(clippy::too_many_arguments)]
+    fn apply_result(
+        &mut self,
+        now: Timestamp,
+        id: SensorId,
+        poll: Option<PollId>,
+        poll_started: Timestamp,
+        started: Timestamp,
+        finished: Timestamp,
+        outcome: PollOutcome,
+        out: &mut Vec<Effect>,
+    ) {
+        self.touch(id);
+        let Some(s) = self.sensors.get_mut(&id) else {
+            return;
+        };
+        let did = s.cfg.device;
+        let (health, trigger) = health_trigger(&outcome, &s.cfg.limits);
+        out.push(Effect::RecordSample(SampleRecord {
+            sensor: id,
+            device: did,
+            poll,
+            started,
+            finished,
+            duration_ms: (finished - started).num_milliseconds(),
+            outcome: outcome.clone(),
+            health,
+            replayed: false,
+        }));
+
+        let (ok, failure, message) = match &outcome {
+            PollOutcome::Ok { message, .. } => (true, None, message.clone()),
+            PollOutcome::Failed { kind, message } => (false, Some(*kind), Some(message.clone())),
+        };
+        s.st.last_result = Some(LastResult {
+            started,
+            finished,
+            ok,
+            failure,
+            message: message.clone(),
+        });
+        // Dependency checks compare against when the engine started the poll.
+        if let (true, Some(h), PollOutcome::Ok { channels, .. }) = (ok, health, &outcome) {
+            s.st.health = Some(h);
+            s.st.freshness = Freshness::Fresh;
+            s.st.unknown_reason = None;
+            s.st.last_failed = false;
+            s.st.last_good = Some(GoodSample {
+                started,
+                finished,
+                channels: channels.clone(),
+                health: h,
+                message,
+            });
+        } else {
+            s.st.freshness = Freshness::CollectionFailure;
+            s.st.unknown_reason = None;
+            s.st.last_failed = true;
+        }
+        s.last_poll_started = Some(poll_started);
+
+        let failing = !ok || health == Some(Health::Down);
+        let mut lifted = None;
+        if failing {
+            if s.st.fail_streak == 0 {
+                s.st.streak_started = Some(poll_started);
+            }
+            s.st.fail_streak = s.st.fail_streak.saturating_add(1);
+            s.st.warn_streak = s.st.warn_streak.saturating_add(1);
+            s.st.trigger = trigger;
+        } else {
+            s.st.fail_streak = 0;
+            s.st.streak_started = None;
+            s.st.awaiting = None;
+            if health == Some(Health::Warning) {
+                s.st.warn_streak = s.st.warn_streak.saturating_add(1);
+            } else {
+                s.st.warn_streak = 0;
+            }
+            s.st.trigger = trigger;
+            lifted = s.st.suppressed_by.take();
+        }
+        self.arm_stale(id);
+        if let Some(by) = lifted {
+            let reason = "the sensor recovered".to_string();
+            out.push(self.timeline(
+                now,
+                id,
+                TimelineKind::SuppressionLifted {
+                    by,
+                    repolled: false,
+                    reason,
+                },
+            ));
+        }
+
+        // Dependents first: a master check that has just been confirmed failing suppresses its
+        // waiting siblings before its own incident is opened, so the opening lists them.
+        if let Some(deps) = self.dependents.get(&id) {
+            for d in deps.clone() {
+                if let Some(x) = self.sensors.get(&d)
+                    && (x.st.fail_streak > 0
+                        || x.st.suppressed_by.is_some()
+                        || x.st.awaiting.is_some())
+                {
+                    self.reeval.push_back(d);
+                }
+            }
+        }
+        self.process_reeval(now, out);
+        self.flush(now, out);
+
+        if failing {
+            self.failure_decision(now, id, out);
+        } else {
+            self.success_decision(now, id, out);
+        }
+        self.process_reeval(now, out);
+    }
+
+    // ----- alerting -----------------------------------------------------------------------
+
+    fn blocks(&self, id: SensorId) -> bool {
+        self.sensors
+            .get(&id)
+            .is_some_and(|s| !Self::halted(s) && s.st.fail_streak >= s.cfg.failure_count)
+    }
+
+    fn dep_verdict(&self, id: SensorId) -> DepVerdict {
+        let Some(s) = self.sensors.get(&id) else {
+            return DepVerdict::Clear;
+        };
+        for (d, _) in &s.deps {
+            if self.blocks(*d) {
+                return DepVerdict::Blocked(*d);
+            }
+        }
+        let since = s.st.streak_started;
+        let mut unverified = Vec::new();
+        for (d, _) in &s.deps {
+            let Some(x) = self.sensors.get(d) else {
+                continue;
+            };
+            // A paused dependency, or one whose probe is not reporting, cannot be asked.
+            if !self.can_poll(x) {
+                continue;
+            }
+            let polled_since = match (x.last_poll_started, since) {
+                (Some(t), Some(s0)) => t >= s0,
+                (Some(_), None) => true,
+                (None, _) => false,
+            };
+            if x.st.fail_streak > 0 || !polled_since {
+                unverified.push(*d);
+            }
+        }
+        if unverified.is_empty() {
+            DepVerdict::Clear
+        } else {
+            DepVerdict::Unverified(unverified)
+        }
+    }
+
+    fn set_suppressed(
+        &mut self,
+        now: Timestamp,
+        id: SensorId,
+        by: Option<SensorId>,
+        out: &mut Vec<Effect>,
+    ) {
+        let Some(s) = self.sensors.get(&id) else {
+            return;
+        };
+        let prev = s.st.suppressed_by;
+        if prev == by {
+            return;
+        }
+        self.touch(id);
+        if let Some(s) = self.sensors.get_mut(&id) {
+            s.st.suppressed_by = by;
+        }
+        match (prev, by) {
+            (_, Some(b)) => {
+                let reason = self.suppression_reason(id, b);
+                let root = self.suppression_root(b);
+                out.push(self.timeline(
+                    now,
+                    id,
+                    TimelineKind::Suppressed {
+                        by: b,
+                        root,
+                        reason,
+                    },
+                ));
+            }
+            (Some(b), None) => {
+                let reason = format!("{} is no longer failing", self.describe(b));
+                out.push(self.timeline(
+                    now,
+                    id,
+                    TimelineKind::SuppressionLifted {
+                        by: b,
+                        repolled: false,
+                        reason,
+                    },
+                ));
+            }
+            (None, None) => {}
+        }
+    }
+
+    fn set_awaiting(
+        &mut self,
+        now: Timestamp,
+        id: SensorId,
+        dep: Option<SensorId>,
+        out: &mut Vec<Effect>,
+    ) {
+        let Some(s) = self.sensors.get(&id) else {
+            return;
+        };
+        if s.st.awaiting == dep {
+            return;
+        }
+        let was_awaiting = s.st.awaiting.is_some();
+        self.touch(id);
+        if let Some(s) = self.sensors.get_mut(&id) {
+            s.st.awaiting = dep;
+        }
+        if let (Some(d), false) = (dep, was_awaiting) {
+            out.push(self.timeline(now, id, TimelineKind::AwaitingDependency { dependency: d }));
+        }
+    }
+
+    fn describe(&self, id: SensorId) -> String {
+        match self.sensors.get(&id) {
+            Some(s) => {
+                let dev = self
+                    .devices
+                    .get(&s.cfg.device)
+                    .map(|d| d.cfg.name.as_str())
+                    .unwrap_or("?");
+                format!("{} on {}", s.cfg.name, dev)
+            }
+            None => id.to_string(),
+        }
+    }
+
+    fn suppression_reason(&self, id: SensorId, by: SensorId) -> String {
+        let kind = self
+            .sensors
+            .get(&id)
+            .and_then(|s| s.deps.iter().find(|(d, _)| *d == by).map(|(_, k)| *k));
+        let what = match kind {
+            Some(DependencyKind::MasterCheck) => "master check",
+            _ => "dependency",
+        };
+        format!("{what} {} is failing", self.describe(by))
+    }
+
+    fn suppression_root(&self, by: SensorId) -> SensorId {
+        let mut cur = by;
+        for _ in 0..self.sensors.len() {
+            match self.sensors.get(&cur).and_then(|s| s.st.suppressed_by) {
+                Some(next) => cur = next,
+                None => break,
+            }
+        }
+        cur
+    }
+
+    fn has_real_incident(&self, id: SensorId) -> bool {
+        self.sensors
+            .get(&id)
+            .and_then(|s| s.st.incident.as_ref())
+            .is_some_and(|i| !i.simulated)
+    }
+
+    /// The sensor's last poll was failing. Decide suppression, waiting for a dependency, or an
+    /// incident.
+    fn failure_decision(&mut self, now: Timestamp, id: SensorId, out: &mut Vec<Effect>) {
+        let Some(s) = self.sensors.get(&id) else {
+            return;
+        };
+        if !self.active(s) || s.st.fail_streak == 0 {
+            return;
+        }
+        let confirmed = s.st.fail_streak >= s.cfg.failure_count;
+        // In maintenance suppression is still tracked, but nothing waits to page.
+        let quiet = Self::quiet(s);
+        match self.dep_verdict(id) {
+            DepVerdict::Blocked(d) => {
+                self.set_awaiting(now, id, None, out);
+                self.set_suppressed(now, id, Some(d), out);
+                return;
+            }
+            DepVerdict::Unverified(list) => {
+                self.set_suppressed(now, id, None, out);
+                if confirmed && !quiet && !self.has_real_incident(id) {
+                    self.set_awaiting(now, id, list.first().copied(), out);
+                    for d in list {
+                        self.request_poll(now, d, PollReason::Verification, out);
+                    }
+                }
+                return;
+            }
+            DepVerdict::Clear => {
+                self.set_suppressed(now, id, None, out);
+                self.set_awaiting(now, id, None, out);
+            }
+        }
+        if !confirmed || quiet {
+            return;
+        }
+        let current = self
+            .sensors
+            .get(&id)
+            .and_then(|s| s.st.incident.as_ref())
+            .map(|i| (i.simulated, i.severity, i.id));
+        match current {
+            None => self.open_sensor_incident(now, id, Severity::Down, false, out),
+            Some((true, _, inc)) => {
+                self.close_sensor_incident(now, id, CloseReason::SupersededByRealFailure, out);
+                self.touch(id);
+                if let Some(s) = self.sensors.get_mut(&id) {
+                    s.st.simulation = None;
+                }
+                let mut t = self.timeline(now, id, TimelineKind::SimulationEndedByRealFailure);
+                if let Effect::Timeline(e) = &mut t {
+                    e.incident = Some(inc);
+                    e.simulated = true;
+                }
+                out.push(t);
+                self.open_sensor_incident(now, id, Severity::Down, false, out);
+            }
+            Some((false, Severity::Warning, _)) => {
+                self.close_sensor_incident(now, id, CloseReason::Escalated, out);
+                self.open_sensor_incident(now, id, Severity::Down, false, out);
+            }
+            Some((false, Severity::Down, _)) => {}
+        }
+    }
+
+    /// The sensor's last poll succeeded and is not `Down`.
+    fn success_decision(&mut self, now: Timestamp, id: SensorId, out: &mut Vec<Effect>) {
+        let Some(s) = self.sensors.get(&id) else {
+            return;
+        };
+        if !self.active(s) {
+            return;
+        }
+        let health = s.st.health;
+        if let Some(inc) = &s.st.incident
+            && !inc.simulated
+            && (inc.severity == Severity::Down || health == Some(Health::Up))
+        {
+            self.recover_sensor_incident(now, id, false, out);
+        }
+        let Some(s) = self.sensors.get(&id) else {
+            return;
+        };
+        if health == Some(Health::Warning)
+            && s.st.incident.is_none()
+            && s.st.warn_streak >= s.cfg.failure_count
+            && s.cfg.notify.iter().any(|r| r.on_warning)
+            && !Self::quiet(s)
+            && !s.deps.iter().any(|(d, _)| self.blocks(*d))
+        {
+            self.open_sensor_incident(now, id, Severity::Warning, false, out);
+        }
+    }
+
+    fn process_reeval(&mut self, now: Timestamp, out: &mut Vec<Effect>) {
+        // Each step either settles a sensor or resets a failure streak, so this terminates;
+        // the bound is a guard against a bug turning into a hang.
+        let mut budget = 16 * (self.sensors.len() + 16) * (self.sensors.len() + 16);
+        while let Some(id) = self.reeval.pop_front() {
+            if budget == 0 {
+                self.reeval.clear();
+                return;
+            }
+            budget -= 1;
+            self.reevaluate(now, id, out);
+        }
+    }
+
+    /// One of the sensor's dependencies changed. Lift, keep or move its suppression, or settle
+    /// a decision that was waiting on the dependency.
+    fn reevaluate(&mut self, now: Timestamp, id: SensorId, out: &mut Vec<Effect>) {
+        let Some(s) = self.sensors.get(&id) else {
+            return;
+        };
+        if !self.active(s) {
+            return;
+        }
+        if let Some(by) = s.st.suppressed_by {
+            if self.blocks(by) {
+                return;
+            }
+            if s.st.fail_streak > 0
+                && let DepVerdict::Blocked(other) = self.dep_verdict(id)
+            {
+                self.set_suppressed(now, id, Some(other), out);
+                return;
+            }
+            // The dependency recovered: poll again promptly and count failures afresh.
+            let was_blocking = self.blocks(id);
+            self.touch(id);
+            if let Some(s) = self.sensors.get_mut(&id) {
+                s.st.suppressed_by = None;
+                s.st.awaiting = None;
+                s.st.fail_streak = 0;
+                s.st.streak_started = None;
+                s.st.warn_streak = 0;
+            }
+            let reason = format!("{} is no longer failing; polling again", self.describe(by));
+            out.push(self.timeline(
+                now,
+                id,
+                TimelineKind::SuppressionLifted {
+                    by,
+                    repolled: true,
+                    reason,
+                },
+            ));
+            self.request_poll(now, id, PollReason::DependencyRecovered, out);
+            if was_blocking {
+                self.queue_dependents(id);
+            }
+            return;
+        }
+        if s.st.fail_streak == 0 {
+            self.set_awaiting(now, id, None, out);
+            return;
+        }
+        self.failure_decision(now, id, out);
+    }
+
+    fn queue_dependents(&mut self, id: SensorId) {
+        if let Some(deps) = self.dependents.get(&id) {
+            self.reeval.extend(deps.iter().copied());
+        }
+    }
+
+    // ----- incidents -----------------------------------------------------------------------
+
+    fn open_sensor_incident(
+        &mut self,
+        now: Timestamp,
+        id: SensorId,
+        severity: Severity,
+        simulated_by: bool,
+        out: &mut Vec<Effect>,
+    ) {
+        if self.sensors.get(&id).is_none_or(Self::quiet) {
+            return;
+        }
+        self.flush(now, out);
+        let uuid = self.new_uuid(now);
+        let Some(s) = self.sensors.get(&id) else {
+            return;
+        };
+        let destinations = match severity {
+            Severity::Down => dedup_destinations(s.cfg.notify.iter()),
+            Severity::Warning => dedup_destinations(s.cfg.notify.iter().filter(|r| r.on_warning)),
+        };
+        let rules: Vec<NotifyRule> = match severity {
+            Severity::Down => s.cfg.notify.clone(),
+            Severity::Warning => s
+                .cfg
+                .notify
+                .iter()
+                .filter(|r| r.on_warning)
+                .cloned()
+                .collect(),
+        };
+        let (scheduled, waiting) =
+            self.plan_scheduled(now, IncidentId(uuid), &rules, &destinations);
+        let trigger = match (&s.st.simulation, &s.st.trigger) {
+            (Some(sim), _) if simulated_by => Trigger::Simulated { by: sim.by },
+            (_, Some(t)) => t.clone(),
+            (_, None) => Trigger::Failure {
+                kind: FailureKind::Internal,
+                message: "no trigger recorded".into(),
+            },
+        };
+        let repeat_ms = duration_ms(s.cfg.repeat_interval);
+        let next_repeat = (repeat_ms > 0).then(|| add_ms(now, repeat_ms));
+        let inc = Incident {
+            id: IncidentId(uuid),
+            subject: IncidentSubject::Sensor {
+                sensor: id,
+                device: s.cfg.device,
+                probe: s.probe,
+            },
+            severity,
+            opened_at: now,
+            trigger,
+            simulated: simulated_by,
+            destinations,
+            acknowledged: None,
+            repeats_sent: 0,
+            next_repeat,
+        };
+        if let Some(at) = next_repeat {
+            self.push_wake(at, WakeKind::Repeat(Owner::Sensor(id), inc.id));
+        }
+        self.touch(id);
+        if let Some(s) = self.sensors.get_mut(&id) {
+            s.st.incident = Some(inc.clone());
+            s.st.scheduled = scheduled;
+        }
+        out.push(Effect::IncidentOpened(inc.clone()));
+        self.held_entries(now, id, waiting, out);
+        self.notify(now, &inc, EventKind::Opened, out);
+    }
+
+    fn recover_sensor_incident(
+        &mut self,
+        now: Timestamp,
+        id: SensorId,
+        simulated: bool,
+        out: &mut Vec<Effect>,
+    ) {
+        self.flush(now, out);
+        self.touch(id);
+        // Inside a maintenance window the incident closes quietly.
+        let quiet = self.quiet_recovery_entry(now, id);
+        let Some(inc) = self.sensors.get_mut(&id).and_then(|s| s.st.incident.take()) else {
+            return;
+        };
+        out.push(Effect::IncidentRecovered {
+            incident: inc.id,
+            at: now,
+            simulated,
+        });
+        match quiet {
+            Some(entry) => out.push(entry),
+            None => self.notify(now, &inc, EventKind::Recovered, out),
+        }
+    }
+
+    fn close_sensor_incident(
+        &mut self,
+        now: Timestamp,
+        id: SensorId,
+        reason: CloseReason,
+        out: &mut Vec<Effect>,
+    ) {
+        self.touch(id);
+        let Some(inc) = self.sensors.get_mut(&id).and_then(|s| s.st.incident.take()) else {
+            return;
+        };
+        out.push(Effect::IncidentClosed {
+            incident: inc.id,
+            at: now,
+            reason,
+        });
+    }
+
+    fn notify(&mut self, now: Timestamp, inc: &Incident, kind: EventKind, out: &mut Vec<Effect>) {
+        let to = self.recipients(inc, kind);
+        self.notify_to(now, inc, kind, to, false, None, out);
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn notify_to(
+        &mut self,
+        now: Timestamp,
+        inc: &Incident,
+        kind: EventKind,
+        to: Vec<DestinationId>,
+        delayed: bool,
+        repeat_number: Option<u32>,
+        out: &mut Vec<Effect>,
+    ) {
+        if to.is_empty() {
+            return;
+        }
+        self.flush(now, out);
+        let event_id = EventId(self.new_uuid(now));
+        let mut ev = self.build_event(now, event_id, inc, kind);
+        ev.destinations = to;
+        ev.delayed = delayed;
+        if let Some(n) = repeat_number {
+            ev.repeat_number = n;
+        }
+        out.push(Effect::Notify(Box::new(ev)));
+    }
+
+    fn group_path(&self, mut group: Option<GroupId>) -> Vec<GroupRef> {
+        let mut v = Vec::new();
+        for _ in 0..=self.groups.len() {
+            let Some(g) = group.and_then(|g| self.groups.get(&g)) else {
+                break;
+            };
+            v.push(GroupRef {
+                id: g.id,
+                name: g.name.clone(),
+            });
+            group = match g.parent {
+                GroupParent::Group(p) => Some(p),
+                GroupParent::Probe(_) => None,
+            };
+        }
+        v.reverse();
+        v
+    }
+
+    fn sensor_ref(&self, s: &SensorRt) -> SensorRef {
+        SensorRef {
+            id: s.cfg.id,
+            name: s.cfg.name.clone(),
+            kind: s.cfg.kind.clone(),
+        }
+    }
+
+    fn device_ref(&self, id: DeviceId) -> DeviceRef {
+        DeviceRef {
+            id,
+            name: self
+                .devices
+                .get(&id)
+                .map(|d| d.cfg.name.clone())
+                .unwrap_or_default(),
+        }
+    }
+
+    fn build_event(
+        &self,
+        now: Timestamp,
+        event_id: EventId,
+        inc: &Incident,
+        kind: EventKind,
+    ) -> NotificationEvent {
+        let repeat_number = if kind == EventKind::Repeated {
+            inc.repeats_sent
+        } else {
+            0
+        };
+        let mut ev = NotificationEvent {
+            event_id,
+            kind,
+            simulated: inc.simulated,
+            at: now,
+            incident: inc.id,
+            severity: inc.severity,
+            opened_at: inc.opened_at,
+            repeat_number,
+            probe: ProbeRef {
+                id: ProbeId(Uuid::nil()),
+                name: String::new(),
+            },
+            device: None,
+            group_path: Vec::new(),
+            sensor: None,
+            status: None,
+            trigger: inc.trigger.clone(),
+            last_good: None,
+            dependency_path: Vec::new(),
+            suppressed: Vec::new(),
+            recent_changes: Vec::new(),
+            acknowledged: inc.acknowledged.clone(),
+            destinations: inc.destinations.clone(),
+            delayed: false,
+        };
+        let probe_id = match inc.subject {
+            IncidentSubject::Probe { probe } => probe,
+            IncidentSubject::Sensor { probe, .. } => probe,
+        };
+        ev.probe = ProbeRef {
+            id: probe_id,
+            name: self
+                .probes
+                .get(&probe_id)
+                .map(|p| p.cfg.name.clone())
+                .unwrap_or_default(),
+        };
+        let IncidentSubject::Sensor { sensor, device, .. } = inc.subject else {
+            return ev;
+        };
+        let Some(s) = self.sensors.get(&sensor) else {
+            return ev;
+        };
+        ev.device = Some(self.device_ref(device));
+        ev.group_path = self.group_path(self.devices.get(&device).and_then(|d| d.cfg.group));
+        ev.sensor = Some(self.sensor_ref(s));
+        ev.status = Some(self.status(s));
+        ev.last_good = s.st.last_good.as_ref().map(|g| LastGood {
+            sample: g.clone(),
+            age_secs: (now - g.finished).num_seconds(),
+        });
+
+        // Dependency chain, nearest first.
+        let mut seen = HashSet::new();
+        let mut queue: VecDeque<SensorId> = VecDeque::from([sensor]);
+        seen.insert(sensor);
+        while let Some(cur) = queue.pop_front() {
+            let Some(cs) = self.sensors.get(&cur) else {
+                continue;
+            };
+            for (d, k) in &cs.deps {
+                let Some(ds) = self.sensors.get(d) else {
+                    continue;
+                };
+                ev.dependency_path.push(DependencyLink {
+                    from: cur,
+                    sensor: self.sensor_ref(ds),
+                    device: self.device_ref(ds.cfg.device),
+                    kind: *k,
+                    status: self.status(ds),
+                });
+                if seen.insert(*d) {
+                    queue.push_back(*d);
+                }
+            }
+        }
+
+        // Checks suppressed under this one, transitively.
+        let mut seen = HashSet::from([sensor]);
+        let mut queue: VecDeque<SensorId> = VecDeque::from([sensor]);
+        while let Some(cur) = queue.pop_front() {
+            for d in self.dependents.get(&cur).into_iter().flatten() {
+                let Some(ds) = self.sensors.get(d) else {
+                    continue;
+                };
+                if ds.st.suppressed_by == Some(cur) && seen.insert(*d) {
+                    ev.suppressed.push(SuppressedCheck {
+                        sensor: self.sensor_ref(ds),
+                        device: self.device_ref(ds.cfg.device),
+                        by: cur,
+                        reason: self.suppression_reason(*d, cur),
+                    });
+                    queue.push_back(*d);
+                }
+            }
+        }
+        ev.recent_changes = self.recent_changes(device);
+        ev
+    }
+
+    // ----- control actions -------------------------------------------------------------
+
+    fn scan_now(
+        &mut self,
+        now: Timestamp,
+        id: SensorId,
+        by: Option<UserId>,
+        out: &mut Vec<Effect>,
+    ) {
+        let Some(s) = self.sensors.get(&id) else {
+            out.push(Effect::ControlRejected(Rejection::UnknownSensor));
+            return;
+        };
+        if let Some(r) = Self::halt_rejection(s) {
+            out.push(Effect::ControlRejected(r));
+            return;
+        }
+        if !self.probe_ok(s) {
+            out.push(Effect::ControlRejected(Rejection::ProbeNotReporting));
+            return;
+        }
+        let started = s.running.is_none() && s.queued.is_none();
+        out.push(self.timeline(now, id, TimelineKind::ScanNow { by, started }));
+        self.request_poll(now, id, PollReason::ScanNow, out);
+    }
+
+    fn acknowledge(
+        &mut self,
+        now: Timestamp,
+        target: AckTarget,
+        by: UserId,
+        note: Option<String>,
+        out: &mut Vec<Effect>,
+    ) {
+        let owner = match target {
+            AckTarget::Sensor(id) => match self.sensors.get(&id) {
+                None => {
+                    out.push(Effect::ControlRejected(Rejection::UnknownSensor));
+                    return;
+                }
+                Some(s) if s.st.incident.is_none() => {
+                    out.push(Effect::ControlRejected(Rejection::NoOpenIncident));
+                    return;
+                }
+                Some(_) => Owner::Sensor(id),
+            },
+            AckTarget::Incident(inc) => {
+                let probe = self
+                    .probes
+                    .values()
+                    .find(|p| p.incident.as_ref().is_some_and(|i| i.id == inc))
+                    .map(|p| Owner::Probe(p.cfg.id));
+                let sensor = || {
+                    self.sensor_order
+                        .iter()
+                        .find(|id| {
+                            self.sensors
+                                .get(id)
+                                .and_then(|s| s.st.incident.as_ref())
+                                .is_some_and(|i| i.id == inc)
+                        })
+                        .map(|id| Owner::Sensor(*id))
+                };
+                match probe.or_else(sensor) {
+                    Some(o) => o,
+                    None => {
+                        out.push(Effect::ControlRejected(Rejection::UnknownIncident));
+                        return;
+                    }
+                }
+            }
+        };
+        let ack = Acknowledgement {
+            by,
+            at: now,
+            note: note.clone(),
+        };
+        if let Owner::Sensor(id) = owner {
+            self.touch(id);
+        }
+        let inc = match owner {
+            Owner::Sensor(id) => self
+                .sensors
+                .get_mut(&id)
+                .and_then(|s| s.st.incident.as_mut()),
+            Owner::Probe(id) => self.probes.get_mut(&id).and_then(|p| p.incident.as_mut()),
+        };
+        let Some(inc) = inc else { return };
+        inc.acknowledged = Some(ack.clone());
+        inc.next_repeat = None;
+        let inc_id = inc.id;
+        let simulated = inc.simulated;
+        if let Owner::Sensor(id) = owner
+            && let Some(s) = self.sensors.get_mut(&id)
+        {
+            for sd in &mut s.st.scheduled {
+                sd.next_repeat = None;
+            }
+        }
+        out.push(Effect::IncidentAcknowledged {
+            incident: inc_id,
+            at: now,
+            acknowledgement: ack,
+        });
+        let (sensor, device, probe) = match owner {
+            Owner::Sensor(id) => {
+                let s = self.sensors.get(&id);
+                (Some(id), s.map(|s| s.cfg.device), s.map(|s| s.probe))
+            }
+            Owner::Probe(p) => (None, None, Some(p)),
+        };
+        out.push(Effect::Timeline(TimelineEntry {
+            at: now,
+            sensor,
+            device,
+            probe,
+            incident: Some(inc_id),
+            simulated,
+            kind: TimelineKind::Acknowledged { by, note },
+        }));
+    }
+
+    fn simulate(&mut self, now: Timestamp, id: SensorId, by: UserId, out: &mut Vec<Effect>) {
+        let Some(s) = self.sensors.get(&id) else {
+            out.push(Effect::ControlRejected(Rejection::UnknownSensor));
+            return;
+        };
+        let rejection = if let Some(r) = Self::halt_rejection(s) {
+            Some(r)
+        } else if !self.probe_ok(s) {
+            Some(Rejection::ProbeNotReporting)
+        } else if s.st.simulation.is_some() {
+            Some(Rejection::AlreadySimulated)
+        } else if s.st.incident.is_some() {
+            Some(Rejection::IncidentAlreadyOpen)
+        } else {
+            None
+        };
+        if let Some(r) = rejection {
+            out.push(Effect::ControlRejected(r));
+            return;
+        }
+        self.touch(id);
+        if let Some(s) = self.sensors.get_mut(&id) {
+            s.st.simulation = Some(SimulationState { by, since: now });
+        }
+        out.push(self.timeline(now, id, TimelineKind::SimulationStarted { by }));
+        self.open_sensor_incident(now, id, Severity::Down, true, out);
+    }
+
+    fn clear_simulation(
+        &mut self,
+        now: Timestamp,
+        id: SensorId,
+        by: UserId,
+        out: &mut Vec<Effect>,
+    ) {
+        let Some(s) = self.sensors.get(&id) else {
+            out.push(Effect::ControlRejected(Rejection::UnknownSensor));
+            return;
+        };
+        if s.st.simulation.is_none() {
+            out.push(Effect::ControlRejected(Rejection::NotSimulated));
+            return;
+        }
+        if s.st.incident.as_ref().is_some_and(|i| i.simulated) {
+            self.recover_sensor_incident(now, id, true, out);
+        }
+        out.push(self.timeline(now, id, TimelineKind::SimulationCleared { by }));
+        self.touch(id);
+        if let Some(s) = self.sensors.get_mut(&id) {
+            s.st.simulation = None;
+        }
+        self.flush(now, out);
+        self.request_poll(now, id, PollReason::SimulationCleared, out);
+    }
+
+    // ----- pause ---------------------------------------------------------------------------
+
+    fn sync_pause(&mut self, now: Timestamp, id: SensorId, out: &mut Vec<Effect>) {
+        let Some(s) = self.sensors.get(&id) else {
+            return;
+        };
+        let desired = s.cfg.pause.clone().filter(|p| pause_active(p, now));
+        let current = s.st.paused.clone();
+        match (current, desired) {
+            (None, None) => {}
+            (None, Some(p)) => self.start_pause(now, id, p, out),
+            (Some(cur), Some(p)) => {
+                if cur.until != p.until
+                    && let Some(u) = p.until
+                {
+                    self.push_wake(u, WakeKind::PauseExpiry(id));
+                }
+                if let Some(s) = self.sensors.get_mut(&id) {
+                    s.st.paused = Some(PauseState {
+                        until: p.until,
+                        by: p.by,
+                        reason: p.reason,
+                    });
+                }
+            }
+            (Some(cur), None) => {
+                let expired = cur.until.is_some_and(|u| u <= now);
+                self.end_pause(now, id, expired, out);
+            }
+        }
+    }
+
+    fn start_pause(&mut self, now: Timestamp, id: SensorId, p: Pause, out: &mut Vec<Effect>) {
+        let was_blocking = self.blocks(id);
+        self.cancel_poll(now, id, out);
+        self.touch(id);
+        if let Some(s) = self.sensors.get_mut(&id) {
+            s.st.paused = Some(PauseState {
+                until: p.until,
+                by: p.by,
+                reason: p.reason.clone(),
+            });
+            // Failures before the pause do not count towards anything after it.
+            s.st.fail_streak = 0;
+            s.st.streak_started = None;
+            s.st.warn_streak = 0;
+            s.st.awaiting = None;
+            s.st.suppressed_by = None;
+        }
+        if let Some(u) = p.until {
+            self.push_wake(u, WakeKind::PauseExpiry(id));
+        }
+        out.push(self.timeline(
+            now,
+            id,
+            TimelineKind::PauseStarted {
+                until: p.until,
+                by: p.by,
+                reason: p.reason,
+            },
+        ));
+        if was_blocking {
+            self.queue_dependents(id);
+        }
+    }
+
+    fn end_pause(&mut self, now: Timestamp, id: SensorId, expired: bool, out: &mut Vec<Effect>) {
+        self.touch(id);
+        let mut repeat = None;
+        if let Some(s) = self.sensors.get_mut(&id) {
+            s.st.paused = None;
+            if s.st.last_result.is_some() {
+                s.st.freshness = Freshness::Unknown;
+                s.st.unknown_reason = Some(UnknownReason::AwaitingPollAfterPause);
+            }
+            let repeat_ms = duration_ms(s.cfg.repeat_interval);
+            if let Some(inc) = s.st.incident.as_mut()
+                && inc.acknowledged.is_none()
+                && repeat_ms > 0
+            {
+                let at = add_ms(now, repeat_ms);
+                inc.next_repeat = Some(at);
+                repeat = Some((at, inc.id));
+            }
+        }
+        if let Some((at, inc)) = repeat {
+            self.push_wake(at, WakeKind::Repeat(Owner::Sensor(id), inc));
+        }
+        out.push(self.timeline(now, id, TimelineKind::PauseEnded { expired }));
+        if let Some(s) = self.sensors.get_mut(&id)
+            && s.cfg.push.is_some()
+        {
+            // Nothing is polled after a pause: the sender gets a full window to report.
+            s.push_anchor = now;
+            s.stale_check = None;
+        }
+        self.arm_stale(id);
+        self.request_poll(now, id, PollReason::PauseEnded, out);
+        self.release_scheduled(now, id, out);
+    }
+
+    /// Why a control that needs polling is refused while the sensor is halted.
+    fn halt_rejection(s: &SensorRt) -> Option<Rejection> {
+        if s.st.paused.is_some() {
+            Some(Rejection::Paused)
+        } else if s.st.outside_schedule.is_some() {
+            Some(Rejection::OutsideSchedule)
+        } else if s.st.maintenance.as_ref().is_some_and(|m| m.stop_polling) {
+            Some(Rejection::InMaintenance)
+        } else {
+            None
+        }
+    }
+
+    // ----- probes --------------------------------------------------------------------------
+
+    /// The sensors whose results come through this probe; push sensors report to the core.
+    fn probe_sensors(&self, probe: ProbeId) -> Vec<SensorId> {
+        self.sensor_order
+            .iter()
+            .copied()
+            .filter(|id| {
+                self.sensors
+                    .get(id)
+                    .is_some_and(|s| s.probe == probe && s.cfg.push.is_none())
+            })
+            .collect()
+    }
+
+    fn on_probe_disconnected(&mut self, now: Timestamp, probe: ProbeId, out: &mut Vec<Effect>) {
+        let Some(p) = self.probes.get_mut(&probe) else {
+            out.push(Effect::ControlRejected(Rejection::UnknownProbe));
+            return;
+        };
+        if !p.connected {
+            return;
+        }
+        p.connected = false;
+        for id in self.probe_sensors(probe) {
+            self.cancel_poll(now, id, out);
+            self.touch(id);
+            if let Some(s) = self.sensors.get_mut(&id) {
+                s.st.awaiting = None;
+                s.st.freshness = Freshness::Unknown;
+                s.st.unknown_reason = Some(UnknownReason::ProbeNotReporting { probe });
+            }
+        }
+        self.flush(now, out);
+        out.push(self.probe_timeline(now, probe, TimelineKind::ProbeDisconnected));
+        if let Some(m) = self.probe_quiet(probe) {
+            out.push(self.probe_timeline(
+                now,
+                probe,
+                TimelineKind::ProbeLossHeld {
+                    window: m.window,
+                    name: m.name,
+                    until: m.until,
+                },
+            ));
+            return;
+        }
+        self.open_probe_incident(now, probe, out);
+    }
+
+    /// One probe incident, notified to the probe's destinations whose schedule is open.
+    pub(super) fn open_probe_incident(
+        &mut self,
+        now: Timestamp,
+        probe: ProbeId,
+        out: &mut Vec<Effect>,
+    ) {
+        let uuid = self.new_uuid(now);
+        let Some(p) = self.probes.get(&probe) else {
+            return;
+        };
+        let destinations = dedup_destinations(p.cfg.notify.iter());
+        let (scheduled, waiting) =
+            self.plan_scheduled(now, IncidentId(uuid), &p.cfg.notify, &destinations);
+        let repeat_ms = duration_ms(p.cfg.repeat_interval);
+        let next_repeat = (repeat_ms > 0).then(|| add_ms(now, repeat_ms));
+        let inc = Incident {
+            id: IncidentId(uuid),
+            subject: IncidentSubject::Probe { probe },
+            severity: Severity::Down,
+            opened_at: now,
+            trigger: Trigger::ProbeNotReporting,
+            simulated: false,
+            destinations,
+            acknowledged: None,
+            repeats_sent: 0,
+            next_repeat,
+        };
+        if let Some(p) = self.probes.get_mut(&probe) {
+            p.incident = Some(inc.clone());
+            p.scheduled = scheduled;
+        }
+        if let Some(at) = next_repeat {
+            self.push_wake(at, WakeKind::Repeat(Owner::Probe(probe), inc.id));
+        }
+        out.push(Effect::IncidentOpened(inc.clone()));
+        for (sched, destinations) in waiting {
+            out.push(self.probe_timeline(
+                now,
+                probe,
+                TimelineKind::NotificationHeld {
+                    destinations,
+                    schedule: sched,
+                    name: self.schedule_name(sched),
+                },
+            ));
+        }
+        self.notify(now, &inc, EventKind::Opened, out);
+    }
+
+    pub(super) fn probe_timeline(
+        &self,
+        now: Timestamp,
+        probe: ProbeId,
+        kind: TimelineKind,
+    ) -> Effect {
+        Effect::Timeline(TimelineEntry {
+            at: now,
+            sensor: None,
+            device: None,
+            probe: Some(probe),
+            incident: self
+                .probes
+                .get(&probe)
+                .and_then(|p| p.incident.as_ref().map(|i| i.id)),
+            simulated: false,
+            kind,
+        })
+    }
+
+    fn on_probe_connected(&mut self, now: Timestamp, probe: ProbeId, out: &mut Vec<Effect>) {
+        let Some(p) = self.probes.get_mut(&probe) else {
+            out.push(Effect::ControlRejected(Rejection::UnknownProbe));
+            return;
+        };
+        if p.connected {
+            return;
+        }
+        p.connected = true;
+        let incident = p.incident.take();
+        if let Some(inc) = incident {
+            out.push(Effect::IncidentRecovered {
+                incident: inc.id,
+                at: now,
+                simulated: false,
+            });
+            // Back inside a window covering the probe: closed without a recovery notification.
+            match self.probe_quiet(probe) {
+                Some(m) => out.push(Effect::Timeline(TimelineEntry {
+                    at: now,
+                    sensor: None,
+                    device: None,
+                    probe: Some(probe),
+                    incident: Some(inc.id),
+                    simulated: false,
+                    kind: TimelineKind::RecoveredInMaintenance {
+                        window: m.window,
+                        name: m.name,
+                    },
+                })),
+                None => self.notify(now, &inc, EventKind::Recovered, out),
+            }
+        }
+        if let Some(p) = self.probes.get_mut(&probe) {
+            p.scheduled.clear();
+        }
+        out.push(Effect::Timeline(TimelineEntry {
+            at: now,
+            sensor: None,
+            device: None,
+            probe: Some(probe),
+            incident: None,
+            simulated: false,
+            kind: TimelineKind::ProbeConnected,
+        }));
+        for id in self.probe_sensors(probe) {
+            let was_blocking = self.blocks(id);
+            self.touch(id);
+            let mut wakes = Vec::new();
+            if let Some(s) = self.sensors.get_mut(&id) {
+                // State is reconciled from fresh scans; failures before the outage do not count.
+                s.st.fail_streak = 0;
+                s.st.streak_started = None;
+                s.st.warn_streak = 0;
+                s.st.suppressed_by = None;
+                s.st.awaiting = None;
+                if s.st.last_result.is_some() {
+                    s.st.unknown_reason = Some(UnknownReason::AwaitingPollAfterReconnect);
+                } else {
+                    s.st.unknown_reason = Some(UnknownReason::NeverSampled);
+                }
+                if !Self::halted(s) {
+                    wakes = Self::first_poll_plan(s, now);
+                }
+                if s.cfg.push.is_some() {
+                    s.push_anchor = now;
+                    s.stale_check = None;
+                }
+            }
+            for (at, k) in wakes {
+                self.push_wake(at, k);
+            }
+            self.arm_stale(id);
+            if was_blocking {
+                self.queue_dependents(id);
+            }
+        }
+        self.process_reeval(now, out);
+    }
+}

@@ -1,0 +1,15 @@
+id: device.reachability-only
+version: 1
+name: Reachability only
+description: >-
+  The address answers ping but nothing more is known about it: no SNMP, no SSH login, no
+  recognised service. Probeward can only tell whether it is up.
+role: primary
+priority: 0
+match:
+  all:
+    - icmp_reachable: true
+protocol_chain: [icmp]
+sensors:
+  - kind: ping
+    name: Ping

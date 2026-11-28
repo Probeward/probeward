@@ -1,0 +1,66 @@
+modules:
+    os:
+        version: EXAMPLE-ENV-MIB::envVersion.0
+    processors:
+        data:
+            -
+                oid: EXAMPLE-ENV-MIB::cpuLoad
+                num_oid: '.1.3.6.1.4.1.32473.2.5.1.2.{{ $index }}'
+                descr: 'CPU {{ $index }}'
+                precision: 10
+    mempools:
+        data:
+            -
+                percent_used: EXAMPLE-ENV-MIB::memPercent
+                descr: 'main memory'
+            -
+                used: EXAMPLE-ENV-MIB::memUsed
+                total: EXAMPLE-ENV-MIB::memTotal
+    sensors:
+        pre-cache:
+            data:
+                - { oid: EXAMPLE-ENV-MIB::envDescr }
+        temperature:
+            options:
+                divisor: 10
+            data:
+                -
+                    oid: EXAMPLE-ENV-MIB::envTable
+                    value: EXAMPLE-ENV-MIB::envTemp
+                    num_oid: '.1.3.6.1.4.1.32473.2.3.1.3.{{ $index }}'
+                    descr: '{{ $EXAMPLE-ENV-MIB::envDescr }} temperature'
+                    index: 'probe.{{ $index }}'
+                    high_limit: EXAMPLE-ENV-MIB::envHigh
+                    warn_limit: 40
+                    skip_values: -1
+                -
+                    oid: EXAMPLE-ENV-MIB::envAmbient
+                    num_oid: '.1.3.6.1.4.1.32473.2.4.{{ $index }}'
+                    descr: Ambient
+                    divisor: 1
+        state:
+            data:
+                -
+                    oid: EXAMPLE-ENV-MIB::envTable
+                    value: EXAMPLE-ENV-MIB::envStatus
+                    num_oid: '.1.3.6.1.4.1.32473.2.3.1.5.{{ $index }}'
+                    descr: '{{ $EXAMPLE-ENV-MIB::envDescr }} status'
+                    state_name: envStatus
+                    skip_values:
+                        - { oid: index, op: '=', value: 9 }
+                    states:
+                        - { value: 1, generic: 0, graph: 0, descr: normal }
+                        - { value: 2, generic: 1, graph: 0, descr: warning }
+                        - { value: 3, generic: 2, graph: 0, descr: critical }
+        airflow:
+            data:
+                -
+                    oid: EXAMPLE-ENV-MIB::envFlow
+                    num_oid: '.1.3.6.1.4.1.32473.2.9.{{ $index }}'
+                    descr: Air moved
+                    rrd_type: COUNTER
+        humidity:
+            data:
+                -
+                    oid: EXAMPLE-ENV-MIB::envMissing
+                    descr: Humidity
