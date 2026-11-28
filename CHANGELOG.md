@@ -11,6 +11,11 @@ Milestones M2 (first public release) and M3 (broader site support). The version 
 
 ### Added
 
+- Certificate expiry on the HTTP status and content sensors: over HTTPS they report `cert_days_remaining` and
+  `chain_days_remaining`, with the meaning and the limits of the TLS certificate sensor (warning below 21 days,
+  error below 7), read from the connection of the first request, also when `verify_tls` is off or a pin is
+  set. Over plain HTTP the channels are absent. `check_certificate: false` turns them off. See
+  [`docs/sensors/http-status.md`](docs/sensors/http-status.md#certificate-expiry).
 - Optional export of Probeward's own logs, metrics and traces to an OpenTelemetry collector over OTLP/HTTP
   (protobuf), for the core and for remote probes. Off unless `OTEL_EXPORTER_OTLP_ENDPOINT` is set: nothing is
   created and no connection is made otherwise. Standard `OTEL_*` variables, `PROBEWARD_OTEL_SIGNALS` to choose
@@ -67,6 +72,11 @@ Milestones M2 (first public release) and M3 (broader site support). The version 
   allowed ranges. Nor does the host name make a target the probe's own machine any more; only a loopback
   address or one of the machine's addresses does. See [`docs/setup/windows-wmi.md`](docs/setup/windows-wmi.md).
 
+- The web server template no longer proposes a separate TLS certificate sensor for port 443: its HTTPS check
+  reports the certificate itself, so one certificate does not page twice. Existing sensors are not changed, and
+  an existing HTTPS check now reports its certificate too; where a device already has a `tls_cert` sensor for
+  the same port, remove it or set `check_certificate: false` on the HTTPS check. `tls_cert` stays for TLS
+  services that are not HTTP. See [`docs/sensors/tls-cert.md`](docs/sensors/tls-cert.md#when-to-use-it).
 - The sensor catalogue lists 39 sensor kinds, up from 10.
 - Certificate pinning: a `tls_fingerprint` parameter on the HTTP status and content, REST JSON, Prometheus,
   Redfish and Proxmox sensors accepts exactly one certificate by its SHA-256 fingerprint, whatever its chain, dates or

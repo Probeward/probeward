@@ -220,11 +220,19 @@ async fn linux_with_net_snmp_gets_snmp_sensors_and_addons() {
         "snmp_memory",
         "snmp_interface",
         "http_status",
-        "tls_cert",
         "tcp_port",
     ] {
         assert!(k.contains(&needed), "{needed} missing from {k:?}");
     }
+    // Port 443 is open: the HTTPS check reports its certificate itself, so no separate
+    // certificate sensor pages a second time for it.
+    assert!(
+        p.sensors
+            .iter()
+            .any(|s| s.kind == "http_status" && s.params["scheme"] == "https"),
+        "{k:?}"
+    );
+    assert!(!k.contains(&"tls_cert"), "{k:?}");
     assert!(
         !k.contains(&"ssh_load") && !k.contains(&"ssh_disk"),
         "SNMP is in use, so no SSH sensors: {k:?}"

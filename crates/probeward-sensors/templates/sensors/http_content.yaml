@@ -1,14 +1,17 @@
 id: sensor.http_content
-version: 1
+version: 2
 kind: http_content
 name: HTTP(S) with content check
 description: >-
   Requests a page, follows redirects, and checks the status against the set you expect and the
   body against text or regular expressions it must or must not contain. Request headers can be
-  set; a token or password for the request comes from a secret credential.
+  set; a token or password for the request comes from a secret credential. Over HTTPS it also
+  reports how long the certificate the device answered with remains valid, read from the same
+  connection, also when the certificate is untrusted or pinned.
 failure: >-
   No response in time or the connection failed. An unexpected status, or a body that lacks
-  required text or holds forbidden text, makes the sensor Down.
+  required text or holds forbidden text, makes the sensor Down. An expired certificate fails
+  the handshake when it is verified; with verify_tls off or a pin it makes the sensor Down.
 suggested_interval_secs: 60
 channels:
   - key: status_code
@@ -28,3 +31,13 @@ channels:
     value_map:
       - { value: 1, label: Matches, health: up }
       - { value: 0, label: Does not match, health: down }
+  - key: cert_days_remaining
+    name: Days until the certificate expires
+    unit: days
+    limits: { warn_min: 21, error_min: 7 }
+    optional: true
+  - key: chain_days_remaining
+    name: Days until the earliest expiry in the chain
+    unit: days
+    limits: { warn_min: 21, error_min: 7 }
+    optional: true

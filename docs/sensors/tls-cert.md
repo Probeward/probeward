@@ -4,6 +4,18 @@ Completes a TLS handshake and reports the days until the server's certificate ex
 expiry among all certificates the server sent. The certificate is read even when it is untrusted: this
 sensor judges the dates, not the trust chain.
 
+## When to use it
+
+For a website, use [`http_status`](http-status.md) or [`http_content`](http-content.md) with `https`: they
+report the same two values (as `cert_days_remaining` and `chain_days_remaining`, with the same limits) from the
+connection of their own request, so one sensor watches the site and its certificate and one certificate does
+not page twice. The web server template no longer proposes a separate `tls_cert` for port 443.
+
+Use `tls_cert` for TLS services that are not HTTP, such as SMTPS (465), IMAPS (993), POP3S (995), LDAPS (636)
+or any other service that speaks TLS directly on its port; for a web interface you only want the certificate
+of (the Proxmox VE template uses it for port 8006); and where an HTTPS check would fail its handshake because
+the certificate is not trusted and you would rather neither pin it nor turn `verify_tls` off.
+
 ## Channels
 
 | Key | Name | Unit | Default limits |

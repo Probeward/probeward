@@ -1,8 +1,9 @@
 # HTTP(S) with content check (`http_content`)
 
 Requests a page, follows a bounded number of redirects, and checks the final status against the set you
-expect and the body against text or regular expressions it must or must not contain. It sits beside
-[`http_status`](http-status.md), which only looks at the status and is cheaper.
+expect and the body against text or regular expressions it must or must not contain. Over HTTPS it also
+reports how long the device's certificate remains valid. It sits beside [`http_status`](http-status.md),
+which only looks at the status and is cheaper.
 
 ## Channels
 
@@ -12,9 +13,13 @@ expect and the body against text or regular expressions it must or must not cont
 | `response_ms` | Response time | ms | warning above 2000, error above 10000 |
 | `body_bytes` | Body size | B | none |
 | `content_match` | Content check | none | Down when 0. Only reported when a content check is set. |
+| `cert_days_remaining` | Days until the certificate expires | days | warning below 21, error below 7; only over HTTPS |
+| `chain_days_remaining` | Days until the earliest expiry in the chain | days | warning below 21, error below 7; only over HTTPS |
 
 `response_ms` adds up the time of every request in a redirect chain. `body_bytes` is the size the server sent,
-even when only the first part was searched.
+even when only the first part was searched. The certificate channels work as for `http_status`; see
+[certificate expiry](http-status.md#certificate-expiry). They come from the first request, the one aimed at
+the device, and are absent over plain HTTP or with `check_certificate` off.
 
 ## Parameters
 
@@ -36,6 +41,7 @@ even when only the first part was searched.
 | `must_match` | none | The body must match this regular expression (Rust syntax; no look-around or back-references). |
 | `must_not_match` | none | The body must not match this regular expression. |
 | `max_body_bytes` | 1048576 | How much of the body is read and searched, 1 to 10485760. When the body is longer, the message says only the first part was searched. |
+| `check_certificate` | true | With `https`, also report `cert_days_remaining` and `chain_days_remaining`. Turn it off when a [`tls_cert`](tls-cert.md) sensor already watches the same certificate. Ignored with `http`. |
 
 Suggested interval: 60 seconds. Credential: a `secret`, only when `auth` is set.
 
@@ -60,9 +66,11 @@ trusts and that matches the device's host name.
 | `the body does not contain "..."`, `the body contains "...", which it must not`, `the body does not match /.../`, `the body matches /.../, which it must not` | Down. The content check failed. |
 | `cannot connect: ...` (kind `unreachable`), `no final response within N ms` (kind `timeout`), `TLS error: ...` (kind `protocol`) | As for [`http_status`](http-status.md#failures). |
 | `this sensor needs a secret credential ...` (kind `config`) | `auth` is set and no secret is assigned or inherited. |
+| `certificate for ... expired N days ago` and the other certificate messages | As for [`http_status`](http-status.md#failures): Down, with `verify_tls` off or a pin. |
 
 ## Verification
 
 Tested against real local HTTP and HTTPS servers (redirects, status, a slow server, a self-signed certificate,
-request headers, POST bodies, bearer authentication) and with scripted answers for the content rules, the body
-cap and the redirect rule for secrets.
+an expired one, a pinned one and a chain, request headers, POST bodies, bearer authentication) and with
+scripted answers for the content rules, the body cap, the redirect rule for secrets and which certificate a
+redirect reports.

@@ -147,6 +147,7 @@ async fn the_status_client_refuses_a_url_host_that_is_another_ip_address() {
             tls_fingerprint: None,
             timeout: Duration::from_millis(500),
             count_body: false,
+            read_certificates: false,
         };
         let err = SystemHttp.request(&req).await.expect_err(&url);
         assert_eq!(err.kind, FailureKind::Config, "{url}: {}", err.message);

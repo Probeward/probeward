@@ -36,6 +36,8 @@ pub struct WebRequest {
     /// Keep at most this many body bytes. The rest is read and counted, and `truncated` says
     /// there was more.
     pub max_body: usize,
+    /// Keep the certificates an HTTPS server presents, in [`WebResponse::peer_certificates`].
+    pub read_certificates: bool,
 }
 
 impl WebRequest {
@@ -50,6 +52,7 @@ impl WebRequest {
             tls_fingerprint: None,
             timeout,
             max_body,
+            read_certificates: false,
         }
     }
 }
@@ -70,6 +73,7 @@ impl std::fmt::Debug for WebRequest {
             .field("connect_addr", &self.connect_addr)
             .field("verify_tls", &self.verify_tls)
             .field("pinned", &self.tls_fingerprint.is_some())
+            .field("read_certificates", &self.read_certificates)
             .finish()
     }
 }
@@ -85,6 +89,9 @@ pub struct WebResponse {
     pub truncated: bool,
     /// From sending the request to the end of the body.
     pub elapsed: Duration,
+    /// The certificates the server presented on this connection, leaf first, DER encoded.
+    /// Empty unless [`WebRequest::read_certificates`] was set and the URL is HTTPS.
+    pub peer_certificates: Vec<Vec<u8>>,
 }
 
 impl WebResponse {
@@ -116,17 +123,20 @@ impl WebClient for SystemWeb {
         let _ = rustls::crypto::ring::default_provider().install_default();
         let url = reqwest::Url::parse(&req.url)
             .map_err(|e| ProtoError::config(format!("invalid URL {:?}: {e}", req.url)))?;
-        let mut builder = reqwest::Client::builder()
+        let builder = reqwest::Client::builder()
             .redirect(reqwest::redirect::Policy::none())
             .no_proxy()
             .timeout(req.timeout)
             .connect_timeout(req.timeout)
             .user_agent("Probeward")
             .danger_accept_invalid_certs(!req.verify_tls);
-        if let Some(pin) = &req.tls_fingerprint {
-            let config = super::pin::pinned_config(pin).map_err(ProtoError::internal)?;
-            builder = builder.use_preconfigured_tls(config);
-        }
+        let (mut builder, certificates) = super::http::with_tls(
+            builder,
+            &url,
+            req.verify_tls,
+            req.tls_fingerprint.as_deref(),
+            req.read_certificates,
+        )?;
         if let Some(addr) = req.connect_addr
             && let Some(name) = super::http::pinned_name(&url, addr)?
         {
@@ -209,6 +219,7 @@ impl WebClient for SystemWeb {
             body_len,
             truncated,
             elapsed: started.elapsed(),
+            peer_certificates: certificates.map(|c| c.take()).unwrap_or_default(),
         })
     }
 }

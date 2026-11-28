@@ -1,6 +1,6 @@
 use super::web_common::{
-    Header, Scheme, SecretUse, apply_tls, auth_header, header_pairs, request_for,
-    validate_fingerprint, validate_path, validate_plain_headers, validate_secret_use,
+    Header, Scheme, SecretUse, apply_tls, auth_header, certificate_check, header_pairs,
+    request_for, validate_fingerprint, validate_path, validate_plain_headers, validate_secret_use,
 };
 use crate::proto::web::WebMethod;
 use crate::registry::{CredentialRequirement, KindSpec, ParamError};
@@ -103,6 +103,12 @@ pub struct HttpContentParams {
     /// channel still reports the whole body.
     #[serde(default = "default_max_body")]
     pub max_body_bytes: u32,
+    /// With `https`, also report how many days the server's certificate, and the earliest
+    /// certificate in the chain it sent, remain valid (`cert_days_remaining`,
+    /// `chain_days_remaining`). They are read from the connection of the first request, the
+    /// one to the device, also when `verify_tls` is off or a pin is set. Ignored with `http`.
+    #[serde(default = "default_true")]
+    pub check_certificate: bool,
 }
 
 pub struct HttpContent;
@@ -303,6 +309,8 @@ impl HttpContentSensor {
             ContentMethod::Head => WebMethod::Head,
             ContentMethod::Post => WebMethod::Post,
         };
+        let read_certificates = p.check_certificate && p.scheme == Scheme::Https;
+        let mut certificate = None;
         loop {
             let remaining = deadline.saturating_duration_since(tokio::time::Instant::now());
             if remaining.is_zero() {
@@ -341,11 +349,20 @@ impl HttpContentSensor {
             if method == WebMethod::Post {
                 req.json_body = p.json_body.clone();
             }
+            // The first request is the one aimed at the device; a redirect may lead to another
+            // host, whose certificate is not this device's to report.
+            req.read_certificates = read_certificates && hops == 0;
             let resp = match ctx.clients.web.request(&req).await {
                 Ok(r) => r,
                 Err(e) => return PollOutput::from_error(e, previous),
             };
             total += resp.elapsed;
+            if req.read_certificates {
+                certificate = Some(certificate_check(
+                    &resp.peer_certificates,
+                    ctx.now.timestamp(),
+                ));
+            }
             let is_redirect = matches!(resp.status, 301 | 302 | 303 | 307 | 308);
             if is_redirect && hops < p.max_redirects {
                 let next = resp
@@ -425,15 +442,21 @@ impl HttpContentSensor {
                     if content_ok { 1.0 } else { 0.0 },
                 ));
             }
+            let mut fine = format!(
+                "HTTP {} in {:.0} ms, content as expected",
+                resp.status,
+                ms(total)
+            );
+            if let Some(c) = certificate.take() {
+                channels.extend(c.channels);
+                if c.verdict.is_some() {
+                    problems.push(c.message);
+                } else {
+                    fine = format!("{fine}; {}", c.message);
+                }
+            }
             let (verdict, message) = if problems.is_empty() {
-                (
-                    None,
-                    format!(
-                        "HTTP {} in {:.0} ms, content as expected",
-                        resp.status,
-                        ms(total)
-                    ),
-                )
+                (None, fine)
             } else {
                 (Some(Health::Down), problems.join("; "))
             };
