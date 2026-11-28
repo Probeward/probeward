@@ -9,17 +9,21 @@ What Probeward does over native WMI:
 
 - It only runs WQL `SELECT` queries in `root\cimv2`, and `Win32_PingStatus` for ping sensors on the probe's
   own machine. It never calls a method on the target or changes anything.
-- To another machine it authenticates with NTLM and asks for packet privacy, so every DCOM packet is signed
-  and encrypted. That is also above what the DCOM hardening in current Windows updates requires (packet
+- It connects to the device's address, never to its host name. A name would be resolved by Windows on the
+  probe (DNS, LLMNR, NetBIOS), and the login would go wherever the name points instead of to the address the
+  credential's allowed ranges were checked against. The host name plays no part in native WMI.
+- To another machine it authenticates with NTLM, since the target is addressed by IP, and asks for packet
+  privacy, so every DCOM packet is signed and encrypted. That is also above what the DCOM hardening in current Windows updates requires (packet
   integrity).
 - Every poll ends at the sensor's timeout even when the target hangs; see
   [timeouts](../probes-windows.md#native-wmi).
 
 ## The probe's own machine
 
-Nothing to set up. Point a device at `127.0.0.1`, `localhost` or the machine's own name. Local WMI does not
-take credentials: the queries run as the probe's service account (LocalSystem), which can read every class
-the sensors use, including the Security event log.
+Nothing to set up. Give the device the address `127.0.0.1` or one of the machine's own addresses; the
+device's host name does not make a target local. Local WMI does not take credentials: the queries run as the
+probe's service account (LocalSystem), which can read every class the sensors use, including the Security
+event log.
 
 ## Another machine
 
@@ -91,8 +95,8 @@ working.
 | `access denied (0x80070005) ...` (auth_failed) | Wrong user name or password, or the account is not in Distributed COM Users, or lacks Remote Enable on `root\cimv2`. |
 | `... insists on Kerberos ...` or `Basic is a WinRM login method ...` (config) | Set the credential's authentication to Negotiate or NTLM, or use WinRM for the device. |
 | `access denied (0x80041003) ...` (auth_failed) | The account reached WMI but lacks Enable Account or Remote Enable on the namespace. |
-| `the RPC server is unavailable (0x800706BA) ...` (unreachable) | TCP 135 or the dynamic port is blocked, the machine is off, or the name does not resolve. |
-| `user credentials cannot be used for local connections (0x80041064)` (config) | The device's address is the probe's own machine under a name the probe did not recognise as its own. Use `127.0.0.1` or the computer name. |
+| `the RPC server is unavailable (0x800706BA) ...` (unreachable) | TCP 135 or the dynamic port is blocked, the machine is off, or the device's address is not the machine's. |
+| `user credentials cannot be used for local connections (0x80041064)` (config) | The device's address reaches the probe's own machine but is not one of its interface addresses (a NAT or forwarded address, for example). Use `127.0.0.1`. |
 | `the WMI class does not exist (0x80041010) ...` (config) | The class is not on this Windows version. |
 | `native WMI on <target> did not answer within N ms` (timeout) | WMI or the network is slow or stuck. The call keeps its slot until Windows gives up on it. |
 | `native WMI is only available on a Windows probe ...` (config) | The device is under a Linux probe. Move it to a Windows probe or choose WinRM. |

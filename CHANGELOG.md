@@ -56,6 +56,11 @@ Milestones M2 (first public release) and M3 (broader site support). The version 
 
 ### Changed
 
+- Native WMI connects to the device's address and no longer to its host name, which Windows resolved on
+  its own, so a host name could send the credential's NTLM login to a machine outside the credential's
+  allowed ranges. Nor does the host name make a target the probe's own machine any more; only a loopback
+  address or one of the machine's addresses does. See [`docs/setup/windows-wmi.md`](docs/setup/windows-wmi.md).
+
 - The sensor catalogue lists 39 sensor kinds, up from 10.
 - Certificate pinning: a `tls_fingerprint` parameter on the HTTP status and content, REST JSON, Prometheus,
   Redfish and Proxmox sensors accepts exactly one certificate by its SHA-256 fingerprint, whatever its chain, dates or
