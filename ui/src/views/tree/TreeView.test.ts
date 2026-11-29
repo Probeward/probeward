@@ -89,6 +89,20 @@ describe('the tree page view switch', () => {
     expect(w.find('[data-testid="tree"]').exists()).toBe(true)
   })
 
+  it('leaves the status chips to the list, as the sunburst counts states in its legend', async () => {
+    const { w } = await open('/tree?view=sunburst')
+    expect(w.find('[data-testid="filter-down"]').exists()).toBe(false)
+    expect(w.find('[data-testid="filter-paused"]').exists()).toBe(false)
+    expect(w.find('[data-testid="tree-filter"]').exists()).toBe(true)
+    expect(w.find('[data-testid="problems-only"]').exists()).toBe(true)
+
+    await w.find('[data-testid="view-list"]').trigger('click')
+    await flushPromises()
+    expect(w.find('[data-testid="filter-down"]').exists()).toBe(true)
+    expect(w.find('[data-testid="filter-paused"]').exists()).toBe(true)
+    expect(w.find('[data-testid="problems-only"]').exists()).toBe(false)
+  })
+
   it('keeps the selection and opens the zoomed branch in the list', async () => {
     const { w, shared } = await open(`/tree?view=sunburst&zoom=${nodeKey('device', 'd2')}`)
     shared.select(nodeKey('sensor', 's3'))
