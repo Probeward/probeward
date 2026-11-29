@@ -67,6 +67,30 @@ test.describe('credentials are write-only', () => {
     await expect(page.getByRole('dialog')).toContainText('group Servers')
     await page.getByRole('dialog').getByRole('button', { name: 'Understood' }).click()
   })
+
+  test('a credential can be added from the node that needs it', async ({ page }) => {
+    await page.goto('/tree?view=list')
+    await page
+      .getByRole('treeitem', { name: 'Servers' })
+      .getByRole('link', { name: 'Servers' })
+      .click()
+    const ssh = page.getByTestId('setting-ssh_credential')
+    await ssh.getByTestId('override-ssh_credential').click()
+    await ssh.getByTestId('new-credential').click()
+    const dialog = page.getByRole('dialog')
+    await dialog.getByRole('textbox', { name: 'Name', exact: true }).fill('Linux hosts')
+    await dialog.getByLabel('User name').fill('monitor')
+    await dialog.getByLabel('Password').fill(SECRET)
+    await page.screenshot({ path: 'test-results/new-credential-dialog.png' })
+    await dialog.getByRole('button', { name: 'Add credential' }).click()
+    await expect(dialog).toHaveCount(0)
+    await expect(ssh.getByRole('combobox').locator('option:checked')).toHaveText(
+      'Linux hosts (ssh_password)',
+    )
+    await page.screenshot({ path: 'test-results/new-credential-chosen.png' })
+    await ssh.getByTestId('save-override').click()
+    await expect(ssh.getByTestId('effective-value')).toHaveText('Linux hosts')
+  })
 })
 
 test.describe('notification destinations', () => {

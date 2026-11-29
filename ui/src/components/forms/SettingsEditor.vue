@@ -2,7 +2,9 @@
 import { computed, ref } from 'vue'
 import { RouterLink } from 'vue-router'
 import { api } from '@/api/client'
+import CredentialDialog from '@/components/dialogs/CredentialDialog.vue'
 import {
+  type CredentialValue,
   type NodeKind,
   type NodeSettings,
   type NodeSettingsResult,
@@ -64,6 +66,8 @@ function editable(row: SettingRow): boolean {
 const editing = ref<SettingKey | null>(null)
 const text = ref<string | number>('')
 const credential = ref('')
+/** The kinds a new credential may have, while its dialog is open. */
+const adding = ref<CredentialValue['kind'][] | null>(null)
 const rules = ref<NotifyRule[]>([])
 const scheduleChoice = ref('')
 const localError = ref('')
@@ -164,6 +168,16 @@ function credentialOptions(row: SettingRow) {
   return catalog.credentials
     .filter((c) => kinds.includes(c.kind))
     .map((c) => ({ value: c.id, label: `${c.name} (${c.kind})` }))
+}
+
+function addCredential(row: SettingRow) {
+  adding.value = (row.def.credentialKinds ?? []) as CredentialValue['kind'][]
+}
+
+// Only chosen, not saved: putting it on the node stays a deliberate "Save here".
+function credentialAdded(id: string) {
+  credential.value = id
+  localError.value = ''
 }
 
 function toggleRule(destination: string, on: boolean) {
@@ -285,14 +299,21 @@ const pauseText = computed(() => {
                 />
                 <span v-if="row.def.type === 'seconds'" class="text-muted-foreground">seconds</span>
               </div>
-              <AppSelect
+              <div
                 v-else-if="row.def.type === 'credential'"
-                v-model="credential"
-                :options="credentialOptions(row)"
-                placeholder="Choose a credential"
-                :aria-label="row.def.label"
-                class="max-w-72"
-              />
+                class="flex flex-wrap items-center gap-2"
+              >
+                <AppSelect
+                  v-model="credential"
+                  :options="credentialOptions(row)"
+                  placeholder="Choose a credential"
+                  :aria-label="row.def.label"
+                  class="max-w-72"
+                />
+                <AppButton size="sm" data-testid="new-credential" @click="addCredential(row)"
+                  >New credential...</AppButton
+                >
+              </div>
               <AppSelect
                 v-else-if="row.def.type === 'schedule'"
                 v-model="scheduleChoice"
@@ -416,5 +437,11 @@ const pauseText = computed(() => {
         </div>
       </div>
     </dl>
+    <CredentialDialog
+      v-if="adding"
+      :kinds="adding"
+      @saved="(c) => credentialAdded(c.id)"
+      @close="adding = null"
+    />
   </section>
 </template>
