@@ -72,6 +72,8 @@ Milestones M2 (first public release) and M3 (broader site support). The version 
 
 ### Changed
 
+- The status filter buttons are no longer shown above the sunburst, whose legend already counts each state. The
+  list keeps them.
 - Native WMI connects to the device's address and no longer to its host name, which Windows resolved on
   its own, so a host name could send the credential's NTLM login to a machine outside the credential's
   allowed ranges. Nor does the host name make a target the probe's own machine any more; only a loopback

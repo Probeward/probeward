@@ -3,7 +3,9 @@
 The tree page opens on a sunburst: the whole tree as rings round a centre, coloured and patterned
 by state, so that the state of everything fits on one screen. In a 1366 by 768 window the circle fits
 below the page's banners, all three warning banners included, without scrolling. The list is the other
-view of the same page; both share the selection, the search and the status filters.
+view of the same page; both share the selection and the search. The status filters are buttons above the list.
+The sunburst has no such buttons, because its legend already counts each state; a filter chosen in the list still
+applies to it.
 
 ![The overview of the sample estate in the dark theme](../ui/e2e/screenshots/sunburst-dark.png)
 
@@ -258,7 +260,7 @@ at once.
 A focused arc has a visible ring when the keyboard is in use. The selected arc has an outline in
 the primary colour.
 
-Search and the status filters dim what does not match instead of removing it, so the shape of
+Search, and any status filter chosen in the list, dim what does not match instead of removing it, so the shape of
 the tree stays the same and the matches stand out.
 
 ## Live updates

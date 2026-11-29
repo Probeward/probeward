@@ -124,7 +124,13 @@ const switchClass = (on: boolean) =>
           data-testid="tree-filter"
         />
       </div>
-      <div class="flex flex-wrap items-center gap-1" role="group" aria-label="Filter by status">
+      <!-- The sunburst counts each state in its legend, so the chips would say it twice. -->
+      <div
+        v-if="shared.view === 'list'"
+        class="flex flex-wrap items-center gap-1"
+        role="group"
+        aria-label="Filter by status"
+      >
         <button
           v-for="l in LEVEL_ORDER"
           :key="l"
@@ -149,18 +155,18 @@ const switchClass = (on: boolean) =>
             tree.totals.paused
           }}</span>
         </button>
-        <button
-          v-if="shared.view === 'sunburst'"
-          class="border-input hover:bg-accent inline-flex h-7 items-center gap-1.5 rounded-md border px-2"
-          :class="shared.problemsOnly ? 'bg-accent border-primary' : ''"
-          :aria-pressed="shared.problemsOnly"
-          title="Shrink healthy branches so the problems get the room"
-          data-testid="problems-only"
-          @click="shared.problemsOnly = !shared.problemsOnly"
-        >
-          <TriangleAlert class="size-3.5" aria-hidden="true" /> Problems only
-        </button>
       </div>
+      <button
+        v-if="shared.view === 'sunburst'"
+        class="border-input hover:bg-accent inline-flex h-7 items-center gap-1.5 rounded-md border px-2"
+        :class="shared.problemsOnly ? 'bg-accent border-primary' : ''"
+        :aria-pressed="shared.problemsOnly"
+        title="Shrink healthy branches so the problems get the room"
+        data-testid="problems-only"
+        @click="shared.problemsOnly = !shared.problemsOnly"
+      >
+        <TriangleAlert class="size-3.5" aria-hidden="true" /> Problems only
+      </button>
       <AppButton v-if="filtering" size="sm" variant="ghost" @click="shared.clearFilters()"
         >Clear filters</AppButton
       >
