@@ -48,7 +48,7 @@ async function pointAt(page: Page, selector: string, click = false) {
   const [x, y] = (await page.locator(selector).first().getAttribute('data-point'))!
     .split(',')
     .map(Number)
-  if (click) await page.mouse.click(svg.x + x!, svg.y + y!)
+  if (click) await page.mouse.dblclick(svg.x + x!, svg.y + y!)
   else await page.mouse.move(svg.x + x!, svg.y + y!)
 }
 

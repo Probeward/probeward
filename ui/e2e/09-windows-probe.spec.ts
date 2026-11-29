@@ -45,7 +45,8 @@ test.describe('a Windows probe and native WMI', () => {
     await expect(page.getByRole('treeitem', { name: /win-01/ })).toBeVisible()
 
     await page.getByRole('button', { name: 'Actions for win-01' }).click()
-    await page.getByTestId('action-edit').click()
+    await page.getByTestId('action-open').click()
+    await page.getByTestId('edit-node').click()
     await expect(page.getByRole('dialog').getByLabel('Windows sensors connect by')).toHaveValue(
       'wmi',
     )

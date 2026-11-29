@@ -1,4 +1,4 @@
-import { mount } from '@vue/test-utils'
+import { flushPromises, mount } from '@vue/test-utils'
 import { describe, expect, it } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 import { createMemoryHistory, createRouter } from 'vue-router'
@@ -26,6 +26,48 @@ describe('TreeRow', () => {
     applyStatus(tree, 's1', status({ health: 'down' }))
     await w.setProps({ row: rowOf() })
     expect(w.text()).toContain('Down')
+  })
+
+  it('selects on a click; a double click opens a branch, or the page of a leaf', async () => {
+    setActivePinia(createPinia())
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: [
+        { path: '/sensors-page/:id', name: 'sensor', component: { template: '<div />' } },
+        { path: '/groups-page/:id', name: 'group', component: { template: '<div />' } },
+        { path: '/:p(.*)*', name: 'any', component: { template: '<div />' } },
+      ],
+    })
+    await router.push('/')
+    const tree = buildTree(sampleTree())
+    const rows = flatten(tree.roots, new Set(tree.byKey.keys()))
+    const mountRow = (key: string) =>
+      mount(TreeRow, {
+        props: {
+          row: rows.find((r) => r.key === key)!,
+          kinds: new Map(),
+          now: Date.now(),
+          focused: false,
+        },
+        global: { plugins: [router] },
+      })
+
+    const group = mountRow(nodeKey('group', 'g1'))
+    const row = group.get('[role="treeitem"]')
+    await group.get('a').trigger('click')
+    await flushPromises()
+    expect(group.emitted('focus')).toEqual([[nodeKey('group', 'g1')]])
+    expect(group.emitted('toggle')).toBeUndefined()
+    expect(router.currentRoute.value.path).toBe('/')
+    await row.trigger('dblclick')
+    expect(group.emitted('toggle')).toEqual([[nodeKey('group', 'g1')]])
+    // The chevron is clicked twice without counting as a double click on the row.
+    await group.get('[data-testid="expand"]').trigger('dblclick')
+    expect(group.emitted('toggle')).toHaveLength(1)
+
+    await mountRow(nodeKey('sensor', 's1')).get('[role="treeitem"]').trigger('dblclick')
+    await flushPromises()
+    expect(router.currentRoute.value.path).toBe('/sensors-page/s1')
   })
 
   it('shows a remote probe that is not reporting, and nothing on the local one', () => {

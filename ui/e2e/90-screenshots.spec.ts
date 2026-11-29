@@ -106,7 +106,7 @@ for (const theme of ['dark', 'light'] as const) {
 
       // Zoomed into the head office servers.
       await page.mouse.move(0, 0)
-      await page.mouse.click(...(await pointAt(/^Group Servers:/)))
+      await page.mouse.dblclick(...(await pointAt(/^Group Servers:/)))
       await expect(page.getByTestId('sunburst-crumbs')).toContainText('Servers')
       await expect(chart.getByRole('treeitem', { name: /^Device fs-01:/ })).toBeVisible()
       await page.mouse.move(0, 0)

@@ -13,7 +13,6 @@ export type ActionId =
   | 'clear_simulation'
   | 'pause'
   | 'resume'
-  | 'edit'
   | 'add_group'
   | 'add_device'
   | 'add_sensor'
@@ -54,7 +53,8 @@ export function actionsFor(
   here: readonly Action[],
   global: readonly Action[] = [],
 ): ActionItem[] {
-  const out: ActionItem[] = [{ id: 'open', label: 'Open', icon: 'ArrowRight' }]
+  // One way to the node's page, where it is also edited: no second entry for editing.
+  const out: ActionItem[] = [{ id: 'open', label: `Open ${subject.kind} page`, icon: 'ArrowRight' }]
   const control = here.includes('control')
   const configure = here.includes('configure')
   const { kind } = subject
@@ -84,8 +84,6 @@ export function actionsFor(
         ? { id: 'resume', label: 'Resume', icon: 'Play', separated: kind === 'sensor' }
         : { id: 'pause', label: 'Pause', icon: 'Pause', separated: kind === 'sensor' },
     )
-  if (configure && kind !== 'probe')
-    out.push({ id: 'edit', label: kind === 'sensor' ? 'Edit sensor' : 'Edit', icon: 'Pencil' })
   if (configure && (kind === 'group' || kind === 'device'))
     out.push({ id: 'move', label: 'Move', icon: 'Move' })
   // Files are configuration of the whole tree, which only administrators read and change.

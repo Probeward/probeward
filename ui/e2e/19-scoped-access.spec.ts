@@ -86,8 +86,8 @@ test.describe('roles on part of the tree', () => {
     await page.goto(`/devices/${deviceId}`)
     await page.getByRole('button', { name: `Actions for ${HOST}` }).click()
     await expect(page.getByTestId('action-add_sensor')).toBeVisible()
-    await expect(page.getByTestId('action-edit')).toBeVisible()
     await page.keyboard.press('Escape')
+    await expect(page.getByTestId('edit-node')).toBeVisible()
     // Operator is not admin: deciding who has access stays with the administrator.
     await expect(page.getByTestId('access-panel')).toHaveCount(0)
 

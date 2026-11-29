@@ -24,13 +24,16 @@ async function mountChart(data: TreeResponse = sampleTree()) {
   setActivePinia(createPinia())
   const router = createRouter({
     history: createMemoryHistory(),
-    routes: [{ path: '/:p(.*)*', name: 'any', component: { template: '<div />' } }],
+    routes: [
+      { path: '/sensors-page/:id', name: 'sensor', component: { template: '<div />' } },
+      { path: '/:p(.*)*', name: 'any', component: { template: '<div />' } },
+    ],
   })
   const tree = useTreeStore()
   tree.built = buildTree(data)
   const w = mount(SunburstChart, { global: { plugins: [router] }, attachTo: document.body })
   await flushPromises()
-  return { w, tree, shared: useTreeViewStore() }
+  return { w, tree, router, shared: useTreeViewStore() }
 }
 
 const arc = (w: VueWrapper, key: string) => w.find(`[data-arc="${key}"]`)
@@ -159,6 +162,33 @@ describe('the sunburst chart', () => {
     await press(w, 'Escape')
     expect(shared.zoomKey).toBe(null)
     expect(focused()).toBe('group:g1')
+  })
+
+  it('selects on a click and drills down on a double click', async () => {
+    const { w, router, shared } = await mountChart()
+    await arc(w, 'group:g1').trigger('click')
+    expect(shared.selectedKey).toBe('group:g1')
+    expect(shared.zoomKey).toBe(null)
+    await arc(w, 'group:g1').trigger('dblclick')
+    expect(shared.zoomKey).toBe('group:g1')
+    await flushPromises()
+    // A sensor has nothing below it: one click keeps the page, two open the sensor's.
+    await vi.waitFor(() => expect(arc(w, 'sensor:s1').exists()).toBe(true))
+    await arc(w, 'sensor:s1').trigger('click')
+    await flushPromises()
+    expect(shared.selectedKey).toBe('sensor:s1')
+    expect(router.currentRoute.value.path).toBe('/')
+    await arc(w, 'sensor:s1').trigger('dblclick')
+    await flushPromises()
+    expect(router.currentRoute.value.path).toBe('/sensors-page/s1')
+  })
+
+  it('selects with Space without zooming', async () => {
+    const { w, shared } = await mountChart()
+    ;(arc(w, 'group:g1').element as SVGElement).focus()
+    await press(w, ' ')
+    expect(shared.selectedKey).toBe('group:g1')
+    expect(shared.zoomKey).toBe(null)
   })
 
   it('dims what a search or a filter leaves out, and removes nothing', async () => {

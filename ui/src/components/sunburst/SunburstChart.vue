@@ -477,19 +477,31 @@ function zoomOut(viaKeyboard: boolean) {
   if (was && viaKeyboard) pendingFocus = was
 }
 
-/** Click and Enter: a branch zooms; a sensor or an empty node is selected (Enter opens it). */
-function activate(a: Arc, viaKeyboard: boolean) {
+/** Click and Space: selects. A fold stands for several nodes, so it lists them. */
+function pick(a: Arc) {
+  if (a.folded) return emit('fold', a)
+  emit('fold', null)
+  shared.select(a.node!.key)
+}
+
+/**
+ * Double click and Enter: drills down. A branch zooms; a sensor or an empty node, with nothing
+ * below it to draw, opens its page.
+ */
+function drill(a: Arc, viaKeyboard: boolean) {
   if (a.folded) {
     const parent = a.parentId ? layout.value?.byId.get(a.parentId) : undefined
-    if (parent?.node) zoomInto(parent, viaKeyboard)
-    else emit('fold', a)
+    if (parent?.node) {
+      emit('fold', null)
+      zoomInto(parent, viaKeyboard)
+    } else emit('fold', a)
     return
   }
   const n = a.node!
   emit('fold', null)
   if (n.kind !== 'sensor' && n.children.length > 0) return zoomInto(a, viaKeyboard)
   shared.select(n.key)
-  if (viaKeyboard) void router.push({ name: n.kind, params: { id: n.id } })
+  void router.push({ name: n.kind, params: { id: n.id } })
 }
 
 function moveTo(a: Arc | undefined) {
@@ -540,9 +552,12 @@ function onKeydown(e: KeyboardEvent) {
       moveTo(ring[ring.length - 1])
       break
     case 'Enter':
+      e.preventDefault()
+      drill(a, true)
+      break
     case ' ':
       e.preventDefault()
-      activate(a, true)
+      pick(a)
       break
     case 'ContextMenu':
       e.preventDefault()
@@ -565,7 +580,7 @@ function onArcFocus(a: Arc) {
 function onArcClick(a: Arc) {
   keyboard.value = false
   focusId.value = a.id
-  activate(a, false)
+  pick(a)
 }
 
 // The context menu: one menu for the whole chart, pointed at the arc it was opened on.
@@ -826,6 +841,7 @@ const treeLabel = computed(() =>
                 :aria-selected="a.node?.key === shared.selectedKey"
                 :tabindex="a.id === tabbableId ? 0 : -1"
                 @click="onArcClick(a)"
+                @dblclick="drill(a, false)"
                 @focus="onArcFocus(a)"
                 @pointermove="onArcPointer($event, a)"
                 @contextmenu="onArcContext($event, a)"
@@ -977,7 +993,7 @@ const treeLabel = computed(() =>
         <div class="font-label">Folded</div>
         <div class="font-semibold">{{ names.get(card.arc.id) }}</div>
         <div class="text-muted-foreground text-[0.85rem]">
-          Too many to draw one by one at this size. Click to zoom in or list them.
+          Too many to draw one by one at this size. Click to list them, double-click to zoom in.
         </div>
       </div>
     </div>
@@ -994,6 +1010,8 @@ const treeLabel = computed(() =>
 }
 .sb-arc {
   cursor: pointer;
+  /* A double tap drills down; it must not zoom the page. */
+  touch-action: manipulation;
 }
 /* The tween sets the opacity itself on every frame; a CSS transition restarted on hundreds of
  * arcs per frame costs more than the drawing does. The transition is for dimming only. */

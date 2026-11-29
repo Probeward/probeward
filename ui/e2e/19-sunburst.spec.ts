@@ -24,10 +24,11 @@ const arc = (page: Page, key: string) => chart(page).locator(`[data-arc="${key}"
  * Clicks an arc at a point inside it. The centre of an arc's bounding box can lie on another
  * arc, so the chart publishes a point within each one.
  */
-async function clickArc(page: Page, a: Locator, button: 'left' | 'right' = 'left') {
+async function clickArc(page: Page, a: Locator, how: 'left' | 'right' | 'double' = 'left') {
   const box = (await chart(page).boundingBox())!
   const [x, y] = (await a.getAttribute('data-point'))!.split(',').map(Number)
-  await page.mouse.click(box.x + x!, box.y + y!, { button })
+  if (how === 'double') await page.mouse.dblclick(box.x + x!, box.y + y!)
+  else await page.mouse.click(box.x + x!, box.y + y!, { button: how })
 }
 
 const focusedArc = (page: Page) =>
@@ -49,8 +50,15 @@ test('the sunburst is the default, and the list keeps the selection', async ({ p
   await expect(page.getByTestId('view-sunburst')).toHaveAttribute('aria-pressed', 'true')
   await expect(arc(page, groupKey)).toHaveAttribute('aria-label', /^Group Local services: /)
 
-  // A device zooms in; a sensor is selected and its facts show beside the chart.
+  // One click selects without zooming; a double click drills into the device.
+  const overview = (await chart(page).getAttribute('aria-label'))!
   await clickArc(page, arc(page, deviceKey))
+  await expect(arc(page, deviceKey)).toHaveAttribute('aria-selected', 'true')
+  await expect(page.getByTestId('open-selected')).toHaveText('Open device page')
+  await expect(chart(page)).toHaveAttribute('aria-label', overview)
+  // Long enough after the first click not to make a double click of the next pair.
+  await page.waitForTimeout(600)
+  await clickArc(page, arc(page, deviceKey), 'double')
   await expect(chart(page)).toHaveAttribute('aria-label', `Overview of device ${device.name}`)
   await clickArc(page, arc(page, sensorKey))
   await expect(page.getByTestId('selection')).toContainText(NAMES.http)
@@ -81,7 +89,7 @@ test('zoom in and out with the mouse and with the keyboard', async ({ page }) =>
   await expect(chart(page)).toHaveAttribute('aria-label', top)
   await expect(page.getByTestId('sunburst-crumbs')).toContainText('All probes')
 
-  await clickArc(page, arc(page, groupKey))
+  await clickArc(page, arc(page, groupKey), 'double')
   await expect(chart(page)).toHaveAttribute('aria-label', `Overview of group ${NAMES.group}`)
   await expect(page.getByTestId('sunburst-crumbs')).toContainText(NAMES.group)
   await expect(page).toHaveURL(new RegExp(`zoom=group(:|%3A)${groupKey.slice(6)}`))

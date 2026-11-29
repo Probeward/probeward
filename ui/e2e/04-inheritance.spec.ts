@@ -7,14 +7,15 @@ test.describe.configure({ mode: 'serial' })
 async function openNode(page: Page, kind: 'groups' | 'sensors', name: string) {
   await page.goto('/tree?view=list')
   if (kind === 'groups') {
-    await page.getByRole('treeitem', { name }).getByRole('link', { name }).click()
+    await page.getByRole('treeitem', { name }).click({ button: 'right' })
+    await page.getByTestId('context-open').click()
     await expect(page).toHaveURL(/\/groups\//)
   } else {
     await page
       .getByRole('button', { name: 'Expand web-01' })
       .click()
       .catch(() => undefined)
-    await page.getByRole('treeitem', { name }).getByRole('link', { name }).click()
+    await page.getByRole('treeitem', { name }).dblclick()
     await expect(page).toHaveURL(/\/sensors\//)
     await page.getByTestId('tab-settings').click()
   }

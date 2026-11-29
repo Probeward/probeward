@@ -54,7 +54,7 @@ showing its details and actions beside the chart, since the probe has no arc of 
 the centre stands for all of them and the first ring is the probes.
 
 At most five rings are drawn at a time. A branch that goes deeper has a short band just outside
-its last ring, and its name says "more levels below". Clicking the branch zooms in. The centre
+its last ring, and its name says "more levels below". Double-clicking the branch zooms in. The centre
 says what is in view (for example "All probes, 919 sensors") and gives the counts by state in
 words and symbols. Sensors suppressed by a dependency are counted apart from the problems, as
 "38 suppressed", so the centre shows the problems that need someone and, separately, how much a
@@ -80,8 +80,9 @@ Two rules bend that:
 - **Folding.** Siblings whose arc would be shorter than 6 pixels are folded into one arc per
   state, placed after the others and named, for example, "212 more devices in Servers, all up,
   2120 sensors; zoom in to see them one by one". A folded arc is sized by its sensors. Clicking
-  it zooms into the parent, where each one is wide enough to draw. At the top level, where there
-  is no parent to zoom into, the panel beside the chart lists the folded nodes instead.
+  it lists the folded nodes in the panel beside the chart; double-clicking it zooms into the
+  parent, where each one is wide enough to draw. At the top level there is no parent to zoom into,
+  and a double click lists them too.
 
 The thresholds are pixels, not counts, so a larger window or a zoom unfolds more. **Because of
 both rules, sizes are not exactly proportional.** Read the counts in the centre and in the legend
@@ -225,10 +226,10 @@ healthy or suppressed arcs is left blank, and its card says what is in it.
 | Do | Mouse | Keyboard |
 |---|---|---|
 | See a node's details | Point at it: a card shows the name, path, state, reason, last values, open incidents and the last change | Move focus to it: the same card, and the panel |
-| Zoom into a branch | Click it | Enter or Space |
+| Select a group, device or sensor | Click it: the panel shows its details and a link to its page | Move focus to it, or Space |
+| Drill down into a branch | Double-click it: the chart zooms in | Enter |
+| Open a sensor's page | Double-click it, or the link in the panel | Enter on the sensor |
 | Zoom out | Click the centre (one level), or any name in the path above the chart | Escape (one level) |
-| Select a sensor | Click it: the panel shows its details and a link to its page | Move focus to it |
-| Open a sensor's page | The link in the panel | Enter or Space on the sensor |
 | Move round a ring | | Left and Right arrows, wrapping round |
 | Move outwards or inwards | | Up arrow to the first child, Down arrow to the parent |
 | First or last on the ring | | Home, End |
@@ -242,9 +243,17 @@ a large picture.
 
 ![Zoomed into the head office servers, light theme](../ui/e2e/screenshots/sunburst-servers-light.png)
 
+A group or device with nothing below it has nothing to zoom into, so a double click opens its page.
+
+The list follows the same rule: a click selects a row, and a double click opens or closes a branch
+and opens the page of a sensor or of anything else with nothing below it. A control or middle click
+on a name opens its page in a new tab.
+
 The actions menu is the list's own menu, with the same permission checks, so acknowledging,
-pausing, scanning, editing and the rest work the same from either view. Zooming animates; with
-reduced motion set in the operating system, it changes at once.
+pausing, scanning and the rest work the same from either view. Its first entry, **Open … page**,
+is also the way to editing: a group's or device's page has an **Edit** button, and a sensor's page
+has its settings tab. Zooming animates; with reduced motion set in the operating system, it changes
+at once.
 
 A focused arc has a visible ring when the keyboard is in use. The selected arc has an outline in
 the primary colour.

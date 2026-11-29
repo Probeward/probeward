@@ -51,10 +51,8 @@ test.describe('credentials are write-only', () => {
     page,
   }) => {
     await page.goto('/tree?view=list')
-    await page
-      .getByRole('treeitem', { name: 'Servers' })
-      .getByRole('link', { name: 'Servers' })
-      .click()
+    await page.getByRole('treeitem', { name: 'Servers' }).click({ button: 'right' })
+    await page.getByTestId('context-open').click()
     const snmp = page.getByTestId('setting-snmp_credential')
     await snmp.getByTestId('override-snmp_credential').click()
     await snmp.getByRole('combobox').selectOption({ label: 'Read-only SNMP (snmp_v2c)' })
@@ -70,10 +68,8 @@ test.describe('credentials are write-only', () => {
 
   test('a credential can be added from the node that needs it', async ({ page }) => {
     await page.goto('/tree?view=list')
-    await page
-      .getByRole('treeitem', { name: 'Servers' })
-      .getByRole('link', { name: 'Servers' })
-      .click()
+    await page.getByRole('treeitem', { name: 'Servers' }).click({ button: 'right' })
+    await page.getByTestId('context-open').click()
     const ssh = page.getByTestId('setting-ssh_credential')
     await ssh.getByTestId('override-ssh_credential').click()
     await ssh.getByTestId('new-credential').click()
