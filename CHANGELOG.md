@@ -74,6 +74,7 @@ Milestones M2 (first public release) and M3 (broader site support). The version 
 
 - A new icon, an asymmetric green sunburst, replaces the amber rings as the favicon of the product and of
   the documentation site, and replaces the amber dot beside the name in the sidebar and on the sign-in pages.
+- A right click on the sunburst selects the piece as well as opening its menu.
 - The status filter buttons are no longer shown above the sunburst, whose legend already counts each state. The
   list keeps them.
 - Native WMI connects to the device's address and no longer to its host name, which Windows resolved on

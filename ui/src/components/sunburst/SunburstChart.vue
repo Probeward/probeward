@@ -601,7 +601,11 @@ const menuSubject = computed<ActionSubject>(() =>
     : { kind: 'group', paused: false, actions: [] },
 )
 
+/** A right click selects what it was made on, so the panel and the menu speak of the same node. */
 function onArcContext(e: MouseEvent, a: Arc) {
+  focusId.value = a.id
+  pick(a)
+  // A fold has no actions of its own: it is only listed.
   if (!a.node) {
     e.preventDefault()
     return
@@ -617,6 +621,8 @@ function onHubContext(e: MouseEvent) {
     e.preventDefault()
     return
   }
+  shared.select(zoomNode.value.key)
+  emit('fold', null)
   menuKey.value = zoomNode.value.key
   menuArc = null
   menuActed = false

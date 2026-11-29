@@ -235,7 +235,7 @@ healthy or suppressed arcs is left blank, and its card says what is in it.
 | Move round a ring | | Left and Right arrows, wrapping round |
 | Move outwards or inwards | | Up arrow to the first child, Down arrow to the parent |
 | First or last on the ring | | Home, End |
-| The node's actions | Right click | Menu key, or Shift+F10 |
+| Select a node and open its actions | Right click it, or the centre | Menu key, or Shift+F10 |
 
 With nothing selected, the panel beside the chart lists the sensors that **need attention** below
 the zoom: not healthy, not paused and not suppressed, worst first, the unacknowledged before the
