@@ -122,7 +122,7 @@ const DemoLabel =
       aria-label="Sidebar"
     >
       <div class="border-sidebar-border flex h-header items-center gap-2 border-b px-3.5">
-        <span class="bg-primary size-3 shrink-0 rounded-full" aria-hidden="true" />
+        <img src="/favicon.svg" alt="" class="size-5 shrink-0" />
         <span v-if="!layout.collapsed" class="font-semibold tracking-tight">Probeward</span>
       </div>
       <nav class="flex-1 space-y-0.5 p-2" aria-label="Main">
