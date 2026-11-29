@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { RouterLink } from 'vue-router'
+import { RouterLink, useRouter } from 'vue-router'
 import { ChevronDown, ChevronRight, Folder, Gauge, Radar, Server } from '@lucide/vue'
 import type { SensorKindInfo } from '@/api/types'
 import LevelBadge from '@/components/status/LevelBadge.vue'
@@ -23,6 +23,7 @@ const props = defineProps<{
   channelNames?: ChannelNameIndex
   now: number
   focused: boolean
+  selected?: boolean
   /** What a suppressed sensor is waiting on, by name. */
   suppressedBy?: string | null
   /** A maintenance window attached to this container node and in force now. */
@@ -35,6 +36,13 @@ const emit = defineEmits<{
 }>()
 
 const node = computed(() => props.row.node)
+const router = useRouter()
+
+/** Drills down: a branch opens or closes; anything with nothing below it opens its page. */
+function drill() {
+  if (props.row.hasChildren) emit('toggle', props.row.key)
+  else void router.push({ name: node.value.kind, params: { id: node.value.id } })
+}
 const status = computed(() => (node.value.kind === 'sensor' ? node.value.data.status : null))
 
 const subject = computed(() => subjectOf(node.value))
@@ -44,7 +52,6 @@ const connection = computed(() =>
   node.value.kind === 'probe' ? connectionView(node.value.data.connection) : null,
 )
 
-const routeName = computed(() => node.value.kind)
 const fresh = computed(() => freshnessView(status.value))
 const handling = computed(() => {
   if (node.value.kind === 'sensor') return handlingOf(status.value, node.value.effectivelyPaused)
@@ -100,13 +107,18 @@ const containerIcon = computed(() => {
       :aria-level="row.depth + 1"
       :aria-expanded="row.hasChildren ? row.expanded : undefined"
       :aria-label="node.name"
+      :aria-selected="selected"
       :tabindex="focused ? 0 : -1"
       :data-key="row.key"
       :data-testid="`row-${node.kind}`"
-      class="hover:bg-accent/60 focus-visible:bg-accent group flex h-[var(--row-height)] items-center gap-2 border-b border-transparent px-3 outline-offset-[-2px]"
-      :class="node.effectivelyPaused ? 'opacity-80' : ''"
+      class="focus-visible:bg-accent group flex h-[var(--row-height)] cursor-pointer items-center gap-2 border-b border-transparent px-3 outline-offset-[-2px] select-none"
+      :class="[
+        selected ? 'bg-accent' : 'hover:bg-accent/60',
+        { 'opacity-80': node.effectivelyPaused },
+      ]"
       @focus="emit('focus', row.key)"
-      @dblclick="row.hasChildren && emit('toggle', row.key)"
+      @click="emit('focus', row.key)"
+      @dblclick="drill"
     >
       <!-- Name -->
       <div
@@ -120,6 +132,7 @@ const containerIcon = computed(() => {
           tabindex="-1"
           data-testid="expand"
           @click.stop="emit('toggle', row.key)"
+          @dblclick.stop
         >
           <ChevronDown v-if="row.expanded" class="size-3.5" aria-hidden="true" />
           <ChevronRight v-else class="size-3.5" aria-hidden="true" />
@@ -130,14 +143,19 @@ const containerIcon = computed(() => {
           class="text-muted-foreground size-3.5 shrink-0"
           aria-hidden="true"
         />
-        <RouterLink
-          :to="{ name: routeName, params: { id: node.id } }"
-          class="truncate hover:underline"
-          :class="node.kind === 'sensor' ? '' : 'font-medium'"
-          tabindex="-1"
-          :title="node.name"
-        >
-          {{ node.name }}
+        <!-- A link, so that a modified or middle click still opens the page in a new tab; a
+             plain click selects the row like a click anywhere else on it. -->
+        <RouterLink v-slot="{ href }" :to="{ name: node.kind, params: { id: node.id } }" custom>
+          <a
+            :href="href"
+            class="truncate"
+            :class="node.kind === 'sensor' ? '' : 'font-medium'"
+            tabindex="-1"
+            :title="node.name"
+            @click.exact.prevent
+          >
+            {{ node.name }}
+          </a>
         </RouterLink>
         <LevelBadge
           v-if="connection"
@@ -237,7 +255,7 @@ const containerIcon = computed(() => {
         {{ polled ?? '' }}
       </div>
 
-      <div class="w-6 shrink-0">
+      <div class="w-6 shrink-0" @dblclick.stop>
         <NodeMenu
           mode="button"
           :subject="subject"

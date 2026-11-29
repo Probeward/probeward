@@ -169,20 +169,31 @@ describe('node actions', () => {
     expect(ids(null, { kind: 'group', paused: false })).toEqual(['open'])
   })
 
+  it('has one entry for the page, named after the node, and none for editing beside it', () => {
+    for (const kind of ['probe', 'group', 'device', 'sensor'] as const) {
+      const items = actionsFor({ kind, paused: false, actions: ['read', 'configure'] }, [
+        'read',
+        'configure',
+      ])
+      expect(items[0]).toMatchObject({ id: 'open', label: `Open ${kind} page` })
+      expect(items.filter((i) => /^(open|edit)/i.test(i.label))).toHaveLength(1)
+    }
+  })
+
   it('follows the actions the API gives on the node, not a role', () => {
     const only = (here: Parameters<typeof actionsFor>[1]) =>
       actionsFor({ kind: 'sensor', paused: false, actions: here }, here).map((a) => a.id)
     expect(only(['read', 'control'])).toEqual(
       expect.arrayContaining(['scan_now', 'simulate', 'pause']),
     )
-    expect(only(['read', 'control'])).not.toContain('edit')
-    expect(only(['read', 'configure'])).toEqual(expect.arrayContaining(['edit', 'delete']))
+    expect(only(['read', 'control'])).not.toContain('delete')
+    expect(only(['read', 'configure'])).toEqual(expect.arrayContaining(['delete']))
     expect(only(['read', 'configure'])).not.toContain('scan_now')
   })
 
   it('offers an operator the instant controls on a sensor', () => {
     const a = ids('operator', { kind: 'sensor', paused: false })
-    expect(a).toEqual(expect.arrayContaining(['scan_now', 'simulate', 'pause', 'edit', 'delete']))
+    expect(a).toEqual(expect.arrayContaining(['scan_now', 'simulate', 'pause', 'delete']))
     expect(a).not.toContain('acknowledge')
     expect(a).not.toContain('resume')
   })

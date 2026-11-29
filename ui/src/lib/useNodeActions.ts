@@ -142,11 +142,6 @@ export function useNodeActions() {
           await tree.fetch()
         }
         return
-      case 'edit':
-        if (t.kind === 'sensor')
-          await router.push({ name: 'sensor', params: { id: t.id }, hash: '#settings' })
-        else dialogs.open({ type: 'edit', target: t })
-        return
       case 'add_group':
         if (t.asParent) dialogs.open({ type: 'create_group', parent: t.asParent })
         return

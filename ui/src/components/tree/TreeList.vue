@@ -209,6 +209,7 @@ function windowOn(row: Row): { name: string; until: string } | null {
           :channel-names="catalog.channelNames"
           :now="now"
           :focused="r.key === tabbableKey"
+          :selected="r.key === shared.selectedKey"
           :suppressed-by="suppressedByName(r)"
           :maintenance="windowOn(r)"
           @toggle="tree.toggle"

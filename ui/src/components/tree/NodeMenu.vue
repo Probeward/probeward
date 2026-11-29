@@ -22,7 +22,6 @@ import {
   FolderPlus,
   Move,
   Pause,
-  Pencil,
   Play,
   Plus,
   RefreshCw,
@@ -40,6 +39,8 @@ const props = defineProps<{
   label: string
   /** `button` shows the ellipsis trigger; `context` wraps the default slot in a context menu. */
   mode: 'button' | 'context'
+  /** The menu is on the node's own page, which has nothing to open. */
+  onPage?: boolean
 }>()
 // `open` lets a caller put the focus back where it was when the menu closes.
 const emit = defineEmits<{ select: [action: ActionId]; open: [open: boolean] }>()
@@ -51,7 +52,6 @@ const ICONS = {
   FolderPlus,
   Move,
   Pause,
-  Pencil,
   Play,
   Plus,
   RefreshCw,
@@ -63,7 +63,9 @@ const ICONS = {
 
 const session = useSessionStore()
 const items = computed(() =>
-  actionsFor(props.subject, props.subject.actions, session.globalActions),
+  actionsFor(props.subject, props.subject.actions, session.globalActions).filter(
+    (it) => !(props.onPage && it.id === 'open'),
+  ),
 )
 const itemClass =
   'data-[highlighted]:bg-accent flex cursor-pointer items-center gap-2 rounded px-2 py-1.5 outline-none data-[disabled]:opacity-50'

@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { RouterLink } from 'vue-router'
-import { Ellipsis } from '@lucide/vue'
+import { Ellipsis, Pencil } from '@lucide/vue'
 import type { PathItem } from '@/api/types'
 import AppButton from '@/components/ui/AppButton.vue'
 import NodeMenu from '@/components/tree/NodeMenu.vue'
 import { actionsFor, type ActionId, type ActionSubject } from '@/lib/nodeActions'
 import { useNodeActions, type ActionTarget } from '@/lib/useNodeActions'
+import { useDialogsStore } from '@/stores/dialogs'
 import { useSessionStore } from '@/stores/session'
 
 const props = defineProps<{
@@ -19,9 +20,16 @@ const props = defineProps<{
 
 const session = useSessionStore()
 const actions = useNodeActions()
-// Opening is always offered; the menu is worth showing only when there is more.
+const dialogs = useDialogsStore()
+// Opening is always offered, and this page is already open: is there anything else?
 const canAct = computed(
   () => actionsFor(props.subject, props.subject.actions, session.globalActions).length > 1,
+)
+// A sensor is edited in its page's settings tab and a probe is not renamed here.
+const canEdit = computed(
+  () =>
+    (props.subject.kind === 'group' || props.subject.kind === 'device') &&
+    props.subject.actions.includes('configure'),
 )
 
 function run(a: ActionId) {
@@ -52,7 +60,15 @@ function run(a: ActionId) {
     </div>
     <div class="flex items-center gap-2">
       <slot name="actions" />
-      <NodeMenu v-if="canAct" mode="button" :subject="subject" :label="title" @select="run">
+      <AppButton
+        v-if="canEdit"
+        size="sm"
+        data-testid="edit-node"
+        @click="dialogs.open({ type: 'edit', target })"
+      >
+        <Pencil class="size-3.5" aria-hidden="true" /> Edit
+      </AppButton>
+      <NodeMenu v-if="canAct" mode="button" on-page :subject="subject" :label="title" @select="run">
         <Ellipsis />
       </NodeMenu>
       <AppButton v-else size="sm" disabled>Read-only</AppButton>

@@ -214,8 +214,7 @@ function onAction(action: ActionId) {
       </section>
       <template v-else>
         <p class="text-muted-foreground text-[0.9rem]">
-          Point at an arc for its details, click a branch to zoom in, or click a sensor to select
-          it.
+          Point at an arc for its details, click it to select it, or double-click it to drill down.
         </p>
         <section
           v-if="attention.total > 0"
@@ -282,7 +281,8 @@ function onAction(action: ActionId) {
           <li>A short band outside an arc means more levels lie below it.</li>
           <li>
             Keys: arrows left and right move around a ring, up moves outwards and down inwards,
-            Enter zooms in or opens, Escape zooms out, the menu key opens the actions.
+            Space selects, Enter zooms in or opens, Escape zooms out, the menu key opens the
+            actions.
           </li>
         </ul>
       </details>
