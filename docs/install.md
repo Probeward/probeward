@@ -90,7 +90,7 @@ Then turn on two-factor login in Account, and continue with [your first alert](f
 are worth making on the first day:
 
 - **A heartbeat** (Settings, Global): a URL Probeward fetches every interval while it can alert, so a service
-  outside notices when it stops. Until one is set, every page shows a warning. See
+  outside notices when it stops. Until one is set, every page shows a warning, which an administrator can hide. See
   [configuration](configuration.md#settings-in-the-database).
 - **A signing key on each webhook** (Settings, Notifications), so receivers can check that a request came from
   this instance. See [webhook](webhook.md#signature).

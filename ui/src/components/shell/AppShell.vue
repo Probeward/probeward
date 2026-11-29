@@ -20,6 +20,10 @@ import { useMaintenanceStore } from '@/stores/maintenance'
 import { useSystemStore } from '@/stores/system'
 import { useTreeStore } from '@/stores/tree'
 import { useSessionStore } from '@/stores/session'
+import { useToastStore } from '@/stores/toast'
+import { api } from '@/api/client'
+import AppButton from '@/components/ui/AppButton.vue'
+import { useSubmit } from '@/lib/useSubmit'
 import DialogHost from '@/components/dialogs/DialogHost.vue'
 import LiveIndicator from './LiveIndicator.vue'
 import ThemeToggle from './ThemeToggle.vue'
@@ -34,6 +38,7 @@ const catalog = useCatalogStore()
 const session = useSessionStore()
 const maintenance = useMaintenanceStore()
 const route = useRoute()
+const toast = useToastStore()
 
 onMounted(() => {
   tree.start()
@@ -77,7 +82,18 @@ watch(
 const isActive = (match: string[]) =>
   match.some((m) => route.path === m || route.path.startsWith(m + '/'))
 
-const heartbeatMissing = computed(() => system.status?.heartbeat_missing === true)
+const heartbeatWarning = computed(
+  () => system.status?.heartbeat_missing === true && !system.status.heartbeat_warning_dismissed,
+)
+const dismissal = useSubmit()
+async function dismissHeartbeatWarning() {
+  const r = await dismissal.run(() =>
+    api.patch('/api/v1/settings', { heartbeat_warning_dismissed: true }),
+  )
+  if (!r) return toast.fail(dismissal.error.value)
+  system.settings = r
+  await system.fetchStatus()
+}
 const runtimeDown = computed(
   () =>
     system.status !== null && (!system.status.runtime.attached || !system.status.runtime.healthy),
@@ -185,7 +201,7 @@ const DemoLabel =
       </header>
 
       <div
-        v-if="heartbeatMissing"
+        v-if="heartbeatWarning"
         class="bg-status-warning/15 text-foreground border-status-warning/40 flex items-center gap-2 border-b px-4 py-1.5"
         role="alert"
         data-testid="heartbeat-warning"
@@ -201,6 +217,16 @@ const DemoLabel =
             >Set one up</RouterLink
           >
         </span>
+        <AppButton
+          v-if="session.can('admin')"
+          size="sm"
+          variant="ghost"
+          class="ml-auto"
+          :loading="dismissal.busy.value"
+          data-testid="dismiss-heartbeat-warning"
+          @click="dismissHeartbeatWarning"
+          >Don't show again</AppButton
+        >
       </div>
       <div
         v-if="runtimeDown"

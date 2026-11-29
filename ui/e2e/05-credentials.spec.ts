@@ -67,6 +67,30 @@ test.describe('credentials are write-only', () => {
     await expect(page.getByRole('dialog')).toContainText('group Servers')
     await page.getByRole('dialog').getByRole('button', { name: 'Understood' }).click()
   })
+
+  test('a credential can be added from the node that needs it', async ({ page }) => {
+    await page.goto('/tree?view=list')
+    await page
+      .getByRole('treeitem', { name: 'Servers' })
+      .getByRole('link', { name: 'Servers' })
+      .click()
+    const ssh = page.getByTestId('setting-ssh_credential')
+    await ssh.getByTestId('override-ssh_credential').click()
+    await ssh.getByTestId('new-credential').click()
+    const dialog = page.getByRole('dialog')
+    await dialog.getByRole('textbox', { name: 'Name', exact: true }).fill('Linux hosts')
+    await dialog.getByLabel('User name').fill('monitor')
+    await dialog.getByLabel('Password').fill(SECRET)
+    await page.screenshot({ path: 'test-results/new-credential-dialog.png' })
+    await dialog.getByRole('button', { name: 'Add credential' }).click()
+    await expect(dialog).toHaveCount(0)
+    await expect(ssh.getByRole('combobox').locator('option:checked')).toHaveText(
+      'Linux hosts (ssh_password)',
+    )
+    await page.screenshot({ path: 'test-results/new-credential-chosen.png' })
+    await ssh.getByTestId('save-override').click()
+    await expect(ssh.getByTestId('effective-value')).toHaveText('Linux hosts')
+  })
 })
 
 test.describe('notification destinations', () => {
@@ -93,6 +117,17 @@ test.describe('notification destinations', () => {
     await expect(row.getByTestId('test-result')).toContainText('Failed.')
     // The browser logs the refused request itself; the page shows it properly.
     problems.list.length = 0
+  })
+
+  test('the shell warning can be hidden for good and brought back', async ({ page }) => {
+    await page.goto('/settings/global')
+    await page.getByTestId('dismiss-heartbeat-warning').click()
+    await expect(page.getByTestId('heartbeat-warning')).toHaveCount(0)
+    await page.reload()
+    await expect(page.getByTestId('restore-heartbeat-warning')).toBeVisible()
+    await expect(page.getByTestId('heartbeat-warning')).toHaveCount(0)
+    await page.getByTestId('restore-heartbeat-warning').click()
+    await expect(page.getByTestId('heartbeat-warning')).toBeVisible()
   })
 
   test('the heartbeat setting clears the shell warning', async ({ page }) => {

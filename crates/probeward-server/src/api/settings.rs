@@ -81,6 +81,8 @@ pub struct GlobalSettings {
     pub audit_retention_days: u32,
     /// `null` while no heartbeat is configured. The URL is masked for everyone (`scheme://host[:port]/…`).
     pub heartbeat: Option<HeartbeatDto>,
+    /// True when the warning about a missing heartbeat has been hidden for everyone.
+    pub heartbeat_warning_dismissed: bool,
     pub smtp: Option<SmtpDto>,
     /// Base URL used in links in notifications; `null` uses the server's configured URL.
     pub public_url: Option<String>,
@@ -105,6 +107,9 @@ pub struct SettingsUpdate {
     #[serde(default, deserialize_with = "crate::api::double_option")]
     #[schema(value_type = Option<HeartbeatDto>)]
     pub heartbeat: Option<Option<HeartbeatDto>>,
+    /// Hides or restores the warning about a missing heartbeat. Saving a heartbeat restores it.
+    #[serde(default)]
+    pub heartbeat_warning_dismissed: Option<bool>,
     #[serde(default, deserialize_with = "crate::api::double_option")]
     #[schema(value_type = Option<SmtpDto>)]
     pub smtp: Option<Option<SmtpDto>>,
@@ -150,6 +155,7 @@ async fn load(state: &AppState) -> ApiResult<GlobalSettings> {
         timeline_retention_days: s.timeline_retention_days().await?,
         audit_retention_days: s.audit_retention_days().await?,
         heartbeat,
+        heartbeat_warning_dismissed: s.heartbeat_warning_dismissed().await?,
         smtp,
         effective_public_url: public_url
             .clone()
@@ -318,7 +324,18 @@ pub async fn update(
     if let Some(d) = body.audit_retention_days {
         writes.push(set("audit_retention_days", d.into()));
     }
+    if let Some(dismissed) = body.heartbeat_warning_dismissed {
+        writes.push((
+            "heartbeat_warning_dismissed",
+            dismissed.then(|| true.into()),
+        ));
+    }
     if let Some(h) = heartbeat {
+        // A choice to go without a heartbeat ends when one is set up, so that losing it later
+        // is warned about again.
+        if h.is_some() {
+            writes.push(("heartbeat_warning_dismissed", None));
+        }
         writes.push((
             "heartbeat",
             h.map(|h| serde_json::to_value(h).unwrap_or_default()),

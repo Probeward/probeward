@@ -7,6 +7,7 @@ import { useCatalogStore } from '@/stores/catalog'
 import { useSessionStore } from '@/stores/session'
 import { useTreeStore } from '@/stores/tree'
 import { ROLE_ACTIONS } from '@/lib/access'
+import CredentialDialog from '@/components/dialogs/CredentialDialog.vue'
 import SettingsEditor from './SettingsEditor.vue'
 
 const group = { type: 'group' as const, id: 'g1' }
@@ -33,10 +34,15 @@ function effective(interval: {
   }
 }
 
-function mountEditor(opts: { role: 'viewer' | 'operator'; own?: object; eff: EffectiveSettings }) {
+function mountEditor(opts: {
+  role: 'viewer' | 'operator' | 'admin'
+  own?: object
+  eff: EffectiveSettings
+}) {
   setActivePinia(createPinia())
   const session = useSessionStore()
   session.state = 'authenticated'
+  session.globalActions = opts.role === 'admin' ? ['administer'] : []
   session.user = {
     id: 'u',
     username: 'op',
@@ -155,6 +161,29 @@ describe('SettingsEditor', () => {
     })
     const saved = w.emitted('saved')![0]![0] as { effective: EffectiveSettings }
     expect(saved.effective.interval_secs.value).toBe(120)
+  })
+
+  it('adds a credential of a fitting kind and chooses it without saving it', async () => {
+    const created = { id: 'c9', name: 'Linux hosts', kind: 'ssh_password' }
+    const fetch = vi.fn(async (_url: string, init?: RequestInit) =>
+      init?.method === 'POST'
+        ? new Response(JSON.stringify(created), { status: 201 })
+        : new Response(JSON.stringify([created]), { status: 200 }),
+    )
+    vi.stubGlobal('fetch', fetch)
+    const w = mountEditor({ role: 'admin', eff: effective({ source: dflt, value: 60 }) })
+    await w.get('[data-testid="override-ssh_credential"]').trigger('click')
+    await w.get('[data-testid="new-credential"]').trigger('click')
+    const dialog = w.getComponent(CredentialDialog)
+    expect(dialog.props('kinds')).toEqual(['ssh_password', 'ssh_key'])
+    dialog.vm.$emit('saved', created)
+    useCatalogStore().credentials = [created as never]
+    dialog.vm.$emit('close')
+    await flushPromises()
+    expect(w.findComponent(CredentialDialog).exists()).toBe(false)
+    const select = w.get('[data-testid="setting-ssh_credential"] select')
+    expect((select.element as HTMLSelectElement).value).toBe('c9')
+    expect(fetch).not.toHaveBeenCalled()
   })
 
   it('rejects a value out of range before sending anything', async () => {

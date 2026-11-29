@@ -105,6 +105,8 @@ pub struct SystemStatus {
     pub disk: Option<DiskStatus>,
     /// True while no heartbeat destination is configured.
     pub heartbeat_missing: bool,
+    /// True when an administrator has hidden the warning about a missing heartbeat.
+    pub heartbeat_warning_dismissed: bool,
     /// Live event stream connections.
     pub event_subscribers: usize,
     /// Changes that completed without writing an audit record since start (should be 0).
@@ -207,10 +209,14 @@ pub async fn status(State(state): State<AppState>) -> ApiResult<axum::Json<Syste
     } else {
         None
     };
-    let heartbeat_missing = if database_ok {
-        state.store.settings().heartbeat().await?.is_none()
+    let (heartbeat_missing, heartbeat_warning_dismissed) = if database_ok {
+        let settings = state.store.settings();
+        (
+            settings.heartbeat().await?.is_none(),
+            settings.heartbeat_warning_dismissed().await?,
+        )
     } else {
-        false
+        (false, false)
     };
     Ok(axum::Json(SystemStatus {
         version: env!("CARGO_PKG_VERSION").into(),
@@ -224,6 +230,7 @@ pub async fn status(State(state): State<AppState>) -> ApiResult<axum::Json<Syste
         open_incidents,
         disk,
         heartbeat_missing,
+        heartbeat_warning_dismissed,
         event_subscribers: state.events.subscriber_count(),
         audit_misses: state.audit_misses.load(Ordering::Relaxed),
         telemetry: crate::telemetry::status(),

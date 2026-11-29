@@ -105,6 +105,8 @@ const saveHeartbeat = () =>
     },
     hbUrl.value.trim() ? 'Heartbeat saved.' : 'Heartbeat removed.',
   )
+const restoreWarning = () =>
+  patch(heartbeat, { heartbeat_warning_dismissed: false }, 'Heartbeat warning restored.')
 const saveSmtp = () =>
   patch(
     smtp,
@@ -200,6 +202,20 @@ const publicUrlHint = computed(() => `In use now: ${system.settings?.effective_p
           >
         </div>
       </form>
+      <div
+        v-if="system.settings.heartbeat_warning_dismissed"
+        class="mt-3 flex flex-wrap items-center gap-2"
+      >
+        <span class="text-muted-foreground">The warning about a missing heartbeat is hidden.</span>
+        <AppButton
+          v-if="canEdit"
+          size="sm"
+          :loading="heartbeat.busy.value"
+          data-testid="restore-heartbeat-warning"
+          @click="restoreWarning"
+          >Show it again</AppButton
+        >
+      </div>
     </section>
 
     <section class="bg-card border-border rounded-lg border p-4">

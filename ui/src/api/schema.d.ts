@@ -2568,6 +2568,8 @@ export interface components {
             /** @description The URL actually used: `public_url`, or the server's configured URL. */
             effective_public_url: string;
             heartbeat?: components["schemas"]["HeartbeatDto"] | null;
+            /** @description True when the warning about a missing heartbeat has been hidden for everyone. */
+            heartbeat_warning_dismissed: boolean;
             /** @description Base URL used in links in notifications; `null` uses the server's configured URL. */
             public_url?: string | null;
             /** Format: int32 */
@@ -3685,6 +3687,8 @@ export interface components {
             /** Format: int32 */
             audit_retention_days?: number | null;
             heartbeat?: components["schemas"]["HeartbeatDto"] | null;
+            /** @description Hides or restores the warning about a missing heartbeat. Saving a heartbeat restores it. */
+            heartbeat_warning_dismissed?: boolean | null;
             public_url?: string | null;
             /** Format: int32 */
             raw_retention_days?: number | null;
@@ -3786,6 +3790,8 @@ export interface components {
             event_subscribers: number;
             /** @description True while no heartbeat destination is configured. */
             heartbeat_missing: boolean;
+            /** @description True when an administrator has hidden the warning about a missing heartbeat. */
+            heartbeat_warning_dismissed: boolean;
             /** Format: int64 */
             open_incidents: number;
             /** Format: int64 */

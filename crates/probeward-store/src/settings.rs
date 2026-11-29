@@ -13,6 +13,7 @@ pub const ROLLUP_1H_RETENTION_DAYS: &str = "rollup_1h_retention_days";
 pub const TIMELINE_RETENTION_DAYS: &str = "timeline_retention_days";
 pub const AUDIT_RETENTION_DAYS: &str = "audit_retention_days";
 pub const HEARTBEAT: &str = "heartbeat";
+pub const HEARTBEAT_WARNING_DISMISSED: &str = "heartbeat_warning_dismissed";
 pub const SMTP: &str = "smtp";
 pub const PUBLIC_URL: &str = "public_url";
 
@@ -176,6 +177,14 @@ impl<'a> Settings<'a> {
     /// `None` while no heartbeat destination is configured (the UI warns about that).
     pub async fn heartbeat(&self) -> Result<Option<HeartbeatSettings>> {
         self.get(HEARTBEAT).await
+    }
+
+    /// Whether an administrator has chosen to hide the "no heartbeat" warning.
+    pub async fn heartbeat_warning_dismissed(&self) -> Result<bool> {
+        Ok(self
+            .get(HEARTBEAT_WARNING_DISMISSED)
+            .await?
+            .unwrap_or(false))
     }
 
     pub async fn set_heartbeat(

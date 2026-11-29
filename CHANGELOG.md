@@ -11,6 +11,11 @@ Milestones M2 (first public release) and M3 (broader site support). The version 
 
 ### Added
 
+- **New credential** beside the credential picker in a node's settings, for administrators: add a credential of a
+  fitting kind without leaving the page, then save it on the node.
+- **Don't show again** on the warning that no heartbeat destination is set, for administrators. The choice is
+  stored on the server and applies to everyone; Settings, Global brings the warning back, and so does saving
+  a heartbeat and removing it later.
 - Certificate expiry on the HTTP status and content sensors: over HTTPS they report `cert_days_remaining` and
   `chain_days_remaining`, with the meaning and the limits of the TLS certificate sensor (warning below 21 days,
   error below 7), read from the connection of the first request, also when `verify_tls` is off or a pin is

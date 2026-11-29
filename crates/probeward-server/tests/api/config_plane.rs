@@ -893,6 +893,65 @@ async fn without_a_runtime_controls_answer_503() -> R {
 }
 
 #[tokio::test]
+async fn the_missing_heartbeat_warning_stays_hidden_until_a_heartbeat_is_set() -> R {
+    let app = App::new().await;
+    let mut c = app.admin().await;
+    let mut viewer = app.user(&mut c, "vic", "viewer").await;
+    let hide = json!({"heartbeat_warning_dismissed": true});
+    let r = expect!(viewer.get("/api/v1/system/status").await, StatusCode::OK);
+    assert_eq!(r.json["heartbeat_warning_dismissed"], false);
+    expect!(
+        viewer.patch("/api/v1/settings", hide.clone()).await,
+        StatusCode::FORBIDDEN
+    );
+
+    let r = expect!(
+        c.patch("/api/v1/settings", hide.clone()).await,
+        StatusCode::OK
+    );
+    assert_eq!(r.json["heartbeat_warning_dismissed"], true);
+    let r = expect!(viewer.get("/api/v1/system/status").await, StatusCode::OK);
+    assert_eq!(r.json["heartbeat_warning_dismissed"], true);
+    assert_eq!(r.json["heartbeat_missing"], true, "hidden, not configured");
+    // An unrelated change leaves the choice alone.
+    let r = expect!(
+        c.patch("/api/v1/settings", json!({"raw_retention_days": 14}))
+            .await,
+        StatusCode::OK
+    );
+    assert_eq!(r.json["heartbeat_warning_dismissed"], true);
+    let r = expect!(
+        c.patch(
+            "/api/v1/settings",
+            json!({"heartbeat_warning_dismissed": false})
+        )
+        .await,
+        StatusCode::OK
+    );
+    assert_eq!(r.json["heartbeat_warning_dismissed"], false);
+
+    expect!(c.patch("/api/v1/settings", hide).await, StatusCode::OK);
+    let r = expect!(
+        c.patch(
+            "/api/v1/settings",
+            json!({"heartbeat": {"url": "https://hb.example.org/ping/abc", "interval_secs": 60}})
+        )
+        .await,
+        StatusCode::OK
+    );
+    assert_eq!(r.json["heartbeat_warning_dismissed"], false);
+    expect!(
+        c.patch("/api/v1/settings", json!({"heartbeat": null}))
+            .await,
+        StatusCode::OK
+    );
+    let r = expect!(c.get("/api/v1/system/status").await, StatusCode::OK);
+    assert_eq!(r.json["heartbeat_missing"], true);
+    assert_eq!(r.json["heartbeat_warning_dismissed"], false);
+    Ok(())
+}
+
+#[tokio::test]
 async fn global_settings_round_trip_and_hide_the_heartbeat_path_from_viewers() -> R {
     let app = App::new().await;
     let mut c = app.admin().await;
