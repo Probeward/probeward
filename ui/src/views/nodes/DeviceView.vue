@@ -12,6 +12,7 @@ import SensorTable from '@/components/nodes/SensorTable.vue'
 import LevelBadge from '@/components/status/LevelBadge.vue'
 import NodeTimeline from '@/components/timeline/NodeTimeline.vue'
 import StateBlock from '@/components/ui/StateBlock.vue'
+import { discoveryOrigin } from '@/lib/discovery'
 import { useDetail } from '@/lib/useDetail'
 import { worstLevel } from '@/lib/status'
 import { nodeKey } from '@/lib/treeModel'
@@ -80,7 +81,12 @@ function saved(r: NodeSettingsResult) {
         kind-label="device"
         :title="data.device.name"
         :path="data.path"
-        :subject="{ kind: 'device', paused: Boolean(treeNode?.paused), actions: data.actions }"
+        :subject="{
+          kind: 'device',
+          paused: Boolean(treeNode?.paused),
+          actions: data.actions,
+          discoverable: discoveryOrigin(tree.built, id) !== null,
+        }"
         :target="target"
       />
       <div class="flex flex-wrap items-center gap-x-5 gap-y-1">

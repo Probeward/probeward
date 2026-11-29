@@ -86,6 +86,11 @@ devices and sensors. Open the results, review what each address answered and whi
 address that only answers ping is labelled "reachability only"), select the ones you want and **Apply**. A sensor that is listed but not selected (a stopped Proxmox guest, a template) is
 created only if you tick it in the address's details.
 
+To look at one device again, right-click it on the tree page and choose **Discover sensors**: the wizard opens
+with its address and group filled in. Applying adds the sensors the device lacks and leaves the others alone.
+The entry is there for devices with an IPv4 address under the local probe, for users who may configure both the
+device and its group.
+
 To monitor something that is always there, add the Probeward host itself, or any machine with an open SSH or web
 port. You can also add a sensor by hand: open the device, Actions, Add sensor.
 

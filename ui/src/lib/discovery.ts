@@ -140,3 +140,29 @@ export function previewFor(r: DiscoveryResult, tree: BuiltTree | null): Preview 
 
 export const JOB_ACTIVE = ['queued', 'running']
 export const isActive = (status: string) => JOB_ACTIVE.includes(status)
+
+const IPV4 = /^((25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(25[0-5]|2[0-4]\d|1?\d?\d)$/
+
+/** What the wizard is filled in with when discovery is started from a device. */
+export interface DiscoveryOrigin {
+  address: string
+  /** Empty for a device directly under the probe. */
+  groupId: string
+}
+
+/**
+ * Null when discovery cannot be run for the device: it scans IPv4 addresses only, runs from the
+ * core and so for the local probe's devices only, and applying needs the right to configure both
+ * the device and where new devices would go.
+ */
+export function discoveryOrigin(tree: BuiltTree | null, deviceId: string): DiscoveryOrigin | null {
+  const device = tree?.byKey.get(nodeKey('device', deviceId))
+  if (!tree || device?.kind !== 'device' || !IPV4.test(device.data.address)) return null
+  const parent = device.parentKey ? tree.byKey.get(device.parentKey) : undefined
+  if (!device.data.actions.includes('configure') || !parent?.data.actions.includes('configure'))
+    return null
+  for (let n = parent; n; n = n.parentKey ? tree.byKey.get(n.parentKey)! : undefined!) {
+    if (n.kind === 'probe' && !n.data.is_local) return null
+  }
+  return { address: device.data.address, groupId: parent.kind === 'group' ? parent.id : '' }
+}

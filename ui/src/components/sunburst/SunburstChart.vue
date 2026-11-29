@@ -596,7 +596,9 @@ let menuActed = false
 // Before any arc has been right-clicked the menu has no node; it offers nothing then, because
 // it is never opened without one.
 const menuSubject = computed<ActionSubject>(() =>
-  menuNode.value ? subjectOf(menuNode.value) : { kind: 'group', paused: false, actions: [] },
+  menuNode.value
+    ? subjectOf(menuNode.value, tree.built)
+    : { kind: 'group', paused: false, actions: [] },
 )
 
 function onArcContext(e: MouseEvent, a: Arc) {

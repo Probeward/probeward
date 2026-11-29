@@ -1,5 +1,6 @@
 import { useRouter } from 'vue-router'
 import { api } from '@/api/client'
+import { discoveryOrigin } from './discovery'
 import {
   describeDeletePreview,
   rememberVersion,
@@ -11,7 +12,7 @@ import { useConfirmStore } from '@/stores/confirm'
 import { useDialogsStore, type Target } from '@/stores/dialogs'
 import { useToastStore } from '@/stores/toast'
 import { useTreeStore } from '@/stores/tree'
-import type { NodeType, TreeNode } from './treeModel'
+import type { BuiltTree, NodeType, TreeNode } from './treeModel'
 
 export interface ActionTarget extends Target {
   /** Sensors only. */
@@ -21,7 +22,7 @@ export interface ActionTarget extends Target {
 }
 
 /** What the menus need to know about a tree node to list its actions. */
-export function subjectOf(n: TreeNode): ActionSubject {
+export function subjectOf(n: TreeNode, tree: BuiltTree | null): ActionSubject {
   return {
     kind: n.kind,
     paused: n.paused,
@@ -29,6 +30,7 @@ export function subjectOf(n: TreeNode): ActionSubject {
     sensorKind: n.kind === 'sensor' ? n.data.kind : undefined,
     simulated: n.kind === 'sensor' ? Boolean(n.data.status?.simulated) : false,
     hasOpenIncident: n.kind === 'sensor' ? Boolean(n.data.status?.open_incident_id) : false,
+    discoverable: n.kind === 'device' && discoveryOrigin(tree, n.id) !== null,
   }
 }
 
@@ -150,6 +152,9 @@ export function useNodeActions() {
         return
       case 'add_sensor':
         dialogs.open({ type: 'create_sensor', deviceId: t.id, deviceName: t.name })
+        return
+      case 'discover':
+        await router.push({ name: 'discovery', query: { device: t.id } })
         return
       case 'move':
         dialogs.open({ type: 'move', target: t })
