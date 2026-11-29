@@ -239,16 +239,19 @@ describe('stacked arcs', () => {
   }
 
   it('splits a container by state, sized by sensors, summing to its span', () => {
-    // Two devices so the group's segments come from its counts, not from one device's sensors.
-    const { l } = layout([
-      {
-        name: 'G',
-        children: [
-          { name: 'a', sensors: [...ups(40), down()] },
-          { name: 'b', sensors: [...ups(40), ...Array.from({ length: 19 }, warn)] },
-        ],
-      },
-    ])
+    // Two rings, so the devices are not drawn and the group's segments come from its counts.
+    const { l } = layout(
+      [
+        {
+          name: 'G',
+          children: [
+            { name: 'a', sensors: [...ups(40), down()] },
+            { name: 'b', sensors: [...ups(40), ...Array.from({ length: 19 }, warn)] },
+          ],
+        },
+      ],
+      { maxRings: 2 },
+    )
     const g = arcOf(l, 'group:G')
     expect(segs(g)).toEqual(['down', 'warning', 'up'])
     contiguous(g)
@@ -261,17 +264,63 @@ describe('stacked arcs', () => {
     expect(segs(arcOf(l, 'probe:p'))).toEqual(['down', 'warning', 'up'])
   })
 
-  it('always puts the worst state first, whatever the tree order', () => {
-    const a = layout([
-      { name: 'x', sensors: ups(5) },
-      { name: 'y', sensors: [warn(), fails(), down()] },
-    ]).l
-    const b = layout([
-      { name: 'y', sensors: [down(), fails(), warn()] },
-      { name: 'x', sensors: ups(5) },
-    ]).l
+  it('puts the worst state first when the children are not drawn, whatever the tree order', () => {
+    const a = layout(
+      [
+        { name: 'x', sensors: ups(5) },
+        { name: 'y', sensors: [warn(), fails(), down()] },
+      ],
+      { maxRings: 1 },
+    ).l
+    const b = layout(
+      [
+        { name: 'y', sensors: [down(), fails(), warn()] },
+        { name: 'x', sensors: ups(5) },
+      ],
+      { maxRings: 1 },
+    ).l
     for (const l of [a, b])
       expect(segs(arcOf(l, 'probe:p'))).toEqual(['down', 'failure', 'warning', 'up'])
+  })
+
+  it("lines a group's segments up with its children when they are drawn", () => {
+    // A healthy site before a broken one: the red belongs under the broken one, not at the start.
+    const { l } = layout([
+      {
+        name: 'Websites',
+        children: [
+          { name: 'fine', sensors: ups(1) },
+          { name: 'broken', sensors: [down()] },
+        ],
+      },
+      { name: 'Local', children: [{ name: 'srv', sensors: ups(6) }] },
+    ])
+    const g = arcOf(l, 'group:Websites')
+    expect(segs(g)).toEqual(['up', 'down'])
+    contiguous(g)
+    const at = (a: Arc, f: number) => a.a0 + f * span(a)
+    const broken = arcOf(l, 'device:broken')
+    expect(at(g, g.segments[1]!.f0)).toBeCloseTo(broken.a0, 10)
+    expect(at(g, g.segments[1]!.f1)).toBeCloseTo(broken.a1, 10)
+    // The probe ring follows the same way, through the group.
+    const p = arcOf(l, 'probe:p')
+    const down0 = p.segments.find((s) => s.state === 'down')!
+    expect(at(p, down0.f0)).toBeCloseTo(broken.a0, 10)
+    expect(at(p, down0.f1)).toBeCloseTo(broken.a1, 10)
+  })
+
+  it('counts a paused device above it under its last states', () => {
+    const { l } = layout([
+      {
+        name: 'G',
+        children: [
+          { name: 'on', sensors: ups(4) },
+          { name: 'off', paused: true, sensors: [down(), ...ups(3)] },
+        ],
+      },
+    ])
+    expect(arcOf(l, 'device:off').segments).toEqual([{ state: 'paused', f0: 0, f1: 1 }])
+    expect(segs(arcOf(l, 'group:G'))).toEqual(['up', 'down', 'up'])
   })
 
   it('keeps the worst state visible when the problems cannot all have their minimum', () => {
@@ -359,10 +408,13 @@ describe('suppressed sensors', () => {
   it('are quiet: drawn after the real problems and with no minimum of their own', () => {
     const { l } = layout(specs)
     const g = arcOf(l, 'group:Branch')
+    // The segments follow the devices: router, then the dead switch, then the pc behind it.
     expect(g.segments.map((s) => [s.state, Boolean(s.quiet)])).toEqual([
       ['down', false],
+      ['up', false],
       ['failure', true],
       ['up', false],
+      ['failure', true],
     ])
     expect(g.quiet).toBe(false)
     // The device behind the dead switch is all suppressed, so its arc is quiet too.

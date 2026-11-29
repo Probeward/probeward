@@ -388,6 +388,8 @@ interface Label {
   id: string
   fit: LabelFit
   path?: string
+  /** The id of the curved label's baseline, stable for its arc. */
+  pathId?: string
   x?: number
   y?: number
   rotate?: number
@@ -409,13 +411,20 @@ const labels = computed<Label[]>(() => {
     if (fit.mode === 'none') continue
     const on = labelGround(a, labelExtent(fit, a, measureText, FONT_PX))
     const label: Label = { id: a.id, fit, dim: !arcMatches(a), on }
-    if (fit.mode === 'curved') label.path = curvedBaseline(a)
-    else Object.assign(label, radialPlacement(a))
+    if (fit.mode === 'curved') {
+      label.path = curvedBaseline(a)
+      label.pathId = `sb-lp-${idSafe(a.id)}`
+    } else Object.assign(label, radialPlacement(a))
     out.push(label)
   }
   return out
 })
 watch(fontEpoch, () => widths.clear(), { flush: 'sync' })
+
+/** An arc id as an element id: anything but letters, digits and dashes is spelled out. */
+function idSafe(id: string): string {
+  return id.replace(/[^A-Za-z0-9-]/g, (c) => `_${c.codePointAt(0)!.toString(16)}_`)
+}
 const labelStyle = (l: Label) =>
   l.on === 'mixed' ? undefined : { '--sb-colour': STATE_PRESENT[l.on].colour }
 
@@ -699,8 +708,25 @@ const zoomParentName = computed(() => {
   return p?.name ?? 'the whole tree'
 })
 
+/**
+ * The centre zooms out when there is something above it. With a single probe there is not, and
+ * the probe has no arc of its own, so the centre selects it instead: otherwise nothing would.
+ */
+const hubAction = computed<'zoom-out' | 'select' | null>(() => {
+  if (shared.canZoomOut) return 'zoom-out'
+  return zoomNode.value ? 'select' : null
+})
+const hubLabel = computed(() => {
+  const z = zoomNode.value
+  if (hubAction.value === 'zoom-out') return `Zoom out to ${zoomParentName.value}`
+  if (hubAction.value === 'select' && z)
+    return `Select ${KIND_LABEL[z.kind].toLowerCase()} ${z.name}`
+  return undefined
+})
+
 function onHubClick() {
-  zoomOut(keyboard.value)
+  if (hubAction.value === 'zoom-out') zoomOut(keyboard.value)
+  else if (hubAction.value === 'select' && zoomNode.value) shared.select(zoomNode.value.key)
 }
 
 function arcClass(a: Arc) {
@@ -815,17 +841,21 @@ const treeLabel = computed(() =>
             />
           </g>
           <g v-if="!animating" aria-hidden="true" class="sb-labels pointer-events-none">
-            <template v-for="(l, i) in labels" :key="l.id">
+            <template v-for="l in labels" :key="l.id">
+              <!-- Browsers do not reliably lay a textPath out again when the path it follows
+                   changes, so a label whose baseline moves is drawn afresh, and its baseline's id
+                   belongs to its arc rather than to its place in the list. -->
               <template v-if="l.fit.mode === 'curved'">
-                <path :id="`sb-lp-${i}`" :d="l.path" fill="none" />
+                <path :id="l.pathId" :key="`p${l.path}`" :d="l.path" fill="none" />
                 <text
+                  :key="`t${l.path}`"
                   class="sb-label"
                   :class="l.dim ? 'sb-dim' : ''"
                   :data-on="l.on"
                   :style="labelStyle(l)"
                   dominant-baseline="central"
                 >
-                  <textPath :href="`#sb-lp-${i}`" startOffset="50%" text-anchor="middle">
+                  <textPath :href="`#${l.pathId}`" startOffset="50%" text-anchor="middle">
                     {{ l.fit.text }}
                   </textPath>
                 </text>
@@ -874,12 +904,19 @@ const treeLabel = computed(() =>
           @contextmenu="onHubContext"
         >
           <component
-            :is="shared.canZoomOut ? 'button' : 'div'"
+            :is="hubAction ? 'button' : 'div'"
             class="flex h-full w-full flex-col items-center justify-center gap-0.5 rounded-full px-2"
-            :class="shared.canZoomOut ? 'hover:bg-accent/60' : ''"
-            :aria-label="shared.canZoomOut ? `Zoom out to ${zoomParentName}` : undefined"
-            :title="shared.canZoomOut ? `Zoom out to ${zoomParentName} (Escape)` : undefined"
-            @click="shared.canZoomOut && onHubClick()"
+            :class="{
+              'hover:bg-accent/60': hubAction,
+              'bg-accent/60': hubAction === 'select' && zoomNode?.key === shared.selectedKey,
+            }"
+            :aria-label="hubLabel"
+            :aria-pressed="
+              hubAction === 'select' ? zoomNode?.key === shared.selectedKey : undefined
+            "
+            :title="hubAction === 'zoom-out' ? `${hubLabel} (Escape)` : hubLabel"
+            data-testid="hub-button"
+            @click="onHubClick()"
           >
             <span class="font-label">{{
               zoomNode ? KIND_LABEL[zoomNode.kind] : 'Everything'

@@ -15,9 +15,10 @@
  * - at most `maxRings` rings are drawn from the zoom root; an arc with more below says so.
  *
  * A container's arc is stacked: along its span, one segment per state, sized by the sensors
- * below in that state, worst first, so problems are always at the same (anticlockwise) end of an
- * arc. The worst state keeps a minimum length, like a problem arc. A device's sensors are drawn
- * in the same order, worst first, so its segments line up with the sensors outside it.
+ * below in that state. When its children are drawn, the segments are taken from them, so each
+ * one sits under the child it comes from; otherwise they come from the counts, worst first, and
+ * the worst state keeps a minimum length, like a problem arc. A device's sensors are drawn worst
+ * first, so a device's problems are at its anticlockwise end; groups keep their configured order.
  *
  * Sensors suppressed by a dependency are *quiet*: they are failing, but another failure
  * explains them. They keep their state and pattern, are drawn faint, come after the problems
@@ -259,7 +260,17 @@ export function segmentsOf(
   minAngle: number,
   problemsOnly = false,
 ): Segment[] {
-  const state = arcStateOf(n)
+  return stateSegments(n, arcStateOf(n), span, minAngle, problemsOnly)
+}
+
+/** `segmentsOf` with the container drawn as `state`; a paused container passes its level. */
+function stateSegments(
+  n: TreeNode,
+  state: ArcState,
+  span: number,
+  minAngle: number,
+  problemsOnly: boolean,
+): Segment[] {
   const whole = (): Segment[] => [
     isQuiet(n) ? { state, quiet: true, f0: 0, f1: 1 } : { state, f0: 0, f1: 1 },
   ]
@@ -294,22 +305,40 @@ export function segmentsOf(
 }
 
 /**
- * A device's segments taken from its sensors as drawn, so each one ends exactly where the
- * sensors in that state end. Null when some sensors are folded and the runs would not be whole.
+ * A container's segments taken from its children as drawn, so each segment sits under the child
+ * it comes from. A sensor counts under the level its parent counts it under (a paused sensor by
+ * its last state); a container or folded arc lends its own segments.
  */
-function segmentsFromSensors(parent: Arc, children: Arc[]): Segment[] | null {
+function segmentsFromChildren(
+  parent: Arc,
+  children: Arc[],
+  minAngle: number,
+  problemsOnly: boolean,
+): Segment[] | null {
   const span = parent.a1 - parent.a0
-  if (span <= 0 || children.length === 0 || children.some((c) => !c.node)) return null
+  if (span <= 0 || children.length === 0) return null
   const out: Segment[] = []
+  const push = (state: ArcState, quiet: boolean, f0: number, f1: number) => {
+    if (f1 <= f0) return
+    const last = out.at(-1)
+    if (last && last.state === state && Boolean(last.quiet) === quiet) last.f1 = f1
+    else out.push(quiet ? { state, quiet, f0, f1 } : { state, f0, f1 })
+  }
   for (const c of children) {
-    const st: ArcState = sortLevel(c.node!)
-    const quiet = isQuiet(c.node!)
     const f0 = (c.a0 - parent.a0) / span
     const f1 = (c.a1 - parent.a0) / span
-    const last = out.at(-1)
-    if (last && last.state === st && Boolean(last.quiet) === quiet) last.f1 = f1
-    else out.push(quiet ? { state: st, quiet, f0, f1 } : { state: st, f0, f1 })
+    const n = c.node
+    // A paused container counts above it under its sensors' last states, as in the roll-up.
+    const own =
+      n && n.kind !== 'sensor' && c.state === 'paused'
+        ? stateSegments(n, sortLevel(n), c.a1 - c.a0, minAngle, problemsOnly)
+        : c.segments
+    if (n?.kind === 'sensor') push(sortLevel(n), isQuiet(n), f0, f1)
+    else
+      for (const s of own)
+        push(s.state, Boolean(s.quiet), f0 + s.f0 * (f1 - f0), f0 + s.f1 * (f1 - f0))
   }
+  if (out.length === 0) return null
   out[0]!.f0 = 0
   out.at(-1)!.f1 = 1
   return out
@@ -448,8 +477,8 @@ export function layoutSunburst(
       placed.push(arc)
       if (open && n) {
         const inside = place(n.children, id, a, end, ring + 1)
-        if (n.kind === 'device' && arc.segments.length > 1) {
-          const lined = segmentsFromSensors(arc, inside)
+        if (arc.segments.length > 1) {
+          const lined = segmentsFromChildren(arc, inside, minAngle, problemsOnly)
           if (lined) arc.segments = lined
         }
       }

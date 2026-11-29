@@ -49,7 +49,8 @@ With a single probe, the probe ring would be one full circle that says nothing t
 not. The chart is then drawn round that probe: the centre names it and the first ring holds its
 groups. The path above the chart still starts at "All probes", and the zoom in the address stays
 empty, so a link keeps working when a second probe is added. There is nothing further out to zoom
-to, so the centre is not a button and Escape does nothing at that level. With two or more probes,
+to, so Escape does nothing at that level, and clicking the centre selects the probe instead,
+showing its details and actions beside the chart, since the probe has no arc of its own. With two or more probes,
 the centre stands for all of them and the first ring is the probes.
 
 At most five rings are drawn at a time. A branch that goes deeper has a short band just outside
@@ -97,30 +98,36 @@ suppressed by a dependency counts as healthy here: the failure that explains it 
 
 A probe, group or device arc is stacked: along its length it is split into one segment per state,
 sized by the number of sensors below it in that state. One failing sensor out of four is a quarter
-of each arc above it, not the whole arc. The segments always run in the same order, worst first:
-down, collection failure, warning, unknown, then down and collection failure suppressed by a
-dependency (drawn faint), then up. Clockwise is the direction the angles grow in, so
-problems are always at the anticlockwise end of an arc, and the eye finds them in the same place
-on every arc.
+of each arc above it, not the whole arc.
 
-- **Minimum for the worst.** Each problem segment is at least 9 pixels long, the same minimum as
-  a problem arc, so one down sensor among thousands still shows. When there is no room for every
+- **Segments sit under what they come from.** When an arc's children are drawn, its segments are
+  taken from the children as drawn, so a red stretch of a group is always right under the device
+  that is down, and the probe ring follows its groups the same way.
+- **Worst first otherwise.** When the children are not drawn (beyond the outermost ring, or
+  collapsed by "problems only"), the segments come from the counts, in the same order, worst
+  first: down, collection failure, warning, unknown, then down and collection failure suppressed
+  by a dependency (drawn faint), then up. Clockwise is the direction the angles grow in, so those
+  problems are at the anticlockwise end of the arc.
+- **Minimum for the worst.** On an arc whose segments come from its counts, each problem segment
+  is at least 9 pixels long, the same minimum as a problem arc, so one down sensor among
+  thousands still shows. A drawn child that is not healthy already has that minimum on its own
+  ring. When there is no room for every
   problem state to have it, only the worst state keeps a minimum, of up to half the arc. As with
   arc sizes, segment lengths are then not exactly proportional.
 - **Paused, maintenance, outside schedule and suppressed** follow the rule the legend states. A
   paused sensor counts under its last state, as in the roll-up and the counts; a container is one
-  paused segment only when every sensor below it is paused. Maintenance and outside schedule do
+  paused segment only when every sensor below it is paused, and a paused child counts on the arc
+  above it under its sensors' last states. Maintenance and outside schedule do
   not change a sensor's state, so they have no segment of their own; the legend lists them
   separately. Suppression does not change the state either, but a suppressed sensor's segment is
   kept apart from the others of its state and drawn faint (see below), and has no minimum. A container with no sensors is one "no sensors" segment.
 - **The segments are decoration.** The arc is still one item: one tab stop, one click target, one
   context menu, and its accessible name already carries the counts ("Group Servers: 2 down,
   1 warning, 40 up"). The segments are hidden from assistive technology.
-- **Sensors line up with their device.** A device's sensors are drawn worst first too (within one
-  state, in their usual order), so the device's segments end exactly where its sensors of that
-  state end. The device's segments are then taken from the sensor arcs themselves. A paused
-  sensor sorts by its last state, which is the state its device counts it under. When some of a
-  device's sensors are folded, the segments come from the counts instead and may not line up.
+- **A device's sensors are drawn worst first** (within one state, in their usual order), so a
+  device's problems are at its anticlockwise end and each state is one run. A paused sensor sorts
+  by its last state, which is the state its device counts it under. Folded arcs are one state
+  each, so they line up too.
 
 Sorting by state rather than by position was chosen because the point of the overview is to read
 the state at a glance: with sensors in their configured order, a device with one failing sensor in
@@ -128,7 +135,9 @@ the middle would show its failure segment at one end and the failing sensor some
 the eye would have to match them up. The list keeps the configured order. The cost is that a
 sensor that changes state moves along its device's ring; the move is animated and the arc pulses,
 so it can be followed. Groups and devices keep their configured order, so the overall shape of the
-picture does not change when states change.
+picture does not change when states change; the segments of the arcs that hold them follow that order
+rather than putting the worst first, because a red stretch on a group that is not under its red
+device sends the eye to the wrong place.
 
 ## Colour, patterns and words
 

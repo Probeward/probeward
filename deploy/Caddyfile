@@ -4,6 +4,12 @@
 #   - localhost or an IP address: Caddy issues a certificate from its own local authority;
 #   - any other name (an internal host name): set PROBEWARD_TLS=internal for the same.
 # PROBEWARD_TLS may also hold an email address for the certificate authority's notices.
+{
+	# Clients send no server name when they connect to an IP address, and inside the container Caddy
+	# sees only its own address, so it has to be told which certificate to answer with.
+	default_sni {$PROBEWARD_SITE_ADDRESS:localhost}
+}
+
 {$PROBEWARD_SITE_ADDRESS:localhost} {
 	{$PROBEWARD_TLS_DIRECTIVE:}
 
