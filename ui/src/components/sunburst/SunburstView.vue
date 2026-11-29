@@ -206,7 +206,7 @@ function onAction(action: ActionId) {
           </RouterLink>
           <NodeMenu
             mode="button"
-            :subject="subjectOf(selected)"
+            :subject="subjectOf(selected, tree.built)"
             :label="selected.name"
             @select="onAction"
           />

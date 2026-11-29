@@ -89,6 +89,18 @@ test.describe('building the tree through the UI', () => {
     await page.keyboard.press('Escape')
   })
 
+  test('discovery can be started from a device, with its address and group filled in', async ({
+    page,
+  }) => {
+    await page.getByRole('treeitem', { name: /web-01/ }).click({ button: 'right' })
+    await page.getByTestId('context-discover').click()
+    await expect(page).toHaveURL(/\/discovery\?device=/)
+    await expect(page.getByTestId('ranges')).toHaveValue('192.0.2.10')
+    await expect(page.getByLabel('Put new devices in').locator('option:checked')).toHaveText(
+      'Servers',
+    )
+  })
+
   test('pause with a reason, then resume', async ({ page }) => {
     await page.getByRole('button', { name: 'Actions for web-01' }).click()
     await page.getByTestId('action-pause').click()

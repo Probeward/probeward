@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
-import { RouterLink, useRouter } from 'vue-router'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { Check, Plus } from '@lucide/vue'
 import { api, ApiError } from '@/api/client'
 import type { DiscoveryJob } from '@/api/types'
@@ -13,7 +13,7 @@ import FormError from '@/components/ui/FormError.vue'
 import FormField from '@/components/ui/FormField.vue'
 import StateBlock from '@/components/ui/StateBlock.vue'
 import { formatDateTime } from '@/lib/format'
-import { isActive } from '@/lib/discovery'
+import { discoveryOrigin, isActive } from '@/lib/discovery'
 import { useSubmit } from '@/lib/useSubmit'
 import { useCatalogStore } from '@/stores/catalog'
 import { useLiveStore } from '@/stores/live'
@@ -25,6 +25,7 @@ import { useTreeStore } from '@/stores/tree'
 useCrumbs(() => [{ label: 'Discovery' }])
 
 const router = useRouter()
+const route = useRoute()
 const catalog = useCatalogStore()
 const tree = useTreeStore()
 const session = useSessionStore()
@@ -42,6 +43,23 @@ const credentialIds = ref<Set<string>>(new Set())
 const destinationId = ref('')
 const addCredential = ref(false)
 const addDestination = ref(false)
+
+// "Discover sensors" on a device comes here naming it. Filled in once, when the tree is there,
+// so that a later change pushed to the tree does not undo what has been typed since.
+let filled = false
+watch(
+  () => tree.built,
+  (built) => {
+    if (!built || filled) return
+    filled = true
+    const id = route.query.device
+    const from = typeof id === 'string' ? discoveryOrigin(built, id) : null
+    if (!from) return
+    ranges.value = from.address
+    groupId.value = from.groupId
+  },
+  { immediate: true },
+)
 
 const groups = computed(() => {
   const out: { value: string; label: string }[] = [

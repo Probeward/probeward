@@ -15,6 +15,7 @@ import { handlingOf, LEVEL_PRESENT, worstLevel, type HandlingKey } from '@/lib/s
 import type { Row } from '@/lib/treeModel'
 import { subjectOf, targetOf, type ActionTarget } from '@/lib/useNodeActions'
 import NodeMenu from './NodeMenu.vue'
+import { useTreeStore } from '@/stores/tree'
 
 const props = defineProps<{
   row: Row
@@ -45,7 +46,8 @@ function drill() {
 }
 const status = computed(() => (node.value.kind === 'sensor' ? node.value.data.status : null))
 
-const subject = computed(() => subjectOf(node.value))
+const tree = useTreeStore()
+const subject = computed(() => subjectOf(node.value, tree.built))
 const target = computed<ActionTarget>(() => targetOf(node.value))
 
 const connection = computed(() =>

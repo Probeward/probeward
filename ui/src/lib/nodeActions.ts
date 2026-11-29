@@ -16,6 +16,7 @@ export type ActionId =
   | 'add_group'
   | 'add_device'
   | 'add_sensor'
+  | 'discover'
   | 'move'
   | 'export'
   | 'import'
@@ -42,6 +43,8 @@ export interface ActionSubject {
   simulated?: boolean
   hasOpenIncident?: boolean
   isLocalProbe?: boolean
+  /** Devices only: discovery can be run for its address. */
+  discoverable?: boolean
 }
 
 /**
@@ -77,6 +80,7 @@ export function actionsFor(
   }
   if (configure && kind === 'device') {
     out.push({ id: 'add_sensor', label: 'Add sensor', icon: 'Plus', separated: true })
+    if (subject.discoverable) out.push({ id: 'discover', label: 'Discover sensors', icon: 'Radar' })
   }
   if (control)
     out.push(
