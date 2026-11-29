@@ -108,6 +108,12 @@ Milestones M2 (first public release) and M3 (broader site support). The version 
   outside their access without naming the device or listing its sensors. See
   [`docs/access-control.md`](docs/access-control.md).
 
+### Fixed
+
+- The reference installation can be opened by IP address: the TLS handshake failed because clients send no
+  server name for an address. On an existing installation, update the files and run
+  `docker compose up -d --force-recreate caddy`.
+
 ### Security
 
 - A device's host name could send an inherited credential somewhere its allowed address ranges never

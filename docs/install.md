@@ -116,6 +116,11 @@ the certificate is obtained.
 
 After editing `.env`, run `docker compose up -d`.
 
+To reach the instance by IP address, for example over a VPN, install with `./install.sh --domain 192.0.2.10`.
+The installer only applies `--domain` when it creates `.env`. On an existing installation set
+`PROBEWARD_SITE_ADDRESS=192.0.2.10` and `PROBEWARD_PUBLIC_URL=https://192.0.2.10` instead. Caddy answers on
+this one address, so open that and not another of the host's addresses or names.
+
 **Trusting Caddy's local authority.** Browsers warn about certificates from the local authority until its root
 is trusted. Copy the root out of Caddy and import it into your operating system or browser trust store:
 
@@ -228,6 +233,11 @@ not say `permission denied`. A device that does not answer ping at all is a diff
 other ports in `.env` (`PROBEWARD_HTTP_PORT`, `PROBEWARD_HTTPS_PORT`) and update `PROBEWARD_PUBLIC_URL` to include the
 HTTPS port, then `docker compose up -d`. Port 80 is only needed for the redirect and, with a public domain, for
 certificate validation. To keep the instance off the network entirely, set `PROBEWARD_BIND_ADDRESS=127.0.0.1`.
+
+**The browser cannot connect securely to an IP address** (`ERR_SSL_PROTOCOL_ERROR`, or `tlsv1 alert internal
+error` from `curl`). Check that `PROBEWARD_SITE_ADDRESS` is the address you open. If the installation is older
+than the `default_sni` line in `deploy/Caddyfile`, update the files and run
+`docker compose up -d --force-recreate caddy`: Compose does not notice a changed `Caddyfile` by itself.
 
 **A second instance on the same host.** Use a different directory, or set `COMPOSE_PROJECT_NAME` in `.env` to give it
 its own containers, network and volumes, and use different ports.
