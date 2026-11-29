@@ -1346,6 +1346,7 @@ export function demoAnswer(estate: DemoEstate, method: string, url: string): Dem
           database_ok: true,
           audit_misses: 0,
           heartbeat_missing: false,
+          heartbeat_warning_dismissed: false,
           event_subscribers: 1,
           open_incidents: estate.incidents.length,
           probes: probes.length,

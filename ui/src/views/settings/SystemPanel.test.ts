@@ -19,6 +19,7 @@ const status = (telemetry: Telemetry): SystemStatus => ({
   open_incidents: 0,
   disk: null,
   heartbeat_missing: false,
+  heartbeat_warning_dismissed: false,
   event_subscribers: 0,
   audit_misses: 0,
   telemetry,

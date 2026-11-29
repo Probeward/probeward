@@ -95,6 +95,17 @@ test.describe('notification destinations', () => {
     problems.list.length = 0
   })
 
+  test('the shell warning can be hidden for good and brought back', async ({ page }) => {
+    await page.goto('/settings/global')
+    await page.getByTestId('dismiss-heartbeat-warning').click()
+    await expect(page.getByTestId('heartbeat-warning')).toHaveCount(0)
+    await page.reload()
+    await expect(page.getByTestId('restore-heartbeat-warning')).toBeVisible()
+    await expect(page.getByTestId('heartbeat-warning')).toHaveCount(0)
+    await page.getByTestId('restore-heartbeat-warning').click()
+    await expect(page.getByTestId('heartbeat-warning')).toBeVisible()
+  })
+
   test('the heartbeat setting clears the shell warning', async ({ page }) => {
     await page.goto('/settings/global')
     await expect(page.getByTestId('heartbeat-warning')).toBeVisible()
