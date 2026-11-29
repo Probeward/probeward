@@ -5,7 +5,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { sampleTree, status, treeFrom, ups } from '@/lib/testData'
 import type { TreeResponse } from '@/api/types'
-import { buildTree } from '@/lib/treeModel'
+import { buildTree, nodeKey } from '@/lib/treeModel'
 import { useTreeStore } from '@/stores/tree'
 import { useTreeViewStore } from '@/stores/treeView'
 import SunburstChart from './SunburstChart.vue'
@@ -73,7 +73,7 @@ describe('the sunburst chart', () => {
     const g1 = arc(w, 'group:g1')
     expect(g1.attributes('fill')).toBe('transparent')
     expect(g1.attributes('role')).toBe('treeitem')
-    // The segments are drawn just before their arc, worst first, and are not items.
+    // The segments are drawn just before their arc, in its devices' order, and are not items.
     const all = w.findAll('[data-testid="arc-segment"]')
     expect(all.length).toBeGreaterThan(0)
     for (const s of all) {
@@ -87,9 +87,34 @@ describe('the sunburst chart', () => {
       states.unshift(el.getAttribute('data-state')!)
       el = el.previousElementSibling
     }
-    expect(states).toEqual(['down', 'warning', 'up'])
+    expect(states).toEqual(['warning', 'up', 'down'])
     // A sensor is never stacked.
     expect(arc(w, 'sensor:s4').attributes('fill')).toBe('url(#sb-fill-unknown)')
+  })
+
+  it('draws a curved label afresh along its arc when the arcs move without animation', async () => {
+    // With reduced motion the arcs jump, and the labels are not unmounted for an animation; a
+    // browser may keep laying out a reused textPath along the path it followed before.
+    vi.stubGlobal('matchMedia', (q: string) => ({ matches: q.includes('reduce'), media: q }))
+    const spec = (n: number) =>
+      treeFrom([
+        { name: 'Sites', children: [{ name: 'alpha.example', sensors: ups(1) }] },
+        { name: 'Home', children: [{ name: 'beta.example', sensors: ups(n) }] },
+      ])
+    const { w, tree } = await mountChart(spec(4))
+    const label = () =>
+      w.findAll('textPath').find((t) => t.text() === 'alpha.example')!.element.parentElement!
+    const before = label()
+    const id = 'sb-lp-device_3a_alpha_2e_example'
+    const oldPath = document.getElementById(id)!.getAttribute('d')
+    tree.built = buildTree(spec(1))
+    await flushPromises()
+    const after = label()
+    // Drawn afresh, following its arc's baseline by an id that belongs to the arc.
+    expect(after).not.toBe(before)
+    expect(after.querySelector('textPath')!.getAttribute('href')).toBe(`#${id}`)
+    expect(document.getElementById(id)!.getAttribute('d')).not.toBe(oldPath)
+    vi.unstubAllGlobals()
   })
 
   it('moves round a ring, out, in, and to the ends with the keys', async () => {
@@ -153,11 +178,18 @@ describe('the sunburst chart', () => {
   })
 
   it('shows the counts in the middle in words as well as colour', async () => {
-    const { w } = await mountChart()
+    const { w, shared } = await mountChart()
     const hub = w.find('[data-testid="sunburst-hub"]')
     expect(hub.text()).toContain('Local probe')
-    // Nothing above the only probe to zoom out to.
-    expect(hub.find('button').exists()).toBe(false)
+    // Nothing above the only probe to zoom out to: the centre selects the probe instead, as it
+    // has no arc of its own.
+    const button = hub.find('button')
+    expect(button.attributes('aria-label')).toBe('Select probe Local probe')
+    expect(button.attributes('aria-pressed')).toBe('false')
+    await button.trigger('click')
+    expect(shared.selectedKey).toBe(nodeKey('probe', 'p'))
+    expect(shared.rootKey).toBe(nodeKey('probe', 'p'))
+    expect(button.attributes('aria-pressed')).toBe('true')
     expect(hub.text()).toMatch(/4 sensors/)
     expect(hub.find('[data-testid="hub-counts"]').text()).toBe('1Down1Warning1Unknown1Up')
   })
