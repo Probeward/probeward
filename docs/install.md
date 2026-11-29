@@ -214,12 +214,16 @@ probeward` shows why. Common causes:
   file is created correctly.)
 - `configuration error: ...`: a variable in `.env` has an invalid value.
 
+**The container does not start: `failed to write sysctl net.ipv4.ping_group_range ... invalid argument`.** Docker
+is running in a user namespace (an unprivileged LXC container, for example) and the range in `deploy/compose.yml`
+names a group id that does not exist there. Set it to `"10001 10001"`, as current versions do, then run
+`./install.sh` again.
+
 **Ping sensors fail with `cannot open an ICMP socket`.** The sensors use unprivileged ICMP datagram sockets, which
 Linux allows only for group ids inside `net.ipv4.ping_group_range`. The Compose file sets
-`net.ipv4.ping_group_range: "0 2147483647"` on the `probeward` service. The kernel's own default is `1 0`, which
+`net.ipv4.ping_group_range: "10001 10001"`, the container's group id, on the `probeward` service. The kernel's own default is `1 0`, which
 allows nobody, and Docker versions differ in whether they override it, so the Compose file does not rely on
-that. (On a test host the container gave `ping: permission denied` for a non-root user with `1 0`, and
-answered with `0 2147483647`.) If you removed the line, or run Probeward outside Compose, set the sysctl on the host:
+that. If you removed the line, or run Probeward outside Compose, set the sysctl on the host:
 
 ```sh
 sudo sysctl -w net.ipv4.ping_group_range="0 2147483647"

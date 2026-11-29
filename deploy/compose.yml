@@ -54,8 +54,10 @@ services:
       - templates:/var/lib/probeward/templates
     sysctls:
       # Sensors use unprivileged ICMP datagram sockets, which the kernel allows only for group
-      # ids in this range. The image runs as gid 10001, so the range must cover it.
-      net.ipv4.ping_group_range: "0 2147483647"
+      # ids in this range. It names only the image's gid, 10001: a wider range is refused as an
+      # invalid argument inside a user namespace (unprivileged LXC, rootless Docker), where the
+      # higher ids do not exist, and the container then does not start.
+      net.ipv4.ping_group_range: "10001 10001"
     # No ports: only Caddy, on the Compose network, talks to it. The remote probe listener, off by
     # default, is published by compose.probes.yml (see .env.example).
 

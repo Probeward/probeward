@@ -113,6 +113,8 @@ Milestones M2 (first public release) and M3 (broader site support). The version 
 - The reference installation can be opened by IP address: the TLS handshake failed because clients send no
   server name for an address. On an existing installation, update the files and run
   `docker compose up -d --force-recreate caddy`.
+- The reference installation starts inside a user namespace (unprivileged LXC, rootless Docker): the ping group
+  range now names only the container's group id.
 
 ### Security
 
