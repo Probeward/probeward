@@ -183,6 +183,17 @@ describe('the sunburst chart', () => {
     expect(router.currentRoute.value.path).toBe('/sensors-page/s1')
   })
 
+  it('selects what a right click opens the menu on, the centre included', async () => {
+    const { w, shared } = await mountChart()
+    await arc(w, 'group:g1').trigger('contextmenu')
+    expect(shared.selectedKey).toBe('group:g1')
+    await arc(w, 'device:d3').trigger('contextmenu')
+    expect(shared.selectedKey).toBe('device:d3')
+    expect(shared.zoomKey).toBe(null)
+    await w.find('[data-testid="sunburst-hub"]').trigger('contextmenu')
+    expect(shared.selectedKey).toBe(nodeKey('probe', 'p'))
+  })
+
   it('selects with Space without zooming', async () => {
     const { w, shared } = await mountChart()
     ;(arc(w, 'group:g1').element as SVGElement).focus()
