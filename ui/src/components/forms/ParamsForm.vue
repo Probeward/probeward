@@ -77,6 +77,18 @@ function setBool(key: string, v: boolean) {
         :invalid="invalid"
         @update:model-value="setText(f.key, $event)"
       />
+      <textarea
+        v-else-if="f.kind === 'json'"
+        :id="id"
+        :value="String(values[f.key] ?? '')"
+        :aria-invalid="invalid || undefined"
+        :aria-describedby="describedby"
+        rows="8"
+        spellcheck="false"
+        placeholder="[ { ... } ]"
+        class="border-input bg-background placeholder:text-muted-foreground aria-invalid:border-destructive w-full min-w-0 rounded-md border px-2.5 py-1.5 font-mono text-[0.92rem] transition-colors"
+        @input="setText(f.key, ($event.target as HTMLTextAreaElement).value)"
+      />
       <AppInput
         v-else
         :id="id"

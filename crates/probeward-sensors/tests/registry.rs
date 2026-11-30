@@ -47,10 +47,12 @@ fn every_kind_with_its_credential_requirement() {
             "win_disk",
             "win_eventlog",
             "win_memory",
+            "win_perf",
             "win_service",
             "win_services",
             "win_update_age",
-            "win_uptime"
+            "win_uptime",
+            "win_wql"
         ]
     );
     for k in [
@@ -90,10 +92,12 @@ fn every_kind_with_its_credential_requirement() {
         "win_disk",
         "win_eventlog",
         "win_memory",
+        "win_perf",
         "win_service",
         "win_services",
         "win_update_age",
         "win_uptime",
+        "win_wql",
     ] {
         assert_eq!(r.required_credential(k), Some(Cred::Windows), "{k}");
     }
@@ -147,6 +151,14 @@ fn defaults_apply_when_parameters_are_omitted() {
         ("win_eventlog", json!({})),
         ("win_uptime", json!({})),
         ("win_update_age", json!({})),
+        (
+            "win_perf",
+            json!({"class": "Win32_PerfFormattedData_PerfOS_Memory", "counters": [{"key": "a", "property": "AvailableMBytes"}]}),
+        ),
+        (
+            "win_wql",
+            json!({"query": "SELECT Size FROM Win32_LogicalDisk", "channels": [{"key": "s", "property": "Size"}]}),
+        ),
     ] {
         r.validate(kind, &params)
             .unwrap_or_else(|e| panic!("{kind}: {e}"));
@@ -211,6 +223,26 @@ fn rejections_name_the_offending_field() {
         ("win_eventlog", json!({"log": " "}), "log"),
         ("win_eventlog", json!({"levels": ["fatal"]}), "levels[0]"),
         ("win_eventlog", json!({"source": ""}), "source"),
+        (
+            "win_perf",
+            json!({"class": "Win32_Process", "counters": [{"key": "a", "property": "B"}]}),
+            "class",
+        ),
+        (
+            "win_perf",
+            json!({"class": "Win32_PerfRawData_X"}),
+            "counters",
+        ),
+        (
+            "win_wql",
+            json!({"query": "DELETE FROM Win32_Share", "channels": [{"key": "a", "property": "B"}]}),
+            "query",
+        ),
+        (
+            "win_wql",
+            json!({"query": "SELECT B FROM Win32_Share"}),
+            "channels",
+        ),
     ];
     for (kind, params, field) in cases {
         let err = r

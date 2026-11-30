@@ -2,6 +2,8 @@
  * Turns the JSON Schema a sensor kind publishes for its parameters into form fields, and
  * form values back into a parameter object. Only the subset the kinds use is supported:
  * integer, number, string (with enum or uuid format), boolean and arrays of integers or strings.
+ * A list of objects (the counters of a performance sensor, the channels of a REST or WQL
+ * sensor) is edited as JSON text.
  */
 
 export interface JsonSchema {
@@ -23,10 +25,11 @@ export interface JsonSchemaProperty {
   maximum?: number
   minLength?: number
   items?: JsonSchemaProperty
+  properties?: Record<string, unknown>
 }
 
 export type FieldKind =
-  'integer' | 'number' | 'text' | 'select' | 'boolean' | 'integers' | 'strings' | 'uuid'
+  'integer' | 'number' | 'text' | 'select' | 'boolean' | 'integers' | 'strings' | 'uuid' | 'json'
 
 export interface FormField {
   key: string
@@ -61,8 +64,16 @@ export function fieldsFromSchema(schema: unknown): FormField[] {
     else if (p.type === 'integer') kind = 'integer'
     else if (p.type === 'number') kind = 'number'
     else if (p.type === 'boolean') kind = 'boolean'
-    else if (p.type === 'array') kind = p.items?.type === 'string' ? 'strings' : 'integers'
-    else if (p.type === 'string' && p.format === 'uuid') kind = 'uuid'
+    else if (p.type === 'array') {
+      // An item that is neither text nor a number is an object (often a shared definition).
+      const item = p.items?.type
+      kind =
+        item === 'string'
+          ? 'strings'
+          : item === 'integer' || item === 'number'
+            ? 'integers'
+            : 'json'
+    } else if (p.type === 'string' && p.format === 'uuid') kind = 'uuid'
     out.push({
       key,
       label: humanise(key),
@@ -91,6 +102,10 @@ export function initialValues(
     const current = params[f.key]
     if (f.kind === 'boolean') {
       v[f.key] = typeof current === 'boolean' ? current : Boolean(f.default ?? false)
+    } else if (f.kind === 'json') {
+      const shown = current ?? f.default
+      const empty = shown === undefined || shown === null || (Array.isArray(shown) && !shown.length)
+      v[f.key] = empty ? '' : JSON.stringify(shown, null, 2)
     } else if (current !== undefined && current !== null) {
       v[f.key] = Array.isArray(current) ? current.join(', ') : String(current)
     } else {
@@ -142,6 +157,17 @@ export function buildParams(fields: FormField[], values: FormValues): BuildResul
           errors[f.key] = `Must be at most ${f.max}.`
         } else if (String(f.default) !== text || f.required) {
           params[f.key] = n
+        }
+        break
+      }
+      case 'json': {
+        try {
+          const parsed: unknown = JSON.parse(text)
+          if (!Array.isArray(parsed)) errors[f.key] = 'Enter a JSON list, such as [ { ... } ].'
+          else if (f.required || JSON.stringify(parsed) !== JSON.stringify(f.default ?? []))
+            params[f.key] = parsed
+        } catch {
+          errors[f.key] = 'This is not valid JSON.'
         }
         break
       }

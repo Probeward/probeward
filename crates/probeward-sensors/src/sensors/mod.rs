@@ -15,10 +15,12 @@ pub mod win_cpu;
 pub mod win_disk;
 pub mod win_eventlog;
 pub mod win_memory;
+pub mod win_perf;
 pub mod win_service;
 pub mod win_services;
 pub mod win_update_age;
 pub mod win_uptime;
+pub mod win_wql;
 
 pub mod dns;
 pub mod http_content;
