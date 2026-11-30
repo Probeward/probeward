@@ -46,7 +46,10 @@
 //! one opening notification; the first failure is already a visible state change. Repeats go
 //! out every repeat interval while the incident is open and unacknowledged (0 disables them).
 //! Acknowledge records the owner and stops repeats. The first good scan closes the incident and
-//! sends exactly one recovery, to the destinations that received the opening. Every
+//! sends exactly one recovery, to the destinations that received the opening. A notify rule
+//! changed while the incident is open takes effect at once: a destination it no longer names
+//! gets no further repeats and no recovery, and a destination it adds is not told about the
+//! incident already open, only about the next one. Every
 //! notification carries a fresh [`probeward_model::EventId`]; the engine never emits the same
 //! id twice, and delivery retries are the server's business.
 //!

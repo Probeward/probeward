@@ -71,7 +71,8 @@ a destination in its last step.
 
 While you are there, note the defaults that decide when an alert fires: **failure count 2** (the second
 consecutive failed poll opens the incident; the first is visible but quiet), scan interval 60 seconds, and a
-repeat every 3600 seconds while nobody acknowledges. The tests shorten the interval to 2 seconds on their group
+repeat every 3600 seconds while nobody acknowledges. A change to the rules applies to incidents already open:
+a destination you remove, or a "notify nobody" override, stops their repeats and recovery at once. The tests shorten the interval to 2 seconds on their group
 so that they run in seconds; the rules are the same.
 
 ## 5. Discover something

@@ -1259,3 +1259,143 @@ fn a_config_change_keeps_failure_counters_and_open_incidents() {
         "moved onto the new grid: {tail:?}"
     );
 }
+
+// ----- notify rules changed while an incident is open ------------------------------------------
+
+fn rule(destination: DestinationId) -> NotifyRule {
+    NotifyRule {
+        destination,
+        on_warning: false,
+        schedule: None,
+    }
+}
+
+/// Repeats and recoveries of `sensor`, with the destinations each went to.
+fn sent_to(sim: &Sim, sensor: SensorId) -> Vec<(EventKind, Vec<DestinationId>)> {
+    sim.notifications()
+        .iter()
+        .filter(|n| n.sensor.as_ref().is_some_and(|s| s.id == sensor))
+        .map(|n| (n.kind, n.destinations.clone()))
+        .collect()
+}
+
+#[test]
+fn notifying_nobody_while_an_incident_is_open_stops_its_repeats_and_recovery() {
+    let (mut t, _, http) = one_device(60, 2, 600);
+    let mut sim = Sim::new(t.build(start()), start());
+    sim.script(
+        http,
+        Script::fail_between(start(), start() + secs(3 * 3600), FailureKind::Unreachable),
+    );
+    sim.run_for(secs(25 * 60));
+    assert_eq!(sim.pages(EventKind::Opened, http), 1);
+    let repeats_before = sim.pages(EventKind::Repeated, http);
+    assert!(repeats_before >= 1, "{repeats_before}");
+
+    t.settings(NodeRef::Sensor(http)).notify = Some(vec![]);
+    sim.apply_config(t.build(sim.now));
+    sim.clear_log();
+    sim.run_for(secs(4 * 3600));
+
+    assert!(
+        sent_to(&sim, http).is_empty(),
+        "nothing after the override: {:?}",
+        sent_to(&sim, http)
+    );
+    // The incident itself still runs its course and recovers.
+    assert!(
+        sim.effects()
+            .any(|e| matches!(e, Effect::IncidentRecovered { .. }))
+    );
+    assert!(sim.engine.sensor(http).unwrap().open_incident.is_none());
+    check_invariants(&sim);
+}
+
+#[test]
+fn a_removed_destination_stops_hearing_and_an_added_one_waits_for_the_next_incident() {
+    let (mut t, _, http) = one_device(60, 2, 600);
+    t.settings(NodeRef::Sensor(http)).notify = Some(vec![rule(PAGER), rule(WARN_DEST)]);
+    let mut sim = Sim::new(t.build(start()), start());
+    sim.script(
+        http,
+        Script::fail_between(start(), start() + secs(3 * 3600), FailureKind::Unreachable),
+    );
+    sim.run_for(secs(15 * 60));
+    assert_eq!(
+        sent_to(&sim, http),
+        vec![
+            (EventKind::Opened, vec![PAGER, WARN_DEST]),
+            (EventKind::Repeated, vec![PAGER, WARN_DEST]),
+        ]
+    );
+
+    // PAGER is dropped; a third destination is added.
+    let added = DestinationId(Uuid::from_u128(0xADD));
+    t.settings(NodeRef::Sensor(http)).notify = Some(vec![rule(WARN_DEST), rule(added)]);
+    sim.apply_config(t.build(sim.now));
+    sim.clear_log();
+    sim.run_for(secs(4 * 3600));
+
+    let after = sent_to(&sim, http);
+    assert!(after.iter().any(|(k, _)| *k == EventKind::Repeated));
+    assert!(after.iter().any(|(k, _)| *k == EventKind::Recovered));
+    for (kind, to) in &after {
+        assert_eq!(to, &vec![WARN_DEST], "{kind:?} went to {to:?}");
+    }
+    check_invariants(&sim);
+}
+
+#[test]
+fn a_warning_incident_stops_paging_a_destination_that_no_longer_opts_in() {
+    let (mut t, cpu) = cpu_device(vec![
+        rule(PAGER),
+        NotifyRule {
+            destination: WARN_DEST,
+            on_warning: true,
+            schedule: None,
+        },
+    ]);
+    let dev = t.build(start()).devices[0].id;
+    t.timing(NodeRef::Device(dev), 60, 2, 600);
+    let mut sim = Sim::new(t.build(start()), start());
+    let mut values = vec![50.0, 50.0];
+    values.extend([85.0; 400]);
+    cpu_script(&mut sim, cpu, values, 40.0);
+    sim.run_for(secs(25 * 60));
+    assert_eq!(
+        sent_to(&sim, cpu),
+        vec![
+            (EventKind::Opened, vec![WARN_DEST]),
+            (EventKind::Repeated, vec![WARN_DEST]),
+            (EventKind::Repeated, vec![WARN_DEST]),
+        ]
+    );
+
+    // Still notified when down, but no longer on warning.
+    t.settings(NodeRef::Device(dev)).notify = Some(vec![rule(PAGER), rule(WARN_DEST)]);
+    sim.apply_config(t.build(sim.now));
+    sim.clear_log();
+    sim.run_for(secs(4 * 3600));
+    assert!(sent_to(&sim, cpu).is_empty(), "{:?}", sent_to(&sim, cpu));
+    check_invariants(&sim);
+}
+
+#[test]
+fn a_restart_applies_notify_rules_changed_during_the_downtime() {
+    let (mut t, _, http) = one_device(60, 2, 600);
+    let mut sim = Sim::new(t.build(start()), start());
+    sim.script(
+        http,
+        Script::fail_between(start(), start() + secs(3 * 3600), FailureKind::Unreachable),
+    );
+    sim.run_for(secs(25 * 60));
+    assert_eq!(sim.pages(EventKind::Opened, http), 1);
+
+    t.settings(NodeRef::Sensor(http)).notify = Some(vec![]);
+    let back = sim.now + secs(300);
+    sim.restart(t.build(back), back);
+    sim.clear_log();
+    sim.run_for(secs(4 * 3600));
+    assert!(sent_to(&sim, http).is_empty(), "{:?}", sent_to(&sim, http));
+    check_invariants(&sim);
+}
