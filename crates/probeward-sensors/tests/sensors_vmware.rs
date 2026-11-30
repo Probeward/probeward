@@ -77,17 +77,17 @@ async fn the_host_is_read_with_one_login_and_one_logout() {
     assert_eq!(value(&out, "connected"), 1.0);
     assert_eq!(value(&out, "overall_status"), 0.0);
     assert_eq!(value(&out, "maintenance_mode"), 0.0);
-    // 153 MHz of 4 cores at 2496 MHz.
+    // 1239 MHz of 4 cores at 2496 MHz.
     assert!(
-        (value(&out, "cpu_pct") - 1.5325).abs() < 0.001,
+        (value(&out, "cpu_pct") - 12.410).abs() < 0.001,
         "{:?}",
         channels(&out)
     );
-    assert_eq!(value(&out, "cpu_used_mhz"), 153.0);
-    assert_eq!(value(&out, "mem_used_bytes"), 1749.0 * 1024.0 * 1024.0);
+    assert_eq!(value(&out, "cpu_used_mhz"), 1239.0);
+    assert_eq!(value(&out, "mem_used_bytes"), 1753.0 * 1024.0 * 1024.0);
     assert_eq!(value(&out, "mem_total_bytes"), 12_879_859_712.0);
-    assert!((value(&out, "mem_used_pct") - 14.239).abs() < 0.01);
-    assert_eq!(value(&out, "uptime_s"), 4092.0);
+    assert!((value(&out, "mem_used_pct") - 14.271).abs() < 0.01);
+    assert_eq!(value(&out, "uptime_s"), 5092.0);
     assert!(value(&out, "api_ms") > 0.0);
     assert_eq!(verdict(&out), None);
     assert!(
@@ -180,26 +180,27 @@ async fn a_machine_that_is_on_reports_its_figures_and_rates() {
     assert_eq!(value(&out, "power_state"), 1.0);
     assert_eq!(value(&out, "connected"), 1.0);
     assert_eq!(value(&out, "overall_status"), 0.0);
-    // 6 MHz of 2495.
+    // 321 MHz of 2495.
     assert!(
-        (value(&out, "cpu_pct") - 0.2405).abs() < 0.001,
+        (value(&out, "cpu_pct") - 12.866).abs() < 0.001,
         "{:?}",
         channels(&out)
     );
     assert_eq!(value(&out, "mem_total_bytes"), 32.0 * 1024.0 * 1024.0);
-    assert_eq!(value(&out, "mem_used_bytes"), 1024.0 * 1024.0);
-    assert_eq!(value(&out, "mem_used_pct"), 3.125);
-    assert_eq!(value(&out, "mem_host_bytes"), 25.0 * 1024.0 * 1024.0);
-    assert_eq!(value(&out, "uptime_s"), 763.0);
-    assert_eq!(value(&out, "disk_used_bytes"), 118_490_541.0);
-    assert_eq!(value(&out, "disk_provisioned_bytes"), 118_490_541.0);
-    // The recording has no traffic: zero is a reading. The machine has no network adapter,
-    // so the server returns nothing for the two network counters.
-    for k in ["disk_read_bps", "disk_write_bps"] {
+    assert_eq!(value(&out, "mem_used_bytes"), 24.0 * 1024.0 * 1024.0);
+    assert_eq!(value(&out, "mem_used_pct"), 75.0);
+    assert_eq!(value(&out, "mem_host_bytes"), 26.0 * 1024.0 * 1024.0);
+    assert_eq!(value(&out, "uptime_s"), 43.0);
+    assert_eq!(value(&out, "disk_used_bytes"), 118_499_225.0);
+    assert_eq!(value(&out, "disk_provisioned_bytes"), 118_499_225.0);
+    // The recording has no traffic: zero is a reading.
+    for k in [
+        "disk_read_bps",
+        "disk_write_bps",
+        "net_in_bps",
+        "net_out_bps",
+    ] {
         assert_eq!(value(&out, k), 0.0, "{k}");
-    }
-    for k in ["net_in_bps", "net_out_bps"] {
-        assert!(is_unknown(&out, k), "{k}");
     }
     assert_eq!(verdict(&out), None);
     assert_channels_declared("vmware_vm", &out);
@@ -211,27 +212,24 @@ async fn a_machine_that_is_on_reports_its_figures_and_rates() {
 
 #[tokio::test]
 async fn rates_are_converted_from_kilobytes_per_second() {
-    let rates = vm_fixture("queryperf-on")
-        .replace(
-            "<counterId>589826</counterId><instance></instance></id><value>0<",
-            "<counterId>589826</counterId><instance></instance></id><value>10<",
-        )
-        .replace(
-            "<counterId>589827</counterId><instance></instance></id><value>0<",
-            "<counterId>589827</counterId><instance></instance></id><value>20<",
-        );
-    // Hand-made: the recorded machine moved no data. The two network counters follow.
-    let rates = rates.replace(
-        "</returnval>",
-        "<value xsi:type=\"PerfMetricIntSeries\"><id><counterId>196614</counterId><instance></instance></id><value>5</value></value>\
-         <value xsi:type=\"PerfMetricIntSeries\"><id><counterId>196615</counterId><instance></instance></id><value>-1</value></value></returnval>",
-    );
+    // Hand-made: the recorded machine moved no data, so the samples are changed here.
+    let mut rates = vm_fixture("queryperf-on");
+    for (counter, kbps) in [
+        (589_826, "10"),
+        (589_827, "20"),
+        (196_614, "5"),
+        (196_615, "-1"),
+    ] {
+        let from = format!("<counterId>{counter}</counterId><instance></instance></id><value>0<");
+        let to =
+            format!("<counterId>{counter}</counterId><instance></instance></id><value>{kbps}<");
+        assert!(rates.contains(&from), "{counter}");
+        rates = rates.replace(&from, &to);
+    }
     let s = soap(esxi().over(
         &["<QueryPerf", "<entity type=\"VirtualMachine\">1<"],
         &rates,
     ));
-    // The scripted route above queues behind the recorded one: poll once to use it up.
-    poll(&s, "vmware_vm", json!({"vm": "app-vm"}), None).await;
     let out = poll(&s, "vmware_vm", json!({"vm": "app-vm"}), None).await;
     assert_eq!(value(&out, "disk_read_bps"), 10.0 * 1024.0);
     assert_eq!(value(&out, "disk_write_bps"), 20.0 * 1024.0);

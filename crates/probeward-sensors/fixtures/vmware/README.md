@@ -22,8 +22,8 @@ identifiers, the account (`monitor`), the client address (`192.0.2.1`) and the c
 | `perf-counters.xml` | the `perfCounter` property of the performance manager, **cut down** from about 175 KB to the ten counters the sensors and the tests use |
 | `queryperf-on.xml`, `queryperf-off.xml`, `queryperf-bad-counter.xml` | `QueryPerf` of the 20 second samples for a machine that is on, one that is off (an empty answer) and a counter that does not exist (an `InvalidArgument` fault) |
 
-The machine that is on has no network adapter, so the server returns no sample for the two network
-counters. A case that needs a network rate, a disconnected host, an inaccessible datastore or a
+The machine that is on has one network adapter and no traffic, so every rate in the recording is
+zero. A case that needs another rate, a disconnected host, an inaccessible datastore or a
 datastore in maintenance mode edits a recording in the test and says so there.
 
 A vCenter answers the same calls with the same shapes. The simulator `vcsim` stands in for it in
