@@ -16,7 +16,10 @@ use crate::proto::mail::{
     FoundMessage, MailCheck, MailCheckRequest, MailClient, MailSession, MailboxRequest, Receipt,
     SubmitRequest,
 };
+use crate::proto::modbus::{ModbusClient, ModbusReply, ModbusRequest};
+use crate::proto::mqtt::{MqttClient, MqttReply, MqttRequest};
 use crate::proto::ntp::{NtpClient, NtpQuery, NtpReply};
+use crate::proto::opcua::{OpcUaClient, OpcUaReply, OpcUaRequest};
 use crate::proto::radius::{RadiusClient, RadiusReply, RadiusRequest};
 use crate::proto::remote::RemoteItem;
 use crate::proto::sftp::{SftpClient, SftpOutcome, SftpRequest};
@@ -1073,6 +1076,9 @@ pub type FakeRadius = Scripted<RadiusRequest, RadiusReply>;
 pub type FakeNtp = Scripted<NtpQuery, NtpReply>;
 pub type FakeSip = Scripted<SipRequest, SipReply>;
 pub type FakeDhcp = Scripted<DhcpDiscover, Vec<DhcpOffer>>;
+pub type FakeModbus = Scripted<ModbusRequest, ModbusReply>;
+pub type FakeMqtt = Scripted<MqttRequest, MqttReply>;
+pub type FakeOpcUa = Scripted<OpcUaRequest, OpcUaReply>;
 
 #[async_trait]
 impl LdapClient for FakeLdap {
@@ -1092,6 +1098,27 @@ impl RadiusClient for FakeRadius {
 impl NtpClient for FakeNtp {
     async fn query(&self, q: &NtpQuery) -> Result<NtpReply, ProtoError> {
         self.ask(q)
+    }
+}
+
+#[async_trait]
+impl ModbusClient for FakeModbus {
+    async fn read(&self, req: &ModbusRequest) -> Result<ModbusReply, ProtoError> {
+        self.ask(req)
+    }
+}
+
+#[async_trait]
+impl MqttClient for FakeMqtt {
+    async fn run(&self, req: &MqttRequest) -> Result<MqttReply, ProtoError> {
+        self.ask(req)
+    }
+}
+
+#[async_trait]
+impl OpcUaClient for FakeOpcUa {
+    async fn read(&self, req: &OpcUaRequest) -> Result<OpcUaReply, ProtoError> {
+        self.ask(req)
     }
 }
 
@@ -1355,6 +1382,9 @@ pub struct Fakes {
     pub ntp: Arc<FakeNtp>,
     pub sip: Arc<FakeSip>,
     pub dhcp: Arc<FakeDhcp>,
+    pub modbus: Arc<FakeModbus>,
+    pub mqtt: Arc<FakeMqtt>,
+    pub opcua: Arc<FakeOpcUa>,
     /// Native WMI, scripted the same way as WinRM.
     pub wmi: Arc<FakeWinrm>,
 }
@@ -1402,6 +1432,15 @@ impl Fakes {
             dhcp: Arc::new(FakeDhcp::new(Err(ProtoError::config(
                 "no scripted DHCP answer",
             )))),
+            modbus: Arc::new(FakeModbus::new(Err(ProtoError::unreachable(
+                "no scripted Modbus device",
+            )))),
+            mqtt: Arc::new(FakeMqtt::new(Err(ProtoError::unreachable(
+                "no scripted MQTT broker",
+            )))),
+            opcua: Arc::new(FakeOpcUa::new(Err(ProtoError::unreachable(
+                "no scripted OPC UA server",
+            )))),
             wmi: Arc::new(FakeWinrm::default()),
         }
     }
@@ -1427,6 +1466,9 @@ impl Fakes {
             ntp: self.ntp.clone(),
             dhcp: self.dhcp.clone(),
             sip: self.sip.clone(),
+            modbus: self.modbus.clone(),
+            mqtt: self.mqtt.clone(),
+            opcua: self.opcua.clone(),
             wmi: self.wmi.clone(),
         }
     }

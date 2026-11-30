@@ -195,6 +195,64 @@ export function netsvcParams(
 }
 
 /**
+ * The parameters of each kind on the industrial protocol target: an MQTT broker, a Modbus TCP
+ * device and an OPC UA server, all on the machine `PROBEWARD_TEST_MQTT_HOST` names. The names
+ * come from the variables the live Rust tests read: `PROBEWARD_TEST_MQTT_TOPIC`, `_ROUNDTRIP_TOPIC`,
+ * `PROBEWARD_TEST_MODBUS_PORT`, `PROBEWARD_TEST_OPCUA_PORT` and `_NODE`.
+ */
+export function iotParams(
+  kind: 'mqtt_broker' | 'mqtt_topic' | 'modbus' | 'opcua',
+): Record<string, unknown> {
+  const env = (n: string) => process.env[n] ?? ''
+  // The lab's broker has a certificate from its own authority, which the probe host does not trust.
+  const tls = { security: 'tls', authenticate: true, verify_tls: false }
+  switch (kind) {
+    case 'mqtt_broker':
+      return {
+        ...tls,
+        round_trip: true,
+        round_trip_topic: env('PROBEWARD_TEST_MQTT_ROUNDTRIP_TOPIC') || 'probeward/roundtrip',
+      }
+    case 'mqtt_topic':
+      return {
+        ...tls,
+        topic: env('PROBEWARD_TEST_MQTT_TOPIC'),
+        value_name: 'Setpoint',
+        value_unit: 'degC',
+      }
+    case 'modbus':
+      return {
+        port: Number(env('PROBEWARD_TEST_MODBUS_PORT') || 502),
+        unit_id: 1,
+        reads: [
+          { key: 'holding_0', name: 'Holding register 0', address: 0 },
+          { key: 'input_0', name: 'Input register 0', table: 'input', address: 0 },
+          {
+            key: 'temperature',
+            name: 'Temperature',
+            table: 'input',
+            address: 5,
+            data_type: 'f32',
+            unit: 'degC',
+          },
+        ],
+      }
+    case 'opcua':
+      return {
+        port: Number(env('PROBEWARD_TEST_OPCUA_PORT') || 4840),
+        nodes: [
+          {
+            key: 'counter',
+            name: 'Counter',
+            node_id: env('PROBEWARD_TEST_OPCUA_NODE') || 'i=2267',
+          },
+          { key: 'service_level', name: 'Service level', node_id: 'i=2267' },
+        ],
+      }
+  }
+}
+
+/**
  * The parameters of each kind on the web target. The page load looks at the HTTPS site on the
  * machine without checking its certificate, which a lab authority issued. The transaction signs
  * in to an identity server (Keycloak) on `PROBEWARD_TEST_WEB_KEYCLOAK_PORT` (default 8080) through
@@ -322,6 +380,48 @@ export const TARGETS: Record<TargetName, Target> = {
           pattern: word(a),
           replacement: ['mailuser', 'svc-reader', 'user3'][i] ?? `user${i + 1}`,
         })),
+      ]
+    },
+  },
+  iot: {
+    unavailable() {
+      const missing = ['HOST', 'USER', 'PASSWORD'].filter(
+        (k) => !process.env[`PROBEWARD_TEST_MQTT_${k}`],
+      )
+      return missing.length
+        ? `the industrial protocol lab is not configured (PROBEWARD_TEST_MQTT_${missing.join(', _')} not set)`
+        : null
+    },
+    group: 'Industrial devices',
+    intervalSecs: 5,
+    timeoutSecs: 4,
+    device: () => ({
+      name: 'Plant controller',
+      address: process.env.PROBEWARD_TEST_MQTT_HOST ?? '',
+    }),
+    sensorParams: () => ({}),
+    // The broker login; the Modbus and OPC UA sensors need no credential.
+    credential: () => ({
+      kind: 'login',
+      username: process.env.PROBEWARD_TEST_MQTT_USER!,
+      password: process.env.PROBEWARD_TEST_MQTT_PASSWORD!,
+    }),
+    credentialSetting: { key: 'login_credential', name: 'Broker login' },
+    hide() {
+      const host = process.env.PROBEWARD_TEST_MQTT_HOST ?? ''
+      const user = process.env.PROBEWARD_TEST_MQTT_USER ?? ''
+      const word = (w: string) => `(?<![\\w-])${escape(w)}(?![\\w-])`
+      const dns = (w: string) => `(?<![\\w-])${escape(w)}(?:\\.[a-z0-9-]+)*(?![\\w-])`
+      // The broker's own name and the words of the lab that its topics and names carry.
+      const names = [
+        process.env.PROBEWARD_TEST_MQTT_NAME ?? '',
+        ...listVar('PROBEWARD_TEST_IOT_HIDE'),
+      ].filter(Boolean)
+      const unique = [...new Set(names)].sort((a, b) => b.length - a.length)
+      return [
+        ...unique.map((n) => ({ pattern: dns(n), replacement: 'example' })),
+        { pattern: `${escape(host)}(?!\\d)`, replacement: '192.0.2.40' },
+        ...(user ? [{ pattern: word(user), replacement: 'monitor' }] : []),
       ]
     },
   },

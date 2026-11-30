@@ -74,6 +74,17 @@ A target is defined in `ui/e2e/sensor-targets.ts`.
   "import os, struct; os.setxattr('/t/probeward', 'security.capability', struct.pack('<IIIII', 0x02000001, 1 << 10,
   0, 0, 0))"`. Without it the DHCP sensor fails with the message that says what it needs.
 
+- `iot` is a machine that runs an MQTT broker, a Modbus TCP device and an OPC UA server; the sensors of the `mqtt_broker`,
+  `mqtt_topic`, `modbus` and `opcua` kinds look at it. It is described by the variables the live Rust tests read:
+  `PROBEWARD_TEST_MQTT_HOST` (the machine's address, which the Modbus and OPC UA cases use too),
+  `PROBEWARD_TEST_MQTT_USER` and `PROBEWARD_TEST_MQTT_PASSWORD` (the broker login, made the group's `login` credential),
+  `PROBEWARD_TEST_MQTT_TOPIC` (a topic holding a number) and the optional `PROBEWARD_TEST_MQTT_ROUNDTRIP_TOPIC` and
+  `PROBEWARD_TEST_MQTT_NAME`; `PROBEWARD_TEST_MODBUS_HOST` and `_PORT`; `PROBEWARD_TEST_OPCUA_HOST`, `_PORT` and
+  `_NODE`. The broker is reached over TLS without verifying its certificate, which comes from the lab's own authority.
+  `PROBEWARD_TEST_IOT_HIDE` is a comma-separated list of names to hide (the lab's name, the machine's name), which
+  topics and the broker's name may carry; the address becomes `192.0.2.40` and the login `monitor`. A case whose
+  `PROBEWARD_TEST_MODBUS_HOST` or `PROBEWARD_TEST_OPCUA_HOST` is not set is skipped.
+
 - `websvc` is a web server with an identity server on it: the page load sensor looks at its HTTPS site, and the
   transaction sensor signs in to the identity server through the authorisation code flow. It is described by
   `PROBEWARD_TEST_WEB_HOST` (an address), `PROBEWARD_TEST_WEB_USER` and `PROBEWARD_TEST_WEB_PASSWORD` (an account of the

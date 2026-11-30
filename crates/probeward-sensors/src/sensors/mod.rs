@@ -50,7 +50,10 @@ pub mod vmware;
 
 pub mod dhcp;
 pub mod ldap;
+pub mod modbus;
+pub mod mqtt;
 pub mod ntp;
+pub mod opcua;
 pub mod radius;
 pub mod sip;
 

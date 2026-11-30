@@ -11,6 +11,18 @@ Milestones M2 (first public release) and M3 (broader site support). The version 
 
 ### Added
 
+- Four industrial protocol sensors. `mqtt_broker` connects to an MQTT broker (plain or TLS, with the `login`
+  credential if told to) and reports the connect time and, optionally, the round trip of a message published to the
+  broker and received back. `mqtt_topic` subscribes to a topic and reports whether a message arrived, how long it
+  took, whether it was retained, the number in it (the payload, or a value at a JSON path, with a scale) and its age
+  when the payload carries a time. `modbus` reads holding or input registers, coils or discrete inputs of a Modbus TCP
+  device by unit id and address, decoded as 16-bit or 32-bit integers or floats in either word order with a scale and
+  an offset, and never writes. `opcua` reads the server state and the values of the nodes you name from an OPC UA
+  server with security None and an anonymous user; secured policies are not implemented, and the page says why. The
+  MQTT and OPC UA clients and the Modbus client are written in the sensors crate with no new dependency, and MQTT over
+  TLS follows the web sensors' pinning rules. See [`docs/sensors/mqtt-broker.md`](docs/sensors/mqtt-broker.md),
+  [`mqtt-topic.md`](docs/sensors/mqtt-topic.md), [`modbus.md`](docs/sensors/modbus.md) and
+  [`opcua.md`](docs/sensors/opcua.md).
 - Two web sensors. `http_transaction` runs a sequence of HTTP steps as one test: cookies are kept between them,
   values taken from one answer (a header, a JSON value, a regular expression match, a form input or a parameter of
   the `Location` header) are used in later steps, a form on the previous page can be submitted, and every step is

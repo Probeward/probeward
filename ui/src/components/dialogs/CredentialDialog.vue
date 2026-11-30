@@ -34,7 +34,7 @@ const ALL: { value: Kind; label: string }[] = [
   { value: 'ssh_password', label: 'SSH password' },
   { value: 'ssh_key', label: 'SSH key' },
   { value: 'smtp', label: 'SMTP login' },
-  { value: 'login', label: 'Mail or FTP login' },
+  { value: 'login', label: 'Login (mail, FTP or MQTT)' },
   { value: 'secret', label: 'Secret URL or token' },
   { value: 'windows', label: 'Windows (WinRM)' },
   { value: 'radius', label: 'RADIUS login' },

@@ -202,7 +202,7 @@ fn same(a: &Value, b: &Value) -> bool {
     }
 }
 
-fn to_number(v: &Value) -> Option<f64> {
+pub(super) fn to_number(v: &Value) -> Option<f64> {
     match v {
         Value::Number(n) => n.as_f64(),
         Value::String(s) => s.trim().parse::<f64>().ok(),

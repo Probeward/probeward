@@ -12,7 +12,10 @@ pub mod icmp;
 pub mod ldap;
 pub mod login;
 pub mod mail;
+pub mod modbus;
+pub mod mqtt;
 pub mod ntp;
+pub mod opcua;
 pub mod pin;
 pub mod radius;
 pub mod remote;
@@ -53,6 +56,9 @@ pub struct Clients {
     pub ntp: Arc<dyn ntp::NtpClient>,
     pub dhcp: Arc<dyn dhcp::DhcpClient>,
     pub sip: Arc<dyn sip::SipClient>,
+    pub modbus: Arc<dyn modbus::ModbusClient>,
+    pub mqtt: Arc<dyn mqtt::MqttClient>,
+    pub opcua: Arc<dyn opcua::OpcUaClient>,
     /// WQL over native WMI (COM and DCOM). Only a Windows probe has a working one; elsewhere it
     /// answers every query with a configuration failure that says so. See [`Clients::for_windows`].
     pub wmi: Arc<dyn winrm::WinrmClient>,
@@ -81,6 +87,9 @@ impl Clients {
             ntp: Arc::new(ntp::SystemNtp),
             dhcp: Arc::new(dhcp::SystemDhcp),
             sip: Arc::new(sip::SystemSip),
+            modbus: Arc::new(modbus::SystemModbus),
+            mqtt: Arc::new(mqtt::SystemMqtt),
+            opcua: Arc::new(opcua::SystemOpcUa),
             wmi: Arc::new(wmi::NativeWmi::default()),
         }
     }

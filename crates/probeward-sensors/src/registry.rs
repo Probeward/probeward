@@ -255,6 +255,10 @@ impl Registry {
                 e::<sensors::db_query::PostgresQuery>(),
                 e::<sensors::db_query::MySqlQuery>(),
                 e::<sensors::db_query::MsSqlQuery>(),
+                e::<sensors::modbus::Modbus>(),
+                e::<sensors::mqtt::MqttBroker>(),
+                e::<sensors::mqtt::MqttTopic>(),
+                e::<sensors::opcua::OpcUa>(),
             ],
         }
     }
