@@ -91,6 +91,8 @@ sensors:
 | `winrm_ok: true` | A Windows credential logged in over WinRM. |
 | `proxmox_web: true` | The web interface on port 8006 answered as Proxmox VE. |
 | `proxmox_api: true` | A `secret` credential offered to discovery is an API token that Proxmox accepted, and could read the nodes, guests and storages. |
+| `vmware_web: true` | Port 443 answered the vSphere API: an ESXi host or vCenter. |
+| `vmware_api: true` | A `vsphere` credential offered to discovery logged in and could read the hosts, datastores and machines. |
 | `windows_regex: "Server 2022"` | The Windows caption and version match. |
 | `not: <condition>` | The condition does not hold. |
 | `all_of: [<condition>, ...]` | Every condition in the list holds. |
@@ -148,6 +150,9 @@ template could match costs no extra request.
 | `proxmox_nodes` | online node of the Proxmox VE cluster | `{node}` |
 | `proxmox_guests` | guest (stopped guests and templates are proposed but not selected) | the guest's name is in the sensor's name |
 | `proxmox_storages` | enabled storage (a shared one once) | `{storage}` |
+| `vmware_hosts` | connected host of the vSphere server (an ESXi host has only itself) | `{host}` |
+| `vmware_datastores` | datastore (inaccessible ones are proposed but not selected) | `{datastore}` |
+| `vmware_vms` | virtual machine (machines that are off and templates are proposed but not selected) | the machine's name is in the sensor's name |
 | `windows_services` | service that starts automatically and was running | `{service}` |
 | `snmp_table: {...}` | row of an SNMP table column | see below |
 
