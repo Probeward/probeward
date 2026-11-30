@@ -79,6 +79,10 @@ fn params_for(kind: &str) -> Value {
             json!({"name": "example.org", "record_type": "A", "expected": ["192.0.2.1"], "resolver": "192.0.2.53"})
         }
         "http_content" => json!({"must_contain": "ok", "path": "/status"}),
+        "http_page_load" => json!({"path": "/shop/", "max_assets": 20, "include_external": true}),
+        "http_transaction" => {
+            json!({"scheme": "http", "steps": [{"path": "/login"}, {"submit_form": {"fields": [{"name": "user", "value": "{{username}}"}, {"name": "pass", "value": "{{password}}"}]}, "expected_status": ["302"], "max_redirects": 0, "extract": [{"name": "code", "from": "location_query", "key": "code"}]}]})
+        }
         "snmp_disk" => json!({"storage_index": 1, "storage_descr": "/"}),
         "snmp_custom_oid" => json!({"oid": "1.3.6.1.2.1.1.3.0", "scale": 0.01, "unit": "s"}),
         "snmp_custom_table" => {

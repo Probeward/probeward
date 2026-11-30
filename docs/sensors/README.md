@@ -12,6 +12,8 @@ the target, and what its failures mean. The pages follow the sensor's code and i
 | [`dns`](dns.md) | DNS lookup: response time, answers, expected values | none | 60 s |
 | [`http_status`](http-status.md) | HTTP status code and response time; certificate expiry over HTTPS | none | 60 s |
 | [`http_content`](http-content.md) | HTTP(S) status and body content check; certificate expiry over HTTPS | optional secret | 60 s |
+| [`http_transaction`](http-transaction.md) | A sequence of HTTP requests with cookies kept and values carried between steps, such as a sign-in; time per step and in total, and the step that failed (administrators only) | optional login | 300 s |
+| [`http_page_load`](http-page-load.md) | A page and the stylesheets, scripts, images and frames it references: total time, size, slowest asset and failed assets. Does not run JavaScript | optional secret | 300 s |
 | [`tls_cert`](tls-cert.md) | Days until a TLS certificate expires, on any TLS port | none | 3600 s |
 | [`ldap`](ldap.md) | Directory search: response time, entry count, an attribute value; certificate expiry over TLS | optional secret (`user:password`) | 60 s |
 | [`radius`](radius.md) | RADIUS login with PAP or CHAP: response time, accepted or rejected | RADIUS | 60 s |
@@ -93,6 +95,8 @@ set up for them first; see [scripts, plugins and the security model](../scripts.
 which sends a query of the administrator's own to a target; see [who can attach it](win-wql.md#who-can-attach-it). So do
 the database query sensors (`postgres_query`, `mysql_query`, `mssql_query`), which send a query of the
 administrator's own with a login the operator cannot see; see [who can attach them](postgres-query.md#who-can-attach-it).
+`http_transaction` is the same: its steps can write as the account of a login credential; see
+[who can attach it](http-transaction.md#who-can-attach-it).
 
 ## How each one was verified
 
@@ -124,6 +128,8 @@ answers; "written fixture" means a response written from documentation, not reco
 | `nagios_plugin` | Representative plugin output, and the real Monitoring Plugins 2.3.3 (Debian) run unchanged |
 | `prometheus` | A local exporter started by the test, and scripted bodies |
 | `rest_json` | A local server, and scripted answers |
+| `http_transaction` | A real Keycloak identity server: the whole authorisation code flow (page, login form, code from the redirect, token, user record) with a good and with a wrong password, and a real go-httpbin for cookies set by a redirect and values carried into a bearer token; scripted web servers for the rest (form reader, cookie rules, same-host rule, encodings, no secret in any message). Not seen: sign-in built by JavaScript, one-time codes, multipart bodies, client certificates. See its Verification section |
+| `http_page_load` | A real nginx site over HTTPS (pinned lab certificate) with a page, a stylesheet, a script, two images and a one-second iframe, and scripted web servers for failed assets, the asset and byte limits and other hosts. Not seen: very large pages, HTTP/2 specifics. See its Verification section |
 | `win_process`, `win_file` | WS-Man responses recorded from a real Windows Server 2022 domain controller (lab files of known ages, an empty folder, the running processes with two counter readings), and that machine live over NTLM with message encryption. Not seen: a read-only account, native WMI over DCOM, a folder of thousands of files, a target whose clock disagrees with the probe's other than the lab's own |
 | `win_cpu`, `win_memory`, `win_disk`, `win_service`, `win_services`, `win_eventlog`, `win_uptime`, `win_update_age` | WS-Man responses recorded from a real Windows 11 machine, and that machine live over NTLM with message encryption. Kerberos against an MIT KDC and an MIT GSSAPI endpoint, and against the key distribution centre and WinRM service of a real Windows Server 2022 domain controller (login, sealed messages in both directions, the kept session and ticket, a wrong password, an unregistered service principal) |
 | `win_perf`, `win_wql` | WS-Man responses recorded from a real Windows Server 2022 domain controller, and that server live over NTLM with message encryption. Native WMI only through the shared client interface, not against a Windows probe |

@@ -128,13 +128,13 @@ pub(super) fn label_of(m: &ValueMapping) -> Option<ValueLabel> {
 }
 
 #[derive(Debug, PartialEq)]
-enum Step {
+pub(super) enum Step {
     Key(String),
     Index(usize),
 }
 
 /// A JSON Pointer or a dotted path with `[n]` indexes, as steps.
-fn parse_path(path: &str) -> Result<Vec<Step>, String> {
+pub(super) fn parse_path(path: &str) -> Result<Vec<Step>, String> {
     if path.is_empty() {
         return Err("must not be empty".into());
     }
@@ -179,7 +179,7 @@ fn parse_path(path: &str) -> Result<Vec<Step>, String> {
     Ok(steps)
 }
 
-fn resolve<'a>(doc: &'a Value, steps: &[Step]) -> Option<&'a Value> {
+pub(super) fn resolve<'a>(doc: &'a Value, steps: &[Step]) -> Option<&'a Value> {
     let mut cur = doc;
     for s in steps {
         cur = match (s, cur) {

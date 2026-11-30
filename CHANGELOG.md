@@ -11,6 +11,17 @@ Milestones M2 (first public release) and M3 (broader site support). The version 
 
 ### Added
 
+- Two web sensors. `http_transaction` runs a sequence of HTTP steps as one test: cookies are kept between them,
+  values taken from one answer (a header, a JSON value, a regular expression match, a form input or a parameter of
+  the `Location` header) are used in later steps, a form on the previous page can be submitted, and every step is
+  checked for its status and content. It reports the time of each step and in total and which step failed, and
+  can sign in with the inherited `login` credential, for example through an authorisation code flow, without the
+  password ever being a parameter. It sends only to the device it is on, and only administrators can attach it.
+  `http_page_load` fetches a page and the stylesheets, scripts, images and frames it references, with bounded
+  concurrency and limits on the number and total size of assets, and reports the total time, the slowest asset,
+  the asset count, the bytes and the failed assets. It does not run JavaScript. The web client gained a generic
+  request body and the `PUT` and `PATCH` methods. See [`docs/sensors/http-transaction.md`](docs/sensors/http-transaction.md)
+  and [`docs/sensors/http-page-load.md`](docs/sensors/http-page-load.md).
 - Six mail and file transfer sensors. `smtp`, `imap` and `pop3` connect (plain, STARTTLS or STLS, or TLS from the
   first byte), check the greeting, optionally sign in, report the response time and the days the certificate
   lasts, and for IMAP and POP3 count the messages. `mail_roundtrip` sends a tagged message over submission, finds
