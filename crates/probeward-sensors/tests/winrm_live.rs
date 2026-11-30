@@ -8,6 +8,12 @@
 //! `PROBEWARD_TEST_WQL` (and optionally `PROBEWARD_TEST_NS`) makes `record_raw` print the
 //! decrypted responses to one query, which is how the fixtures in `fixtures/winrm` were
 //! made before scrubbing.
+//!
+//! The suite logs in with Negotiate (NTLM against a machine outside a domain). Set
+//! `PROBEWARD_TEST_WINRM_REALM` (the Active Directory domain's DNS name) and
+//! `PROBEWARD_TEST_WINRM_HOSTNAME` (the machine's full DNS name, which names its service
+//! principal) to run the same tests over Kerberos instead, and `PROBEWARD_TEST_WINRM_KDC`
+//! (a domain controller's address) when this host cannot find one through DNS.
 
 mod common;
 
@@ -26,6 +32,8 @@ struct Live {
     addr: SocketAddr,
     user: String,
     password: String,
+    /// Set for the Kerberos run: the realm, the target's DNS name and, optionally, the KDC.
+    kerberos: Option<(String, String, Option<String>)>,
 }
 
 fn live(test: &str) -> Option<Live> {
@@ -42,10 +50,20 @@ fn live(test: &str) -> Option<Live> {
         .parse::<SocketAddr>()
         .or_else(|_| format!("{host}:5985").parse::<SocketAddr>())
         .expect("PROBEWARD_TEST_WINRM_HOST must be an IP address, optionally with a port");
+    let var = |n: &str| std::env::var(n).ok().filter(|v| !v.is_empty());
+    let kerberos = match (
+        var("PROBEWARD_TEST_WINRM_REALM"),
+        var("PROBEWARD_TEST_WINRM_HOSTNAME"),
+    ) {
+        (Some(realm), Some(host)) => Some((realm, host, var("PROBEWARD_TEST_WINRM_KDC"))),
+        (None, None) => None,
+        _ => panic!("set both PROBEWARD_TEST_WINRM_REALM and _HOSTNAME for Kerberos, or neither"),
+    };
     Some(Live {
         addr,
         user,
         password,
+        kerberos,
     })
 }
 
@@ -54,17 +72,25 @@ fn credential(l: &Live, password: &str) -> Credential {
         username: l.user.clone(),
         password: password.to_owned(),
         domain: None,
-        realm: None,
-        kdc: None,
-        auth: WindowsAuth::Negotiate,
+        realm: l.kerberos.as_ref().map(|k| k.0.clone()),
+        kdc: l.kerberos.as_ref().and_then(|k| k.2.clone()),
+        auth: if l.kerberos.is_some() {
+            WindowsAuth::Kerberos
+        } else {
+            WindowsAuth::Negotiate
+        },
         tls_accept_self_signed: false,
     }
+}
+
+fn hostname(l: &Live) -> Option<String> {
+    l.kerberos.as_ref().map(|k| k.1.clone())
 }
 
 fn target(l: &Live) -> WinrmTarget {
     WinrmTarget {
         addr: l.addr,
-        host: None,
+        host: hostname(l),
         https: false,
         accept_self_signed: false,
         credential: credential(l, &l.password),
@@ -82,7 +108,7 @@ fn ctx(l: &Live, credential: Credential) -> PollContext {
     PollContext {
         target: PollTarget {
             address: l.addr.ip(),
-            hostname: None,
+            hostname: hostname(l),
         },
         credential: Some(credential),
         timeout: Duration::from_secs(30),
@@ -236,6 +262,7 @@ async fn adapter_traffic_rates_over_two_live_polls() {
     println!("adapter instances: {names:?}");
     // Discovery's choice, which is what a sensor from the template would watch.
     let mut req = DiscoveryRequest::new(l.addr.ip());
+    req.hostname = hostname(&l);
     req.winrm_http_port = l.addr.port();
     req.tcp_ports = vec![l.addr.port()];
     req.windows_credentials = vec![DiscoveryCredential {
@@ -474,7 +501,13 @@ async fn a_wrong_password_is_an_authentication_failure() {
     let (kind, msg) = failure(&out);
     println!("wrong password: {msg}");
     assert_eq!(kind, FailureKind::AuthFailed, "{msg}");
-    assert!(msg.contains("rejected the Windows credential"), "{msg}");
+    // NTLM learns it from the target, Kerberos from the domain controller before any request.
+    let expected = if l.kerberos.is_some() {
+        "the KDC rejected the password"
+    } else {
+        "rejected the Windows credential"
+    };
+    assert!(msg.contains(expected), "{msg}");
     assert!(!msg.contains("definitely-not-the-password"));
 }
 
@@ -563,6 +596,7 @@ async fn discovery_with_the_credential_proposes_the_windows_template() {
     };
     let clients = Clients::system();
     let mut req = DiscoveryRequest::new(l.addr.ip());
+    req.hostname = hostname(&l);
     req.winrm_http_port = l.addr.port();
     req.tcp_ports = vec![l.addr.port()];
     req.windows_credentials = vec![
@@ -620,9 +654,18 @@ async fn discovery_with_the_credential_proposes_the_windows_template() {
             .collect::<Vec<_>>()
             .join(", ")
     );
-    // One summary sensor instead of one per service; role services only on servers.
-    assert!(p.sensors.len() <= 15, "{}", p.sensors.len());
+    // One summary sensor instead of one per service; role services only on servers. A server
+    // with roles also gets one sensor per role service and per role, which the cap leaves out.
+    let per_role = [
+        "win_service",
+        "win_iis",
+        "win_sqlserver",
+        "win_ad_replication",
+    ];
+    let base = kinds.iter().filter(|k| !per_role.contains(k)).count();
+    assert!(base <= 15, "{base}: {kinds:?}");
     if w.product_type == Some(1) {
+        assert!(p.sensors.len() <= 15, "{}", p.sensors.len());
         assert!(!kinds.contains(&"win_service"), "{kinds:?}");
     }
 }
@@ -636,6 +679,7 @@ async fn what_one_round_of_the_proposed_sensors_costs() {
         return;
     };
     let mut req = DiscoveryRequest::new(l.addr.ip());
+    req.hostname = hostname(&l);
     req.winrm_http_port = l.addr.port();
     req.tcp_ports = vec![l.addr.port()];
     req.windows_credentials = vec![DiscoveryCredential {

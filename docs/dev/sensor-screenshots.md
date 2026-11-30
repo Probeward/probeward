@@ -137,3 +137,5 @@ PROBEWARD_TEST_WINRM_HOST=... PROBEWARD_TEST_WINRM_USER=... PROBEWARD_TEST_WINRM
 
 Run on its own like this, the spec creates the administrator itself. The whole suite (`pnpm e2e`)
 produces the same pictures at its end.
+
+The variables of every target, and the `_HIDE` lists, are described in [live tests](live-tests.md).
