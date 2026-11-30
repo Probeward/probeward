@@ -19,6 +19,11 @@ pub enum CredentialRequirement {
     Secret,
     /// A `secret` credential the sensor uses when one is assigned or inherited.
     OptionalSecret,
+    /// A `login` credential (user name and password) that the sensor needs.
+    Login,
+    /// A `login` credential the sensor uses when one is assigned or inherited: it then signs
+    /// in, and without one it only looks at the service.
+    OptionalLogin,
 }
 
 /// A rejected parameter object. `field` names the offending parameter when it is known, so

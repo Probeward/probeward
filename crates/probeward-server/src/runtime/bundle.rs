@@ -27,6 +27,7 @@ pub struct PollSpec {
     pub ssh_credential: Option<CredentialId>,
     pub windows_credential: Option<CredentialId>,
     pub secret_credential: Option<CredentialId>,
+    pub login_credential: Option<CredentialId>,
     /// Inherited credentials left out above, slot by slot, because the device's address is
     /// outside their allowed ranges. A sensor that needs one of them fails instead of polling.
     pub refused: CredentialSlots,
@@ -112,6 +113,7 @@ impl Bundle {
                 let ssh = allowed(eff.ssh_credential.value, &mut refused.ssh);
                 let windows = allowed(eff.windows_credential.value, &mut refused.windows);
                 let secret = allowed(eff.secret_credential.value, &mut refused.secret);
+                let login = allowed(eff.login_credential.value, &mut refused.login);
                 Some((
                     s.id,
                     PollSpec {
@@ -125,6 +127,7 @@ impl Bundle {
                         ssh_credential: ssh,
                         windows_credential: windows,
                         secret_credential: secret,
+                        login_credential: login,
                         refused,
                     },
                 ))

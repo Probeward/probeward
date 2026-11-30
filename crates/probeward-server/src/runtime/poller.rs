@@ -112,6 +112,10 @@ pub fn wipe(c: &mut Credential) {
             username.zeroize();
             password.zeroize();
         }
+        Credential::Login { username, password } => {
+            username.zeroize();
+            password.zeroize();
+        }
         Credential::Secret { value } => value.zeroize(),
         Credential::Windows {
             username,
@@ -460,6 +464,7 @@ impl Poller {
                 ssh: spec.ssh_credential,
                 windows: spec.windows_credential,
                 secret: spec.secret_credential,
+                login: spec.login_credential,
             },
         );
         let (want, kinds, label) = (choice.want, choice.kinds, choice.label);
@@ -554,6 +559,7 @@ pub struct CredentialSlots {
     pub ssh: Option<CredentialId>,
     pub windows: Option<CredentialId>,
     pub secret: Option<CredentialId>,
+    pub login: Option<CredentialId>,
 }
 
 pub fn credential_choice(
@@ -568,10 +574,16 @@ pub fn credential_choice(
         CredentialRequirement::Secret | CredentialRequirement::OptionalSecret => {
             (slots.secret, &["secret"], "secret")
         }
+        CredentialRequirement::Login | CredentialRequirement::OptionalLogin => {
+            (slots.login, &["login"], "login")
+        }
     };
-    // A sensor that only uses a secret when it has one runs without when none is set.
-    let needed = !kinds.is_empty()
-        && !(requirement == CredentialRequirement::OptionalSecret && want.is_none());
+    // A sensor that only uses a secret or a login when it has one runs without when none is set.
+    let optional = matches!(
+        requirement,
+        CredentialRequirement::OptionalSecret | CredentialRequirement::OptionalLogin
+    );
+    let needed = !kinds.is_empty() && !(optional && want.is_none());
     CredentialChoice {
         want,
         kinds,

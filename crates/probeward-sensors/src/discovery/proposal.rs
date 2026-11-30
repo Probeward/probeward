@@ -825,7 +825,11 @@ pub fn propose(templates: &Templates, registry: &Registry, fp: &Fingerprint) -> 
                     CredentialRequirement::Secret => {
                         fp.proxmox.as_ref().and_then(|p| p.credential_id)
                     }
-                    CredentialRequirement::None | CredentialRequirement::OptionalSecret => None,
+                    // Discovery has no mail or file transfer login to offer.
+                    CredentialRequirement::None
+                    | CredentialRequirement::OptionalSecret
+                    | CredentialRequirement::Login
+                    | CredentialRequirement::OptionalLogin => None,
                 };
                 proposal.sensors.push(ProposedSensor {
                     kind: ts.kind.clone(),

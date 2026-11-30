@@ -56,6 +56,7 @@ pub struct EffectiveSettings {
     pub ssh_credential: Sourced<Option<CredentialId>>,
     pub windows_credential: Sourced<Option<CredentialId>>,
     pub secret_credential: Sourced<Option<CredentialId>>,
+    pub login_credential: Sourced<Option<CredentialId>>,
     /// Replaced wholesale by the nearest node that sets it.
     pub notify: Sourced<Vec<NotifyRule>>,
     /// The pause in force, if any: of all pauses on the path that are active at `now`, the one
@@ -186,6 +187,7 @@ pub fn resolve_settings(path: &[(NodeRef, &NodeSettings)], now: Timestamp) -> Ef
         ssh_credential: pick(path, |s| s.ssh_credential.map(Some), None),
         windows_credential: pick(path, |s| s.windows_credential.map(Some), None),
         secret_credential: pick(path, |s| s.secret_credential.map(Some), None),
+        login_credential: pick(path, |s| s.login_credential.map(Some), None),
         notify: pick(path, |s| s.notify.clone(), Vec::new()),
         pause,
         monitoring_schedule: pick(path, |s| s.monitoring_schedule.map(|c| c.schedule()), None),

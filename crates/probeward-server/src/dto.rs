@@ -176,6 +176,9 @@ pub struct NodeSettingsDto {
     /// Generic `secret` credential for web API sensors.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub secret_credential: Option<Uuid>,
+    /// A `login` credential (user name and password) for the mail and FTP sensors.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub login_credential: Option<Uuid>,
     /// When the sensors below are polled. `"always"` here overrides a schedule set higher up.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub monitoring_schedule: Option<ScheduleChoiceDto>,
@@ -291,6 +294,7 @@ impl From<&m::NodeSettings> for NodeSettingsDto {
                 .map(|v| v.iter().map(NotifyRuleDto::from).collect()),
             pause: s.pause.as_ref().map(PauseDto::from),
             secret_credential: s.secret_credential.map(|c| c.0),
+            login_credential: s.login_credential.map(|c| c.0),
             monitoring_schedule: s.monitoring_schedule.map(Into::into),
         }
     }
@@ -313,6 +317,7 @@ impl From<&NodeSettingsDto> for m::NodeSettings {
                 .map(|v| v.iter().map(m::NotifyRule::from).collect()),
             pause: s.pause.as_ref().map(m::Pause::from),
             secret_credential: s.secret_credential.map(m::CredentialId),
+            login_credential: s.login_credential.map(m::CredentialId),
             monitoring_schedule: s.monitoring_schedule.map(Into::into),
         }
     }
@@ -714,6 +719,12 @@ pub enum CredentialInput {
         username: String,
         password: String,
     },
+    /// A user name and password for a mail or file transfer service: the SMTP, IMAP, POP3, mail
+    /// round trip and FTP sensors.
+    Login {
+        username: String,
+        password: String,
+    },
     /// A secret URL or token: webhook URL, Discord webhook URL, Telegram bot token, HTTP bearer.
     Secret {
         value: String,
@@ -757,6 +768,7 @@ impl CredentialInput {
             CredentialInput::SshPassword { .. } => "ssh_password",
             CredentialInput::SshKey { .. } => "ssh_key",
             CredentialInput::Smtp { .. } => "smtp",
+            CredentialInput::Login { .. } => "login",
             CredentialInput::Secret { .. } => "secret",
             CredentialInput::Windows { .. } => "windows",
         }
@@ -864,6 +876,9 @@ impl CredentialInput {
             CredentialInput::Smtp { username, password } => {
                 m::Credential::Smtp { username, password }
             }
+            CredentialInput::Login { username, password } => {
+                m::Credential::Login { username, password }
+            }
             CredentialInput::Secret { value } => m::Credential::Secret { value },
             CredentialInput::Windows {
                 username,
@@ -935,6 +950,7 @@ mod tests {
                 reason: Some("patching".into()),
             }),
             secret_credential: Some(m::CredentialId(Uuid::from_u128(11))),
+            login_credential: Some(m::CredentialId(Uuid::from_u128(13))),
             monitoring_schedule: Some(m::ScheduleChoice::Schedule(m::ScheduleId(Uuid::from_u128(
                 12,
             )))),
@@ -977,6 +993,7 @@ mod tests {
             serde_json::json!({"kind": "ssh_password", "username": "u", "password": "p"}),
             serde_json::json!({"kind": "ssh_key", "username": "u", "private_key": "k", "passphrase": null}),
             serde_json::json!({"kind": "smtp", "username": "u", "password": "p"}),
+            serde_json::json!({"kind": "login", "username": "u", "password": "p"}),
             serde_json::json!({"kind": "secret", "value": "v"}),
             serde_json::json!({"kind": "windows", "username": "u", "password": "p",
                 "domain": "EXAMPLE", "realm": "EXAMPLE.ORG", "kdc": "dc1.example.org",

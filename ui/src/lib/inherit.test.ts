@@ -26,6 +26,7 @@ function effective(over: Partial<EffectiveSettings> = {}): EffectiveSettings {
     ssh_credential: { ...defaults },
     windows_credential: { ...defaults },
     secret_credential: { ...defaults },
+    login_credential: { ...defaults },
     monitoring_schedule: { ...defaults },
     timeout_clamped: false,
     timeout_ms: { ...defaults, value: 10_000 },
@@ -177,6 +178,7 @@ describe('settingRows', () => {
       [
         'failure_count',
         'interval_secs',
+        'login_credential',
         'max_concurrent_polls',
         'monitoring_schedule',
         'notify',
@@ -221,6 +223,7 @@ describe('credentialNote', () => {
     expect(credentialNote('ssh_credential')).toMatch(/^This sensor needs an SSH credential\./)
     expect(credentialNote('snmp_credential')).toMatch(/^This sensor needs an SNMP credential\./)
     expect(credentialNote('secret_credential')).toMatch(/^This sensor needs a secret credential\./)
+    expect(credentialNote('login_credential')).toMatch(/^This sensor needs a login credential\./)
   })
 
   it('says nothing for a source that is not a credential setting', () => {

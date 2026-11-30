@@ -86,11 +86,12 @@ pub async fn check_devices(
             let Some(eff) = index.effective(node, now) else {
                 continue;
             };
-            let slots: [(&str, Sourced<Option<CredentialId>>); 4] = [
+            let slots: [(&str, Sourced<Option<CredentialId>>); 5] = [
                 ("SNMP", eff.snmp_credential),
                 ("SSH", eff.ssh_credential),
                 ("Windows", eff.windows_credential),
                 ("secret", eff.secret_credential),
+                ("login", eff.login_credential),
             ];
             for (label, slot) in slots {
                 let Some(c) = slot.value else {

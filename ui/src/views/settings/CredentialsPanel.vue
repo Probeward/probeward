@@ -40,6 +40,7 @@ const KIND_LABEL: Record<string, string> = {
   ssh_password: 'SSH password',
   ssh_key: 'SSH key',
   smtp: 'SMTP login',
+  login: 'Mail or FTP login',
   secret: 'Secret URL or token',
   windows: 'Windows (WinRM)',
 }

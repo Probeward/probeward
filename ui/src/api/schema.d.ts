@@ -2012,7 +2012,7 @@ export interface components {
              */
             in_use: number;
             /**
-             * @description `snmp_v2c`, `snmp_v3`, `ssh_password`, `ssh_key`, `smtp`, `secret` or `windows`.
+             * @description `snmp_v2c`, `snmp_v3`, `ssh_password`, `ssh_key`, `smtp`, `login`, `secret` or `windows`.
              * @example snmp_v2c
              */
             kind: string;
@@ -2029,7 +2029,7 @@ export interface components {
             required: boolean;
             /**
              * @description Where the credential is taken from: an inherited node setting (`snmp_credential`,
-             *     `ssh_credential`, `secret_credential`, `windows_credential`).
+             *     `ssh_credential`, `secret_credential`, `windows_credential`, `login_credential`).
              */
             source: string;
         };
@@ -2069,6 +2069,11 @@ export interface components {
         } | {
             /** @enum {string} */
             kind: "smtp";
+            password: string;
+            username: string;
+        } | {
+            /** @enum {string} */
+            kind: "login";
             password: string;
             username: string;
         } | {
@@ -2425,6 +2430,8 @@ export interface components {
         EffectiveSettingsDto: {
             failure_count: components["schemas"]["SourcedU32"];
             interval_secs: components["schemas"]["SourcedU32"];
+            /** @description The `login` credential (user name and password) for the mail and FTP sensors. */
+            login_credential: components["schemas"]["SourcedCredential"];
             max_concurrent_polls: components["schemas"]["SourcedU32"];
             /** @description The monitoring schedule in force; `null` means always monitored. */
             monitoring_schedule: components["schemas"]["SourcedSchedule"];
@@ -2871,6 +2878,11 @@ export interface components {
              * @description Scan interval in seconds.
              */
             interval_secs?: number | null;
+            /**
+             * Format: uuid
+             * @description A `login` credential (user name and password) for the mail and FTP sensors.
+             */
+            login_credential?: string | null;
             /**
              * Format: int32
              * @description Concurrent polls allowed against one device.
@@ -3470,8 +3482,8 @@ export interface components {
         /** @description Everything the UI and the API know about one sensor kind. */
         SensorKindInfo: {
             /**
-             * @description True for sensors that run programs on the probe host: only administrators may attach or
-             *     change them.
+             * @description True for sensors that run programs on the probe host, or send a query of the
+             *     administrator's own to a target: only administrators may attach or change them.
              */
             admin_only: boolean;
             channels: components["schemas"]["ChannelMeta"][];

@@ -28,6 +28,7 @@ function effective(interval: {
     ssh_credential: { source: dflt },
     windows_credential: { source: dflt },
     secret_credential: { source: dflt },
+    login_credential: { source: dflt },
     monitoring_schedule: { source: dflt },
     timeout_clamped: false,
     timeout_ms: { source: dflt, value: 10_000 },

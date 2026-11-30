@@ -345,6 +345,7 @@ impl Shared {
                 ssh: s.ssh_credential,
                 windows: s.windows_credential,
                 secret: s.secret_credential,
+                login: s.login_credential,
             },
         );
         let (want, kinds, label) = (choice.want, choice.kinds, choice.label);
@@ -1548,6 +1549,7 @@ mod tests {
             ssh_credential: None,
             windows_credential: None,
             secret_credential: None,
+            login_credential: None,
             windows_transport: probeward_model::WindowsTransport::Winrm,
             halted: Vec::new(),
         }

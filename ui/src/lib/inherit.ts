@@ -16,6 +16,7 @@ export type SettingKey =
   | 'windows_credential'
   | 'notify'
   | 'secret_credential'
+  | 'login_credential'
   | 'monitoring_schedule'
 
 export type SettingType = 'seconds' | 'count' | 'credential' | 'notify' | 'schedule'
@@ -107,6 +108,13 @@ export const SETTING_DEFS: SettingDef[] = [
     credentialKinds: ['secret'],
   },
   {
+    key: 'login_credential',
+    label: 'Login credential',
+    type: 'credential',
+    hint: 'A user name and password used by the mail and FTP sensors below this node: SMTP, IMAP, POP3, mail round trip and FTP.',
+    credentialKinds: ['login'],
+  },
+  {
     key: 'monitoring_schedule',
     label: 'Monitoring schedule',
     type: 'schedule',
@@ -122,7 +130,9 @@ export function credentialNote(source: string): string | null {
   const def = SETTING_DEFS.find((d) => d.key === source && d.type === 'credential')
   if (!def) return null
   const article = /^[aeiou]|^S[NS]/i.test(def.label) ? 'an' : 'a'
-  const name = def.label.replace(/ credential$/, '').replace(/^Secret$/, 'secret')
+  const name = def.label
+    .replace(/ credential$/, '')
+    .replace(/^(Secret|Login)$/, (w) => w.toLowerCase())
   return `This sensor needs ${article} ${name} credential. Set one on the device, or on a group or probe above it.`
 }
 
@@ -178,6 +188,8 @@ function sourced(e: EffectiveSettings, key: SettingKey): { source: Source; value
       return e.windows_credential
     case 'secret_credential':
       return e.secret_credential
+    case 'login_credential':
+      return e.login_credential
     default:
       return e[key]
   }

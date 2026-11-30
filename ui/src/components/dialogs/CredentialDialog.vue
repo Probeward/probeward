@@ -34,6 +34,7 @@ const ALL: { value: Kind; label: string }[] = [
   { value: 'ssh_password', label: 'SSH password' },
   { value: 'ssh_key', label: 'SSH key' },
   { value: 'smtp', label: 'SMTP login' },
+  { value: 'login', label: 'Mail or FTP login' },
   { value: 'secret', label: 'Secret URL or token' },
   { value: 'windows', label: 'Windows (WinRM)' },
 ]
@@ -101,6 +102,8 @@ function build(): CredentialValue {
       }
     case 'smtp':
       return { kind: 'smtp', username: v.username, password: v.password }
+    case 'login':
+      return { kind: 'login', username: v.username, password: v.password }
     case 'windows':
       if (v.auth === 'service_account')
         return { kind: 'windows', auth: 'service_account', username: '', password: '' }
@@ -295,7 +298,7 @@ async function submit() {
           </template>
         </template>
 
-        <template v-if="kind === 'ssh_password' || kind === 'smtp'">
+        <template v-if="kind === 'ssh_password' || kind === 'smtp' || kind === 'login'">
           <FormField
             v-slot="{ id, invalid }"
             label="User name"

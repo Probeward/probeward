@@ -782,7 +782,14 @@ async fn discovery_over_localhost_finds_the_daemons_and_is_idempotent() {
         let credential = match s.credential {
             probeward_sensors::CredentialRequirement::None
             | probeward_sensors::CredentialRequirement::Secret
-            | probeward_sensors::CredentialRequirement::OptionalSecret => None,
+            | probeward_sensors::CredentialRequirement::OptionalSecret
+            | probeward_sensors::CredentialRequirement::OptionalLogin => None,
+            probeward_sensors::CredentialRequirement::Login => {
+                panic!(
+                    "no mail or FTP target in the Linux discovery test, yet {} wants a login",
+                    s.kind
+                )
+            }
             probeward_sensors::CredentialRequirement::Snmp => Some(v3(V3_AUTH_PASS)),
             probeward_sensors::CredentialRequirement::Ssh => {
                 Some(key_cred(&sshd.user, &sshd.good_key))

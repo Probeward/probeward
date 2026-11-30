@@ -30,7 +30,7 @@ pub struct CredentialDto {
     pub id: Uuid,
     #[schema(example = "Core switches SNMP")]
     pub name: String,
-    /// `snmp_v2c`, `snmp_v3`, `ssh_password`, `ssh_key`, `smtp`, `secret` or `windows`.
+    /// `snmp_v2c`, `snmp_v3`, `ssh_password`, `ssh_key`, `smtp`, `login`, `secret` or `windows`.
     #[schema(example = "snmp_v2c")]
     pub kind: String,
     pub created_at: DateTime<Utc>,
@@ -115,6 +115,7 @@ async fn visible_credentials(
                     e.ssh_credential.value,
                     e.windows_credential.value,
                     e.secret_credential.value,
+                    e.login_credential.value,
                 ]
                 .into_iter()
                 .flatten(),
