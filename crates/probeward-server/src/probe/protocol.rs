@@ -181,6 +181,9 @@ pub struct AssignedSensor {
     pub windows_credential: Option<CredentialId>,
     #[serde(default)]
     pub secret_credential: Option<CredentialId>,
+    /// Absent from probes and cores that predate the RADIUS sensor.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub radius_credential: Option<CredentialId>,
     /// How the Windows sensors reach the device. Absent from older cores, which only had WinRM.
     #[serde(default)]
     pub windows_transport: probeward_model::WindowsTransport,

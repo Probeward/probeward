@@ -64,6 +64,7 @@ fn check_credential_fields(
     let same = before.snmp_credential == after.snmp_credential
         && before.ssh_credential == after.ssh_credential
         && before.windows_credential == after.windows_credential
+        && before.radius_credential == after.radius_credential
         && before.secret_credential == after.secret_credential;
     if same || az.global(Action::Administer) {
         return Ok(());
@@ -195,6 +196,7 @@ pub(crate) fn settings_errors(s: &NodeSettings, refs: &dyn SettingsRefs) -> Vec<
         ("snmp_credential", s.snmp_credential, "snmp_"),
         ("ssh_credential", s.ssh_credential, "ssh_"),
         ("windows_credential", s.windows_credential, "windows"),
+        ("radius_credential", s.radius_credential, "radius"),
         ("secret_credential", s.secret_credential, "secret"),
     ] {
         if let Some(id) = id {
@@ -278,6 +280,7 @@ pub async fn check_settings(state: &AppState, s: &NodeSettings) -> ApiResult<()>
         s.snmp_credential,
         s.ssh_credential,
         s.windows_credential,
+        s.radius_credential,
         s.secret_credential,
     ]
     .into_iter()
@@ -1535,6 +1538,7 @@ const PATCHABLE: &[&str] = &[
     "snmp_credential",
     "ssh_credential",
     "windows_credential",
+    "radius_credential",
     "notify",
     "secret_credential",
     "monitoring_schedule",

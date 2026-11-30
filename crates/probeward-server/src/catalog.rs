@@ -26,7 +26,7 @@ use utoipa::ToSchema;
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, ToSchema)]
 pub struct CredentialRequirement {
     /// Where the credential is taken from: an inherited node setting (`snmp_credential`,
-    /// `ssh_credential`, `secret_credential`, `windows_credential`).
+    /// `ssh_credential`, `secret_credential`, `windows_credential`, `radius_credential`).
     pub source: String,
     /// Acceptable credential kinds, e.g. `snmp_v2c`, `snmp_v3`.
     pub kinds: Vec<String>,
@@ -256,6 +256,11 @@ fn credential_of(r: Option<SensorCredential>) -> Option<CredentialRequirement> {
         SensorCredential::Windows => Some(CredentialRequirement {
             source: "windows_credential".into(),
             kinds: vec!["windows".into()],
+            required: true,
+        }),
+        SensorCredential::Radius => Some(CredentialRequirement {
+            source: "radius_credential".into(),
+            kinds: vec!["radius".into()],
             required: true,
         }),
         SensorCredential::Secret => Some(CredentialRequirement {

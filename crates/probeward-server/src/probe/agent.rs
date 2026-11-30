@@ -344,6 +344,7 @@ impl Shared {
                 snmp: s.snmp_credential,
                 ssh: s.ssh_credential,
                 windows: s.windows_credential,
+                radius: s.radius_credential,
                 secret: s.secret_credential,
             },
         );

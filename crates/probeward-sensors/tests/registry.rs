@@ -12,11 +12,14 @@ fn every_kind_with_its_credential_requirement() {
     assert_eq!(
         kinds,
         [
+            "dhcp",
             "dns",
             "http_content",
             "http_push",
             "http_status",
+            "ldap",
             "nagios_plugin",
+            "ntp",
             "ping",
             "prometheus",
             "proxmox_backup",
@@ -24,9 +27,11 @@ fn every_kind_with_its_credential_requirement() {
             "proxmox_guest",
             "proxmox_node",
             "proxmox_storage",
+            "radius",
             "redfish",
             "rest_json",
             "script",
+            "sip",
             "snmp_cpu",
             "snmp_custom_oid",
             "snmp_custom_table",
@@ -66,9 +71,13 @@ fn every_kind_with_its_credential_requirement() {
         "tls_cert",
         "dns",
         "http_push",
+        "ntp",
+        "dhcp",
+        "sip",
     ] {
         assert_eq!(r.required_credential(k), Some(Cred::None), "{k}");
     }
+    assert_eq!(r.required_credential("radius"), Some(Cred::Radius));
     for k in [
         "snmp_interface",
         "snmp_cpu",
@@ -125,6 +134,7 @@ fn every_kind_with_its_credential_requirement() {
         "rest_json",
         "script",
         "nagios_plugin",
+        "ldap",
     ] {
         assert_eq!(r.required_credential(k), Some(Cred::OptionalSecret), "{k}");
     }
@@ -145,6 +155,28 @@ fn defaults_apply_when_parameters_are_omitted() {
             json!({"grace_secs": 300, "stale_is_failure": true}),
         ),
         ("tls_cert", json!({})),
+        ("ntp", json!({})),
+        ("dhcp", json!({})),
+        (
+            "dhcp",
+            json!({"vendor_class": "probeward-test", "expected_server": "192.0.2.1", "interface": "eth0"}),
+        ),
+        ("sip", json!({})),
+        (
+            "sip",
+            json!({"transport": "tls", "expected_status": ["2xx", "486"]}),
+        ),
+        ("radius", json!({})),
+        ("radius", json!({"method": "chap", "expected": "reject"})),
+        ("ldap", json!({"base": "dc=example,dc=org"})),
+        (
+            "ldap",
+            json!({"base": "", "scope": "base", "security": "starttls", "filter": "(objectClass=*)"}),
+        ),
+        (
+            "ldap",
+            json!({"base": "dc=example,dc=org", "attribute": "mail", "expected_value": "a@example.org"}),
+        ),
         ("snmp_cpu", json!({})),
         ("snmp_memory", json!({})),
         ("snmp_uptime", json!({})),
@@ -194,6 +226,58 @@ fn defaults_apply_when_parameters_are_omitted() {
 fn rejections_name_the_offending_field() {
     let r = Registry::new();
     let cases = [
+        ("ntp", json!({"port": 0}), "port"),
+        ("dhcp", json!({"wait_ms": 10}), "wait_ms"),
+        ("dhcp", json!({"vendor_class": ""}), "vendor_class"),
+        ("dhcp", json!({"interface": "a/b"}), "interface"),
+        (
+            "dhcp",
+            json!({"expected_server": "not an address"}),
+            "expected_server",
+        ),
+        (
+            "sip",
+            json!({"expected_status": ["700"]}),
+            "expected_status",
+        ),
+        ("sip", json!({"domain": "a b"}), "domain"),
+        ("sip", json!({"transport": "sctp"}), "transport"),
+        ("radius", json!({"method": "mschap"}), "method"),
+        ("radius", json!({"expected": "maybe"}), "expected"),
+        ("radius", json!({"nas_identifier": ""}), "nas_identifier"),
+        ("ldap", json!({}), "base"),
+        ("ldap", json!({"base": ""}), "base"),
+        ("ldap", json!({"base": "dc=x", "filter": "uid=a"}), "filter"),
+        (
+            "ldap",
+            json!({"base": "dc=x", "filter": "(uid=a"}),
+            "filter",
+        ),
+        (
+            "ldap",
+            json!({"base": "dc=x", "size_limit": 0}),
+            "size_limit",
+        ),
+        (
+            "ldap",
+            json!({"base": "dc=x", "attribute": "mail"}),
+            "expected_value",
+        ),
+        (
+            "ldap",
+            json!({"base": "dc=x", "expected_value": "a"}),
+            "attribute",
+        ),
+        (
+            "ldap",
+            json!({"base": "dc=x", "tls_fingerprint": "abc"}),
+            "tls_fingerprint",
+        ),
+        (
+            "ldap",
+            json!({"base": "dc=x", "security": "ssl"}),
+            "security",
+        ),
         ("ping", json!({"count": 0}), "count"),
         ("ping", json!({"count": 500}), "count"),
         ("ping", json!({"cnt": 3}), "cnt"),

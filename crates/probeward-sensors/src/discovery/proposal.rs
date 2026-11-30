@@ -825,7 +825,9 @@ pub fn propose(templates: &Templates, registry: &Registry, fp: &Fingerprint) -> 
                     CredentialRequirement::Secret => {
                         fp.proxmox.as_ref().and_then(|p| p.credential_id)
                     }
-                    CredentialRequirement::None | CredentialRequirement::OptionalSecret => None,
+                    CredentialRequirement::None
+                    | CredentialRequirement::Radius
+                    | CredentialRequirement::OptionalSecret => None,
                 };
                 proposal.sensors.push(ProposedSensor {
                     kind: ts.kind.clone(),
