@@ -97,12 +97,15 @@ impl Sensor for ClusterSensor {
         };
         let view = read_status(&data);
         let online = view.nodes.iter().filter(|(_, up)| *up).count() as f64;
-        let offline: Vec<&str> = view
+        // The cluster lists its nodes in a different order from one answer to the next, so the
+        // names are sorted: the message must not change when nothing else did.
+        let mut offline: Vec<&str> = view
             .nodes
             .iter()
             .filter(|(_, up)| !*up)
             .map(|(n, _)| n.as_str())
             .collect();
+        offline.sort_unstable();
         let clustered = view.name.is_some();
         let channels = vec![
             ChannelValue::new("clustered", f64::from(u8::from(clustered))),

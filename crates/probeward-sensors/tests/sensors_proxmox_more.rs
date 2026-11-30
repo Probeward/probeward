@@ -2,9 +2,8 @@
 //!
 //! The guest list, the backup task history and logs, and the standalone cluster answer are
 //! recordings of a Proxmox VE 9.1 host (real `vzdump` runs of its test containers, one of them
-//! failing). The host is not a cluster member, so the clustered `/cluster/status` is written by
-//! hand from the documented API shape (`fixtures/proxmox/handwritten-cluster-status-3-nodes.json`),
-//! and says so in its name.
+//! failing). The clustered `/cluster/status` answers are recordings of a three-node Proxmox VE 9.3
+//! cluster in three states: healthy, one node shut down, and two nodes shut down (quorum lost).
 
 mod common;
 
@@ -369,17 +368,17 @@ async fn a_single_node_is_healthy_and_standalone() {
     assert_channels_declared("proxmox_cluster", &out);
 }
 
-fn cluster(edit: impl FnOnce(&mut Value)) -> Fakes {
-    let mut doc: Value =
-        serde_json::from_str(&fixture("proxmox/handwritten-cluster-status-3-nodes.json"))
-            .expect("json");
-    edit(&mut doc);
-    pve(&[("/cluster/status", &doc.to_string())])
+/// The recorded `/cluster/status` of the three-node cluster in one of its states.
+fn cluster(state: &str) -> Fakes {
+    pve(&[(
+        "/cluster/status",
+        &fixture(&format!("proxmox/cluster-status-{state}.json")),
+    )])
 }
 
 #[tokio::test]
 async fn a_cluster_with_quorum_and_every_node_is_up() {
-    let out = run("proxmox_cluster", json!({}), &cluster(|_| {})).await;
+    let out = run("proxmox_cluster", json!({}), &cluster("healthy")).await;
     assert_eq!(verdict(&out), None);
     assert_eq!(
         (
@@ -396,27 +395,52 @@ async fn a_cluster_with_quorum_and_every_node_is_up() {
 }
 
 #[tokio::test]
-async fn an_offline_node_is_a_warning_while_quorum_holds_and_lost_quorum_is_down() {
-    let one_down = cluster(|d| d["data"][3]["online"] = json!(0));
-    let out = run("proxmox_cluster", json!({}), &one_down).await;
+async fn an_offline_node_is_a_warning_while_quorum_holds() {
+    let out = run("proxmox_cluster", json!({}), &cluster("one-offline")).await;
     assert_eq!(verdict(&out), Some(Health::Warning));
-    assert_eq!(value(&out, "nodes_offline"), 1.0);
+    assert_eq!(
+        (
+            value(&out, "quorate"),
+            value(&out, "nodes_online"),
+            value(&out, "nodes_offline")
+        ),
+        (1.0, 2.0, 1.0)
+    );
     assert_eq!(
         message(&out),
-        "cluster lab has quorum, but a node is offline: pve3"
+        "cluster lab has quorum, but a node is offline: node2"
     );
+    assert_channels_declared("proxmox_cluster", &out);
+}
 
-    let lost = cluster(|d| {
-        d["data"][0]["quorate"] = json!(0);
-        d["data"][2]["online"] = json!(0);
-        d["data"][3]["online"] = json!(0);
-    });
-    let out = run("proxmox_cluster", json!({}), &lost).await;
+#[tokio::test]
+async fn lost_quorum_is_down_and_names_the_nodes_in_a_fixed_order() {
+    let out = run("proxmox_cluster", json!({}), &cluster("quorum-lost")).await;
     assert_eq!(verdict(&out), Some(Health::Down));
-    assert_eq!(value(&out, "quorate"), 0.0);
+    assert_eq!(
+        (
+            value(&out, "quorate"),
+            value(&out, "nodes_online"),
+            value(&out, "nodes_offline")
+        ),
+        (0.0, 1.0, 2.0)
+    );
     assert_eq!(
         message(&out),
         "cluster lab has lost quorum: 1 of 3 nodes online"
+    );
+
+    // The cluster lists its nodes in a different order each time (the recording of the lost
+    // quorum has node3 before node2), and the message of nodes being down must not change with
+    // it, or every poll would look like a new event. Quorum is put back by hand here.
+    let mut doc: Value =
+        serde_json::from_str(&fixture("proxmox/cluster-status-quorum-lost.json")).expect("json");
+    doc["data"][0]["quorate"] = json!(1);
+    let held = pve(&[("/cluster/status", &doc.to_string())]);
+    let out = run("proxmox_cluster", json!({}), &held).await;
+    assert_eq!(
+        message(&out),
+        "cluster lab has quorum, but nodes are offline: node2, node3"
     );
 }
 
