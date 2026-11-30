@@ -99,7 +99,7 @@ function setBool(key: string, v: boolean) {
         :invalid="invalid"
         :aria-describedby="describedby"
         :mono="f.kind !== 'text'"
-        :placeholder="f.default !== undefined ? String(f.default) : ''"
+        :placeholder="f.default != null ? String(f.default) : ''"
         @update:model-value="setText(f.key, $event)"
       />
     </FormField>
