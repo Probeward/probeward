@@ -13,10 +13,10 @@
  * by environment variables; a case whose target is not configured is skipped with the reason.
  * Targets are defined in sensor-targets.ts; a new kind of lab machine is one more entry there.
  */
-import { netsvcParams, type LocalTargets } from './sensor-targets'
+import { iotParams, netsvcParams, type LocalTargets } from './sensor-targets'
 
 export type TargetName =
-  'none' | 'winrm' | 'vsphere' | 'postgres' | 'mysql' | 'mssql' | 'netsvc' | 'mailsvc'
+  'none' | 'winrm' | 'vsphere' | 'postgres' | 'mysql' | 'mssql' | 'netsvc' | 'mailsvc' | 'iot'
 
 export interface SensorShot {
   /** The sensor kind key, as `GET /api/v1/sensor-kinds` lists it. */
@@ -216,4 +216,26 @@ export const SENSOR_SHOTS: SensorShot[] = [
     params: () => ({ security: 'starttls', verify_tls: false, item: 'folder', path: 'files' }),
   },
   { kind: 'sftp', target: 'mailsvc', params: () => ({ item: 'folder', path: 'files' }) },
+
+  // The lab's industrial protocol targets on one machine: an MQTT broker, a Modbus TCP device and
+  // an OPC UA server.
+  { kind: 'mqtt_broker', target: 'iot', params: () => iotParams('mqtt_broker') },
+  {
+    kind: 'mqtt_topic',
+    target: 'iot',
+    params: () => iotParams('mqtt_topic'),
+    needs: ['PROBEWARD_TEST_MQTT_TOPIC'],
+  },
+  {
+    kind: 'modbus',
+    target: 'iot',
+    params: () => iotParams('modbus'),
+    needs: ['PROBEWARD_TEST_MODBUS_HOST'],
+  },
+  {
+    kind: 'opcua',
+    target: 'iot',
+    params: () => iotParams('opcua'),
+    needs: ['PROBEWARD_TEST_OPCUA_HOST'],
+  },
 ]

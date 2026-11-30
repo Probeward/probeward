@@ -127,7 +127,7 @@ export const SETTING_DEFS: SettingDef[] = [
     key: 'login_credential',
     label: 'Login credential',
     type: 'credential',
-    hint: 'A user name and password used by the mail and FTP sensors below this node: SMTP, IMAP, POP3, mail round trip and FTP.',
+    hint: 'A user name and password used by the mail, FTP and MQTT sensors below this node: SMTP, IMAP, POP3, mail round trip, FTP, MQTT broker and MQTT topic.',
     credentialKinds: ['login'],
   },
   {

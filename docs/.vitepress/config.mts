@@ -105,6 +105,16 @@ export default defineConfig({
             ],
           },
           {
+            text: 'Industrial protocols',
+            collapsed: true,
+            items: [
+              sensor('MQTT broker', 'mqtt-broker'),
+              sensor('MQTT topic', 'mqtt-topic'),
+              sensor('Modbus TCP', 'modbus'),
+              sensor('OPC UA', 'opcua'),
+            ],
+          },
+          {
             text: 'SNMP',
             collapsed: true,
             items: [

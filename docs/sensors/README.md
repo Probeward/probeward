@@ -69,6 +69,10 @@ the target, and what its failures mean. The pages follow the sensor's code and i
 | [`mail_roundtrip`](mail-roundtrip.md) | A tagged message sent over SMTP submission and found over IMAP or POP3, then deleted; the time it took | login | 300 s |
 | [`ftp`](ftp.md) | FTP and FTPS sign-in time, a file's existence, size and age, files in a folder | optional login | 300 s |
 | [`sftp`](sftp.md) | SFTP sign-in time, a file's existence, size and age, files in a folder | SSH | 300 s |
+| [`mqtt_broker`](mqtt-broker.md) | MQTT broker: connect time, optional round trip of a message through the broker; certificate expiry over TLS | optional login | 60 s |
+| [`mqtt_topic`](mqtt-topic.md) | An MQTT topic: whether a message arrived, its age, a number in it (plain or JSON), whether it was retained | optional login | 60 s |
+| [`modbus`](modbus.md) | Modbus TCP registers, coils and discrete inputs by unit id and address, decoded with a scale (read only) | none | 30 s |
+| [`opcua`](opcua.md) | OPC UA server state and node values, security None and anonymous | none | 30 s |
 | [`http_push`](http-push.md) | A value a job, script or agent reports to the sensor's URL | none | 3600 s |
 
 ## Channel names and units
@@ -131,6 +135,9 @@ answers; "written fixture" means a response written from documentation, not reco
 | `mysql_query` | A real MySQL 8.4 and a real MariaDB 11.4 server in containers, with TLS. Not seen: MySQL 5.7 and 9, MariaDB 10, the first login with `caching_sha2_password` over plain text (refused on purpose) |
 | `mssql_query` | A real SQL Server 2022 Developer instance on Windows Server 2022, with a SQL login that only reads and with a domain account over NTLM, with and without encryption. Not seen: SQL Server 2016 to 2019, Azure SQL, Force Encryption, Kerberos (not spoken) |
 | `smtp`, `imap`, `pop3`, `mail_roundtrip` | Scripted servers on the loopback interface for the protocol steps (STARTTLS, the downgrade and injection cases, AUTH PLAIN and LOGIN, IMAP literals, POP3 deletion on sign-out, certificate and pin failures), and a real Postfix and Dovecot in a lab (SMTP on 25, 465 and 587, IMAP on 143 and 993, POP3 on 110 and 995, with a lab authority): every way of connecting, wrong passwords, a wrong name, an untrusted authority, a pin, round trips over IMAP and POP3 that left the mailbox as it was, and leftovers of failed runs cleaned up. Not seen: a server that throttles or greylists, a mailbox of thousands of messages, Exchange or a hosted mail service |
+| `mqtt_broker`, `mqtt_topic` | Mosquitto in a container on a lab network, on a plain and a TLS port with a certificate from the lab's own authority: login, refusal of anonymous clients and of a wrong password, a retained number, wildcards, retained messages skipped, the round trip, the certificate checked, refused and pinned; a broker written for the tests for the packets and the refusal codes. Not seen: a broker other than Mosquitto, MQTT 5 features, a bridge or cluster |
+| `modbus` | A Modbus TCP simulator on a lab machine (holding and input registers of known values, a float) in both word orders, an address it does not have, and a server written for the tests for coils, discrete inputs, exceptions, garbage and silence. Not seen: a real device, a gateway, coils and discrete inputs on a real device |
+| `opcua` | The open source OPC PLC simulator with security None: server state, ServiceLevel, its own nodes, a node that does not exist; a server written for the tests for the chunked session answer, an opaque session token, refusals and silence. **Secured policies and user name login are not implemented**, and no server other than the simulator was seen. See [why](opcua.md#why-only-security-none-and-what-that-means) |
 | `ftp`, `sftp` | A small scripted FTP server (MLSD, LIST with MDTM, missing items, logins), and a real vsftpd with explicit FTPS and an OpenSSH SFTP-only chrooted account in a lab, with files 0, 1, 7 and 30 days old. Not seen: implicit FTPS against a real server, active mode, a server that requires TLS session reuse, a folder of thousands of files, an SFTP server other than OpenSSH |
 | `win_net`, `win_disk_io` | WS-Man responses recorded from a real Windows Server 2022 domain controller (one virtual Intel adapter, one disk), and that machine live over NTLM with message encryption, polled twice for the rates. **Byte counts of the adapter are written by hand** in the tests: that virtual adapter reports none. Not seen: several adapters, a teamed or Hyper-V virtual adapter, a disk array with several physical disks, and native WMI over DCOM (the sensors use the same client interface as the other Windows sensors, which is tested on Linux only) |
 
@@ -166,8 +173,8 @@ devices it finds.
   login to try. It is inherited through the RADIUS credential setting.
 - **vSphere** sensors need a `vsphere` credential (user name and password of a read-only account on the ESXi host
   or vCenter), inherited through the vSphere credential setting. See [VMware vSphere](vmware.md#the-account).
-- **Login** sensors (mail, round trip and FTP) take a `login` credential: a user name and password, inherited as the
-  **login credential** of the sensor, its device or a group above it. The SMTP, IMAP, POP3 and FTP sensors use it only
+- **Login** sensors (mail, round trip, FTP and MQTT) take a `login` credential: a user name and password, inherited as the
+  **login credential** of the sensor, its device or a group above it. The SMTP, IMAP, POP3, FTP and MQTT sensors use it only
   when told to sign in (`authenticate`, or not `anonymous`); the mail round trip always does. SFTP uses the SSH
   credential. A login is never sent over an unprotected connection unless the sensor says so explicitly.
 - **Secret** sensors (Proxmox, Redfish, and optionally HTTP content, REST, Prometheus, LDAP and scripts) take a
@@ -194,6 +201,9 @@ Credential values are stored encrypted and are never shown by the API; see [secu
 | Proxmox VE | TCP 8006 | an API token with the `PVEAuditor` role |
 | VMware vSphere | TCP 443 of the ESXi host or vCenter | a read-only account; see [VMware vSphere](vmware.md#the-account) |
 | Redfish | TCP 443 of the management controller | a read-only account |
+| MQTT | TCP 1883, or 8883 for TLS | the client, and the topic it subscribes to or publishes the round trip to |
+| Modbus TCP | TCP 502 (or the port you set) | connections from the probe host; nothing else, the sensor only reads |
+| OPC UA | TCP 4840 (or the port you set) | an endpoint with security None that allows anonymous users |
 | Script, Nagios plugin | nothing on the target | the program and its runtime on the probe host, in `PROBEWARD_SCRIPT_DIR` |
 
 How to set the targets up: [SNMP](../setup/snmp.md), [Linux over SSH](../setup/linux-ssh.md),
