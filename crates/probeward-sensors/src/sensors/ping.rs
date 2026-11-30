@@ -1,6 +1,6 @@
 use crate::proto::icmp::PingRequest;
 use crate::registry::{CredentialRequirement, KindSpec, ParamError};
-use crate::sensor::{PollContext, PollOutput, Sensor, ms};
+use crate::sensor::{PollContext, PollOutput, Sensor, mean_abs_diff, ms};
 use async_trait::async_trait;
 use probeward_model::{ChannelValue, FailureKind};
 use schemars::JsonSchema;
@@ -119,16 +119,23 @@ impl Sensor for PingSensor {
         let avg = rtts.iter().sum::<f64>() / rtts.len() as f64;
         let min = rtts.iter().copied().fold(f64::INFINITY, f64::min);
         let max = rtts.iter().copied().fold(f64::NEG_INFINITY, f64::max);
-        PollOutput::ok(
-            vec![
-                ChannelValue::new("rtt_avg_ms", avg),
-                ChannelValue::new("rtt_min_ms", min),
-                ChannelValue::new("rtt_max_ms", max),
-                ChannelValue::new("loss_pct", loss),
-            ],
-            None,
-            Some(format!("{avg:.1} ms average, {loss:.0}% loss")),
-            previous,
-        )
+        let mut channels = vec![
+            ChannelValue::new("rtt_avg_ms", avg),
+            ChannelValue::new("rtt_min_ms", min),
+            ChannelValue::new("rtt_max_ms", max),
+            ChannelValue::new("loss_pct", loss),
+        ];
+        // Replies are in the order the requests were sent, with the lost ones left out, so
+        // the jitter is the one between replies that arrived. One reply has none, and the
+        // channel is left out rather than reported as a perfect zero.
+        let jitter = mean_abs_diff(&rtts);
+        let message = match jitter {
+            Some(j) => {
+                channels.push(ChannelValue::new("jitter_ms", j));
+                format!("{avg:.1} ms average, {j:.1} ms jitter, {loss:.0}% loss")
+            }
+            None => format!("{avg:.1} ms average, {loss:.0}% loss"),
+        };
+        PollOutput::ok(channels, None, Some(message), previous)
     }
 }

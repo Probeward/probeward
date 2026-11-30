@@ -29,8 +29,41 @@ async fn ping_reports_rtt_and_loss() {
     assert_eq!(value(&out, "rtt_min_ms"), 10.0);
     assert_eq!(value(&out, "rtt_max_ms"), 30.0);
     assert_eq!(value(&out, "loss_pct"), 25.0);
+    // Between the replies that arrived: |20 - 10| and |30 - 20|, so a lost one is skipped.
+    assert_eq!(value(&out, "jitter_ms"), 10.0);
     assert_eq!(verdict(&out), None);
     assert_channels_declared("ping", &out);
+}
+
+#[tokio::test]
+async fn ping_jitter_is_the_mean_difference_between_consecutive_round_trips() {
+    let mut f = Fakes::new();
+    f.icmp = Arc::new(FakeIcmp::new([Ok(vec![ms(10), ms(30), ms(20), ms(50)])]));
+    let out = build("ping", json!({}))
+        .poll(&f.ctx(None, t0()), None)
+        .await;
+    // (20 + 10 + 30) / 3
+    assert_eq!(value(&out, "jitter_ms"), 20.0);
+    // The same spread in a steady order has the same average and a different jitter.
+    f.icmp = Arc::new(FakeIcmp::new([Ok(vec![ms(10), ms(20), ms(30), ms(50)])]));
+    let out = build("ping", json!({}))
+        .poll(&f.ctx(None, t0()), None)
+        .await;
+    assert_eq!(value(&out, "jitter_ms"), 40.0 / 3.0);
+}
+
+#[tokio::test]
+async fn ping_with_one_reply_has_no_jitter_and_says_nothing_about_it() {
+    let mut f = Fakes::new();
+    f.icmp = Arc::new(FakeIcmp::new([Ok(vec![None, ms(12), None, None])]));
+    let out = build("ping", json!({}))
+        .poll(&f.ctx(None, t0()), None)
+        .await;
+    assert_eq!(value(&out, "loss_pct"), 75.0);
+    assert!(
+        !channels(&out).contains_key("jitter_ms"),
+        "a single round trip has no neighbour to differ from"
+    );
 }
 
 #[tokio::test]
