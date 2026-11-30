@@ -105,6 +105,18 @@ A target is defined in `ui/e2e/sensor-targets.ts`.
   topics and the broker's name may carry; the address becomes `192.0.2.40` and the login `monitor`. A case whose
   `PROBEWARD_TEST_MODBUS_HOST` or `PROBEWARD_TEST_OPCUA_HOST` is not set is skipped.
 
+- `snmpsim_nas`, `snmpsim_printer` and `snmpsim_env` are recordings of real devices (a Synology DiskStation, a Dell
+  laser printer, an APC environment monitor) replayed by the lab's SNMP simulator, which answers each recording under
+  an SNMPv2c community named after it. They are described by the variables the live Rust tests read:
+  `PROBEWARD_TEST_SNMPSIM_HOST` (an address) and the optional `PROBEWARD_TEST_SNMPSIM_PORT`. The community, which is
+  the recording's name, goes in as the group's SNMP credential; the address, the rest of its network and the
+  community are rewritten in the pictures. The recordings are GPL and are never copied into the repository.
+- `snmp_example` is an agent the spec starts itself, for the sensor kinds that no recording of a real device exists
+  for (the Cisco QoS class): net-snmp's `snmpd` on a loopback port serving
+  `crates/probeward-sensors/fixtures/snmprec/cisco-qos-example.snmprec`, a recording written for the purpose, through
+  the `pass-agent.py` next to it. Needs `snmpd` and `python3` on the path, and nothing else; the case is skipped
+  without them. The picture is of a made-up router and says so on its documentation page.
+
 - `websvc` is a web server with an identity server on it: the page load sensor looks at its HTTPS site, and the
   transaction sensor signs in to the identity server through the authorisation code flow. It is described by
   `PROBEWARD_TEST_WEB_HOST` (an address), `PROBEWARD_TEST_WEB_USER` and `PROBEWARD_TEST_WEB_PASSWORD` (an account of the

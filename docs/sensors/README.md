@@ -29,6 +29,10 @@ the target, and what its failures mean. The pages follow the sensor's code and i
 | [`snmp_disk`](snmp-disk.md) | Fullness of one storage entry (hrStorage) | SNMP | 300 s |
 | [`snmp_uptime`](snmp-uptime.md) | Uptime, and whether the device restarted | SNMP | 300 s |
 | [`snmp_ups`](snmp-ups.md) | UPS-MIB, or APC PowerNet: battery, charge, runtime, voltages, load | SNMP | 60 s |
+| [`snmp_hardware`](snmp-hardware.md) | Hardware health from a vendor's own MIB: temperatures, fans, power supplies, voltages, disks and RAID of Cisco, Dell, HPE, NetApp, Synology and QNAP devices, or any device with entity sensors | SNMP | 300 s |
+| [`snmp_cisco_qos`](snmp-cisco-qos.md) | One class of a Cisco service policy on one interface: traffic offered, sent and dropped, drop share and rate | SNMP | 60 s |
+| [`snmp_printer`](snmp-printer.md) | Printer-MIB: status, every supply's level, waste container, paper, active alerts, page count | SNMP | 300 s |
+| [`snmp_environment`](snmp-environment.md) | Temperature and humidity probes (APC, entity sensors, net-snmp sensors): lowest and highest, and each probe | SNMP | 60 s |
 | [`snmp_custom_oid`](snmp-custom-oid.md) | Any one SNMP object, with scale, value map or expected text | SNMP | 60 s |
 | [`snmp_custom_table`](snmp-custom-table.md) | Numeric columns of one row of any SNMP table | SNMP | 60 s |
 | [`ssh_load`](ssh-load.md) | Load averages and load per core | SSH | 60 s |
@@ -89,6 +93,9 @@ the target, and what its failures mean. The pages follow the sensor's code and i
 | [`netflow`](netflow.md) | Traffic a device exports as NetFlow v5, v9 or IPFIX, summed over a window: rate, top source, destination, conversation and service with their shares, protocol mix, for the device or one interface; a summary of who talked is kept | none | 60 s |
 | [`sflow`](sflow.md) | Traffic a device exports as sFlow v5 samples, scaled by the sampling rate: the same channels, and for an interface its exact byte counters | none | 60 s |
 
+The two custom SNMP sensors are also what [importing a MIB](../mib-import.md) makes: pick scalars and table rows from a
+MIB file and the sensors are created with names, units, scales and state names filled in.
+
 `snmp_trap` and `syslog` do not ask the device anything: the probe listens, and the sensor counts what the device sent.
 They share one receiver per probe, described in [Receivers](../receivers.md). `netflow` and `sflow` listen the same way, on UDP
 2055 and 6343, and keep only per-interval top lists, never a flow; see [flow collectors](../architecture.md#flow-collectors).
@@ -140,6 +147,10 @@ The variables that point the live tests at a lab are listed in [live tests](../d
 | `http_content` | Real local HTTP and HTTPS servers, scripted answers for the content rules |
 | `snmp_disk`, `snmp_custom_oid`, `snmp_custom_table` | The net-snmp recording and a real `snmpd`; net-snmp in Debian 13, Alpine 3.24 and Rocky Linux 10 containers, over v2c and v3, recorded and run live |
 | `snmp_ups` | Scripted answers built from RFC 1628 and from the PowerNet object definitions, and recordings of real devices replayed by an SNMP simulator: Eaton, Dell, Liebert, CyberPower and a NetVision card over the UPS-MIB, six APC cards over PowerNet. Not seen: a UPS on battery, in bypass or with a battery that needs replacing (the recordings are all healthy), SNMPv3, and the vendor-only MIBs (see the [verification table](snmp-ups.md#verification)) |
+| `snmp_hardware` | Recordings of real devices replayed by an SNMP simulator: DiskStations, ProLiant iLO 4, 5 and 6, a QNAP, and switches and firewalls with entity sensors (Arista, Aruba, ProCurve, Palo Alto, SONiC), all healthy. Scripted answers built from the vendors' MIBs for every state. **Cisco, Dell and NetApp were never seen on a device**: the simulator has no recording of one that serves the objects, and the pages say so. See [its page](snmp-hardware.md#verification) |
+| `snmp_cisco_qos` | **Scripted only**, and a real `snmpd` serving a recording written from the MIB for a made-up router (so the tables are walked over real SNMP). No Cisco device was seen. See [its page](snmp-cisco-qos.md#verification) |
+| `snmp_printer`, `snmp_environment` | Recordings of real printers (Dell, two Brothers), APC environment monitors and UPS cards, a wireless sensor system, and net-snmp and entity sensors, replayed by the simulator, live; scripted answers built from the Printer-MIB and PowerNet definitions for the failures and the cases the recordings lack. Not seen: a printer with an alert or a waste container, a PDU sensor with a reading. See [printer](snmp-printer.md#verification) and [environment](snmp-environment.md#verification) |
+| MIB import | Modules written for the tests, hostile and damaged input, mutations and random input, and the MIB folder of a LibreNMS checkout (4,863 files, 99.5 % read). See [MIB import](../mib-import.md#verification) |
 | Discovery and the SNMP device templates | The same simulator: what the templates attach to about thirty recordings of UPSes, switches, firewalls, a router, a hypervisor, a NAS, a printer and Linux hosts. See [the table](snmp-ups.md#discovery-against-recordings) |
 | `ssh_memory`, `ssh_inodes`, `ssh_systemd`, `ssh_process` | Output recorded on a real Linux host (`/proc/meminfo`, `df -i` including btrfs, `systemctl show`, `ps`) and a real `sshd` running the commands, with hostile parameter values |
 | `proxmox_node`, `proxmox_guest`, `proxmox_storage` | Recordings of a real Proxmox VE 9.1 host, and live tests against it. Not seen: a cluster of several nodes, shared storage, an offline node. |

@@ -15,11 +15,14 @@
  * `_MSSQL_*` with `ADDR` (`host:port`), `USER` and `PASSWORD`, and `_HIDE` for names to mask.
  * A server on this machine (a container) is shown as it is; the SQL Server lab is masked.
  */
-import { readFileSync } from 'node:fs'
+import { spawn, type ChildProcess } from 'node:child_process'
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { delimiter, join } from 'node:path'
 import type { APIRequestContext } from '@playwright/test'
 import { createHash, createHmac } from 'node:crypto'
 import { request as httpsRequest } from 'node:https'
-import { readState } from './harness'
+import { readState, UI_DIR } from './harness'
 import type { TargetName } from './sensor-shots'
 import { CSRF, treeOf } from './runtime'
 
@@ -466,6 +469,99 @@ function netemTarget(
   }
 }
 
+/**
+ * A recording replayed by the lab's SNMP simulator, which answers each recording under its own
+ * SNMPv2c community. Described by the variables the live Rust tests read:
+ * `PROBEWARD_TEST_SNMPSIM_HOST` and the optional `_PORT`. The recordings are somebody else's
+ * and are not in this repository; the pictures show what a sensor makes of one.
+ */
+function snmpsimTarget(recording: string, group: string, deviceName: string): Target {
+  const host = () => process.env.PROBEWARD_TEST_SNMPSIM_HOST ?? ''
+  const port = () => Number(process.env.PROBEWARD_TEST_SNMPSIM_PORT || 161)
+  return {
+    unavailable: () =>
+      host() ? null : 'the SNMP simulator is not configured (PROBEWARD_TEST_SNMPSIM_HOST not set)',
+    group,
+    intervalSecs: 5,
+    timeoutSecs: 4,
+    device: () => ({ name: deviceName, address: host() }),
+    sensorParams: () => (port() !== 161 ? { port: port() } : {}),
+    credential: () => ({ kind: 'snmp_v2c', community: recording }),
+    credentialSetting: { key: 'snmp_credential', name: `SNMP community of ${deviceName}` },
+    hide() {
+      const octets = host().split('.')
+      return [
+        { pattern: `${escape(host())}(?!\\d)`, replacement: '192.0.2.10' },
+        // The community is the recording's name.
+        { pattern: `(?<![\\w-])${escape(recording)}(?![\\w-])`, replacement: 'public' },
+        ...(octets.length === 4
+          ? [
+              {
+                pattern: `${octets.slice(0, 3).map(escape).join('\\.')}\\.(\\d+)`,
+                replacement: '192.0.2.$1',
+              },
+            ]
+          : []),
+      ]
+    },
+  }
+}
+
+/**
+ * An agent started here: net-snmp's `snmpd` serving a hand-written recording of a router through
+ * the `pass` extension (crates/probeward-sensors/fixtures/snmprec), for a sensor kind that no
+ * recording of a real device exists for. It listens on the loopback address and is stopped when
+ * the run ends. Needs `snmpd` and `python3` on the path.
+ */
+function snmpExampleTarget(): Target {
+  const port = 16100 + (process.pid % 800)
+  let child: ChildProcess | null = null
+  const missing = () => ['snmpd', 'python3'].filter((bin) => !onPath(bin))
+  const python = () => onPath('python3') ?? 'python3'
+  const start = () => {
+    if (child) return
+    const dir = mkdtempSync(join(tmpdir(), 'probeward-snmp-'))
+    const snmprec = join(UI_DIR, '..', 'crates', 'probeward-sensors', 'fixtures', 'snmprec')
+    const agent = join(snmprec, 'pass-agent.py')
+    const recording = join(snmprec, 'cisco-qos-example.snmprec')
+    const pass = (root: string) => `pass ${root} ${python()} ${agent} ${recording} ${root}\n`
+    const conf = join(dir, 'snmpd.conf')
+    writeFileSync(
+      conf,
+      `rocommunity public default\nview all included .1\n${pass('.1.3.6.1.2.1.31.1.1.1.1')}${pass('.1.3.6.1.4.1.9.9.166')}`,
+    )
+    child = spawn('snmpd', ['-C', '-c', conf, '-f', '-Lo', `udp:127.0.0.1:${port}`], {
+      env: { ...process.env, SNMP_PERSISTENT_DIR: dir },
+      stdio: 'ignore',
+    })
+    process.on('exit', () => child?.kill())
+  }
+  return {
+    unavailable: () => {
+      const m = missing()
+      return m.length ? `${m.join(' and ')} not found on the path` : null
+    },
+    group: 'Routers',
+    intervalSecs: 5,
+    timeoutSecs: 4,
+    device() {
+      start()
+      return { name: 'Branch router', address: '127.0.0.1' }
+    },
+    sensorParams: () => ({ port }),
+    credential: () => ({ kind: 'snmp_v2c', community: 'public' }),
+    credentialSetting: { key: 'snmp_credential', name: 'SNMP community of the routers' },
+    hide: () => [],
+  }
+}
+
+/** The full path of a program, or null: snmpd runs a `pass` program without searching the path. */
+function onPath(bin: string): string | null {
+  const dirs = [...(process.env.PATH ?? '').split(delimiter), '/usr/sbin', '/sbin']
+  const dir = dirs.find((d) => d && existsSync(join(d, bin)))
+  return dir ? join(dir, bin) : null
+}
+
 export const TARGETS: Record<TargetName, Target> = {
   none: {
     unavailable: () => null,
@@ -849,6 +945,10 @@ export const TARGETS: Record<TargetName, Target> = {
   },
   // The lab's protocol server: mail, FTP and SFTP. Everything comes from the environment the Rust
   // live tests use (`PROBEWARD_TEST_MAIL_*`, `PROBEWARD_TEST_SFTP_*`).
+  snmpsim_nas: snmpsimTarget('dsm_ds214se-dsm7', 'Network storage', 'NAS'),
+  snmpsim_printer: snmpsimTarget('dell-laser_s5830dn', 'Printers', 'Office printer'),
+  snmpsim_env: snmpsimTarget('apc_emu', 'Server rooms', 'Environment monitor'),
+  snmp_example: snmpExampleTarget(),
   mailsvc: {
     unavailable() {
       const missing = [

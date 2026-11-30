@@ -1,0 +1,44 @@
+id: sensor.snmp_hardware
+version: 1
+kind: snmp_hardware
+name: Hardware health (SNMP)
+description: >-
+  Reads the health of a device's hardware from its vendor's SNMP objects: temperatures, fans,
+  power supplies, voltages and, on servers and storage appliances, disks and RAID volumes. Cisco
+  devices are read through the environment monitor and entity sensor MIBs; Dell, HPE, NetApp,
+  Synology and QNAP through their own. The status is the worst of the device's own verdict and
+  its parts: a part that is degraded or non-critical is a Warning, one that has failed is Down.
+failure: >-
+  The device did not answer, offers none of the vendor's hardware objects (wrong vendor, or the
+  hardware agent is not switched on for SNMP), or reports a failed part.
+suggested_interval_secs: 300
+channels:
+  - key: status
+    name: Hardware status
+    unit: ""
+    value_map:
+      - { value: 1, label: OK, health: up }
+      - { value: 2, label: Warning, health: warning }
+      - { value: 3, label: Critical, health: down }
+  - key: temperature_max_c
+    name: Hottest temperature
+    unit: "°C"
+  - key: disk_temperature_max_c
+    name: Hottest disk
+    unit: "°C"
+    limits: { warn_max: 50, error_max: 60 }
+  - key: fan_problems
+    name: Fans with a problem
+    unit: ""
+  - key: power_problems
+    name: Power supplies with a problem
+    unit: ""
+  - key: voltage_problems
+    name: Voltages with a problem
+    unit: ""
+  - key: disk_problems
+    name: Disks and volumes with a problem
+    unit: ""
+  - key: other_problems
+    name: Other parts with a problem
+    unit: ""

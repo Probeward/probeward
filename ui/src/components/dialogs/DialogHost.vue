@@ -5,6 +5,7 @@ import DeviceDialog from './DeviceDialog.vue'
 import ExportDialog from './ExportDialog.vue'
 import ImportDialog from './ImportDialog.vue'
 import GroupDialog from './GroupDialog.vue'
+import MibImportDialog from './MibImportDialog.vue'
 import MoveDialog from './MoveDialog.vue'
 import PauseDialog from './PauseDialog.vue'
 import SensorDialog from './SensorDialog.vue'
@@ -38,6 +39,12 @@ const dialogs = useDialogsStore()
     />
     <SensorDialog
       v-else-if="dialogs.current.type === 'create_sensor'"
+      :device-id="dialogs.current.deviceId"
+      :device-name="dialogs.current.deviceName"
+      @close="dialogs.close()"
+    />
+    <MibImportDialog
+      v-else-if="dialogs.current.type === 'mib_import'"
       :device-id="dialogs.current.deviceId"
       :device-name="dialogs.current.deviceName"
       @close="dialogs.close()"

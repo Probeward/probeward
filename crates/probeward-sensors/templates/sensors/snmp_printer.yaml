@@ -1,0 +1,53 @@
+id: sensor.snmp_printer
+version: 1
+kind: snmp_printer
+name: Printer (SNMP)
+description: >-
+  Reads a printer or multifunction device that has a Printer-MIB agent: whether it is running,
+  idle or printing, the level of its toner, drums and other supplies, how full its waste
+  container is, how much paper is left, how many alerts are active, and the page count. The
+  lowest supply and the fullest waste container are channels with limits; each supply is also
+  a channel of its own, named as the printer names it. A printer that is down is Down; one that
+  reports a warning, a critical alert, a jam, an open door or no paper is a Warning.
+failure: >-
+  The device did not answer or offers no printer objects, or the printer reports itself down.
+suggested_interval_secs: 300
+channels:
+  - key: device_status
+    name: Device status
+    unit: ""
+    value_map:
+      - { value: 1, label: Unknown }
+      - { value: 2, label: Running, health: up }
+      - { value: 3, label: Warning, health: warning }
+      - { value: 4, label: Testing, health: up }
+      - { value: 5, label: Down, health: down }
+  - key: printer_status
+    name: Printer status
+    unit: ""
+    value_map:
+      - { value: 1, label: Other }
+      - { value: 2, label: Unknown }
+      - { value: 3, label: Idle, health: up }
+      - { value: 4, label: Printing, health: up }
+      - { value: 5, label: Warming up, health: up }
+  - key: alerts_critical
+    name: Critical alerts
+    unit: ""
+  - key: alerts_warning
+    name: Warnings
+    unit: ""
+  - key: supply_min_pct
+    name: Lowest supply
+    unit: "%"
+    limits: { warn_min: 15, error_min: 5 }
+  - key: waste_max_pct
+    name: Fullest waste container
+    unit: "%"
+    limits: { warn_max: 85, error_max: 98 }
+  - key: paper_min_pct
+    name: Lowest paper tray
+    unit: "%"
+  - key: pages_total
+    name: Pages printed
+    unit: pages

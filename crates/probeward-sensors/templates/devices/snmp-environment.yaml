@@ -1,0 +1,17 @@
+id: device.snmp-environment
+version: 1
+name: Temperature and humidity probes (SNMP)
+description: >-
+  A device with temperature or humidity probes that answer SNMP: an APC environment monitor,
+  rack PDU, UPS card or wireless sensor. Adds one environment sensor reading all of them. The
+  temperature sensors of a host (net-snmp) are not proposed: they are chips, not the room.
+  Added on top of the device's main template.
+role: addon
+priority: 30
+match:
+  all:
+    - snmp_supports: environment
+protocol_chain: [snmp]
+sensors:
+  - kind: snmp_environment
+    name: Temperature and humidity

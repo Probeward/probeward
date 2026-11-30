@@ -829,7 +829,11 @@ async fn every_changing_route_writes_an_audit_record() -> R {
         .into_iter()
         // A push report is data, not a change to the configuration, so it is not audited; the
         // push tests cover it.
-        .filter(|(m, p)| *m != Method::GET && !p.starts_with("/api/v1/push/"))
+        // Reading a MIB file is a computation on the text sent: nothing is stored, so nothing is
+        // audited; the mibs tests check that, and the sensors made from it are audited as usual.
+        .filter(|(m, p)| {
+            *m != Method::GET && !p.starts_with("/api/v1/push/") && !p.contains("/mib/")
+        })
         .map(|(m, p)| (m.to_string(), p.to_owned()))
         .collect();
     let missing: Vec<_> = wanted.difference(&t.covered).collect();

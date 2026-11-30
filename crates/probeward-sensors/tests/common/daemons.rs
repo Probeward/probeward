@@ -135,6 +135,11 @@ pub struct SnmpDaemon {
 }
 
 pub async fn start_snmpd() -> Option<SnmpDaemon> {
+    start_snmpd_with("").await
+}
+
+/// Like [`start_snmpd`], with more lines for `snmpd.conf` (for example `pass` extensions).
+pub async fn start_snmpd_with(extra_conf: &str) -> Option<SnmpDaemon> {
     let Some(bin) = find_binary("snmpd") else {
         unavailable(
             "snmpd",
@@ -156,7 +161,8 @@ pub async fn start_snmpd() -> Option<SnmpDaemon> {
                  createUser {V3_USER} SHA {V3_AUTH_PASS} AES {V3_PRIV_PASS}\n\
                  rouser {V3_USER} authPriv .1\n\
                  syslocation Test lab\n\
-                 syscontact ops@example.invalid\n"
+                 syscontact ops@example.invalid\n\
+                 {extra_conf}\n"
             ),
         )
         .expect("write snmpd.conf");

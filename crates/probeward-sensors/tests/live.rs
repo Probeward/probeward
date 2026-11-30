@@ -420,6 +420,96 @@ async fn snmp_v2c_sensors_against_a_real_agent() {
     all_snmp_sensors_work(snmpd.port, v2c()).await;
 }
 
+/// `snmpd` serving a hand-written recording of a router with a service policy, through its `pass`
+/// extension: the tables of CISCO-CLASS-BASED-QOS-MIB over a real agent and real SNMP framing,
+/// walked and read as the sensor does on a router. The packet counters grow with the clock, so the
+/// second poll has a rate.
+#[tokio::test]
+async fn cisco_qos_against_a_real_agent_serving_a_written_recording() {
+    let dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("fixtures/snmprec");
+    let agent = dir.join("pass-agent.py");
+    let recording = dir.join("cisco-qos-example.snmprec");
+    let Some(python) = daemons::find_binary("python3") else {
+        daemons::unavailable("python3", "The test agent is a Python script.");
+        return;
+    };
+    let pass = |root: &str| {
+        format!(
+            "pass {root} {} {} {} {root}\n",
+            python.display(),
+            agent.display(),
+            recording.display()
+        )
+    };
+    let conf = format!(
+        "{}{}",
+        pass(".1.3.6.1.2.1.31.1.1.1.1"),
+        pass(".1.3.6.1.4.1.9.9.166")
+    );
+    let Some(snmpd) = daemons::start_snmpd_with(&conf).await else {
+        return;
+    };
+    let c = ctx(Some(v2c()), secs(5));
+    let params = json!({
+        "port": snmpd.port,
+        "interface": "GigabitEthernet0/1",
+        "class": "VOICE",
+    });
+    let first = poll("snmp_cisco_qos", params.clone(), &c, None).await;
+    assert_eq!(
+        value(&first, "pre_policy_bps"),
+        1_840_000.0,
+        "{}",
+        message(&first)
+    );
+    assert_eq!(value(&first, "post_policy_bps"), 1_815_000.0);
+    assert_eq!(value(&first, "drop_bps"), 25_000.0);
+    assert!((value(&first, "drop_pct") - 25_000.0 / 1_840_000.0 * 100.0).abs() < 1e-6);
+    assert!(channels(&first)["dropped_packets_ps"].is_none());
+
+    // The counters move 12 packets a second; two polls a second or two apart see roughly that.
+    tokio::time::sleep(Duration::from_millis(2100)).await;
+    let mut c2 = ctx(Some(v2c()), secs(5));
+    c2.now = Utc::now();
+    let second = poll("snmp_cisco_qos", params, &c2, first.state.clone()).await;
+    let rate = value(&second, "dropped_packets_ps");
+    assert!((rate - 12.0).abs() < 8.0, "{rate}");
+
+    // The other classes of the same policy, found by their names, and the failure that lists them.
+    let business = poll(
+        "snmp_cisco_qos",
+        json!({"port": snmpd.port, "interface": "GigabitEthernet0/1", "class": "BUSINESS"}),
+        &c,
+        None,
+    )
+    .await;
+    assert!((value(&business, "drop_pct") - 100_000.0 / 6_200_000.0 * 100.0).abs() < 1e-6);
+    let missing = poll(
+        "snmp_cisco_qos",
+        json!({"port": snmpd.port, "interface": "GigabitEthernet0/1", "class": "VIDEO"}),
+        &c,
+        None,
+    )
+    .await;
+    let (_, text) = failure(&missing);
+    assert!(
+        text.contains("VOICE") && text.contains("BUSINESS"),
+        "{text}"
+    );
+    let no_policy = poll(
+        "snmp_cisco_qos",
+        json!({"port": snmpd.port, "interface": "GigabitEthernet0/0", "class": "VOICE"}),
+        &c,
+        None,
+    )
+    .await;
+    assert!(
+        failure(&no_policy).1.contains("no service policy"),
+        "{}",
+        failure(&no_policy).1
+    );
+}
+
 #[tokio::test]
 async fn snmp_v3_auth_priv_sensors_against_a_real_agent() {
     let Some(snmpd) = daemons::start_snmpd().await else {

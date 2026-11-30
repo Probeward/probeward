@@ -163,7 +163,7 @@ pub struct SnmpFinding {
     pub sys_descr: Option<String>,
     pub sys_name: Option<String>,
     /// Which sensor families the agent can serve: `uptime`, `cpu`, `memory`, `interfaces`,
-    /// `storage` and `ups`.
+    /// `storage`, `ups`, `printer`, `environment` and `synology`.
     pub supports: BTreeSet<String>,
     pub interfaces: Vec<InterfaceInfo>,
     /// Fixed disks from the host resources storage table, worth a disk sensor each.
@@ -601,6 +601,33 @@ async fn read_snmp(
     .is_ok_and(|m| !m.is_empty())
     {
         supports.insert("ups".to_owned());
+    }
+    // A printer lists itself in HOST-RESOURCES as well as in the Printer-MIB.
+    let printers = session
+        .walk(&crate::sensors::snmp_printer::printer_table())
+        .await;
+    if has_rows(&printers) {
+        supports.insert("printer".to_owned());
+    }
+    // A Synology answers as a net-snmp agent, and is told from one by its own system status
+    // object. Only a net-snmp agent is asked.
+    let net_snmp = sys_object_id.as_deref().is_some_and(|o| {
+        o.trim_start_matches('.')
+            .starts_with("1.3.6.1.4.1.8072.3.2")
+    });
+    if net_snmp
+        && snmp_common::get_present(
+            session,
+            &[crate::proto::snmp::oid("1.3.6.1.4.1.6574.1.1.0")],
+        )
+        .await
+        .is_ok_and(|m| !m.is_empty())
+    {
+        supports.insert("synology".to_owned());
+    }
+    // Temperature or humidity probes that answer: those of APC devices.
+    if crate::sensors::snmp_environment::has_probes(session).await {
+        supports.insert("environment".to_owned());
     }
 
     Ok(SnmpFinding {

@@ -160,6 +160,24 @@ curl -fsS -X POST -H "Authorization: Bearer $TOKEN" -H 'Content-Type: applicatio
   -d '{"files": {"probeward.yaml": "..."}, "plan_id": "3f2a..."}' "$PW/api/v1/config/import/apply"
 ```
 
+### Sensors from a MIB file [operator]
+
+Read a MIB file, list its scalars and tables, and have the sensors for the ones you pick drafted, then create them
+with the ordinary sensor route. The two MIB routes store nothing. See [importing a MIB](mib-import.md).
+
+```sh
+# The scalars and tables in the file (jq builds the JSON so the file's text is escaped).
+jq -n --rawfile t EXAMPLE-MIB.mib '{files: [{name: "EXAMPLE-MIB.mib", text: $t}]}' |
+  curl -fsS -X POST -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+    --data-binary @- "$PW/api/v1/devices/$DEVICE/mib/inspect"
+# Drafts for a scalar and one row of a table, found by name; each draft goes to POST /api/v1/sensors as it is.
+jq -n --rawfile t EXAMPLE-MIB.mib '{files: [{text: $t}], selections: [
+    {type: "scalar", name: "exTemperature"},
+    {type: "table", table: "exProbeTable", columns: ["exProbeValue"], row: {by: "name", name: "intake"}}]}' |
+  curl -fsS -X POST -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+    --data-binary @- "$PW/api/v1/devices/$DEVICE/mib/drafts"
+```
+
 ### Messages a receiver sensor matched [viewer]
 
 ```sh

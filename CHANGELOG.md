@@ -11,6 +11,25 @@ Milestones M2 (first public release) and M3 (broader site support). The version 
 
 ### Added
 
+- MIB import. A user can give a device a MIB file (SMIv2, with the SMIv1 constructs still in use), see its scalars and
+  tables, and have `snmp_custom_oid` and `snmp_custom_table` sensors made for the ones chosen, with names, units,
+  scales and state names (with a health where the name says one) filled in from the MIB. Imports resolve against a
+  small set of built-in standard modules (condensed rewrites of IETF definitions); no vendor MIB is bundled. The
+  reader refuses hostile input: size, token, nesting, name-chain and enumeration limits, with fuzz-style tests and a
+  run over a real corpus of about 4,900 vendor MIBs, 99.5 % of which are read. Two routes, `POST
+  /api/v1/devices/{id}/mib/inspect` and `.../mib/drafts`, and an **Import from MIB** dialog on the device page. See
+  [`docs/mib-import.md`](docs/mib-import.md).
+- Vendor SNMP sensors. `snmp_hardware` reads the health of a device's hardware from its vendor's MIB: Cisco
+  (environment monitor and entity sensors, with their alarms), Dell iDRAC, HPE iLO and the CPQ array MIB, NetApp,
+  Synology and QNAP, and any device with the standard entity sensors; one status, the hottest temperature and a
+  count of problem fans, power supplies, voltages and disks, with the parts at fault named. `snmp_cisco_qos` reads
+  one class of a Cisco service policy (traffic offered, sent and dropped, drop share and rate), found by name on
+  every poll. `snmp_printer` reads Printer-MIB: status, each supply's level, the waste container, paper, alerts and
+  the page count. `snmp_environment` reads temperature and humidity probes of APC devices, the standard entity
+  sensors and net-snmp sensors. Eight device templates attach them in discovery. The Cisco, Dell and NetApp
+  sensors are verified against scripted answers only; the pages say which recordings the others were read against.
+  See [`snmp-hardware.md`](docs/sensors/snmp-hardware.md), [`snmp-cisco-qos.md`](docs/sensors/snmp-cisco-qos.md),
+  [`snmp-printer.md`](docs/sensors/snmp-printer.md) and [`snmp-environment.md`](docs/sensors/snmp-environment.md).
 - The `ssh_script` sensor runs one program that already exists on the monitored machine over SSH and reads its result
   in Probeward's native format or in the incumbent's custom sensor format (JSON or XML), with the parsers of the
   `script` sensor. Only administrators can create it. The command is a fixed absolute path, and each argument is sent

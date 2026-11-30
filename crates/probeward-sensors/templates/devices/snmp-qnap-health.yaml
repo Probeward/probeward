@@ -1,0 +1,16 @@
+id: device.snmp-qnap-health
+version: 1
+name: QNAP hardware health
+description: >-
+  A QNAP NAS with SNMP switched on. Adds one hardware health sensor for temperatures, fans,
+  power supplies and the SMART state of every disk. Added on top of the device's main template.
+role: addon
+priority: 40
+match:
+  all:
+    - sys_object_id_prefix: "1.3.6.1.4.1.24681"
+protocol_chain: [snmp]
+sensors:
+  - kind: snmp_hardware
+    name: Hardware health
+    params: { vendor: qnap }

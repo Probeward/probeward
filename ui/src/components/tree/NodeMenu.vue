@@ -18,6 +18,7 @@ import {
   ArrowRight,
   Download,
   Ellipsis,
+  FileUp,
   FlaskConical,
   FolderPlus,
   Move,
@@ -49,6 +50,7 @@ const emit = defineEmits<{ select: [action: ActionId]; open: [open: boolean] }>(
 const ICONS = {
   ArrowRight,
   Download,
+  FileUp,
   FlaskConical,
   FolderPlus,
   Move,

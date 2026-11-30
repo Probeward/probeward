@@ -3,6 +3,9 @@
 Reads numeric columns of one row of any SNMP table. The row is chosen by its index or by a name column, so the
 sensor can follow a row that the device renumbers. Each column you list becomes a channel.
 
+[Importing the device's MIB](../mib-import.md) makes these sensors for you: pick a table, tick the columns and name
+the row, and the column OIDs, names, units and scales are filled in from the MIB.
+
 ## Channels
 
 | Key | Name | Unit | Default limits |

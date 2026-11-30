@@ -105,7 +105,8 @@ pub enum Condition {
     SysObjectIdPrefix(String),
     /// `sysDescr` matches this regular expression.
     SysDescrRegex(String),
-    /// The SNMP agent offers one of: `uptime`, `cpu`, `memory`, `interfaces`, `storage`, `ups`.
+    /// The SNMP agent offers one of: `uptime`, `cpu`, `memory`, `interfaces`, `storage`, `ups`,
+    /// `printer`, `environment`, `synology`.
     SnmpSupports(String),
     TcpPortOpen(u16),
     /// The banner read from this port matches the regular expression.
@@ -1038,12 +1039,20 @@ fn check_condition_at(c: &Condition, depth: usize) -> Result<(), String> {
         Condition::SnmpSupports(s) => {
             if matches!(
                 s.as_str(),
-                "uptime" | "cpu" | "memory" | "interfaces" | "storage" | "ups"
+                "uptime"
+                    | "cpu"
+                    | "memory"
+                    | "interfaces"
+                    | "storage"
+                    | "ups"
+                    | "printer"
+                    | "environment"
+                    | "synology"
             ) {
                 Ok(())
             } else {
                 Err(format!(
-                    "snmp_supports {s:?} is not one of uptime, cpu, memory, interfaces, storage, ups"
+                    "snmp_supports {s:?} is not one of uptime, cpu, memory, interfaces, storage, ups, printer, environment, synology"
                 ))
             }
         }

@@ -22,6 +22,7 @@ mod derived;
 mod discovery_scope;
 mod discovery_secret;
 mod leaks;
+mod mibs;
 mod probes;
 mod script_sensors;
 mod sse;

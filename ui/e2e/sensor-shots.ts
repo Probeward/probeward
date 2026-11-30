@@ -45,6 +45,10 @@ export type TargetName =
   | 'mssql'
   | 'netsvc'
   | 'mailsvc'
+  | 'snmpsim_nas'
+  | 'snmpsim_printer'
+  | 'snmpsim_env'
+  | 'snmp_example'
   | 'sshscript'
   | 'dockersvc'
   | 'websvc'
@@ -485,6 +489,17 @@ export const SENSOR_SHOTS: SensorShot[] = [
     params: () => ({ security: 'starttls', verify_tls: false, item: 'folder', path: 'files' }),
   },
   { kind: 'sftp', target: 'mailsvc', params: () => ({ item: 'folder', path: 'files' }) },
+
+  // Vendor SNMP sensors, against recordings replayed by the lab's SNMP simulator. A router with a
+  // service policy has no recording, so an agent started here serves one written for the purpose.
+  { kind: 'snmp_hardware', target: 'snmpsim_nas', params: () => ({ vendor: 'synology' }) },
+  { kind: 'snmp_printer', target: 'snmpsim_printer', params: () => ({}) },
+  { kind: 'snmp_environment', target: 'snmpsim_env', params: () => ({}) },
+  {
+    kind: 'snmp_cisco_qos',
+    target: 'snmp_example',
+    params: () => ({ interface: 'GigabitEthernet0/1', direction: 'output', class: 'VOICE' }),
+  },
 
   // A program on a lab server, run over SSH, and a container on a lab Docker host, read over TLS
   // with a client certificate. Both are described by the variables of the live tests.

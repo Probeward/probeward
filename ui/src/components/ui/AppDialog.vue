@@ -16,7 +16,7 @@ withDefaults(
   defineProps<{
     title: string
     description?: string
-    width?: 'sm' | 'md' | 'lg'
+    width?: 'sm' | 'md' | 'lg' | 'xl'
   }>(),
   { description: undefined, width: 'md' },
 )
@@ -32,6 +32,7 @@ withDefaults(
           'max-w-sm': width === 'sm',
           'max-w-lg': width === 'md',
           'max-w-2xl': width === 'lg',
+          'max-w-5xl': width === 'xl',
         }"
       >
         <header class="border-border flex items-start justify-between gap-3 border-b px-4 py-3">

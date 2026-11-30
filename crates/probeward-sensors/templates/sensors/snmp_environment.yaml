@@ -1,0 +1,35 @@
+id: sensor.snmp_environment
+version: 1
+kind: snmp_environment
+name: Temperature and humidity (SNMP)
+description: >-
+  Reads the temperature and humidity probes of an environment monitor, a rack power
+  distribution unit, a UPS management card or any device with sensors in the standard entity
+  sensor MIB, or temperature sensors in the net-snmp sensors MIB. The lowest and highest
+  temperature and humidity of the probes are channels with limits, and every probe is a channel
+  of its own, named as the device names it. A probe that is unplugged is left out. Limit it to
+  some of the probes by name to give each rack its own sensor.
+failure: >-
+  The device did not answer or has no probe that answers, or a temperature or humidity is out
+  of its limits.
+suggested_interval_secs: 60
+channels:
+  - key: temperature_max_c
+    name: Highest temperature
+    unit: "°C"
+    limits: { warn_max: 28, error_max: 35 }
+  - key: temperature_min_c
+    name: Lowest temperature
+    unit: "°C"
+    limits: { warn_min: 15, error_min: 10 }
+  - key: humidity_max_pct
+    name: Highest humidity
+    unit: "%"
+    limits: { warn_max: 70, error_max: 80 }
+  - key: humidity_min_pct
+    name: Lowest humidity
+    unit: "%"
+    limits: { warn_min: 25, error_min: 15 }
+  - key: probes
+    name: Probes
+    unit: ""

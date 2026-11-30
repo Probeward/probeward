@@ -507,6 +507,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/devices/{id}/mib/drafts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["tree_drafts"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/devices/{id}/mib/inspect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["tree_inspect"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/devices/{id}/move": {
         parameters: {
             query?: never;
@@ -1774,6 +1806,15 @@ export interface components {
             /** Format: int64 */
             warning: number;
         };
+        CatalogueDto: {
+            /** @description The names of the built-in standard modules. */
+            builtin_modules: string[];
+            modules: components["schemas"]["MibModuleDto"][];
+            scalars: components["schemas"]["MibScalarDto"][];
+            tables: components["schemas"]["MibTableDto"][];
+            /** @description True when the lists were cut to keep the answer small. */
+            truncated: boolean;
+        };
         ChangePassword: {
             current_password: string;
             new_password: string;
@@ -2446,6 +2487,34 @@ export interface components {
             /** Format: int64 */
             scan_bytes: number;
         };
+        DraftDto: {
+            /** @description `snmp_custom_oid` or `snmp_custom_table`. */
+            kind: string;
+            /** @description A name for the sensor, which can be changed before it is created. */
+            name: string;
+            /** @description Things worth knowing before creating it, such as that an object is a counter. */
+            notes: string[];
+            /** @description The parameters, valid for `kind`: send them to `POST /api/v1/sensors` as they are. */
+            params: {
+                [key: string]: unknown;
+            };
+        };
+        DraftErrorDto: {
+            /** @description The position of the selection in the request. */
+            index: number;
+            message: string;
+        };
+        DraftRequest: {
+            builtin?: string[];
+            files?: components["schemas"]["MibFile"][];
+            /** @description What to make sensors of, at most 200. */
+            selections: components["schemas"]["SelectionDto"][];
+        };
+        DraftsDto: {
+            drafts: components["schemas"]["DraftDto"][];
+            /** @description Selections that gave no sensor, with the reason. The others are in `drafts`. */
+            errors: components["schemas"]["DraftErrorDto"][];
+        };
         /** @description A dependency as it applies to a sensor or device, including the automatic master check. */
         EffectiveDependency: {
             /**
@@ -2798,6 +2867,16 @@ export interface components {
             /** @description Pass as `cursor` to get the next page; `null` on the last page. */
             next_cursor?: string | null;
         };
+        InspectRequest: {
+            /**
+             * @description Built-in standard modules to list objects from, such as `IF-MIB`. The built-in modules
+             *     are always available for the files to import from; this only adds their own objects to
+             *     the answer. The answer's `builtin_modules` lists the names.
+             */
+            builtin?: string[];
+            /** @description The MIB files, vendor modules together with any module they import that is not built in. */
+            files?: components["schemas"]["MibFile"][];
+        };
         /** @enum {string} */
         LayoutParam: "single" | "directory";
         /** @description Warning and error bounds for one channel; each bound is optional and exclusive. */
@@ -2878,6 +2957,88 @@ export interface components {
             updated_at: string;
             /** Format: int64 */
             version: number;
+        };
+        MibColumnDto: {
+            class: string;
+            description: string;
+            name: string;
+            /** @description The column object, without the row index. */
+            oid: string;
+            /** Format: double */
+            scale: number;
+            states: components["schemas"]["MibStateDto"][];
+            unit?: string | null;
+        };
+        /** @description One MIB file. A file may hold several modules. */
+        MibFile: {
+            /** @description The file's name, only used in messages. */
+            name?: string | null;
+            /** @description The text of the file. */
+            text: string;
+        };
+        MibModuleDto: {
+            /** @description True for the standard modules that ship with Probeward. */
+            builtin: boolean;
+            /** @description Faults the reader skipped over. */
+            diagnostics: components["schemas"]["MibProblem"][];
+            imports: string[];
+            /**
+             * @description Imported modules that are neither built in nor among the files. Objects that depend on
+             *     them are left out; add the module to bring them in.
+             */
+            missing_imports: string[];
+            name: string;
+            scalars: number;
+            tables: number;
+            /** @description Definitions that could not be placed in the tree. */
+            unresolved: components["schemas"]["MibProblem"][];
+        };
+        MibProblem: {
+            /**
+             * Format: int32
+             * @description 0 when it concerns the whole file.
+             */
+            line: number;
+            message: string;
+        };
+        MibScalarDto: {
+            /**
+             * @description `gauge`, `counter`, `integer`, `state`, `time_ticks`, `text`, `object_id`, `address`,
+             *     `bits` or `other`.
+             */
+            class: string;
+            description: string;
+            module: string;
+            name: string;
+            /** @description The instance to read, ending in `.0`. */
+            oid: string;
+            /**
+             * Format: double
+             * @description Multiply the raw value by this to get `unit`.
+             */
+            scale: number;
+            states: components["schemas"]["MibStateDto"][];
+            unit?: string | null;
+        };
+        MibStateDto: {
+            /** @description `up`, `warning` or `down` when the name suggests a health; absent otherwise. */
+            health?: string | null;
+            label: string;
+            /** Format: int64 */
+            value: number;
+        };
+        MibTableDto: {
+            columns: components["schemas"]["MibColumnDto"][];
+            description: string;
+            /** @description The objects a row is indexed by. */
+            index: string[];
+            module: string;
+            name: string;
+            /** @description A text column that names the rows, when there is an obvious one. */
+            name_column?: string | null;
+            oid: string;
+            /** @description The row object, which names the columns' parent. */
+            row: string;
         };
         /** @description Which day of the month a monthly window starts on. */
         MonthDay: {
@@ -3430,6 +3591,16 @@ export interface components {
              */
             watermark?: string | null;
         };
+        RowDto: {
+            /** @enum {string} */
+            by: "index";
+            index: string;
+        } | {
+            /** @enum {string} */
+            by: "name";
+            name: string;
+            name_column?: string | null;
+        };
         /** @description Health of the runtime, for `GET /api/v1/system/status`. */
         RuntimeHealth: {
             /** @description False when no runtime is attached. */
@@ -3508,6 +3679,22 @@ export interface components {
             code?: string | null;
             /** @example k7qd-3mzx-a9pe */
             recovery_code?: string | null;
+        };
+        SelectionDto: {
+            /** @description Needed only when two modules define the same name. */
+            module?: string | null;
+            name: string;
+            /** @enum {string} */
+            type: "scalar";
+        } | {
+            /** @description At most 30 column names. */
+            columns: string[];
+            module?: string | null;
+            row: components["schemas"]["RowDto"];
+            /** @description The table object or its row object. */
+            table: string;
+            /** @enum {string} */
+            type: "table";
         };
         Sensor: {
             /** @description Operator overrides of the kind's default limits, by channel key. */
@@ -6539,6 +6726,168 @@ export interface operations {
             };
             /** @description The change would create a dependency cycle */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Unexpected server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    tree_drafts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Device id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DraftRequest"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DraftsDto"];
+                };
+            };
+            /** @description The request is invalid; `fields` names each problem */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not logged in, or the session expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The caller's grants do not allow this, or the CSRF header is missing */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description See the error body */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Unexpected server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    tree_inspect: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Device id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InspectRequest"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogueDto"];
+                };
+            };
+            /** @description The request is invalid; `fields` names each problem */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not logged in, or the session expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The caller's grants do not allow this, or the CSRF header is missing */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description See the error body */
+            413: {
                 headers: {
                     [name: string]: unknown;
                 };

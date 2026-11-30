@@ -84,6 +84,14 @@ fn params_for(kind: &str) -> Value {
             json!({"scheme": "http", "steps": [{"path": "/login"}, {"submit_form": {"fields": [{"name": "user", "value": "{{username}}"}, {"name": "pass", "value": "{{password}}"}]}, "expected_status": ["302"], "max_redirects": 0, "extract": [{"name": "code", "from": "location_query", "key": "code"}]}]})
         }
         "snmp_disk" => json!({"storage_index": 1, "storage_descr": "/"}),
+        "snmp_hardware" => json!({"vendor": "dell", "port": 1161}),
+        "snmp_cisco_qos" => {
+            json!({"interface": "Gi0/1", "direction": "input", "class": "VOICE", "port": 1161})
+        }
+        "snmp_printer" => json!({"supply_channels": false, "port": 1161}),
+        "snmp_environment" => {
+            json!({"source": "apc", "probe_contains": "rack 7", "port": 1161})
+        }
         "snmp_custom_oid" => json!({"oid": "1.3.6.1.2.1.1.3.0", "scale": 0.01, "unit": "s"}),
         "snmp_custom_table" => {
             json!({"columns": [{"key": "in", "oid": "1.3.6.1.2.1.2.2.1.10"}], "row_index": "3"})

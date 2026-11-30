@@ -124,7 +124,7 @@ async fn read_row(session: &dyn SnmpSession, idx: u32) -> Result<IfRow, crate::P
 }
 
 /// Every interface that carries `name`, by ifName first and ifDescr when ifName finds none.
-async fn find_by_name(
+pub(crate) async fn find_by_name(
     session: &dyn SnmpSession,
     name: &str,
 ) -> Result<Vec<u32>, crate::ProtoError> {

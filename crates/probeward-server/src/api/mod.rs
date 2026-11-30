@@ -13,6 +13,7 @@ pub mod incidents;
 pub mod kinds;
 pub mod logs;
 pub mod metrics;
+pub mod mibs;
 pub mod nodes;
 pub mod oidc;
 pub mod probes;
