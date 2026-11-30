@@ -21,10 +21,14 @@ fn every_kind_with_its_credential_requirement() {
             "imap",
             "ldap",
             "mail_roundtrip",
+            "modbus",
+            "mqtt_broker",
+            "mqtt_topic",
             "mssql_query",
             "mysql_query",
             "nagios_plugin",
             "ntp",
+            "opcua",
             "ping",
             "pop3",
             "postgres_query",
@@ -89,6 +93,8 @@ fn every_kind_with_its_credential_requirement() {
         "ntp",
         "dhcp",
         "sip",
+        "modbus",
+        "opcua",
     ] {
         assert_eq!(r.required_credential(k), Some(Cred::None), "{k}");
     }
@@ -163,7 +169,7 @@ fn every_kind_with_its_credential_requirement() {
     ] {
         assert_eq!(r.required_credential(k), Some(Cred::OptionalSecret), "{k}");
     }
-    for k in ["smtp", "imap", "pop3", "ftp"] {
+    for k in ["smtp", "imap", "pop3", "ftp", "mqtt_broker", "mqtt_topic"] {
         assert_eq!(r.required_credential(k), Some(Cred::OptionalLogin), "{k}");
     }
     assert_eq!(r.required_credential("mail_roundtrip"), Some(Cred::Login));
@@ -189,6 +195,26 @@ fn defaults_apply_when_parameters_are_omitted() {
         (
             "dhcp",
             json!({"vendor_class": "probeward-test", "expected_server": "192.0.2.1", "interface": "eth0"}),
+        ),
+        ("modbus", json!({"reads": [{"key": "a", "address": 0}]})),
+        (
+            "modbus",
+            json!({"port": 5020, "unit_id": 3, "reads": [{"key": "t", "table": "input", "address": 5, "data_type": "f32", "word_order": "little", "scale": 0.1, "offset": -1.0, "name": "T", "unit": "degC"}]}),
+        ),
+        ("mqtt_broker", json!({})),
+        (
+            "mqtt_broker",
+            json!({"security": "tls", "authenticate": true, "round_trip": true, "round_trip_topic": "a/b", "wait_ms": 1000}),
+        ),
+        ("mqtt_topic", json!({"topic": "a/b"})),
+        (
+            "mqtt_topic",
+            json!({"topic": "a/+/c", "value_path": "x.y[0]", "age_path": "/ts", "skip_retained": true, "scale": 0.5, "value_name": "V", "value_unit": "W"}),
+        ),
+        ("opcua", json!({})),
+        (
+            "opcua",
+            json!({"port": 50000, "server_name": "plc", "nodes": [{"key": "a", "node_id": "ns=3;s=A", "scale": 2.0, "value_map": [{"from": "Run", "to": 1}]}]}),
         ),
         ("sip", json!({})),
         (
@@ -297,6 +323,14 @@ fn rejections_name_the_offending_field() {
     let r = Registry::new();
     let cases = [
         ("ntp", json!({"port": 0}), "port"),
+        ("modbus", json!({"reads": []}), "reads"),
+        ("mqtt_topic", json!({"topic": "a/#/b"}), "topic"),
+        ("mqtt_broker", json!({"authenticate": true}), "authenticate"),
+        (
+            "opcua",
+            json!({"nodes": [{"key": "a", "node_id": "bad"}]}),
+            "nodes",
+        ),
         ("dhcp", json!({"wait_ms": 10}), "wait_ms"),
         ("dhcp", json!({"vendor_class": ""}), "vendor_class"),
         ("dhcp", json!({"interface": "a/b"}), "interface"),
