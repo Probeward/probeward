@@ -6,6 +6,10 @@
  * (`PROBEWARD_TEST_WINRM_HOST`, `_USER`, `_PASSWORD`). Their values are used in memory and
  * never written anywhere. `PROBEWARD_TEST_WINRM_HIDE` is an optional comma-separated list of
  * further names that would give the machine away, such as its host name.
+ *
+ * The database servers are described the same way: `PROBEWARD_TEST_PGQ_*`, `_MYSQL_*` and
+ * `_MSSQL_*` with `ADDR` (`host:port`), `USER` and `PASSWORD`, and `_HIDE` for names to mask.
+ * A server on this machine (a container) is shown as it is; the SQL Server lab is masked.
  */
 import type { APIRequestContext } from '@playwright/test'
 import { readState } from './harness'
@@ -35,6 +39,9 @@ export interface Target {
   sensorParams(): Record<string, unknown>
   /** A credential to create and set on the group, if the target needs one. */
   credential(): Record<string, unknown> | null
+  /** The credential's name, and the group setting that holds it. */
+  credentialName?: string
+  credentialSlot?: 'windows_credential' | 'secret_credential'
   hide(): Hide[]
 }
 
@@ -57,6 +64,61 @@ function winrmAccount(): { user: string; domain: string | null } {
   const at = raw.indexOf('@')
   if (at >= 0) return { user: raw.slice(0, at), domain: raw.slice(at + 1).split('.')[0]! }
   return { user: raw, domain: null }
+}
+
+/** `host:port` from a variable, with the port defaulting to the engine's own. */
+function hostPort(raw: string, fallback: number): { host: string; port: number } {
+  const m = /^(.*):(\d+)$/.exec(raw)
+  return m ? { host: m[1]!, port: Number(m[2]) } : { host: raw, port: fallback }
+}
+
+/**
+ * A database server, from `PROBEWARD_TEST_<prefix>_ADDR`, `_USER` and `_PASSWORD`. The sensor's
+ * login is the `user:password` secret of the group. `maskLab` turns the address and the names in
+ * `_HIDE` into neutral ones, for a server that is part of the lab and not a container here.
+ */
+function databaseTarget(
+  prefix: string,
+  label: string,
+  fallbackPort: number,
+  maskLab: boolean,
+  extra: Record<string, unknown> = {},
+): Target {
+  const get = (k: string) => process.env[`PROBEWARD_TEST_${prefix}_${k}`] ?? ''
+  return {
+    unavailable() {
+      const missing = ['ADDR', 'USER', 'PASSWORD'].filter((k) => !get(k))
+      return missing.length
+        ? `the ${label} server is not configured (PROBEWARD_TEST_${prefix}_${missing.join(', _')} not set)`
+        : null
+    },
+    group: `${label} servers`,
+    intervalSecs: 5,
+    timeoutSecs: 4,
+    device: () => ({ name: `${label} server`, address: hostPort(get('ADDR'), fallbackPort).host }),
+    sensorParams: () => {
+      const { port } = hostPort(get('ADDR'), fallbackPort)
+      return { ...(port !== fallbackPort ? { port } : {}), ...extra }
+    },
+    credential: () => ({ kind: 'secret', value: `${get('USER')}:${get('PASSWORD')}` }),
+    credentialName: `${label} monitoring login`,
+    credentialSlot: 'secret_credential',
+    hide() {
+      if (!maskLab) return []
+      const { host } = hostPort(get('ADDR'), fallbackPort)
+      const word = (w: string) => `(?<![\\w-])${escape(w)}(?![\\w-])`
+      const dns = (w: string) => `(?<![\\w-])${escape(w)}(?:\\.[a-z0-9-]+)*(?![\\w-])`
+      const names = (process.env[`PROBEWARD_TEST_${prefix}_HIDE`] ?? '')
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean)
+      return [
+        ...names.map((n) => ({ pattern: dns(n), replacement: 'DBSERVER' })),
+        { pattern: `${escape(host)}(?!\\d)`, replacement: '192.0.2.10' },
+        { pattern: word(get('USER')), replacement: 'monitor' },
+      ]
+    },
+  }
 }
 
 export const TARGETS: Record<TargetName, Target> = {
@@ -118,6 +180,12 @@ export const TARGETS: Record<TargetName, Target> = {
       ]
     },
   },
+  // Containers on this machine: their certificates are self-signed, so the sensors look at them
+  // encrypted without verifying, which is what the docs say to do until a certificate is installed.
+  postgres: databaseTarget('PGQ', 'PostgreSQL', 5432, false, { verify_tls: false }),
+  mysql: databaseTarget('MYSQL', 'MySQL', 3306, false, { verify_tls: false }),
+  // The SQL Server lab: masked.
+  mssql: databaseTarget('MSSQL', 'SQL Server', 1433, true, { verify_tls: false }),
 }
 
 /** The device of each target, made once per run together with its group and credential. */
@@ -152,10 +220,10 @@ export async function ensureTarget(req: APIRequestContext, name: TargetName): Pr
   if (credential) {
     const c = await post(
       '/api/v1/credentials',
-      { name: 'Windows monitoring account', credential },
+      { name: t.credentialName ?? 'Windows monitoring account', credential },
       'credential',
     )
-    settings.windows_credential = c.id
+    settings[t.credentialSlot ?? 'windows_credential'] = c.id
   }
   const created = (await treeOf(req)).groups.find((g) => g.id === group.id)!
   const patch = await req.patch(`/api/v1/nodes/group/${group.id}/settings`, {

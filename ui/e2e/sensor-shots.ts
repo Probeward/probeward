@@ -15,7 +15,7 @@
  */
 import type { LocalTargets } from './sensor-targets'
 
-export type TargetName = 'none' | 'winrm'
+export type TargetName = 'none' | 'winrm' | 'postgres' | 'mysql' | 'mssql'
 
 export interface SensorShot {
   /** The sensor kind key, as `GET /api/v1/sensor-kinds` lists it. */
@@ -109,5 +109,35 @@ export const SENSOR_SHOTS: SensorShot[] = [
     target: 'winrm',
     // A folder the lab server keeps with a week of nightly backups.
     params: () => ({ item: 'folder', path: 'C:\\Backups', filter: '*.bak' }),
+  },
+
+  // Database servers. The queries read a count that does not name the machine.
+  {
+    kind: 'postgres_query',
+    target: 'postgres',
+    params: () => ({
+      query:
+        "SELECT count(*) AS connections FROM pg_stat_activity WHERE backend_type = 'client backend'",
+      value_name: 'Client connections',
+      max_rows: 10,
+    }),
+  },
+  {
+    kind: 'mysql_query',
+    target: 'mysql',
+    params: () => ({
+      query: 'SELECT COUNT(*) AS connections FROM information_schema.processlist',
+      value_name: 'Connections',
+      max_rows: 10,
+    }),
+  },
+  {
+    kind: 'mssql_query',
+    target: 'mssql',
+    params: () => ({
+      query: 'SELECT COUNT(*) AS sessions FROM sys.dm_exec_sessions WHERE is_user_process = 1',
+      value_name: 'User sessions',
+      max_rows: 10,
+    }),
   },
 ]
