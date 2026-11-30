@@ -15,7 +15,7 @@
  */
 import type { LocalTargets } from './sensor-targets'
 
-export type TargetName = 'none' | 'winrm'
+export type TargetName = 'none' | 'winrm' | 'vsphere'
 
 export interface SensorShot {
   /** The sensor kind key, as `GET /api/v1/sensor-kinds` lists it. */
@@ -25,6 +25,8 @@ export interface SensorShot {
   name?: string
   /** The parameters, built from the ports the runtime picked for the local targets. */
   params: (local: LocalTargets) => Record<string, unknown>
+  /** Environment variables the case needs besides its target's; it is skipped without them. */
+  needs?: string[]
 }
 
 const noParams = () => ({})
@@ -109,5 +111,20 @@ export const SENSOR_SHOTS: SensorShot[] = [
     target: 'winrm',
     // A folder the lab server keeps with a week of nightly backups.
     params: () => ({ item: 'folder', path: 'C:\\Backups', filter: '*.bak' }),
+  },
+
+  // An ESXi host, reached through the vSphere API. The machine and the datastore are named by
+  // the environment, so nothing of the lab is written here.
+  { kind: 'vmware_host', target: 'vsphere', params: noParams },
+  {
+    kind: 'vmware_vm',
+    target: 'vsphere',
+    params: () => ({ vm: process.env.PROBEWARD_TEST_VSPHERE_VM }),
+    needs: ['PROBEWARD_TEST_VSPHERE_VM'],
+  },
+  {
+    kind: 'vmware_datastore',
+    target: 'vsphere',
+    params: () => ({ datastore: process.env.PROBEWARD_TEST_VSPHERE_DATASTORE ?? 'datastore1' }),
   },
 ]
