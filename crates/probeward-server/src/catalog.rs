@@ -78,8 +78,8 @@ pub struct SensorKindInfo {
     pub params_schema: Value,
     pub channels: Vec<ChannelMeta>,
     pub credential: Option<CredentialRequirement>,
-    /// True for sensors that run programs on the probe host: only administrators may attach or
-    /// change them.
+    /// True for sensors that run programs on the probe host, or send a query of the
+    /// administrator's own to a target: only administrators may attach or change them.
     pub admin_only: bool,
 }
 
@@ -404,11 +404,17 @@ mod tests {
             "win_cpu",
             "win_memory",
             "win_disk",
+            "win_disk_io",
+            "win_net",
             "win_service",
             "win_eventlog",
             "win_uptime",
             "win_update_age",
             "win_services",
+            "win_perf",
+            "win_wql",
+            "win_process",
+            "win_file",
         ] {
             assert!(names.iter().any(|n| n == k), "{k}");
         }
@@ -479,7 +485,7 @@ mod tests {
             resolve_channel_names(None, &[], &[d("a", "A", "")]).len(),
             1
         );
-        assert_eq!(c.kinds_declaring_channels().len(), 4);
+        assert_eq!(c.kinds_declaring_channels().len(), 6);
     }
 
     #[test]

@@ -1,0 +1,52 @@
+id: sensor.win_net
+version: 1
+kind: win_net
+name: Windows network adapter traffic
+description: >-
+  Reads the raw counters of one network adapter over WinRM
+  (Win32_PerfRawData_Tcpip_NetworkInterface) and reports traffic in and out in bits per second,
+  errors and discards per second, packets per second, the link speed and the share of it that
+  the busier direction uses. The rates are averages between the previous poll and this one and
+  are unknown for the first poll, after the machine restarts and when a counter went backwards.
+  Utilisation is unknown when the driver does not report a link speed. Discovery proposes one
+  sensor for each physical adapter that is connected.
+failure: >-
+  WinRM did not answer or refused the credential, or the adapter is no longer listed in the
+  performance counters (renamed, removed or disabled) and the sensor needs review.
+suggested_interval_secs: 60
+channels:
+  - key: in_bps
+    name: Traffic in
+    unit: bit/s
+  - key: out_bps
+    name: Traffic out
+    unit: bit/s
+  - key: utilisation_pct
+    name: Utilisation
+    unit: "%"
+    limits: { warn_max: 90 }
+  - key: speed_bps
+    name: Link speed
+    unit: bit/s
+  - key: in_errors_ps
+    name: Errors in
+    unit: errors/s
+    limits: { warn_max: 1 }
+  - key: out_errors_ps
+    name: Errors out
+    unit: errors/s
+    limits: { warn_max: 1 }
+  - key: in_discards_ps
+    name: Discards in
+    unit: packets/s
+    limits: { warn_max: 10 }
+  - key: out_discards_ps
+    name: Discards out
+    unit: packets/s
+    limits: { warn_max: 10 }
+  - key: in_packets_ps
+    name: Packets in
+    unit: packets/s
+  - key: out_packets_ps
+    name: Packets out
+    unit: packets/s

@@ -11,6 +11,7 @@ import AppSelect from '@/components/ui/AppSelect.vue'
 import FormError from '@/components/ui/FormError.vue'
 import FormField from '@/components/ui/FormField.vue'
 import ParamsForm from '@/components/forms/ParamsForm.vue'
+import { credentialNote as credentialNoteFor } from '@/lib/inherit'
 import { buildParams, fieldsFromSchema, type FormValues } from '@/lib/schemaForm'
 import { useSubmit } from '@/lib/useSubmit'
 import { nodeKey } from '@/lib/treeModel'
@@ -57,10 +58,7 @@ watch(
 const credentialNote = computed(() => {
   const c = info.value?.credential
   if (!c || c.source.startsWith('params.')) return null
-  const set = c.source === 'snmp_credential' ? 'SNMP' : 'SSH'
-  return c.required
-    ? `This sensor needs an ${set} credential. Set one on the device, or on a group or probe above it.`
-    : null
+  return c.required ? credentialNoteFor(c.source) : null
 })
 
 async function submit() {

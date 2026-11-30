@@ -10,6 +10,7 @@ Read `docs/architecture.md` before changing code.
   Fixtures are scrubbed of credentials, serial numbers and real addresses.
 - No `unsafe`. No `unwrap`/`expect` on input or I/O outside tests.
 - Never weaken, skip, ignore or delete a failing test. Fix the cause or report it.
+- A new sensor kind ships with its screenshots (`ui/e2e/sensor-shots.ts`) embedded in its docs page.
 - A change to alerting behaviour comes with its scenario test; `docs/acceptance.md` is the source of truth.
 - Engine and delivery logic take the time as input; protocol I/O sits behind traits.
 - Database tests use real PostgreSQL (`just dev-up`, `postgres://probeward:probeward@127.0.0.1:54329/probeward`),

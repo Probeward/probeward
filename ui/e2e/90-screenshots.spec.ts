@@ -4,6 +4,7 @@ import type { Page } from '@playwright/test'
 import { demoAnswer, demoEstate } from '../src/lib/demoEstate.ts'
 import { ADMIN_PASSWORD, ADMIN_USER, UI_DIR } from './harness'
 import { expect, login, test } from './fixtures'
+import { setTheme, shoot as shootTo } from './shots'
 import { NAMES, sensorNamed, startWebTarget, statusOf, stopWebTarget, treeOf } from './runtime'
 
 // Pictures of the main screens in both themes, taken from the real runtime after the scenarios
@@ -42,16 +43,8 @@ test.afterAll(async () => {
   await startWebTarget()
 })
 
-async function setTheme(page: Page, theme: 'dark' | 'light') {
-  await page.evaluate((t) => localStorage.setItem('probeward.theme', t), theme)
-  await page.reload()
-  await expect(page.locator('html')).toHaveClass(theme === 'dark' ? /dark/ : /^((?!dark).)*$/)
-}
-
-async function shoot(page: Page, name: string) {
-  // Charts and transitions finish before the picture, so it does not catch them half drawn.
-  await page.evaluate(() => document.fonts.ready)
-  await page.screenshot({ path: join(OUT, name), animations: 'disabled' })
+function shoot(page: Page, name: string) {
+  return shootTo(page, join(OUT, name))
 }
 
 for (const theme of ['dark', 'light'] as const) {

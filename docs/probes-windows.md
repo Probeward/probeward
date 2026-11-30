@@ -159,8 +159,9 @@ with it, and other devices keep being polled.
 (`Win32_PerfRawData_PerfOS_Processor`) and computes the busy share between two polls, so the value is the
 average over the whole interval. The formatted classes (`Win32_PerfFormattedData_*`) are not used: one query
 returns a value over an interval WMI chooses (usually the last second, and 0 on the first query of a fresh
-connection), which a poll once a minute would sample instead of averaging. The other sensors read classes
-that are not counters.
+connection), which a poll once a minute would sample instead of averaging. `win_net` and `win_disk_io` do the same with the network interface and disk classes
+(`Win32_PerfRawData_Tcpip_NetworkInterface`, `Win32_PerfRawData_PerfDisk_*`), using the time stamps the target puts on
+the counters. The other sensors read classes that are not counters.
 
 **Ping.** Ping sensors on a Windows probe use `Win32_PingStatus` through local WMI, which needs no
 privilege. The round-trip time has a resolution of 1 ms.

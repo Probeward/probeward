@@ -1,5 +1,5 @@
-//! Sensors that run programs on the probe host are for administrators only, and the secret
-//! credential slot that the web API sensors use is inherited like the others.
+//! Sensors that run programs on the probe host, and the WQL query sensor, are for administrators
+//! only, and the secret credential slot that the web API sensors use is inherited like the others.
 
 use crate::common::{App, R, fixture};
 use crate::expect;
@@ -165,6 +165,8 @@ async fn the_catalogue_marks_the_admin_only_kinds_and_the_secret_slot() -> R {
     };
     assert_eq!(find("script")["admin_only"], true);
     assert_eq!(find("nagios_plugin")["admin_only"], true);
+    assert_eq!(find("win_wql")["admin_only"], true);
+    assert_eq!(find("win_perf")["admin_only"], false);
     assert_eq!(find("dns")["admin_only"], false);
     assert_eq!(
         find("proxmox_node")["credential"]["source"],
@@ -238,5 +240,77 @@ async fn the_secret_credential_is_inherited_and_must_be_a_secret() -> R {
     assert_eq!(eff["source"]["from"], "node");
     // And the value never appears in any response.
     assert!(!d.text.contains("MARKER"), "{}", d.text);
+    Ok(())
+}
+
+fn wql(device: &str, query: &str) -> Value {
+    json!({"device_id": device, "kind": "win_wql", "name": "Free space",
+           "params": {"query": query, "channels": [{"key": "free", "property": "FreeSpace", "unit": "B"}]}})
+}
+
+#[tokio::test]
+async fn only_administrators_attach_or_change_a_wql_query() -> R {
+    let app = App::new().await;
+    let mut admin = app.admin().await;
+    let f = fixture(&app, &mut admin).await;
+    let mut operator = app.user(&mut admin, "olga", "operator").await;
+    let query = "SELECT FreeSpace FROM Win32_LogicalDisk WHERE DeviceID='C:'";
+
+    let denied = expect!(
+        operator
+            .post("/api/v1/sensors", wql(&f.device, query))
+            .await,
+        StatusCode::FORBIDDEN
+    );
+    assert!(denied.text.contains("administrators"), "{}", denied.text);
+
+    let made = expect!(
+        admin.post("/api/v1/sensors", wql(&f.device, query)).await,
+        StatusCode::CREATED
+    );
+    let path = format!("/api/v1/sensors/{}", id(&made.json));
+    let version = made.json["version"].clone();
+    // A different query is a different thing to read: refused for the operator, nothing changes.
+    let other = wql(&f.device, "SELECT FreeSpace FROM Win32_LogicalDisk")["params"].clone();
+    expect!(
+        operator
+            .patch(&path, json!({"version": version, "params": other}))
+            .await,
+        StatusCode::FORBIDDEN
+    );
+    let after = expect!(admin.get(&path).await, StatusCode::OK);
+    assert_eq!(after.json["sensor"]["params"]["query"], query);
+
+    // The performance counter sensor reads fixed classes only and stays open to operators.
+    expect!(
+        operator
+            .post(
+                "/api/v1/sensors",
+                json!({"device_id": f.device, "kind": "win_perf", "name": "Memory",
+                       "params": {"class": "Win32_PerfFormattedData_PerfOS_Memory",
+                                  "counters": [{"key": "avail", "property": "AvailableMBytes"}]}})
+            )
+            .await,
+        StatusCode::CREATED
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_query_that_is_not_one_select_is_refused_at_the_api() -> R {
+    let app = App::new().await;
+    let mut admin = app.admin().await;
+    let f = fixture(&app, &mut admin).await;
+    for query in [
+        "SELECT FreeSpace FROM Win32_LogicalDisk; DELETE FROM Win32_Share",
+        "DELETE FROM Win32_Share",
+        "ASSOCIATORS OF {Win32_Service.Name='x'}",
+    ] {
+        let r = expect!(
+            admin.post("/api/v1/sensors", wql(&f.device, query)).await,
+            StatusCode::BAD_REQUEST
+        );
+        assert!(r.text.contains("query"), "{query}: {}", r.text);
+    }
     Ok(())
 }

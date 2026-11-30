@@ -17,10 +17,12 @@ What Probeward does over WinRM:
 - Every request ends within the sensor's poll timeout, and a response larger than 4 MiB is refused.
 
 The sensors are [CPU](../sensors/win-cpu.md), [memory](../sensors/win-memory.md),
-[disk](../sensors/win-disk.md), [automatic services](../sensors/win-services.md),
+[disk](../sensors/win-disk.md), [disk activity](../sensors/win-disk-io.md),
+[network adapter](../sensors/win-net.md), [automatic services](../sensors/win-services.md),
 [one service](../sensors/win-service.md),
 [event log](../sensors/win-eventlog.md), [uptime](../sensors/win-uptime.md) and
-[installed update age](../sensors/win-update-age.md).
+[installed update age](../sensors/win-update-age.md), [processes](../sensors/win-process.md) and
+[file or folder](../sensors/win-file.md).
 
 ## 1. A read-only account
 
@@ -34,7 +36,7 @@ The account needs these rights on each monitored machine, and no others:
 | :--- | :--- | :--- |
 | Member of **Remote Management Users** | Lets the account log in to WinRM. | Local group; by GPO with Restricted Groups or Group Policy Preferences, or `Add-LocalGroupMember -Group "Remote Management Users" -Member <account>` |
 | **Enable Account** and **Remote Enable** on the WMI namespace `root\cimv2` | Lets the account read WMI remotely. Without it every query fails with "access denied". | `wmimgmt.msc`, right-click WMI Control, Properties, Security, `Root\CIMV2`, Security, add the account or group, tick both, Advanced, "This namespace and subnamespaces" |
-| Member of **Performance Monitor Users** | The CPU sensor reads performance counters. | Local group, as above |
+| Member of **Performance Monitor Users** | The CPU, disk activity and network adapter sensors read performance counters. | Local group, as above |
 | Member of **Event Log Readers** | The event log sensor reads the System and Application logs. | Local group, as above |
 
 The Security log needs more than Event Log Readers: on most systems only administrators, or accounts with

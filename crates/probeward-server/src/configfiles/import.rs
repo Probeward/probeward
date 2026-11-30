@@ -1719,7 +1719,7 @@ impl<'a> Builder<'a> {
         if info.admin_only && params_changed && !self.inp.importer.admin {
             self.block(
                 "needs_admin",
-                format!("{what}: sensors that run programs on the probe host can be attached and changed by administrators only"),
+                format!("{what}: sensors that run programs on the probe host, or send a query of the administrator's own, can be attached and changed by administrators only"),
             );
         }
         let limits_dto: BTreeMap<String, LimitsDto> = s

@@ -60,7 +60,8 @@ These are not part of the tree. They need `administer`, which only a root admin 
 - schedules (the shared weekly calendars);
 - the audit record;
 - exporting and importing configuration files, of the whole tree or of a single branch;
-- sensors that run programs on the probe host (`script`, `nagios_plugin`).
+- sensors that run programs on the probe host (`script`, `nagios_plugin`), and the sensor that sends a
+  WQL query of the administrator's own (`win_wql`, see [its page](sensors/win-wql.md#who-can-attach-it)).
 
 A branch admin cannot export their own branch yet. An export writes the names of the credentials,
 destinations and schedules the branch uses, and the import compares against the whole tree; doing

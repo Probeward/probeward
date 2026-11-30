@@ -144,6 +144,7 @@ template could match costs no extra request.
 | `ssh_services` | running, enabled, well-known systemd service | `{service}` |
 | `open_tcp_ports: {ports: [{port: 443, service: HTTPS}]}` | listed port that was open | `{service}`, `{port}` |
 | `windows_volumes` | fixed volume | `{volume}` |
+| `windows_adapters` | physical network adapter that is connected, as the performance counters name it | `{adapter}` |
 | `proxmox_nodes` | online node of the Proxmox VE cluster | `{node}` |
 | `proxmox_guests` | guest (stopped guests and templates are proposed but not selected) | the guest's name is in the sensor's name |
 | `proxmox_storages` | enabled storage (a shared one once) | `{storage}` |

@@ -50,11 +50,17 @@ fn params_for(kind: &str) -> Value {
         }
         "win_memory" => json!({"https": true}),
         "win_disk" => json!({"volume": "D:"}),
+        "win_disk_io" => json!({"disk": "0 C:", "class": "physical"}),
+        "win_net" => json!({"adapter": "Intel[R] PRO_1000 MT Network Connection"}),
         "win_service" => json!({"name": "Spooler"}),
         "win_eventlog" => {
             json!({"log": "System", "levels": ["error", "warning"], "event_id": 7036})
         }
         "win_uptime" | "win_update_age" => json!({}),
+        "win_process" => {
+            json!({"match_by": "name_pattern", "pattern": "^sql", "port": 5986, "https": true})
+        }
+        "win_file" => json!({"item": "folder", "path": "D:\\Backups\\Nightly", "filter": "*.bak"}),
         "script" => {
             json!({"file": "check.sh", "args": ["--warn", "80", "it's \"quoted\""], "output": "native_json"})
         }
@@ -84,6 +90,12 @@ fn params_for(kind: &str) -> Value {
         "redfish" => json!({"components": true}),
         "http_push" => json!({"grace_secs": 600, "stale_is_failure": true}),
         "win_services" => json!({"exclude": ["Foo"], "max_not_running": 1}),
+        "win_perf" => {
+            json!({"class": "Win32_PerfRawData_PerfDisk_PhysicalDisk", "instance": "_Total", "counters": [{"key": "read_bps", "property": "DiskReadBytesPerSec", "mode": "rate", "unit": "B/s"}]})
+        }
+        "win_wql" => {
+            json!({"query": "SELECT FreeSpace FROM Win32_LogicalDisk WHERE DeviceID='C:'", "namespace": "root\\cimv2", "channels": [{"key": "free", "property": "FreeSpace", "unit": "B"}]})
+        }
         _ => json!({}),
     }
 }

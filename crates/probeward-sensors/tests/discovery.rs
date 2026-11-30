@@ -859,6 +859,11 @@ fn windows_host() -> FakeWinrm {
         .on_fixture("DriveType=3", &rec("disk-fixed.xml"))
         .on_fixture("Name='NTDS'", &rec("services-role.xml"))
         .on_fixture("Win32_Printer", &rec("printers-shared.xml"))
+        .on_fixture("FROM Win32_NetworkAdapter", &rec("net-adapters.xml"))
+        .on_fixture(
+            "SELECT Name FROM Win32_PerfRawData_Tcpip_NetworkInterface",
+            &rec("net-instances.xml"),
+        )
 }
 
 #[tokio::test]
@@ -883,6 +888,7 @@ async fn windows_over_winrm_gets_the_windows_template() {
         "Microsoft Windows 11 Pro Insider Preview 10.0.26340"
     );
     assert_eq!(w.volumes, ["C:"]);
+    assert_eq!(w.adapters, ["Intel[R] PRO_1000 MT Network Connection"]);
     // The workstation runs the spooler and the time service automatically, but neither is
     // a server role there.
     assert!(w.services.is_empty(), "{:?}", w.services);
@@ -927,6 +933,7 @@ async fn windows_over_winrm_gets_the_windows_template() {
             "win_memory",
             "win_uptime",
             "win_disk",
+            "win_net",
             "win_services",
             "win_eventlog",
             "win_update_age",
@@ -944,6 +951,16 @@ async fn windows_over_winrm_gets_the_windows_template() {
         .find(|s| s.kind == "win_disk")
         .expect("disk");
     assert_eq!(disk.name, "Disk C:");
+    let net = p
+        .sensors
+        .iter()
+        .find(|s| s.kind == "win_net")
+        .expect("network adapter");
+    assert_eq!(net.name, "Network Intel[R] PRO_1000 MT Network Connection");
+    assert_eq!(
+        net.params,
+        serde_json::json!({"adapter": "Intel[R] PRO_1000 MT Network Connection"})
+    );
 
     // A second run proposes nothing new.
     let again = propose(
@@ -1089,7 +1106,7 @@ async fn winrm_on_https_only_sets_the_sensor_parameters() {
     let w = fp.winrm.as_ref().expect("logged in");
     assert!(w.https && w.port == 5986);
     // Only the OS query was scripted; the volume and service lists come back empty.
-    assert!(w.volumes.is_empty() && w.services.is_empty());
+    assert!(w.volumes.is_empty() && w.adapters.is_empty() && w.services.is_empty());
     let p = propose(&templates, &registry, &fp);
     assert_eq!(
         p.protocol.as_ref().expect("badge").label,
@@ -1097,4 +1114,122 @@ async fn winrm_on_https_only_sets_the_sensor_parameters() {
     );
     let cpu = p.sensors.iter().find(|s| s.kind == "win_cpu").expect("cpu");
     assert_eq!(cpu.params, serde_json::json!({"https": true}));
+}
+
+fn nic_row(name: &str, physical: bool, status: &str) -> probeward_sensors::proto::winrm::WmiObject {
+    wmi(
+        "Win32_NetworkAdapter",
+        &[
+            ("Name", name),
+            ("PhysicalAdapter", if physical { "true" } else { "false" }),
+            ("NetConnectionStatus", status),
+        ],
+    )
+}
+
+fn instance_row(name: &str) -> probeward_sensors::proto::winrm::WmiObject {
+    wmi(
+        "Win32_PerfRawData_Tcpip_NetworkInterface",
+        &[("Name", name)],
+    )
+}
+
+#[tokio::test]
+async fn windows_gets_one_network_sensor_per_connected_physical_adapter_and_no_pseudo_ones() {
+    let (templates, registry) = setup();
+    let host = FakeWinrm::default()
+        .listen(5985)
+        .on_fixture("Caption,Version", &fixture("winrm/os-identity.xml"))
+        .on_fixture("DriveType=3", &fixture("winrm/disk-fixed.xml"))
+        .on(
+            "FROM Win32_NetworkAdapter",
+            vec![
+                nic_row("Intel(R) 82574L Gigabit Network Connection", true, "2"),
+                nic_row("Intel(R) 82574L Gigabit Network Connection", true, "2"),
+                // Cable out, and a card that is switched off.
+                nic_row("Realtek PCIe GbE Family Controller", true, "7"),
+                nic_row("Broadcom NetXtreme Gigabit Ethernet", true, "0"),
+                nic_row("Microsoft ISATAP Adapter", true, "2"),
+                nic_row("Teredo Tunneling Pseudo-Interface", true, "2"),
+                nic_row("Microsoft Kernel Debug Network Adapter", true, "2"),
+                nic_row("Hyper-V Virtual Ethernet Adapter", false, "2"),
+            ],
+        )
+        .on(
+            "SELECT Name FROM Win32_PerfRawData_Tcpip_NetworkInterface",
+            vec![
+                instance_row("Intel[R] 82574L Gigabit Network Connection"),
+                instance_row("Intel[R] 82574L Gigabit Network Connection _2"),
+                instance_row("Realtek PCIe GbE Family Controller"),
+                instance_row("Broadcom NetXtreme Gigabit Ethernet"),
+                instance_row("isatap.{00000000-0000-0000-0000-000000000000}"),
+                instance_row("Teredo Tunneling Pseudo-Interface"),
+                instance_row("Loopback Pseudo-Interface 1"),
+                instance_row("Hyper-V Virtual Ethernet Adapter"),
+            ],
+        );
+    let f = Fakes {
+        icmp: Arc::new(reachable()),
+        winrm: Arc::new(host),
+        ..Fakes::new()
+    };
+    let mut req = request();
+    req.windows_credentials = vec![windows_cred(8, "right")];
+    let fp = fingerprint(&f.clients(), &req).await;
+    let w = fp.winrm.as_ref().expect("logged in");
+    assert_eq!(
+        w.adapters,
+        [
+            "Intel[R] 82574L Gigabit Network Connection",
+            "Intel[R] 82574L Gigabit Network Connection _2"
+        ]
+    );
+    let p = propose(&templates, &registry, &fp);
+    let nets: Vec<(&str, &serde_json::Value)> = p
+        .sensors
+        .iter()
+        .filter(|s| s.kind == "win_net")
+        .map(|s| (s.name.as_str(), &s.params["adapter"]))
+        .collect();
+    assert_eq!(
+        nets,
+        [
+            (
+                "Network Intel[R] 82574L Gigabit Network Connection",
+                &serde_json::json!("Intel[R] 82574L Gigabit Network Connection")
+            ),
+            (
+                "Network Intel[R] 82574L Gigabit Network Connection _2",
+                &serde_json::json!("Intel[R] 82574L Gigabit Network Connection _2")
+            ),
+        ]
+    );
+    for s in p.sensors.iter().filter(|s| s.kind == "win_net") {
+        registry.validate(&s.kind, &s.params).expect("valid");
+    }
+}
+
+#[tokio::test]
+async fn a_windows_host_without_the_counters_still_gets_the_rest() {
+    let (templates, registry) = setup();
+    // The adapter list answers but the counter class does not: nothing to monitor, no failure.
+    let host = FakeWinrm::default()
+        .listen(5985)
+        .on_fixture("Caption,Version", &fixture("winrm/os-identity.xml"))
+        .on_fixture(
+            "FROM Win32_NetworkAdapter",
+            &fixture("winrm/net-adapters.xml"),
+        );
+    let f = Fakes {
+        icmp: Arc::new(reachable()),
+        winrm: Arc::new(host),
+        ..Fakes::new()
+    };
+    let mut req = request();
+    req.windows_credentials = vec![windows_cred(8, "right")];
+    let fp = fingerprint(&f.clients(), &req).await;
+    assert!(fp.winrm.as_ref().expect("logged in").adapters.is_empty());
+    let p = propose(&templates, &registry, &fp);
+    assert!(!kinds(&p).contains(&"win_net"));
+    assert!(kinds(&p).contains(&"win_cpu"));
 }

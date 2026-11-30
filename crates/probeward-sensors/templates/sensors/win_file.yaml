@@ -1,0 +1,34 @@
+id: sensor.win_file
+version: 1
+kind: win_file
+name: Windows file or folder
+description: >-
+  Checks over WinRM that a file or a folder exists and reads its size and the time of its last
+  write. For a folder it counts the files directly in it, optionally only those whose name
+  matches a filter such as *.bak, and reports the age of the newest. By default a missing item,
+  an empty folder, and a newest file older than 26 hours (warning) or 48 hours (error) are
+  flagged, which suits a daily backup. Sub-folders are not searched.
+failure: >-
+  WinRM did not answer or refused the credential, or the path is not one the sensor can use.
+  A missing file or folder is not a failed poll: it is reported as not existing.
+suggested_interval_secs: 300
+channels:
+  - key: exists
+    name: Exists
+    unit: ""
+    limits: { error_min: 1 }
+    value_map:
+      - { value: 0, label: Missing, health: down }
+      - { value: 1, label: Present, health: up }
+  - key: age_s
+    name: Age (the newest file in a folder)
+    unit: s
+    limits: { warn_max: 93600, error_max: 172800 }
+  - key: size_bytes
+    name: Size (all counted files in a folder)
+    unit: B
+  - key: file_count
+    name: Files
+    unit: ""
+    optional: true
+    limits: { error_min: 1 }

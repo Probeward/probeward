@@ -3,6 +3,14 @@
 Requests a path from the device, follows a bounded number of redirects and checks the final status code
 against the set you expect. Over HTTPS it also reports how long the device's certificate remains valid.
 
+## What it looks like
+
+![The page of a http_status sensor in the light theme](../../ui/e2e/screenshots/sensors/http_status-sensor-light.png)
+
+The sensor's page after a few polls, watching a web target the test run starts on this machine. In the dark theme:
+[the sensor's page](https://github.com/Probeward/probeward/blob/main/ui/e2e/screenshots/sensors/http_status-sensor-dark.png). The form for adding it, with its parameters filled in:
+[light](https://github.com/Probeward/probeward/blob/main/ui/e2e/screenshots/sensors/http_status-form-light.png), [dark](https://github.com/Probeward/probeward/blob/main/ui/e2e/screenshots/sensors/http_status-form-dark.png).
+
 ## Channels
 
 | Key | Name | Unit | Default limits |

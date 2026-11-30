@@ -11,6 +11,23 @@ Milestones M2 (first public release) and M3 (broader site support). The version 
 
 ### Added
 
+- Two Windows sensors, over WinRM and native WMI. `win_perf` reads named properties of one performance counter
+  instance from a `Win32_PerfFormattedData_*` or `Win32_PerfRawData_*` class, with the channel name and unit
+  you choose, and turns cumulative raw counters into a rate per second or a percentage between two polls
+  (unknown for the first poll and after a counter reset). `win_wql` runs a WQL `SELECT` of your own, in any
+  namespace, and maps numeric properties of the first row, or of the row a key property picks, to channels,
+  with a value map and an expected value. It accepts one plain `SELECT` and nothing else, and only
+  administrators can attach it. See [`docs/sensors/win-perf.md`](docs/sensors/win-perf.md) and
+  [`docs/sensors/win-wql.md`](docs/sensors/win-wql.md).
+- The sensor form shows a list of objects (counters, channels, a value map) as JSON text, so the kinds that take
+  one can be created from the interface.
+- Two Windows sensors over WinRM: `win_process` counts the processes that match an image name or a regular
+  expression (on the name or the command line) and reports their working set and their CPU use between two
+  polls, and `win_file` checks that a file or a folder exists and reports its size and age, and for a folder the
+  number of files, optionally matching a name filter, and the age of the newest. By default a missing item, an
+  empty folder, a missing process or a newest file older than two days is an error, which suits "did the backup
+  run". See [`docs/sensors/win-process.md`](docs/sensors/win-process.md) and
+  [`docs/sensors/win-file.md`](docs/sensors/win-file.md).
 - **New credential** beside the credential picker in a node's settings, for administrators: add a credential of a
   fitting kind without leaving the page, then save it on the node.
 - **Don't show again** on the warning that no heartbeat destination is set, for administrators. The choice is
@@ -52,6 +69,13 @@ Milestones M2 (first public release) and M3 (broader site support). The version 
   and WinRM discovery. Sensors: `win_cpu`, `win_memory`, `win_disk`, `win_service`, `win_services`,
   `win_eventlog`, `win_uptime`, `win_update_age`. Set-up with read-only accounts and a group policy
   is described in [`docs/setup/windows-winrm.md`](docs/setup/windows-winrm.md).
+- Windows network adapter traffic (`win_net`) and disk activity (`win_disk_io`) sensors, read over WinRM or native
+  WMI without SNMP or an agent: traffic in and out, errors, discards, link speed and utilisation of one adapter,
+  and read and write throughput, operations, queue length and busy time of one logical or physical disk. Rates are
+  averages between two polls from the raw performance counters, unknown for the first poll and across a counter
+  reset or a restart. Discovery adds one `win_net` sensor for each connected physical adapter of a Windows host.
+  See [`docs/sensors/win-net.md`](docs/sensors/win-net.md) and
+  [`docs/sensors/win-disk-io.md`](docs/sensors/win-disk-io.md).
 - More sensors: `dns`, `http_content`, `snmp_disk`, `snmp_custom_oid`, `snmp_custom_table`,
   `snmp_ups`, `ssh_memory`, `ssh_inodes`, `ssh_systemd`, `ssh_process`, `proxmox_node`,
   `proxmox_guest`, `proxmox_storage`, `redfish`, `script`,

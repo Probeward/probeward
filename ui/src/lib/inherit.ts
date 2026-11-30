@@ -114,6 +114,18 @@ export const SETTING_DEFS: SettingDef[] = [
   },
 ]
 
+/**
+ * The note an "Add sensor" form shows when the kind needs a credential taken from an inherited
+ * setting, named after that setting, or null when the source is not one of them.
+ */
+export function credentialNote(source: string): string | null {
+  const def = SETTING_DEFS.find((d) => d.key === source && d.type === 'credential')
+  if (!def) return null
+  const article = /^[aeiou]|^S[NS]/i.test(def.label) ? 'an' : 'a'
+  const name = def.label.replace(/ credential$/, '').replace(/^Secret$/, 'secret')
+  return `This sensor needs ${article} ${name} credential. Set one on the device, or on a group or probe above it.`
+}
+
 export type SourceTone = 'own' | 'inherited' | 'default'
 
 export interface SourceLabel {

@@ -1,0 +1,19 @@
+id: sensor.win_perf
+version: 1
+kind: win_perf
+name: Windows performance counter
+description: >-
+  Reads named properties of one performance counter instance over WinRM or native WMI, from a
+  Win32_PerfFormattedData_ or Win32_PerfRawData_ class, and reports each as a channel with the
+  name and unit you give it. A cumulative raw counter can be reported as a rate per second or
+  as a percentage of elapsed time; it is unknown for the first poll, which only takes the
+  starting reading, and after the counter resets. Set the limits on the channels you define.
+failure: >-
+  WinRM did not answer or refused the credential, the class or a property does not exist on
+  the target, the instance is not there, or the performance counters are not available to the
+  account.
+suggested_interval_secs: 60
+channels:
+  - key: counters_read
+    name: Counters read
+    unit: ""

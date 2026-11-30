@@ -7,6 +7,14 @@ WinRM, filtered by level and optionally by source and event id.
 this sensor over native WMI instead of WinRM; the query and the result are the same. The target is then
 set up as in [the WMI setup guide](../setup/windows-wmi.md) instead.
 
+## What it looks like
+
+![The page of a win_eventlog sensor in the light theme](../../ui/e2e/screenshots/sensors/win_eventlog-sensor-light.png)
+
+The sensor's page after a few polls, watching a Windows Server domain controller reached over WinRM. In the dark theme:
+[the sensor's page](https://github.com/Probeward/probeward/blob/main/ui/e2e/screenshots/sensors/win_eventlog-sensor-dark.png). The form for adding it, with its parameters filled in:
+[light](https://github.com/Probeward/probeward/blob/main/ui/e2e/screenshots/sensors/win_eventlog-form-light.png), [dark](https://github.com/Probeward/probeward/blob/main/ui/e2e/screenshots/sensors/win_eventlog-form-dark.png).
+
 ## Channels
 
 | Key | Name | Unit | Default limits |

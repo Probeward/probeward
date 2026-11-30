@@ -333,6 +333,8 @@ pub enum Expansion {
     OpenTcpPorts { ports: Vec<PortSpec> },
     /// One per fixed volume (drive letter) found over WinRM.
     WindowsVolumes,
+    /// One per physical network adapter that is connected, found over WinRM.
+    WindowsAdapters,
     /// One per service set to start automatically that was running, found over WinRM.
     /// Per-user service instances (`Name_1a2b3c`) are left out: their names change at every
     /// logon.
@@ -881,6 +883,9 @@ fn validate_device(d: &DeviceTemplate, registry: &Registry) -> Result<(), String
             }
             Some(Expansion::WindowsVolumes) => {
                 params.insert("volume".into(), "C:".into());
+            }
+            Some(Expansion::WindowsAdapters) => {
+                params.insert("adapter".into(), "Ethernet Adapter".into());
             }
             Some(Expansion::WindowsServices) => {
                 params.insert("name".into(), "WinRM".into());

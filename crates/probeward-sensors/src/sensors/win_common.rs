@@ -3,7 +3,7 @@
 
 use crate::error::ProtoError;
 use crate::proto::winrm::{
-    DEFAULT_HTTP_PORT, DEFAULT_HTTPS_PORT, WinrmTarget, WmiObject, WqlQuery,
+    DEFAULT_HTTP_PORT, DEFAULT_HTTPS_PORT, WinrmTarget, WmiObject, WmiValue, WqlQuery,
 };
 use crate::registry::ParamError;
 use crate::sensor::{PollContext, PollOutput, step_timeout};
@@ -48,6 +48,51 @@ pub(crate) fn validate_name(field: &str, value: &str, what: &str) -> Result<(), 
     Ok(())
 }
 
+/// A WMI class, property or namespace segment: letters, digits and underscores, not
+/// starting with a digit. Nothing else may reach a query we build, which is what keeps a
+/// parameter from carrying WQL of its own.
+pub(crate) fn is_identifier(s: &str) -> bool {
+    let mut chars = s.chars();
+    s.len() <= 128
+        && chars
+            .next()
+            .is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
+        && chars.all(|c| c.is_ascii_alphanumeric() || c == '_')
+}
+
+pub(crate) fn validate_identifier(field: &str, value: &str, what: &str) -> Result<(), ParamError> {
+    if is_identifier(value) {
+        Ok(())
+    } else {
+        Err(ParamError::field(
+            field,
+            format!(
+                "{what} must be 1 to 128 letters, digits and underscores, not starting with a digit"
+            ),
+        ))
+    }
+}
+
+/// A property of an object by name. WMI names are case-insensitive, and the two transports
+/// do not agree on the case they return.
+pub(crate) fn prop<'a>(o: &'a WmiObject, name: &str) -> Option<&'a WmiValue> {
+    o.props.get(name).or_else(|| {
+        o.props
+            .iter()
+            .find(|(k, _)| k.eq_ignore_ascii_case(name))
+            .map(|(_, v)| v)
+    })
+}
+
+/// The text of a property, case-insensitively by name; the first element of an array.
+pub(crate) fn text<'a>(o: &'a WmiObject, name: &str) -> Option<&'a str> {
+    match prop(o, name)? {
+        WmiValue::Text(t) => Some(t.as_str()),
+        WmiValue::Array(a) => a.first().map(String::as_str),
+        WmiValue::Null => None,
+    }
+}
+
 pub(crate) fn target(ctx: &PollContext, conn: &Conn) -> Result<WinrmTarget, ProtoError> {
     let credential = match &ctx.credential {
         Some(c @ Credential::Windows { .. }) => c.clone(),
@@ -78,14 +123,15 @@ pub(crate) fn target(ctx: &PollContext, conn: &Conn) -> Result<WinrmTarget, Prot
     })
 }
 
-/// Run the queries and return one object list per query, or the failed poll to report.
-/// Any query that fails fails the poll: a sensor reads only what it needs.
-pub(crate) async fn run(
+/// Run the queries and return the answer to each on its own, or the failed poll to report
+/// when the connection or the login failed. For a sensor that can still say something useful
+/// when one of its queries fails.
+pub(crate) async fn run_each(
     ctx: &PollContext,
     conn: &Conn,
     queries: &[WqlQuery],
     previous: &Option<Value>,
-) -> Result<Vec<Vec<WmiObject>>, PollOutput> {
+) -> Result<Vec<Result<Vec<WmiObject>, ProtoError>>, PollOutput> {
     let fail = |e: ProtoError| PollOutput::from_error(e, previous.clone());
     let target = target(ctx, conn).map_err(fail)?;
     let results = ctx
@@ -101,10 +147,22 @@ pub(crate) async fn run(
             previous.clone(),
         ));
     }
-    results
+    Ok(results)
+}
+
+/// Run the queries and return one object list per query, or the failed poll to report.
+/// Any query that fails fails the poll: a sensor reads only what it needs.
+pub(crate) async fn run(
+    ctx: &PollContext,
+    conn: &Conn,
+    queries: &[WqlQuery],
+    previous: &Option<Value>,
+) -> Result<Vec<Vec<WmiObject>>, PollOutput> {
+    run_each(ctx, conn, queries, previous)
+        .await?
         .into_iter()
         .collect::<Result<Vec<_>, _>>()
-        .map_err(fail)
+        .map_err(|e| PollOutput::from_error(e, previous.clone()))
 }
 
 /// The single object a query for one instance should return.
@@ -216,6 +274,27 @@ mod tests {
     }
 
     use chrono::Datelike;
+
+    #[test]
+    fn only_identifiers_pass_as_names() {
+        for good in ["Win32_Service", "_x", "A1", "a"] {
+            assert!(is_identifier(good), "{good}");
+        }
+        let long = "a".repeat(129);
+        for bad in [
+            "", "1a", "a b", "a,b", "a'b", "a;b", "a.b", "a-b", "a*", "a\\b", "a\n", "é", &long,
+        ] {
+            assert!(!is_identifier(bad), "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn properties_are_found_without_regard_to_case() {
+        let o = crate::testing::wmi("X", &[("DiskReadBytesPersec", "7")]);
+        assert_eq!(text(&o, "diskreadbytespersec"), Some("7"));
+        assert_eq!(text(&o, "DiskReadBytesPersec"), Some("7"));
+        assert_eq!(text(&o, "Other"), None);
+    }
 
     #[test]
     fn escapes_wql_strings() {

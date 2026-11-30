@@ -45,12 +45,18 @@ fn every_kind_with_its_credential_requirement() {
             "tls_cert",
             "win_cpu",
             "win_disk",
+            "win_disk_io",
             "win_eventlog",
+            "win_file",
             "win_memory",
+            "win_net",
+            "win_perf",
+            "win_process",
             "win_service",
             "win_services",
             "win_update_age",
-            "win_uptime"
+            "win_uptime",
+            "win_wql"
         ]
     );
     for k in [
@@ -88,12 +94,18 @@ fn every_kind_with_its_credential_requirement() {
     for k in [
         "win_cpu",
         "win_disk",
+        "win_disk_io",
         "win_eventlog",
+        "win_file",
         "win_memory",
+        "win_net",
+        "win_perf",
+        "win_process",
         "win_service",
         "win_services",
         "win_update_age",
         "win_uptime",
+        "win_wql",
     ] {
         assert_eq!(r.required_credential(k), Some(Cred::Windows), "{k}");
     }
@@ -142,11 +154,36 @@ fn defaults_apply_when_parameters_are_omitted() {
         ("win_cpu", json!({})),
         ("win_memory", json!({})),
         ("win_disk", json!({"volume": "C:"})),
+        ("win_disk_io", json!({"disk": "C:"})),
+        (
+            "win_disk_io",
+            json!({"disk": "0 C:", "class": "physical", "https": true}),
+        ),
+        (
+            "win_net",
+            json!({"adapter": "Intel(R) PRO/1000 MT Network Connection"}),
+        ),
         ("win_service", json!({"name": "WinRM"})),
         ("win_services", json!({})),
         ("win_eventlog", json!({})),
         ("win_uptime", json!({})),
         ("win_update_age", json!({})),
+        (
+            "win_perf",
+            json!({"class": "Win32_PerfFormattedData_PerfOS_Memory", "counters": [{"key": "a", "property": "AvailableMBytes"}]}),
+        ),
+        (
+            "win_wql",
+            json!({"query": "SELECT Size FROM Win32_LogicalDisk", "channels": [{"key": "s", "property": "Size"}]}),
+        ),
+        (
+            "win_process",
+            json!({"match_by": "name", "pattern": "sqlservr.exe"}),
+        ),
+        (
+            "win_file",
+            json!({"item": "folder", "path": "D:\\Backups", "filter": "*.bak"}),
+        ),
     ] {
         r.validate(kind, &params)
             .unwrap_or_else(|e| panic!("{kind}: {e}"));
@@ -206,11 +243,82 @@ fn rejections_name_the_offending_field() {
         ("win_cpu", json!({"port": 0}), "port"),
         ("win_disk", json!({}), "volume"),
         ("win_disk", json!({"volume": "C"}), "volume"),
+        ("win_disk_io", json!({}), "disk"),
+        ("win_disk_io", json!({"disk": " "}), "disk"),
+        ("win_disk_io", json!({"disk": "C:\n"}), "disk"),
+        (
+            "win_disk_io",
+            json!({"disk": "C:", "class": "optical"}),
+            "class",
+        ),
+        ("win_disk_io", json!({"disk": "C:", "port": 0}), "port"),
+        (
+            "win_disk_io",
+            json!({"disk": "C:", "volume": "C:"}),
+            "volume",
+        ),
+        ("win_net", json!({}), "adapter"),
+        ("win_net", json!({"adapter": ""}), "adapter"),
+        ("win_net", json!({"adapter": "eth\u{0}0"}), "adapter"),
+        ("win_net", json!({"adapter": "x".repeat(257)}), "adapter"),
+        ("win_net", json!({"adapter": "Ethernet", "port": 0}), "port"),
         ("win_service", json!({"name": ""}), "name"),
         ("win_service", json!({"name": "a\nb"}), "name"),
         ("win_eventlog", json!({"log": " "}), "log"),
         ("win_eventlog", json!({"levels": ["fatal"]}), "levels[0]"),
         ("win_eventlog", json!({"source": ""}), "source"),
+        (
+            "win_perf",
+            json!({"class": "Win32_Process", "counters": [{"key": "a", "property": "B"}]}),
+            "class",
+        ),
+        (
+            "win_perf",
+            json!({"class": "Win32_PerfRawData_X"}),
+            "counters",
+        ),
+        (
+            "win_wql",
+            json!({"query": "DELETE FROM Win32_Share", "channels": [{"key": "a", "property": "B"}]}),
+            "query",
+        ),
+        (
+            "win_wql",
+            json!({"query": "SELECT B FROM Win32_Share"}),
+            "channels",
+        ),
+        ("win_process", json!({"pattern": "x"}), "match_by"),
+        (
+            "win_process",
+            json!({"match_by": "name", "pattern": ""}),
+            "pattern",
+        ),
+        (
+            "win_process",
+            json!({"match_by": "name", "pattern": "a*.exe"}),
+            "pattern",
+        ),
+        (
+            "win_process",
+            json!({"match_by": "command", "pattern": "("}),
+            "pattern",
+        ),
+        ("win_file", json!({"item": "file"}), "path"),
+        (
+            "win_file",
+            json!({"item": "file", "path": "C:\\a\\..\\b"}),
+            "path",
+        ),
+        (
+            "win_file",
+            json!({"item": "file", "path": "C:\\a.txt", "filter": "*.txt"}),
+            "filter",
+        ),
+        (
+            "win_file",
+            json!({"item": "folder", "path": "C:\\a", "filter": "..\\*"}),
+            "filter",
+        ),
     ];
     for (kind, params, field) in cases {
         let err = r
@@ -292,6 +400,80 @@ fn identity_keys_are_stable_and_discriminating() {
     assert_ne!(
         key("win_disk", json!({"volume": "C:"})),
         key("win_disk", json!({"volume": "D:"}))
+    );
+    // A disk is told apart by its class, and a volume by its letter however it is written.
+    assert_eq!(
+        key("win_disk_io", json!({"disk": "c:"})),
+        key(
+            "win_disk_io",
+            json!({"disk": r"C:\", "class": "logical", "port": 5986})
+        )
+    );
+    assert_ne!(
+        key("win_disk_io", json!({"disk": "C:"})),
+        key("win_disk_io", json!({"disk": "D:"}))
+    );
+    assert_ne!(
+        key("win_disk_io", json!({"disk": "0 C:"})),
+        key("win_disk_io", json!({"disk": "0 C:", "class": "physical"}))
+    );
+    // An adapter is the same sensor under either spelling of its name.
+    assert_eq!(
+        key(
+            "win_net",
+            json!({"adapter": "Intel(R) PRO/1000 MT Network Connection"})
+        ),
+        key(
+            "win_net",
+            json!({"adapter": "intel[r] pro_1000 mt network connection", "https": true})
+        )
+    );
+    assert_ne!(
+        key("win_net", json!({"adapter": "Intel[R] PRO_1000"})),
+        key("win_net", json!({"adapter": "Intel[R] PRO_1000 _2"}))
+    );
+    // Paths, file names and image names are case-insensitive, and a trailing separator or a
+    // forward slash is the same folder.
+    assert_eq!(
+        key(
+            "win_file",
+            json!({"item": "folder", "path": "d:\\Backups\\"})
+        ),
+        key(
+            "win_file",
+            json!({"item": "folder", "path": "D:/backups", "port": 5986})
+        )
+    );
+    assert_ne!(
+        key("win_file", json!({"item": "folder", "path": "D:\\Backups"})),
+        key("win_file", json!({"item": "file", "path": "D:\\Backups"}))
+    );
+    assert_ne!(
+        key("win_file", json!({"item": "folder", "path": "D:\\Backups"})),
+        key(
+            "win_file",
+            json!({"item": "folder", "path": "D:\\Backups", "filter": "*.bak"})
+        )
+    );
+    assert_eq!(
+        key(
+            "win_process",
+            json!({"match_by": "name", "pattern": "LSASS.exe"})
+        ),
+        key(
+            "win_process",
+            json!({"match_by": "name", "pattern": "lsass.exe"})
+        )
+    );
+    assert_ne!(
+        key(
+            "win_process",
+            json!({"match_by": "name", "pattern": "a.exe"})
+        ),
+        key(
+            "win_process",
+            json!({"match_by": "name_pattern", "pattern": "a.exe"})
+        )
     );
     assert_eq!(
         key("win_service", json!({"name": "winrm"})),

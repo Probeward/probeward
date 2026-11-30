@@ -30,11 +30,17 @@ the target, and what its failures mean. The pages follow the sensor's code and i
 | [`win_cpu`](win-cpu.md) | Processor load between two polls | Windows | 60 s |
 | [`win_memory`](win-memory.md) | Physical memory and commit charge | Windows | 60 s |
 | [`win_disk`](win-disk.md) | Fullness of one volume | Windows | 300 s |
+| [`win_disk_io`](win-disk-io.md) | Read and write rates, queue length and busy time of one disk, between two polls | Windows | 60 s |
+| [`win_net`](win-net.md) | Traffic, errors, discards, link speed and utilisation of one network adapter, between two polls | Windows | 60 s |
 | [`win_service`](win-service.md) | State of one service | Windows | 60 s |
 | [`win_services`](win-services.md) | Automatic services that are not running, in one query | Windows | 300 s |
 | [`win_eventlog`](win-eventlog.md) | Matching events written since the previous poll | Windows | 300 s |
 | [`win_uptime`](win-uptime.md) | Uptime, and whether the machine restarted | Windows | 300 s |
 | [`win_update_age`](win-update-age.md) | Days since the newest installed update | Windows | 3600 s |
+| [`win_perf`](win-perf.md) | Named properties of one performance counter instance, with rates from raw counters | Windows | 60 s |
+| [`win_wql`](win-wql.md) | Numeric properties of one row of your own WQL `SELECT` (administrators only) | Windows | 300 s |
+| [`win_process`](win-process.md) | Count, CPU and memory of processes matching a name or pattern | Windows | 60 s |
+| [`win_file`](win-file.md) | Whether a file or folder exists, its size and age, and the files in a folder | Windows | 300 s |
 | [`proxmox_node`, `proxmox_guest`, `proxmox_storage`](proxmox.md) | Proxmox VE node, VM or container, and storage | secret (API token) | 60 s, 60 s, 300 s |
 | [`proxmox_backup`](proxmox-backup.md) | Age and size of the newest Proxmox VE backup, and failed backup jobs | secret (API token) | 1 h |
 | [`proxmox_cluster`](proxmox-cluster.md) | Proxmox VE quorum and nodes online | secret (API token) | 60 s |
@@ -63,7 +69,8 @@ email, Discord, Telegram) use the same names, units and labels as the sensor pag
 destination, and the webhook's [channel names](../webhook.md#channel-names-units-and-labels) section says how.
 
 Only administrators can create the sensors that run programs (`script`, `nagios_plugin`), and the host has to be
-set up for them first; see [scripts, plugins and the security model](../scripts.md).
+set up for them first; see [scripts, plugins and the security model](../scripts.md). The same goes for `win_wql`,
+which sends a query of the administrator's own to a target; see [who can attach it](win-wql.md#who-can-attach-it).
 
 ## How each one was verified
 
@@ -88,7 +95,10 @@ answers; "written fixture" means a response written from documentation, not reco
 | `nagios_plugin` | Representative plugin output, and the real Monitoring Plugins 2.3.3 (Debian) run unchanged |
 | `prometheus` | A local exporter started by the test, and scripted bodies |
 | `rest_json` | A local server, and scripted answers |
+| `win_process`, `win_file` | WS-Man responses recorded from a real Windows Server 2022 domain controller (lab files of known ages, an empty folder, the running processes with two counter readings), and that machine live over NTLM with message encryption. Not seen: a read-only account, native WMI over DCOM, a folder of thousands of files, a target whose clock disagrees with the probe's other than the lab's own |
 | `win_cpu`, `win_memory`, `win_disk`, `win_service`, `win_services`, `win_eventlog`, `win_uptime`, `win_update_age` | WS-Man responses recorded from a real Windows 11 machine, and that machine live over NTLM with message encryption. Kerberos against an MIT KDC and an MIT GSSAPI endpoint, not against Active Directory |
+| `win_perf`, `win_wql` | WS-Man responses recorded from a real Windows Server 2022 domain controller, and that server live over NTLM with message encryption. Native WMI only through the shared client interface, not against a Windows probe |
+| `win_net`, `win_disk_io` | WS-Man responses recorded from a real Windows Server 2022 domain controller (one virtual Intel adapter, one disk), and that machine live over NTLM with message encryption, polled twice for the rates. **Byte counts of the adapter are written by hand** in the tests: that virtual adapter reports none. Not seen: several adapters, a teamed or Hyper-V virtual adapter, a disk array with several physical disks, and native WMI over DCOM (the sensors use the same client interface as the other Windows sensors, which is tested on Linux only) |
 
 ## How a sensor reports
 
@@ -159,7 +169,7 @@ Discovery decides which sensors to attach with these templates (`crates/probewar
 | SNMP device | the device answers SNMP | ping, uptime, CPU, memory and one interface sensor per interface, as far as the device offers the objects |
 | Linux host (net-snmp) | net-snmp agent, or a `sysDescr` starting with `Linux ` | the same as an SNMP device, named for what it is |
 | Linux host (SSH) | SSH login works and `uname` says Linux | ping, load, one disk sensor per real disk |
-| Windows host (WinRM) | a Windows credential logs in over WinRM and the operating system's name contains "Windows" | ping, CPU, memory, uptime, one disk sensor per fixed volume, one summary of the automatic services that are not running, one service sensor per server role present (DNS, DHCP, AD DS, IIS, SQL Server, Hyper-V, Exchange, print server), System log errors, installed update age |
+| Windows host (WinRM) | a Windows credential logs in over WinRM and the operating system's name contains "Windows" | ping, CPU, memory, uptime, one disk sensor per fixed volume, one network sensor per connected physical adapter, one summary of the automatic services that are not running, one service sensor per server role present (DNS, DHCP, AD DS, IIS, SQL Server, Hyper-V, Exchange, print server), System log errors, installed update age |
 | Linux host extras (SSH) | add-on to a Linux host that accepts SSH | memory, inodes of each real disk, and the well-known services that are running and enabled (at most eight) |
 | SNMP disks | add-on to a device whose agent lists fixed disks | one disk sensor per disk, leaving out pseudo and container filesystems (at most twelve) |
 | UPS (SNMP) | add-on to a device that answers the UPS-MIB battery status | one UPS sensor |

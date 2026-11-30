@@ -1,0 +1,36 @@
+id: sensor.win_disk_io
+version: 1
+kind: win_disk_io
+name: Windows disk activity
+description: >-
+  Reads the raw counters of one logical disk (a volume) or one physical disk over WinRM
+  (Win32_PerfRawData_PerfDisk_LogicalDisk or _PhysicalDisk) and reports read and write
+  throughput in bytes per second, reads and writes per second, the average queue length and the
+  share of time the disk was busy. The values are averages between the previous poll and this
+  one and are unknown for the first poll, after the machine restarts and when a counter went
+  backwards.
+failure: >-
+  WinRM did not answer, refused the credential, or the disk is no longer listed in the
+  performance counters (renamed, removed or offline) and the sensor needs review.
+suggested_interval_secs: 60
+channels:
+  - key: read_bytes_ps
+    name: Read throughput
+    unit: B/s
+  - key: write_bytes_ps
+    name: Write throughput
+    unit: B/s
+  - key: reads_ps
+    name: Reads
+    unit: ops/s
+  - key: writes_ps
+    name: Writes
+    unit: ops/s
+  - key: queue_length
+    name: Average queue length
+    unit: ""
+    limits: { warn_max: 5 }
+  - key: busy_pct
+    name: Busy time
+    unit: "%"
+    limits: { warn_max: 90 }

@@ -114,7 +114,7 @@ pub struct RestJson;
 
 /// The label a value map entry gives the number it maps to: its text. Entries that map a
 /// number, or to a number that is not whole, say nothing a label could use.
-fn label_of(m: &ValueMapping) -> Option<ValueLabel> {
+pub(super) fn label_of(m: &ValueMapping) -> Option<ValueLabel> {
     let text = match &m.from {
         Value::String(s) => s.clone(),
         Value::Bool(b) => b.to_string(),

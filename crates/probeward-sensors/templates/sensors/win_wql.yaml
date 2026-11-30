@@ -1,0 +1,20 @@
+id: sensor.win_wql
+version: 1
+kind: win_wql
+name: Windows WQL query
+description: >-
+  Runs a WQL SELECT of your own over WinRM or native WMI and reports numeric properties of
+  the first row, or of the row whose key property has the value you name, as channels. Text
+  states can be mapped to numbers with a value map, and a value can be required to equal an
+  expected one. Only a single SELECT is accepted, and only administrators can attach this
+  sensor, because an arbitrary query can be expensive for the target.
+failure: >-
+  WinRM did not answer or refused the credential, the query is not valid WQL for the target
+  or names a class or namespace it does not have, or it returns no row. A value that is
+  missing, not a number without a mapping, or different from the expected one makes the
+  sensor Down.
+suggested_interval_secs: 300
+channels:
+  - key: values_read
+    name: Values read
+    unit: ""
