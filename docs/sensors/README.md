@@ -25,7 +25,7 @@ the target, and what its failures mean. The pages follow the sensor's code and i
 | [`snmp_memory`](snmp-memory.md) | Physical memory use | SNMP | 60 s |
 | [`snmp_disk`](snmp-disk.md) | Fullness of one storage entry (hrStorage) | SNMP | 300 s |
 | [`snmp_uptime`](snmp-uptime.md) | Uptime, and whether the device restarted | SNMP | 300 s |
-| [`snmp_ups`](snmp-ups.md) | UPS-MIB: battery, charge, runtime, voltages, load | SNMP | 60 s |
+| [`snmp_ups`](snmp-ups.md) | UPS-MIB, or APC PowerNet: battery, charge, runtime, voltages, load | SNMP | 60 s |
 | [`snmp_custom_oid`](snmp-custom-oid.md) | Any one SNMP object, with scale, value map or expected text | SNMP | 60 s |
 | [`snmp_custom_table`](snmp-custom-table.md) | Numeric columns of one row of any SNMP table | SNMP | 60 s |
 | [`ssh_load`](ssh-load.md) | Load averages and load per core | SSH | 60 s |
@@ -117,7 +117,8 @@ answers; "written fixture" means a response written from documentation, not reco
 | `sip` | Kamailio in a container on a test network over UDP and TCP; local servers for lost datagrams, provisional answers, TLS with a pin and without. **Not seen:** SIP over TLS against a real server |
 | `http_content` | Real local HTTP and HTTPS servers, scripted answers for the content rules |
 | `snmp_disk`, `snmp_custom_oid`, `snmp_custom_table` | The net-snmp recording and a real `snmpd`; net-snmp in Debian 13, Alpine 3.24 and Rocky Linux 10 containers, over v2c and v3, recorded and run live |
-| `snmp_ups` | **Scripted only**, built from RFC 1628. No UPS was available. |
+| `snmp_ups` | Scripted answers built from RFC 1628 and from the PowerNet object definitions, and recordings of real devices replayed by an SNMP simulator: Eaton, Dell, Liebert, CyberPower and a NetVision card over the UPS-MIB, six APC cards over PowerNet. Not seen: a UPS on battery, in bypass or with a battery that needs replacing (the recordings are all healthy), SNMPv3, and the vendor-only MIBs (see the [verification table](snmp-ups.md#verification)) |
+| Discovery and the SNMP device templates | The same simulator: what the templates attach to about thirty recordings of UPSes, switches, firewalls, a router, a hypervisor, a NAS, a printer and Linux hosts. See [the table](snmp-ups.md#discovery-against-recordings) |
 | `ssh_memory`, `ssh_inodes`, `ssh_systemd`, `ssh_process` | Output recorded on a real Linux host (`/proc/meminfo`, `df -i` including btrfs, `systemctl show`, `ps`) and a real `sshd` running the commands, with hostile parameter values |
 | `proxmox_node`, `proxmox_guest`, `proxmox_storage` | Recordings of a real Proxmox VE 9.1 host, and live tests against it. Not seen: a cluster of several nodes, shared storage, an offline node. |
 | `proxmox_backup`, `proxmox_cluster` | Run against a real Proxmox VE 9.1 host: real `vzdump` runs (one alone, two in a job, one failing) recorded with their task logs. A single node's cluster status is recorded too; **a clustered status is written by hand**, and the tests say so. See each page's Verification section. |

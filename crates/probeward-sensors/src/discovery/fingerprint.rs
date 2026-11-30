@@ -570,11 +570,18 @@ async fn read_snmp(
     if !storage.is_empty() {
         supports.insert("storage".to_owned());
     }
-    // The UPS-MIB battery status object answers on a UPS and nowhere else.
+    // The UPS-MIB battery status object answers on a UPS and nowhere else. APC management cards
+    // often serve only their own PowerNet MIB; its output status object is the one they all have.
     let ups_status = crate::proto::snmp::oid("1.3.6.1.2.1.33.1.2.1.0");
-    if snmp_common::get_present(session, &[ups_status])
-        .await
-        .is_ok_and(|m| !m.is_empty())
+    if snmp_common::get_present(
+        session,
+        &[
+            ups_status,
+            crate::sensors::snmp_ups::powernet_output_status(),
+        ],
+    )
+    .await
+    .is_ok_and(|m| !m.is_empty())
     {
         supports.insert("ups".to_owned());
     }
