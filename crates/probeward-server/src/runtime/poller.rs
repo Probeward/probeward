@@ -585,7 +585,9 @@ pub fn credential_choice(
 ) -> CredentialChoice {
     let (want, kinds, label): (_, &'static [&'static str], _) = match requirement {
         CredentialRequirement::None => (None, &[], ""),
-        CredentialRequirement::Snmp => (slots.snmp, &["snmp_v2c", "snmp_v3"], "SNMP"),
+        CredentialRequirement::Snmp | CredentialRequirement::OptionalSnmp => {
+            (slots.snmp, &["snmp_v2c", "snmp_v3"], "SNMP")
+        }
         CredentialRequirement::Ssh => (slots.ssh, &["ssh_password", "ssh_key"], "SSH"),
         CredentialRequirement::Windows => (slots.windows, &["windows"], "Windows"),
         CredentialRequirement::Radius => (slots.radius, &["radius"], "RADIUS"),
@@ -600,7 +602,9 @@ pub fn credential_choice(
     // A sensor that only uses a secret or a login when it has one runs without when none is set.
     let optional = matches!(
         requirement,
-        CredentialRequirement::OptionalSecret | CredentialRequirement::OptionalLogin
+        CredentialRequirement::OptionalSnmp
+            | CredentialRequirement::OptionalSecret
+            | CredentialRequirement::OptionalLogin
     );
     let needed = !kinds.is_empty() && !(optional && want.is_none());
     CredentialChoice {

@@ -13,6 +13,9 @@ use std::fmt;
 pub enum CredentialRequirement {
     None,
     Snmp,
+    /// The SNMP credential the sensor uses when one is assigned or inherited (SNMPv3 traps
+    /// are read with it); without one it still works for v1 and v2c.
+    OptionalSnmp,
     Ssh,
     Windows,
     /// A `radius` credential: the shared secret, and the account and password to try.
@@ -253,6 +256,8 @@ impl Registry {
                 e::<sensors::db_query::PostgresQuery>(),
                 e::<sensors::db_query::MySqlQuery>(),
                 e::<sensors::db_query::MsSqlQuery>(),
+                e::<sensors::snmp_trap::SnmpTrap>(),
+                e::<sensors::syslog::Syslog>(),
             ],
         }
     }

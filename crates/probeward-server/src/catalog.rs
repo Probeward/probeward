@@ -249,6 +249,11 @@ fn credential_of(r: Option<SensorCredential>) -> Option<CredentialRequirement> {
             kinds: vec!["snmp_v2c".into(), "snmp_v3".into()],
             required: true,
         }),
+        SensorCredential::OptionalSnmp => Some(CredentialRequirement {
+            source: "snmp_credential".into(),
+            kinds: vec!["snmp_v2c".into(), "snmp_v3".into()],
+            required: false,
+        }),
         SensorCredential::Ssh => Some(CredentialRequirement {
             source: "ssh_credential".into(),
             kinds: vec!["ssh_password".into(), "ssh_key".into()],

@@ -920,7 +920,9 @@ pub fn propose(templates: &Templates, registry: &Registry, fp: &Fingerprint) -> 
                     .required_credential(&ts.kind)
                     .unwrap_or(CredentialRequirement::None);
                 let credential_id = match credential {
-                    CredentialRequirement::Snmp => fp.snmp.as_ref().map(|s| s.credential_id),
+                    CredentialRequirement::Snmp | CredentialRequirement::OptionalSnmp => {
+                        fp.snmp.as_ref().map(|s| s.credential_id)
+                    }
                     CredentialRequirement::Ssh => fp.ssh.as_ref().map(|s| s.credential_id),
                     CredentialRequirement::Windows => fp.winrm.as_ref().map(|w| w.credential_id),
                     CredentialRequirement::Secret => {

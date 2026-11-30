@@ -15,6 +15,7 @@ pub mod mail;
 pub mod ntp;
 pub mod pin;
 pub mod radius;
+pub mod receiver;
 pub mod remote;
 pub mod sftp;
 pub mod sip;
@@ -53,9 +54,18 @@ pub struct Clients {
     pub ntp: Arc<dyn ntp::NtpClient>,
     pub dhcp: Arc<dyn dhcp::DhcpClient>,
     pub sip: Arc<dyn sip::SipClient>,
+    /// The trap and syslog receivers of this process: one set, shared by every sensor that
+    /// listens. See [`receiver`].
+    pub receivers: Arc<dyn receiver::ReceiverClient>,
     /// WQL over native WMI (COM and DCOM). Only a Windows probe has a working one; elsewhere it
     /// answers every query with a configuration failure that says so. See [`Clients::for_windows`].
     pub wmi: Arc<dyn winrm::WinrmClient>,
+}
+
+/// The one receiver set of the process: a second one would fight the first for the ports.
+fn process_receivers() -> Arc<dyn receiver::ReceiverClient> {
+    static RECEIVERS: std::sync::OnceLock<receiver::SystemReceivers> = std::sync::OnceLock::new();
+    Arc::new(RECEIVERS.get_or_init(receiver::SystemReceivers::from_env).clone())
 }
 
 impl Clients {
@@ -81,6 +91,7 @@ impl Clients {
             ntp: Arc::new(ntp::SystemNtp),
             dhcp: Arc::new(dhcp::SystemDhcp),
             sip: Arc::new(sip::SystemSip),
+            receivers: process_receivers(),
             wmi: Arc::new(wmi::NativeWmi::default()),
         }
     }

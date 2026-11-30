@@ -18,6 +18,7 @@ use crate::proto::mail::{
 };
 use crate::proto::ntp::{NtpClient, NtpQuery, NtpReply};
 use crate::proto::radius::{RadiusClient, RadiusReply, RadiusRequest};
+use crate::proto::receiver::{Received, ReceiverBatch, ReceiverClient, ReceiverQuery};
 use crate::proto::remote::RemoteItem;
 use crate::proto::sftp::{SftpClient, SftpOutcome, SftpRequest};
 use crate::proto::sip::{SipClient, SipReply, SipRequest};
@@ -1109,6 +1110,74 @@ impl DhcpClient for FakeDhcp {
     }
 }
 
+/// A receiver that has been sent some messages. Like the real one it answers only for the
+/// sources asked about and only for the window, so a test moves the clock to age a message out.
+pub struct FakeReceivers {
+    pub messages: Mutex<Vec<Received>>,
+    /// Fails every fetch, as a port that cannot be opened does.
+    pub error: Mutex<Option<ProtoError>>,
+    pub rate_limited: Mutex<u32>,
+    pub rejected: Mutex<u32>,
+    pub incomplete: Mutex<bool>,
+    pub notice: Mutex<Option<String>>,
+    pub boot: Mutex<u64>,
+    pub seen: Mutex<Vec<ReceiverQuery>>,
+}
+
+impl FakeReceivers {
+    pub fn new() -> Self {
+        Self {
+            messages: Mutex::default(),
+            error: Mutex::default(),
+            rate_limited: Mutex::default(),
+            rejected: Mutex::default(),
+            incomplete: Mutex::default(),
+            notice: Mutex::default(),
+            boot: Mutex::new(1),
+            seen: Mutex::default(),
+        }
+    }
+    pub fn add(&self, m: Received) {
+        lock(&self.messages).push(m);
+    }
+    pub fn requests(&self) -> Vec<ReceiverQuery> {
+        lock(&self.seen).clone()
+    }
+}
+
+impl Default for FakeReceivers {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+#[async_trait]
+impl ReceiverClient for FakeReceivers {
+    async fn fetch(&self, q: &ReceiverQuery) -> Result<ReceiverBatch, ProtoError> {
+        lock(&self.seen).push(q.clone());
+        if let Some(e) = lock(&self.error).clone() {
+            return Err(e);
+        }
+        let since = q.now - chrono::TimeDelta::seconds(i64::from(q.window_secs));
+        let mut messages: Vec<Received> = lock(&self.messages)
+            .iter()
+            .filter(|m| m.at >= since && m.at <= q.now && q.sources.contains(&m.source))
+            .cloned()
+            .collect();
+        messages.sort_by_key(|m| (m.at, m.seq));
+        Ok(ReceiverBatch {
+            boot: *lock(&self.boot),
+            messages,
+            rate_limited: *lock(&self.rate_limited),
+            rejected: *lock(&self.rejected),
+            incomplete: *lock(&self.incomplete),
+            retention_secs: 3600,
+            listening: vec!["udp 0.0.0.0:162".to_owned()],
+            notice: lock(&self.notice).clone(),
+        })
+    }
+}
+
 /// A scripted mail server. `check` and `submit` answer as set; the mailbox keeps what was sent,
 /// and shows it once `deliver_after_finds` looks have been made, so a test can have a message
 /// that arrives at once, late or never. Old messages left by earlier runs are put in
@@ -1355,6 +1424,7 @@ pub struct Fakes {
     pub ntp: Arc<FakeNtp>,
     pub sip: Arc<FakeSip>,
     pub dhcp: Arc<FakeDhcp>,
+    pub receivers: Arc<FakeReceivers>,
     /// Native WMI, scripted the same way as WinRM.
     pub wmi: Arc<FakeWinrm>,
 }
@@ -1402,6 +1472,7 @@ impl Fakes {
             dhcp: Arc::new(FakeDhcp::new(Err(ProtoError::config(
                 "no scripted DHCP answer",
             )))),
+            receivers: Arc::new(FakeReceivers::new()),
             wmi: Arc::new(FakeWinrm::default()),
         }
     }
@@ -1427,6 +1498,7 @@ impl Fakes {
             ntp: self.ntp.clone(),
             dhcp: self.dhcp.clone(),
             sip: self.sip.clone(),
+            receivers: self.receivers.clone(),
             wmi: self.wmi.clone(),
         }
     }
