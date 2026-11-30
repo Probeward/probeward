@@ -41,7 +41,7 @@ fn wait() -> Duration {
 
 fn skip(name: &str, variable: &str) -> bool {
     if var(variable).is_none() {
-        eprintln!("{name}: skipped, {variable} is not set");
+        eprintln!("{name}: {variable} not set, live test not run");
         return true;
     }
     false

@@ -253,6 +253,22 @@ device to send something, so something has to make it send while they wait. [The
 | `PROBEWARD_TEST_SYSLOG_TEXT` | Text at least one message must contain | Optional | Any message |
 | `PROBEWARD_TEST_RECEIVER_WAIT_SECS` | How long to wait for the device | Optional | 90 |
 
+## Flows (`FLOW`)
+
+Read by `crates/probeward-sensors/tests/live_flows.rs`. The tests run the real sensors with the real collectors, which listen
+on UDP 2055 and 6343 (above 1023, so no privilege is needed), and poll until the device's traffic shows, so something has to
+make the device carry traffic while they wait: many short connections to it, or through it (a router exports a flow when it
+ends or has been idle, so one long ping shows only when it stops). A NetFlow v9 or IPFIX device sends its templates now and
+then, so the first reading can take a minute or two. Run with `PROBEWARD_FLOW_INTERVAL_SECS=5`.
+
+| Variable | Meaning | Needed | Default |
+| :--- | :--- | :--- | :--- |
+| `PROBEWARD_TEST_FLOW_NETFLOW_SOURCE` | The address a device exports NetFlow or IPFIX from. Turns the NetFlow test on | Required | |
+| `PROBEWARD_TEST_FLOW_SFLOW_SOURCE` | The address a device exports sFlow from. Turns the sFlow test on | Required | |
+| `PROBEWARD_TEST_FLOW_SFLOW_RATE` | The sampling rate that device is set to; the sensor's message must say so | Optional | Not checked |
+| `PROBEWARD_TEST_FLOW_INTERFACE` | An interface index the sFlow device exports; a second sensor for that interface alone must see traffic and its counters | Optional | Not run |
+| `PROBEWARD_TEST_FLOW_WAIT_SECS` | How long to wait for traffic | Optional | 120 |
+
 ## Database tests of the project itself
 
 These are not lab targets. Their defaults work with `just dev-up`, and `just ci` sets them.
