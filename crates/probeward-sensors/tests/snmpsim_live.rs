@@ -537,20 +537,21 @@ async fn discovery_adds_the_vendor_sensors_where_the_device_has_what_they_read()
                 has: &[],
                 lacks: &["snmp_environment"],
             },
-            // net-snmp temperature sensors, on a NAS and on a single-board computer.
+            // net-snmp temperature sensors, on a NAS and on a single-board computer, are the
+            // temperatures of chips and not of a room, so they are not proposed.
             Disco {
                 recording: "truenas",
                 template: GENERIC,
-                addons: &[ENVIRONMENT, STORAGE],
-                has: &["snmp_environment", "snmp_disk"],
-                lacks: &[],
+                addons: &[STORAGE],
+                has: &["snmp_disk"],
+                lacks: &["snmp_environment"],
             },
             Disco {
                 recording: "linux_raspberrypi-gpiomonitor",
                 template: LINUX,
-                addons: &[ENVIRONMENT, STORAGE],
-                has: &["snmp_environment"],
-                lacks: &[],
+                addons: &[STORAGE],
+                has: &[],
+                lacks: &["snmp_environment"],
             },
             // Printers that serve the Printer-MIB.
             Disco {
@@ -702,7 +703,7 @@ async fn discovery_picks_the_template_for_network_devices_and_hosts() {
             Disco {
                 recording: "truenas",
                 template: GENERIC,
-                addons: &[ENVIRONMENT, STORAGE],
+                addons: &[STORAGE],
                 has: &["snmp_cpu", "snmp_memory", "snmp_interface", "snmp_disk"],
                 lacks: &[],
             },

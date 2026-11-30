@@ -1013,7 +1013,7 @@ async fn a_probe_that_two_tables_list_counts_once() {
             (&format!("{b}.3.13.1.1.3.1"), int(18)),
             (&format!("{b}.3.13.1.1.6.1"), int(30)),
             (&format!("{b}.3.13.1.1.10.1"), int(2)),
-            (&format!("{b}.4.2.3.1.3.0.1"), txt("aircon outlet")),
+            (&format!("{b}.4.2.3.1.3.0.1"), txt("Sensor 0.1")),
             (&format!("{b}.4.2.3.1.5.0.1"), int(18)),
             (&format!("{b}.4.2.3.1.6.0.1"), int(30)),
             (&format!("{b}.4.2.3.1.7.0.1"), int(2)),

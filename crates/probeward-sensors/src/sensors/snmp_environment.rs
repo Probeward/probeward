@@ -83,9 +83,10 @@ impl KindSpec for SnmpEnvironment {
 
 struct EnvironmentSensor(SnmpEnvironmentParams);
 
-/// The name column of each table of probes the sensor reads from vendor MIBs, which discovery
-/// walks to find out whether a device has probes at all. The standard entity sensor table is
-/// left out: switches list their optics in it, and those are not what this sensor is for.
+/// The name column of each table of environment probes in the APC MIB, which discovery looks at
+/// to find out whether a device has probes at all. The standard entity sensor table is left out:
+/// switches list their optics in it. So is the net-snmp sensors table: it lists the chips of a
+/// host, whose temperatures are far above those of a room and would page at once.
 fn probe_name_columns() -> Vec<Oid> {
     [
         "1.3.6.1.4.1.318.1.1.10.2.3.2.1.2",
@@ -94,7 +95,6 @@ fn probe_name_columns() -> Vec<Oid> {
         "1.3.6.1.4.1.318.1.1.10.4.2.3.1.3",
         "1.3.6.1.4.1.318.1.1.10.5.1.1.1.3",
         "1.3.6.1.4.1.318.1.1.26.10.2.2.1.3",
-        "1.3.6.1.4.1.2021.13.16.2.1.2",
     ]
     .iter()
     .map(|s| oid(s))
@@ -259,22 +259,45 @@ async fn apc(session: &dyn SnmpSession) -> Result<Vec<Probe>, crate::ProtoError>
             },
         });
     }
-    // An environment unit lists the same probe in more than one table; one reading is enough.
-    let mut seen: Vec<(String, i64, i64)> = Vec::new();
-    out.retain(|p| {
-        let key = (
-            p.name.to_lowercase(),
+    Ok(without_repeats(out))
+}
+
+/// The table a probe came from, from the start of its id (`ems1`, `mem0.2`).
+fn table_of(id: &str) -> &str {
+    let end = id
+        .find(|c: char| !c.is_ascii_alphabetic())
+        .unwrap_or(id.len());
+    &id[..end]
+}
+
+/// An environment unit lists the same probes in more than one table, and names them differently
+/// in each. A probe of a later table whose temperature and humidity are those of a probe of an
+/// earlier table that has not been matched yet is taken to be that probe. Within one table every
+/// probe stays, however alike their readings.
+fn without_repeats(probes: Vec<Probe>) -> Vec<Probe> {
+    let key = |p: &Probe| {
+        (
             p.temp_c.map_or(i64::MIN, |t| (t * 10.0).round() as i64),
             p.humidity.map_or(i64::MIN, |h| (h * 10.0).round() as i64),
-        );
-        if seen.contains(&key) {
-            false
-        } else {
-            seen.push(key);
-            true
+        )
+    };
+    let mut earlier: Vec<(String, (i64, i64))> = Vec::new();
+    let mut out: Vec<Probe> = Vec::new();
+    for p in probes {
+        let table = table_of(&p.id).to_owned();
+        let k = key(&p);
+        let hit = earlier.iter().position(|(t, e)| *t != table && *e == k);
+        match hit {
+            Some(i) => {
+                earlier.remove(i);
+            }
+            None => {
+                earlier.push((table, k));
+                out.push(p);
+            }
         }
-    });
-    Ok(out)
+    }
+    out
 }
 
 /// ENTITY-SENSOR-MIB sensors of type celsius (8) and percentRH (9), by physical entity.
@@ -351,7 +374,7 @@ async fn lm_sensors(session: &dyn SnmpSession) -> Result<Vec<Probe>, crate::Prot
         .collect())
 }
 
-/// Whether a device has a probe that answers, for discovery. A table of probes is looked for
+/// Whether a device has an APC probe that answers, for discovery. A table of probes is looked for
 /// first, which is one answer from a device that has none; only then are the probes read, so that
 /// a device whose probes are all unplugged does not get a sensor that can only fail.
 pub(crate) async fn has_probes(session: &dyn SnmpSession) -> bool {
@@ -365,9 +388,9 @@ pub(crate) async fn has_probes(session: &dyn SnmpSession) -> bool {
     if !listed {
         return false;
     }
-    let mut probes = apc(session).await.unwrap_or_default();
-    probes.extend(lm_sensors(session).await.unwrap_or_default());
-    probes
+    apc(session)
+        .await
+        .unwrap_or_default()
         .iter()
         .any(|p| p.temp_c.is_some() || p.humidity.is_some())
 }
