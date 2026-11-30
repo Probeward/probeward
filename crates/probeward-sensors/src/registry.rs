@@ -60,7 +60,9 @@ impl std::error::Error for ParamError {}
 pub(crate) trait KindSpec: 'static {
     const KIND: &'static str;
     const CREDENTIAL: CredentialRequirement;
-    /// True for kinds that run code on the probe host: only administrators may attach them.
+    /// True for kinds only administrators may attach: those that run code on the probe host,
+    /// and those that send a query of the administrator's own to a target with a credential
+    /// the operator cannot see.
     const ADMIN_ONLY: bool = false;
     type Params: DeserializeOwned + Serialize + JsonSchema + Send + Sync + 'static;
 
@@ -216,6 +218,8 @@ impl Registry {
                 e::<sensors::redfish::Redfish>(),
                 e::<sensors::http_push::HttpPush>(),
                 e::<sensors::win_services::WinServices>(),
+                e::<sensors::win_perf::WinPerf>(),
+                e::<sensors::win_wql::WinWql>(),
             ],
         }
     }
@@ -256,7 +260,8 @@ impl Registry {
     }
 
     /// True when only administrators may attach or change sensors of this kind, because it
-    /// runs code on the probe host. `false` for an unknown kind.
+    /// runs code on the probe host or sends a query of the administrator's own. `false` for
+    /// an unknown kind.
     pub fn requires_admin(&self, kind: &str) -> bool {
         self.find(kind).is_ok_and(|k| k.admin_only())
     }

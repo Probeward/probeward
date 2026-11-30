@@ -1381,13 +1381,15 @@ pub(crate) fn check_params_with(
 
 /// Sensors that run programs on the probe host (script, Nagios plugin) are for global
 /// administrators only: a program runs with the probe's rights, whatever branch it sits in.
-/// The route guard lets branch operators in; this is the stricter rule for these kinds.
+/// So is the Windows WQL sensor, which sends a query of the administrator's own with a
+/// credential the operator cannot see. The route guard lets branch operators in; this is the
+/// stricter rule for these kinds.
 fn require_admin_for_kind(state: &AppState, ctx: &Ctx, kind: &str) -> ApiResult<()> {
     if state.catalog.kind(kind).is_some_and(|k| k.admin_only)
         && !ctx.authz()?.global(crate::authz::Action::Administer)
     {
         return Err(ApiError::forbidden(
-            "sensors that run programs on the probe host can be attached and changed by administrators only",
+            "sensors that run programs on the probe host, or send a query of the administrator's own, can be attached and changed by administrators only",
         ));
     }
     Ok(())
