@@ -90,6 +90,12 @@ the network adapter and disk counters of a Windows Server 2022 domain controller
 and `net-adapters.xml` and `net-instances.xml` discovery's two adapter queries on it. That machine's virtual Intel
 adapter leaves its byte counters at zero, so the traffic tests that need bytes use counters written in the test.
 The host name, domain and addresses never appear in them: the queries select only counter properties and names.
+`file-folder.xml`, `file-one.xml`, `file-none.xml` and `directory-one.xml` come from a Windows Server 2022
+domain controller: the four files of a lab folder (written now, one day, seven days and thirty days
+before, 1000 bytes each), one of them by name, the listing of an empty folder, and the directory
+instance of the lab folder. `process-list.xml` is `Win32_Process` (without command lines, which can
+hold secrets) and `process-perf-1.xml` and `process-perf-2.xml` are `Win32_PerfRawData_PerfProc_Process`
+read five seconds apart, for the process sensor. The name of a vendor agent process was replaced.
 `FakeWinrm` in `src/testing.rs` replays them by matching the WQL.
 
 Record one with the live test, which logs in, decrypts the answer and prints it:

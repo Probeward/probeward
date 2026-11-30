@@ -413,6 +413,8 @@ mod tests {
             "win_services",
             "win_perf",
             "win_wql",
+            "win_process",
+            "win_file",
         ] {
             assert!(names.iter().any(|n| n == k), "{k}");
         }

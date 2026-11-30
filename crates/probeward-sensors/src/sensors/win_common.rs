@@ -123,14 +123,15 @@ pub(crate) fn target(ctx: &PollContext, conn: &Conn) -> Result<WinrmTarget, Prot
     })
 }
 
-/// Run the queries and return one object list per query, or the failed poll to report.
-/// Any query that fails fails the poll: a sensor reads only what it needs.
-pub(crate) async fn run(
+/// Run the queries and return the answer to each on its own, or the failed poll to report
+/// when the connection or the login failed. For a sensor that can still say something useful
+/// when one of its queries fails.
+pub(crate) async fn run_each(
     ctx: &PollContext,
     conn: &Conn,
     queries: &[WqlQuery],
     previous: &Option<Value>,
-) -> Result<Vec<Vec<WmiObject>>, PollOutput> {
+) -> Result<Vec<Result<Vec<WmiObject>, ProtoError>>, PollOutput> {
     let fail = |e: ProtoError| PollOutput::from_error(e, previous.clone());
     let target = target(ctx, conn).map_err(fail)?;
     let results = ctx
@@ -146,10 +147,22 @@ pub(crate) async fn run(
             previous.clone(),
         ));
     }
-    results
+    Ok(results)
+}
+
+/// Run the queries and return one object list per query, or the failed poll to report.
+/// Any query that fails fails the poll: a sensor reads only what it needs.
+pub(crate) async fn run(
+    ctx: &PollContext,
+    conn: &Conn,
+    queries: &[WqlQuery],
+    previous: &Option<Value>,
+) -> Result<Vec<Vec<WmiObject>>, PollOutput> {
+    run_each(ctx, conn, queries, previous)
+        .await?
         .into_iter()
         .collect::<Result<Vec<_>, _>>()
-        .map_err(fail)
+        .map_err(|e| PollOutput::from_error(e, previous.clone()))
 }
 
 /// The single object a query for one instance should return.

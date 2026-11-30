@@ -21,7 +21,8 @@ The sensors are [CPU](../sensors/win-cpu.md), [memory](../sensors/win-memory.md)
 [network adapter](../sensors/win-net.md), [automatic services](../sensors/win-services.md),
 [one service](../sensors/win-service.md),
 [event log](../sensors/win-eventlog.md), [uptime](../sensors/win-uptime.md) and
-[installed update age](../sensors/win-update-age.md).
+[installed update age](../sensors/win-update-age.md), [processes](../sensors/win-process.md) and
+[file or folder](../sensors/win-file.md).
 
 ## 1. A read-only account
 

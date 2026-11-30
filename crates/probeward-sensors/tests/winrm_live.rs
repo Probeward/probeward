@@ -856,3 +856,181 @@ async fn record_raw() {
         Err(e) => println!("ERR {e:?}"),
     }
 }
+
+/// The health the template's default limits give a reading, which is how a missing file or an
+/// old backup becomes Down.
+fn default_health(kind: &str, key: &str, v: f64) -> probeward_model::Health {
+    let t = Templates::load_embedded().expect("templates");
+    probeward_model::evaluate_limits(v, &t.channel(kind, key).expect("channel").limits)
+}
+
+#[tokio::test]
+async fn win_process_counts_cpu_and_memory_of_real_processes() {
+    let Some(l) = live("win_process_counts_cpu_and_memory_of_real_processes") else {
+        return;
+    };
+    let by_name = |n: &str| json!({"match_by": "name", "pattern": n});
+
+    let first = poll(&l, "win_process", by_name("LSASS.exe"), None).await;
+    ok("win_process", &first);
+    assert_eq!(value(&first, "count"), 1.0);
+    assert!(value(&first, "working_set_bytes") > 1024.0 * 1024.0);
+    assert!(common::is_unknown(&first, "cpu_pct"));
+    tokio::time::sleep(Duration::from_secs(3)).await;
+    let second = poll(&l, "win_process", by_name("lsass.exe"), first.state.clone()).await;
+    ok("win_process", &second);
+    let cpu = value(&second, "cpu_pct");
+    assert!((0.0..=800.0).contains(&cpu), "{cpu}");
+
+    // Many instances, summed.
+    let svc = poll(&l, "win_process", by_name("svchost.exe"), None).await;
+    ok("win_process", &svc);
+    assert!(value(&svc, "count") > 5.0);
+    let svc2 = poll(&l, "win_process", by_name("svchost.exe"), svc.state.clone()).await;
+    ok("win_process", &svc2);
+    assert!(value(&svc2, "cpu_pct") >= 0.0);
+    assert!(value(&svc2, "working_set_bytes") > value(&first, "working_set_bytes"));
+
+    // A pattern, matched here.
+    let pat = poll(
+        &l,
+        "win_process",
+        json!({"match_by": "name_pattern", "pattern": "^(lsass|dns)\\.exe$"}),
+        None,
+    )
+    .await;
+    ok("win_process", &pat);
+    assert_eq!(value(&pat, "count"), 2.0);
+
+    // A command line is matched but never shown.
+    let cmd = poll(
+        &l,
+        "win_process",
+        json!({"match_by": "command", "pattern": "lsass\\.exe"}),
+        None,
+    )
+    .await;
+    assert_eq!(value(&cmd, "count"), 1.0);
+
+    // Not running: a reading of zero, which the default limit makes an error.
+    let none = poll(&l, "win_process", by_name("no-such-program.exe"), None).await;
+    ok("win_process", &none);
+    assert_eq!(value(&none, "count"), 0.0);
+    assert_eq!(value(&none, "cpu_pct"), 0.0);
+    assert_eq!(
+        default_health("win_process", "count", 0.0),
+        probeward_model::Health::Down
+    );
+
+    // A quote in the name stays a name: it matches nothing and is not a WQL error.
+    let quote = poll(&l, "win_process", by_name("x' OR Name LIKE '%"), None).await;
+    ok("win_process", &quote);
+    assert_eq!(value(&quote, "count"), 0.0);
+}
+
+#[tokio::test]
+async fn win_file_reads_the_prepared_lab_files_and_folders() {
+    let Some(l) = live("win_file_reads_the_prepared_lab_files_and_folders") else {
+        return;
+    };
+    let file = |p: &str| json!({"item": "file", "path": p});
+    let folder = |p: &str| json!({"item": "folder", "path": p});
+    let day = 86_400.0;
+
+    let fresh = poll(&l, "win_file", file(r"C:\PWLab\files\fresh.txt"), None).await;
+    ok("win_file", &fresh);
+    assert_eq!(value(&fresh, "exists"), 1.0);
+    assert_eq!(value(&fresh, "size_bytes"), 1000.0);
+    let fresh_age = value(&fresh, "age_s");
+    assert!(fresh_age >= 0.0, "{fresh_age}");
+
+    // The other files were written 1, 7 and 30 days before the first; the ages differ by that.
+    for (path, days, slack) in [
+        (r"c:/pwlab/FILES/one-day.txt", 1.0, 60.0),
+        (r"C:\PWLab\files\one-week.bak", 7.0, 60.0),
+        // Written 30 days earlier by the local clock, which crossed a daylight saving change.
+        (r"C:\PWLab\files\one-month.bak", 30.0, 2.0 * 3600.0),
+    ] {
+        let out = poll(&l, "win_file", file(path), None).await;
+        assert_eq!(value(&out, "size_bytes"), 1000.0, "{path}");
+        let d = value(&out, "age_s") - fresh_age;
+        assert!((d - days * day).abs() < slack, "{path}: {d}");
+    }
+
+    let all = poll(&l, "win_file", folder(r"C:\PWLab\files"), None).await;
+    ok("win_file", &all);
+    assert_eq!(value(&all, "exists"), 1.0);
+    assert_eq!(value(&all, "file_count"), 4.0);
+    assert_eq!(value(&all, "size_bytes"), 4000.0);
+    assert!((value(&all, "age_s") - fresh_age).abs() < 30.0);
+
+    // The backup check: only the .bak files, the newest of which is a week old.
+    let bak = poll(
+        &l,
+        "win_file",
+        json!({"item": "folder", "path": r"C:\PWLab\files\", "filter": "*.BAK"}),
+        None,
+    )
+    .await;
+    ok("win_file", &bak);
+    assert_eq!(value(&bak, "file_count"), 2.0);
+    assert_eq!(value(&bak, "size_bytes"), 2000.0);
+    let d = value(&bak, "age_s") - fresh_age;
+    assert!((d - 7.0 * day).abs() < 120.0, "{d}");
+    assert_eq!(
+        default_health("win_file", "age_s", value(&bak, "age_s")),
+        probeward_model::Health::Down
+    );
+    let none = poll(
+        &l,
+        "win_file",
+        json!({"item": "folder", "path": r"C:\PWLab\files", "filter": "backup-????.zip"}),
+        None,
+    )
+    .await;
+    ok("win_file", &none);
+    assert_eq!(value(&none, "file_count"), 0.0);
+    assert!(common::is_unknown(&none, "age_s"));
+
+    // An empty folder exists and has nothing in it.
+    let empty = poll(&l, "win_file", folder(r"C:\PWLab\empty"), None).await;
+    ok("win_file", &empty);
+    assert_eq!(value(&empty, "exists"), 1.0);
+    assert_eq!(value(&empty, "file_count"), 0.0);
+    assert!(common::is_unknown(&empty, "age_s"));
+    assert_eq!(
+        default_health("win_file", "file_count", 0.0),
+        probeward_model::Health::Down
+    );
+
+    // Missing things are readings, not failures; a quote in a name is just a name.
+    for (item, path) in [
+        ("file", r"C:\PWLab\files\nightly.bak"),
+        ("file", r"C:\PWLab\it's\a.txt"),
+        ("folder", r"C:\PWLab\gone"),
+        ("folder", r"C:\PWLab\x' OR 1=1 OR '"),
+        ("folder", r"Z:\anything"),
+        // A folder and a file are not each other.
+        ("file", r"C:\PWLab\files"),
+        ("folder", r"C:\PWLab\files\fresh.txt"),
+    ] {
+        let out = poll(&l, "win_file", json!({"item": item, "path": path}), None).await;
+        ok("win_file", &out);
+        assert_eq!(value(&out, "exists"), 0.0, "{path}");
+        assert!(common::is_unknown(&out, "age_s"), "{path}");
+        assert_eq!(
+            default_health("win_file", "exists", 0.0),
+            probeward_model::Health::Down
+        );
+    }
+
+    // A folder directly under the root, which holds only a sub-folder, and the root itself.
+    let pw = poll(&l, "win_file", folder(r"C:\PWLab"), None).await;
+    ok("win_file", &pw);
+    assert_eq!(value(&pw, "exists"), 1.0);
+    // The folder holds a few files of its own; those of its sub-folder are not counted.
+    assert!(!message(&pw).contains("fresh.txt"), "{}", message(&pw));
+    let root = poll(&l, "win_file", folder(r"c:\"), None).await;
+    ok("win_file", &root);
+    assert_eq!(value(&root, "exists"), 1.0);
+}

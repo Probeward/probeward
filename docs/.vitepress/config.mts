@@ -123,6 +123,8 @@ export default defineConfig({
               sensor('Update age', 'win-update-age'),
               sensor('Performance counters', 'win-perf'),
               sensor('WQL query', 'win-wql'),
+              sensor('Processes', 'win-process'),
+              sensor('File or folder', 'win-file'),
             ],
           },
           {

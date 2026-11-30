@@ -198,6 +198,8 @@ impl Registry {
                 e::<sensors::win_eventlog::WinEventLog>(),
                 e::<sensors::win_uptime::WinUptime>(),
                 e::<sensors::win_update_age::WinUpdateAge>(),
+                e::<sensors::win_process::WinProcess>(),
+                e::<sensors::win_file::WinFile>(),
                 e::<sensors::script::Script>(),
                 e::<sensors::script::NagiosPlugin>(),
                 e::<sensors::prometheus::Prometheus>(),

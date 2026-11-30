@@ -57,6 +57,10 @@ fn params_for(kind: &str) -> Value {
             json!({"log": "System", "levels": ["error", "warning"], "event_id": 7036})
         }
         "win_uptime" | "win_update_age" => json!({}),
+        "win_process" => {
+            json!({"match_by": "name_pattern", "pattern": "^sql", "port": 5986, "https": true})
+        }
+        "win_file" => json!({"item": "folder", "path": "D:\\Backups\\Nightly", "filter": "*.bak"}),
         "script" => {
             json!({"file": "check.sh", "args": ["--warn", "80", "it's \"quoted\""], "output": "native_json"})
         }
