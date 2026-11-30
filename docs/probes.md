@@ -179,9 +179,15 @@ privileged. Give the unit `CAP_NET_BIND_SERVICE` the same way, or set `PROBEWARD
 `PROBEWARD_SYSLOG_LISTEN` in `probe.env`; see [receivers](receivers.md#what-the-probe-needs). A device sends to the probe that
 polls its sensors, and the matches reach the core with the poll's result.
 
+**NetFlow, IPFIX and sFlow.** The `netflow` and `sflow` sensors make the probe listen on UDP 2055 and 6343, which are
+above 1023, so no capability is needed; `PROBEWARD_FLOW_LISTEN` and `PROBEWARD_SFLOW_LISTEN` change them. A router
+exports to the probe that polls its sensors, and only the sensor's result (channels and one summary of the top talkers per
+poll) reaches the core: a flow never leaves the probe, and the probe keeps no flow either. See
+[flow collectors](architecture.md#flow-collectors).
+
 ## Sensors on a probe
 
-- **Credentials.** Assignments carry every inherited credential slot the sensor uses: SNMP, SSH, Windows, RADIUS, vSphere and
+- **Credentials.** Assignments carry every inherited credential slot the sensor uses: SNMP, SSH, Windows, RADIUS, vSphere, TLS client and
   the secret slot of the web API sensors (Prometheus, REST JSON, Redfish, Proxmox, HTTP content with a secret
   header). They are held in the probe's memory only, as described [below](#held-samples-and-the-buffer).
 - **Script and Nagios plugin sensors** run on the probe, from the probe host's own directory: set

@@ -12,6 +12,7 @@ numbers, real host names, user names or addresses.
 | `winrm/` | Decrypted WS-Management responses | [WinRM responses](#winrm-responses) |
 | `proxmox/` | Proxmox VE API answers | [its own README](proxmox/README.md) |
 | `vmware/` | VMware vSphere API answers | [its own README](vmware/README.md) |
+| `docker/` | Docker Engine API answers: container inspection, statistics and the container list | [Docker answers](#docker-answers) |
 
 ## SNMP walks
 
@@ -126,3 +127,15 @@ numbers (`SerialNumber`, `VolumeSerialNumber`), product keys, addresses, the `Me
 and `RelatesTo` identifiers (with zeros) and any path that contains a user name. The
 recordings here use `WIN-HOST` as the machine name and addresses from the documentation
 range. Read the file before committing; event and service descriptions can hold names too.
+
+## Docker answers
+
+`docker/` holds answers of the Docker Engine API (version 1.45, Docker 26.1 on Debian 13) for four containers: one
+running under a CPU and a memory limit, one running with a passing health check, one running with a failing one, and
+one that exited after its restart policy had restarted it twice. `inspect-*.json` is `GET /containers/{name}/json`
+and `stats-*.json` is `GET /containers/{name}/stats?stream=false` (the stopped container's answer is the empty one the
+daemon gives). `list.json` is `GET /containers/json?all=true`. Each answer is cut to the fields the sensor reads, so no
+image digest, environment, mount, address or container id of the lab is in them, and the containers carry neutral
+names. To record one, run the live test against a daemon (`PROBEWARD_TEST_DOCKER_*`, see
+[its page](../../../docs/sensors/docker-container.md#testing)) or fetch the paths with `curl` and a client certificate,
+then cut and rename as above.

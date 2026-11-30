@@ -9,7 +9,12 @@
 //!   read-only token (the `PVEAuditor` role, on `/`), which is what the sensors are meant to use;
 //! - `PROBEWARD_TEST_PVE_USER` (`user@realm`) and `PROBEWARD_TEST_PVE_PASSWORD`: a login used only
 //!   to read what the host reports as the truth to compare with. It is never given to a sensor;
-//! - optionally `PROBEWARD_TEST_PVE_NOPRIV_TOKEN_ID` and `_SECRET`: a token with no role.
+//! - optionally `PROBEWARD_TEST_PVE_NOPRIV_TOKEN_ID` and `_SECRET`: a token with no role;
+//! - optionally `PROBEWARD_TEST_PVE_CLUSTER_STATE`, when the host is a member of a cluster: one of
+//!   `healthy`, `one-offline` or `quorum-lost`, which `cluster_sensor_reads_the_real_cluster`
+//!   then also checks the sensor against. Without it the test compares the sensor with the
+//!   cluster's own answer, whatever state it is in. `PROBEWARD_TEST_PVE_NODE` is then the member
+//!   the address belongs to.
 //!
 //! A Linux machine over SSH: `PROBEWARD_TEST_SSH_HOST`, `PROBEWARD_TEST_SSH_USER` and
 //! `PROBEWARD_TEST_SSH_KEY_FILE` (an OpenSSH private key). Over SNMP: `PROBEWARD_TEST_SNMP_HOST`
@@ -100,6 +105,25 @@ impl Pve {
 
     /// What the host itself says, read with a password login, which is how the web interface
     /// reads it, and not with the token under test.
+    /// One path read with the token under test, for what a sensor is checked against when no
+    /// login is needed.
+    async fn token_get(&self, path: &str) -> Value {
+        let mut get = WebRequest::get(
+            format!("https://{}:8006/api2/json{path}", self.addr),
+            Duration::from_secs(10),
+            4 << 20,
+        );
+        get.verify_tls = false;
+        get.headers = vec![(
+            "Authorization".into(),
+            format!("PVEAPIToken={}", self.token),
+        )];
+        let resp = Clients::system().web.request(&get).await.expect("request");
+        assert_eq!(resp.status, 200, "{path}");
+        let doc: Value = serde_json::from_slice(&resp.body).expect("answer is JSON");
+        doc["data"].clone()
+    }
+
     async fn truth(&self, path: &str) -> Option<Value> {
         let (user, password) = self.login.as_ref()?;
         let web = Clients::system().web;
@@ -207,11 +231,25 @@ async fn every_guest_reads_as_the_host_reports_it() {
     };
     let guests = truth.as_array().expect("guest list").clone();
     assert!(!guests.is_empty(), "the lab host has no guests");
+    // In a cluster, a node that is down leaves its guests listed as they were.
+    let nodes = p.token_get("/cluster/resources?type=node").await;
+    let node_offline = |name: &str| {
+        nodes.as_array().is_some_and(|a| {
+            a.iter()
+                .any(|n| n["node"] == name && n["status"] == "offline")
+        })
+    };
     for g in &guests {
         let vmid = g["vmid"].as_u64().expect("vmid");
         let params = json!({"vmid": vmid, "expect_running": false});
         let out = p.poll("proxmox_guest", params, &p.token).await;
         let msg = message(&out);
+        if node_offline(g["node"].as_str().expect("node")) {
+            assert_eq!(value(&out, "status"), 3.0, "{vmid}: {msg}");
+            assert!(is_unknown(&out, "cpu_pct") && is_unknown(&out, "uptime_s"));
+            println!("{vmid}: {msg}");
+            continue;
+        }
         let running = g["status"] == "running";
         assert_eq!(
             value(&out, "status"),
@@ -629,6 +667,66 @@ async fn discovery_with_the_token_proposes_the_hosts_nodes_guests_and_storages()
 }
 
 #[tokio::test]
+async fn cluster_sensor_reads_the_real_cluster() {
+    let Some(p) = pve("cluster_sensor_reads_the_real_cluster") else {
+        return;
+    };
+    let status = p.token_get("/cluster/status").await;
+    let items = status.as_array().expect("status list").clone();
+    let Some(cluster) = items.iter().find(|i| i["type"] == "cluster") else {
+        println!("cluster_sensor_reads_the_real_cluster: the host is not in a cluster, not run");
+        return;
+    };
+    let nodes: Vec<&Value> = items.iter().filter(|i| i["type"] == "node").collect();
+    let online = nodes.iter().filter(|n| n["online"] == 1).count() as f64;
+    let quorate = cluster["quorate"] == 1;
+    let out = p.poll("proxmox_cluster", json!({}), &p.token).await;
+    assert_channels_declared("proxmox_cluster", &out);
+    println!("cluster: {}", message(&out));
+    assert_eq!(value(&out, "clustered"), 1.0);
+    assert_eq!(value(&out, "quorate"), f64::from(u8::from(quorate)));
+    assert_eq!(
+        value(&out, "nodes_expected"),
+        cluster["nodes"].as_f64().unwrap_or(-1.0)
+    );
+    assert_eq!(value(&out, "nodes_online"), online);
+    assert_eq!(value(&out, "nodes_offline"), nodes.len() as f64 - online);
+    let expected = if !quorate {
+        Some(probeward_model::Health::Down)
+    } else if online < nodes.len() as f64 {
+        Some(probeward_model::Health::Warning)
+    } else {
+        None
+    };
+    assert_eq!(verdict(&out), expected, "{}", message(&out));
+    if let Some(state) = var("PROBEWARD_TEST_PVE_CLUSTER_STATE") {
+        let (want, offline) = match state.as_str() {
+            "healthy" => (None, 0.0),
+            "one-offline" => (Some(probeward_model::Health::Warning), 1.0),
+            "quorum-lost" => (Some(probeward_model::Health::Down), 2.0),
+            other => panic!("PROBEWARD_TEST_PVE_CLUSTER_STATE: unknown state {other:?}"),
+        };
+        assert_eq!(verdict(&out), want, "{}", message(&out));
+        assert_eq!(value(&out, "nodes_offline"), offline);
+    }
+    // The node sensor agrees with the cluster about every member it can read.
+    let listed = p.token_get("/nodes").await;
+    for n in listed.as_array().expect("node list") {
+        let name = n["node"].as_str().expect("node name");
+        let node = p
+            .poll("proxmox_node", json!({"node": name}), &p.token)
+            .await;
+        assert_channels_declared("proxmox_node", &node);
+        assert_eq!(
+            value(&node, "online"),
+            f64::from(u8::from(n["status"] == "online")),
+            "{name}: {}",
+            message(&node)
+        );
+    }
+}
+
+#[tokio::test]
 async fn backup_and_cluster_sensors_on_the_real_host() {
     let Some(p) = pve("backup_and_cluster_sensors_on_the_real_host") else {
         return;
@@ -742,7 +840,10 @@ fn snmp_credentials() -> Option<(IpAddr, Vec<Credential>)> {
 #[tokio::test]
 async fn ssh_sensors_on_a_linux_machine() {
     let Some((addr, cred)) = ssh_credential() else {
-        println!("ssh_sensors_on_a_linux_machine: PROBEWARD_TEST_SSH_* not set, not run");
+        println!(
+            "ssh_sensors_on_a_linux_machine: PROBEWARD_TEST_SSH_HOST, _USER and _KEY_FILE (a readable file) \
+             not set, live test not run"
+        );
         return;
     };
     let run = |kind: &'static str, params: Value| {
@@ -776,7 +877,10 @@ async fn ssh_sensors_on_a_linux_machine() {
 #[tokio::test]
 async fn snmp_sensors_on_a_linux_machine() {
     let Some((addr, creds)) = snmp_credentials() else {
-        println!("snmp_sensors_on_a_linux_machine: PROBEWARD_TEST_SNMP_* not set, not run");
+        println!(
+            "snmp_sensors_on_a_linux_machine: PROBEWARD_TEST_SNMP_HOST with _COMMUNITY or with \
+             _V3_USER, _V3_AUTH and _V3_PRIV not set, live test not run"
+        );
         return;
     };
     for cred in creds {

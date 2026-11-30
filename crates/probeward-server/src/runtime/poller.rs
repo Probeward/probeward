@@ -117,9 +117,27 @@ pub fn wipe(c: &mut Credential) {
             password.zeroize();
         }
         Credential::Secret { value } => value.zeroize(),
+        Credential::Aws {
+            access_key_id,
+            secret_access_key,
+            session_token,
+        } => {
+            access_key_id.zeroize();
+            secret_access_key.zeroize();
+            session_token.zeroize();
+        }
         Credential::Vsphere { username, password } => {
             username.zeroize();
             password.zeroize();
+        }
+        Credential::TlsClient {
+            certificate,
+            private_key,
+            ca_certificate,
+        } => {
+            certificate.zeroize();
+            private_key.zeroize();
+            ca_certificate.zeroize();
         }
         Credential::Windows {
             username,
@@ -478,6 +496,8 @@ impl Poller {
                 windows: spec.windows_credential,
                 radius: spec.radius_credential,
                 vsphere: spec.vsphere_credential,
+                tls_client: spec.tls_client_credential,
+                aws: spec.aws_credential,
                 secret: spec.secret_credential,
                 login: spec.login_credential,
             },
@@ -575,6 +595,8 @@ pub struct CredentialSlots {
     pub windows: Option<CredentialId>,
     pub radius: Option<CredentialId>,
     pub vsphere: Option<CredentialId>,
+    pub tls_client: Option<CredentialId>,
+    pub aws: Option<CredentialId>,
     pub secret: Option<CredentialId>,
     pub login: Option<CredentialId>,
 }
@@ -592,6 +614,10 @@ pub fn credential_choice(
         CredentialRequirement::Windows => (slots.windows, &["windows"], "Windows"),
         CredentialRequirement::Radius => (slots.radius, &["radius"], "RADIUS"),
         CredentialRequirement::Vsphere => (slots.vsphere, &["vsphere"], "vSphere"),
+        CredentialRequirement::OptionalTlsClient => {
+            (slots.tls_client, &["tls_client"], "TLS client")
+        }
+        CredentialRequirement::Aws => (slots.aws, &["aws"], "AWS"),
         CredentialRequirement::Secret | CredentialRequirement::OptionalSecret => {
             (slots.secret, &["secret"], "secret")
         }
@@ -605,6 +631,7 @@ pub fn credential_choice(
         CredentialRequirement::OptionalSnmp
             | CredentialRequirement::OptionalSecret
             | CredentialRequirement::OptionalLogin
+            | CredentialRequirement::OptionalTlsClient
     );
     let needed = !kinds.is_empty() && !(optional && want.is_none());
     CredentialChoice {

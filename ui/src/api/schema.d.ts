@@ -1896,7 +1896,7 @@ export interface components {
         CreateJob: {
             /**
              * @description SNMP, SSH, Windows and `vsphere` credentials to try (the last against ESXi and vCenter on
-             *     port 443), and `secret` credentials holding Proxmox VE API
+             *     port 443), `tls_client` credentials (against a Docker daemon on port 2376), and `secret` credentials holding Proxmox VE API
              *     tokens (`user@realm!tokenid=secret`), which a host answering on port 8006 as Proxmox is read
              *     with. The one that works is stored on the device.
              */
@@ -2047,7 +2047,7 @@ export interface components {
             /**
              * @description Where the credential is taken from: an inherited node setting (`snmp_credential`,
              *     `ssh_credential`, `secret_credential`, `windows_credential`, `radius_credential`,
-             *     `vsphere_credential`, `login_credential`).
+             *     `vsphere_credential`, `login_credential`, `tls_client_credential`).
              */
             source: string;
         };
@@ -2127,6 +2127,21 @@ export interface components {
             kind: "vsphere";
             password: string;
             username: string;
+        } | {
+            /** @description The authority to trust for the server's certificate, instead of the system store. */
+            ca_certificate?: string | null;
+            /** @description The client certificate, then any intermediate certificates. */
+            certificate: string;
+            /** @enum {string} */
+            kind: "tls_client";
+            /** @description The private key of the certificate, unencrypted. */
+            private_key: string;
+        } | {
+            access_key_id: string;
+            /** @enum {string} */
+            kind: "aws";
+            secret_access_key: string;
+            session_token?: string | null;
         };
         /** @description What a delete removes, or removed. */
         DeletePreviewDto: {
@@ -2457,6 +2472,7 @@ export interface components {
         };
         /** @description Effective settings of a node, each with its source. */
         EffectiveSettingsDto: {
+            aws_credential: components["schemas"]["SourcedCredential"];
             failure_count: components["schemas"]["SourcedU32"];
             interval_secs: components["schemas"]["SourcedU32"];
             /** @description The `login` credential (user name and password) for the mail and FTP sensors. */
@@ -2476,6 +2492,8 @@ export interface components {
             timeout_clamped: boolean;
             /** @description Milliseconds; always shorter than the interval. */
             timeout_ms: components["schemas"]["SourcedU64"];
+            /** @description The `tls_client` credential (client certificate) for the Docker sensor. */
+            tls_client_credential: components["schemas"]["SourcedCredential"];
             vsphere_credential: components["schemas"]["SourcedCredential"];
             windows_credential: components["schemas"]["SourcedCredential"];
         };
@@ -2900,6 +2918,11 @@ export interface components {
         /** @description Settings set on one node. Absent means "not set here, inherited". */
         NodeSettings: {
             /**
+             * Format: uuid
+             * @description An `aws` credential for the CloudWatch sensors.
+             */
+            aws_credential?: string | null;
+            /**
              * Format: int32
              * @description Consecutive failing polls before an incident opens.
              */
@@ -2947,6 +2970,11 @@ export interface components {
              * @description Poll timeout in seconds; clamped below the interval.
              */
             timeout_secs?: number | null;
+            /**
+             * Format: uuid
+             * @description A `tls_client` credential (client certificate) for the Docker sensor.
+             */
+            tls_client_credential?: string | null;
             /**
              * Format: uuid
              * @description A `vsphere` credential for the VMware sensors.
@@ -3296,6 +3324,12 @@ export interface components {
             /** @description The matched template's name, e.g. `Linux server (SNMP)`. */
             template_name?: string | null;
             template_version?: string | null;
+            /**
+             * Format: uuid
+             * @description The `tls_client` credential that a Docker daemon accepted; stored on the device when
+             *     applied.
+             */
+            tls_client_credential_id?: string | null;
             /**
              * Format: uuid
              * @description The `vsphere` credential that logged in to ESXi or vCenter; stored on the device when

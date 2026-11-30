@@ -8,6 +8,7 @@ mod common;
 mod calendars;
 mod collection;
 mod crash;
+mod derived;
 mod discovery;
 mod harness;
 mod incidents;

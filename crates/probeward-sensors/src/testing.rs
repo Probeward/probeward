@@ -8,6 +8,7 @@ use crate::proto::db::{DbClient, DbRequest, DbResult};
 use crate::proto::dhcp::{DhcpClient, DhcpDiscover, DhcpOffer};
 use crate::proto::dns::{DnsAnswer, DnsClient, DnsQuery};
 use crate::proto::exec::{ExecClient, ExecRequest, ExecResult};
+use crate::proto::flow::{FlowBatch, FlowClient, FlowQuery};
 use crate::proto::ftp::{FtpClient, FtpOutcome, FtpRequest};
 use crate::proto::http::{HttpClient, HttpRequest, HttpResponse};
 use crate::proto::icmp::{IcmpClient, PingRequest};
@@ -1223,6 +1224,50 @@ impl ReceiverClient for FakeReceivers {
     }
 }
 
+/// A flow collector that has been sent some intervals. Like the real one it answers only for
+/// the exporters asked about, and it does not look at the clock: a test sets what it holds.
+pub struct FakeFlows {
+    pub batch: Mutex<Option<FlowBatch>>,
+    /// Fails every fetch, as a port that cannot be opened does.
+    pub error: Mutex<Option<ProtoError>>,
+    pub seen: Mutex<Vec<FlowQuery>>,
+}
+
+impl FakeFlows {
+    pub fn new() -> Self {
+        Self {
+            batch: Mutex::default(),
+            error: Mutex::default(),
+            seen: Mutex::default(),
+        }
+    }
+    pub fn set(&self, b: FlowBatch) {
+        *lock(&self.batch) = Some(b);
+    }
+    pub fn requests(&self) -> Vec<FlowQuery> {
+        lock(&self.seen).clone()
+    }
+}
+
+impl Default for FakeFlows {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+#[async_trait]
+impl FlowClient for FakeFlows {
+    async fn fetch(&self, q: &FlowQuery) -> Result<FlowBatch, ProtoError> {
+        lock(&self.seen).push(q.clone());
+        if let Some(e) = lock(&self.error).clone() {
+            return Err(e);
+        }
+        lock(&self.batch)
+            .clone()
+            .ok_or_else(|| ProtoError::config("no scripted flow batch"))
+    }
+}
+
 /// A scripted mail server. `check` and `submit` answer as set; the mailbox keeps what was sent,
 /// and shows it once `deliver_after_finds` looks have been made, so a test can have a message
 /// that arrives at once, late or never. Old messages left by earlier runs are put in
@@ -1472,6 +1517,7 @@ pub struct Fakes {
     pub traceroute: Arc<FakeTraceroute>,
     pub qos: Arc<FakeQos>,
     pub receivers: Arc<FakeReceivers>,
+    pub flows: Arc<FakeFlows>,
     pub modbus: Arc<FakeModbus>,
     pub mqtt: Arc<FakeMqtt>,
     pub opcua: Arc<FakeOpcUa>,
@@ -1529,6 +1575,7 @@ impl Fakes {
                 "no scripted QoS answer",
             )))),
             receivers: Arc::new(FakeReceivers::new()),
+            flows: Arc::new(FakeFlows::new()),
             modbus: Arc::new(FakeModbus::new(Err(ProtoError::unreachable(
                 "no scripted Modbus device",
             )))),
@@ -1566,6 +1613,7 @@ impl Fakes {
             traceroute: self.traceroute.clone(),
             qos: self.qos.clone(),
             receivers: self.receivers.clone(),
+            flows: self.flows.clone(),
             modbus: self.modbus.clone(),
             mqtt: self.mqtt.clone(),
             opcua: self.opcua.clone(),

@@ -286,6 +286,9 @@ pub struct EffectiveSettingsDto {
     pub windows_credential: SourcedCredential,
     pub radius_credential: SourcedCredential,
     pub vsphere_credential: SourcedCredential,
+    /// The `tls_client` credential (client certificate) for the Docker sensor.
+    pub tls_client_credential: SourcedCredential,
+    pub aws_credential: SourcedCredential,
     pub notify: SourcedNotify,
     /// The pause in force now, if any.
     pub pause: Option<SourcedPause>,
@@ -357,6 +360,15 @@ impl Names {
             >| v
                 .map(|c| c.0)),
             vsphere_credential: conv!(SourcedCredential, e.vsphere_credential, |v: Option<
+                probeward_model::CredentialId,
+            >| v
+                .map(|c| c.0)),
+            tls_client_credential: conv!(
+                SourcedCredential,
+                e.tls_client_credential,
+                |v: Option<probeward_model::CredentialId>| v.map(|c| c.0)
+            ),
+            aws_credential: conv!(SourcedCredential, e.aws_credential, |v: Option<
                 probeward_model::CredentialId,
             >| v
                 .map(|c| c.0)),

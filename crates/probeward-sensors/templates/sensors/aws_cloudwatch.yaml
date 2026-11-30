@@ -1,0 +1,21 @@
+id: sensor.aws_cloudwatch
+version: 1
+kind: aws_cloudwatch
+name: AWS CloudWatch metrics
+description: >-
+  Reads the newest datapoint of one or more CloudWatch metrics, each given by namespace, metric
+  name, dimensions, statistic and period, with a signed GetMetricData request and a read-only
+  access key. One channel per metric. A metric with no datapoint in the look-back window is
+  unknown, not zero.
+failure: >-
+  AWS did not answer, refused the access key (wrong key id or secret, expired session token, or no
+  permission for cloudwatch:GetMetricData), is throttling the requests, or does not accept the
+  region. A metric that does not exist, or exists with other dimensions, is a warning with the
+  reason; a metric with no datapoint in the window is only unknown. Limits on the channels decide
+  the rest.
+suggested_interval_secs: 300
+channels:
+  - key: response_ms
+    name: Response time
+    unit: ms
+    limits: { warn_max: 5000 }

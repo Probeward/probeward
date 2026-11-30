@@ -4,6 +4,7 @@
 //! A sensor whose protocol stops working later reports a failed poll.
 
 pub mod compare;
+mod docker;
 mod enrich;
 mod fingerprint;
 mod proposal;
@@ -11,6 +12,7 @@ mod proxmox;
 mod scan;
 mod vmware;
 
+pub use docker::{DockerContainerEntry, DockerFinding};
 pub use enrich::{MAX_COLUMNS, MAX_GETS, enrich};
 pub use fingerprint::{
     CheckResult, DEFAULT_TCP_PORTS, DiscoveryCredential, DiscoveryRequest, Fingerprint, HypervVm,

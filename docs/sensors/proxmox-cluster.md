@@ -33,7 +33,7 @@ single node. Suggested interval: 60 seconds.
 | :--- | :--- | :--- |
 | A node that is not part of a cluster | up | `pve is a standalone node, not part of a cluster` |
 | Quorum and every node online | up | `cluster lab has quorum, all 3 nodes online` |
-| A node offline while quorum holds | warning | `cluster lab has quorum, but a node is offline: pve3` |
+| A node offline while quorum holds | warning | `cluster lab has quorum, but a node is offline: pve3` (several: `nodes are offline: pve2, pve3`, always in name order) |
 | Quorum lost | down | `cluster lab has lost quorum: 1 of 3 nodes online` |
 
 A single node reads as healthy: there is nothing to lose quorum with. Put this sensor on a standalone node anyway
@@ -46,6 +46,8 @@ an unreachable host is a collection failure with a message that names the cause.
 
 ## Verification
 
-A single node was checked against a real Proxmox VE 9.1 host. **A real cluster was not available**: the clustered answers, with
-and without quorum, are written by hand from the documented shape of `/cluster/status`.
-Please report any difference.
+A single node was checked against a real Proxmox VE 9.1 host. A three-node Proxmox VE 9.3 cluster was checked in
+three states, and the answers recorded: all nodes up, one node shut down while quorum held (a warning), and two
+nodes shut down so that the survivor lost quorum (down). The cluster lists its nodes in a different order from one
+answer to the next, so the sensor sorts the names it reports. A cluster running HA, with more than three nodes or
+with a second corosync link was not available. Please report any difference.

@@ -3043,6 +3043,7 @@ name = "probeward-model"
 version = "0.3.0"
 dependencies = [
  "chrono",
+ "schemars",
  "serde",
  "serde_json",
  "uuid",
@@ -3059,6 +3060,7 @@ dependencies = [
  "chrono",
  "futures",
  "getrandom 0.3.4",
+ "hmac 0.13.0",
  "include_dir",
  "ipnet",
  "jiff",

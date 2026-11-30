@@ -41,7 +41,7 @@ fn bmc() -> Option<Bmc> {
 
 fn skipped() {
     eprintln!(
-        "skipped: PROBEWARD_TEST_REDFISH_HOST, _PORT, _NAME, _PIN, _USER and _PASSWORD are not set"
+        "skipped: PROBEWARD_TEST_REDFISH_HOST, _PORT, _NAME, _PIN, _USER and _PASSWORD are not set or not valid"
     );
 }
 

@@ -16,6 +16,8 @@ export type SettingKey =
   | 'windows_credential'
   | 'radius_credential'
   | 'vsphere_credential'
+  | 'tls_client_credential'
+  | 'aws_credential'
   | 'notify'
   | 'secret_credential'
   | 'login_credential'
@@ -109,6 +111,20 @@ export const SETTING_DEFS: SettingDef[] = [
     type: 'credential',
     hint: 'Used by VMware sensors below this node: an ESXi host or vCenter.',
     credentialKinds: ['vsphere'],
+  },
+  {
+    key: 'tls_client_credential',
+    label: 'TLS client credential',
+    type: 'credential',
+    hint: 'A client certificate and key used by the Docker sensors below this node.',
+    credentialKinds: ['tls_client'],
+  },
+  {
+    key: 'aws_credential',
+    label: 'AWS credential',
+    type: 'credential',
+    hint: 'The access key used by AWS CloudWatch sensors below this node. It needs only cloudwatch:GetMetricData and cloudwatch:ListMetrics.',
+    credentialKinds: ['aws'],
   },
   {
     key: 'notify',
@@ -206,6 +222,10 @@ function sourced(e: EffectiveSettings, key: SettingKey): { source: Source; value
       return e.radius_credential
     case 'vsphere_credential':
       return e.vsphere_credential
+    case 'tls_client_credential':
+      return e.tls_client_credential
+    case 'aws_credential':
+      return e.aws_credential
     case 'secret_credential':
       return e.secret_credential
     case 'login_credential':

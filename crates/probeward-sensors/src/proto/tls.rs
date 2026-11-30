@@ -242,14 +242,36 @@ pub(crate) fn capturing_config_for(
     name: Option<ServerName<'static>>,
     alpn: Vec<Vec<u8>>,
 ) -> Result<ClientConfig, String> {
+    capturing_config_with(verify_tls, pin, slot, roots, name, alpn, None)
+}
+
+/// [`capturing_config_for`] for a server that asks the client for a certificate: the one in
+/// `identity` is presented when it does.
+pub(crate) fn capturing_config_with(
+    verify_tls: bool,
+    pin: Option<&str>,
+    slot: ChainSlot,
+    roots: &[Vec<u8>],
+    name: Option<ServerName<'static>>,
+    alpn: Vec<Vec<u8>>,
+    identity: Option<&crate::proto::web::ClientIdentity>,
+) -> Result<ClientConfig, String> {
     let provider = ring_provider();
     let inner = certificate_rules(&provider, verify_tls, pin, roots)?;
-    let mut config = ClientConfig::builder_with_provider(provider)
+    let builder = ClientConfig::builder_with_provider(provider)
         .with_safe_default_protocol_versions()
         .map_err(|e| format!("TLS setup: {e}"))?
         .dangerous()
-        .with_custom_certificate_verifier(Arc::new(Capturing { inner, slot, name }))
-        .with_no_client_auth();
+        .with_custom_certificate_verifier(Arc::new(Capturing { inner, slot, name }));
+    let mut config = match identity {
+        Some(id) => {
+            let (chain, key) = id.rustls_parts();
+            builder
+                .with_client_auth_cert(chain, key)
+                .map_err(|e| format!("the client certificate and key do not fit: {e}"))?
+        }
+        None => builder.with_no_client_auth(),
+    };
     config.alpn_protocols = alpn;
     Ok(config)
 }

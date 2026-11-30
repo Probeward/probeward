@@ -13,6 +13,8 @@
  * by environment variables; a case whose target is not configured is skipped with the reason.
  * Targets are defined in sensor-targets.ts; a new kind of lab machine is one more entry there.
  */
+import type { Page } from '@playwright/test'
+import { sendIpfix, sendSflow } from './flow-feed'
 import {
   IF_ADMIN_STATUS,
   IF_DESCR,
@@ -25,6 +27,7 @@ import {
   type TrapValue,
 } from './receiver-feed'
 import {
+  AWS_NAMESPACE,
   iotParams,
   netemParams,
   netsvcParams,
@@ -37,11 +40,14 @@ export type TargetName =
   | 'winrm'
   | 'hyperv'
   | 'vsphere'
+  | 'aws'
   | 'postgres'
   | 'mysql'
   | 'mssql'
   | 'netsvc'
   | 'mailsvc'
+  | 'sshscript'
+  | 'dockersvc'
   | 'websvc'
   | 'iot'
   | 'netem_ping'
@@ -49,14 +55,27 @@ export type TargetName =
   | 'netem_ports'
   | 'netem_qos'
 
+/** An ordinary sensor a derived sensor reads, made on the case's device before the case runs. */
+export interface SourceSensor {
+  /** The key the case's `params` and `fill` find its id under. */
+  key: string
+  kind: string
+  name: string
+  /** A source that is meant to be failing: it never has a good poll to wait for. */
+  down?: boolean
+  params: (local: LocalTargets) => Record<string, unknown>
+}
+
 export interface SensorShot {
   /** The sensor kind key, as `GET /api/v1/sensor-kinds` lists it. */
   kind: string
   target: TargetName
   /** The sensor's name; the kind's display name when left out. */
   name?: string
-  /** The parameters, built from the ports the runtime picked for the local targets. */
-  params: (local: LocalTargets) => Record<string, unknown>
+  /** Sensors this one reads (a combined sensor, a business process), made first. */
+  sources?: SourceSensor[]
+  /** The parameters, built from the ports the runtime picked for the local targets and the ids of the sources by key. */
+  params: (local: LocalTargets, sources: Record<string, string>) => Record<string, unknown>
   /** Environment variables the case needs besides its target's; it is skipped without them. */
   needs?: string[]
   /**
@@ -64,9 +83,46 @@ export interface SensorShot {
    * from its first poll on, so there is nothing for it to show before then).
    */
   feed?: (local: LocalTargets) => Promise<void>
+  /**
+   * Fills the open "Add sensor" form through the interface, for a kind whose parameters are
+   * chosen with pickers and cannot be typed field by field.
+   */
+  fill?: (page: Page, sources: Record<string, string>) => Promise<void>
+  /** Open the first entry the sensor's page lists, for entries that keep their detail behind one. */
+  openEvent?: boolean
 }
 
 const noParams = () => ({})
+
+/** The sources of the two derived kinds: ordinary sensors on the e2e runtime's own targets. */
+const DEVICE = 'Web server'
+const webSource: SourceSensor = {
+  key: 'web',
+  kind: 'http_status',
+  name: 'Web front',
+  params: (t) => ({ scheme: 'http', port: t.httpPort, path: '/' }),
+}
+const sqlSource: SourceSensor = {
+  key: 'sql',
+  kind: 'tcp_port',
+  name: 'SQL port',
+  params: (t) => ({ port: t.tcpPort }),
+}
+// Port 9 (discard) is closed on any ordinary machine: one source that is down, so the picture
+// shows the process doing what it is for.
+const closedSource: SourceSensor = {
+  key: 'backup',
+  kind: 'tcp_port',
+  name: 'Backup port',
+  down: true,
+  params: () => ({ port: 9 }),
+}
+
+async function pick(page: Page, label: string, search: string, id: string) {
+  const dialog = page.getByRole('dialog')
+  await dialog.getByLabel(label).fill(search)
+  await dialog.getByTestId(`pick-${id}`).click()
+}
 
 export const SENSOR_SHOTS: SensorShot[] = [
   // Local targets: the e2e runtime's own web and TCP targets.
@@ -81,6 +137,78 @@ export const SENSOR_SHOTS: SensorShot[] = [
     params: (t) => ({ scheme: 'http', port: t.httpPort, path: '/', must_contain: 'ok' }),
   },
   { kind: 'tcp_port', target: 'none', params: (t) => ({ port: t.tcpPort }) },
+
+  // Derived sensors read ordinary sensors, which they are shown watching here.
+  {
+    kind: 'business_process',
+    target: 'none',
+    name: 'Online shop',
+    sources: [webSource, sqlSource, closedSource],
+    params: (_t, s) => ({
+      sources: [s.web, s.sql, s.backup],
+      down_when: { states: ['down'], at_least: 2 },
+      warning_when: { states: ['warning', 'down'], at_least: 1 },
+      unknown_as: 'warning',
+    }),
+    fill: async (page, s) => {
+      for (const [key, name] of [
+        ['web', 'Web front'],
+        ['sql', 'SQL port'],
+        ['backup', 'Backup port'],
+      ] as const)
+        await pick(page, 'Add a sensor to the process', name, s[key]!)
+      await page.getByRole('dialog').getByTestId('down-rule').locator('input').fill('2')
+    },
+  },
+  {
+    kind: 'combined',
+    target: 'none',
+    name: 'Total response time',
+    sources: [webSource, sqlSource],
+    params: (_t, s) => ({
+      channels: [
+        {
+          key: 'total_ms',
+          name: 'Total time',
+          unit: 'ms',
+          function: 'sum',
+          inputs: [
+            { sensor: s.web, channel: 'response_ms' },
+            { sensor: s.sql, channel: 'connect_ms' },
+          ],
+        },
+        {
+          key: 'slowest_ms',
+          name: 'Slowest',
+          unit: 'ms',
+          function: 'max',
+          inputs: [
+            { sensor: s.web, channel: 'response_ms' },
+            { sensor: s.sql, channel: 'connect_ms' },
+          ],
+        },
+      ],
+    }),
+    fill: async (page, s) => {
+      const dialog = page.getByRole('dialog')
+      const label = 'Add an input to channel 1'
+      // The sensor's own Name comes first; the channel's is the second.
+      await dialog
+        .getByLabel(/^Name(?: \*)?$/)
+        .nth(1)
+        .fill('Total time')
+      await dialog.getByLabel('Key', { exact: true }).first().fill('total_ms')
+      await dialog.getByLabel('Unit').first().fill('ms')
+      await pick(page, label, 'Web front', s.web!)
+      await dialog
+        .getByLabel(`Channel of ${DEVICE} / Web front`)
+        .selectOption({ label: 'Response time (ms)' })
+      await pick(page, label, 'SQL port', s.sql!)
+      await dialog
+        .getByLabel(`Channel of ${DEVICE} / SQL port`)
+        .selectOption({ label: 'Connect time (ms)' })
+    },
+  },
 
   // The receivers: the runtime server listens, and the spec sends it traps and syslog lines from
   // the loopback address, which is the address of the device the sensors watch.
@@ -126,6 +254,24 @@ export const SENSOR_SHOTS: SensorShot[] = [
         '<30>Nov 30 10:16:10 gateway dhcpd[311]: DHCPACK on 192.0.2.77 to 02:00:00:00:00:01',
       ])
     },
+  },
+
+  // The flow collectors: the runtime server listens, and the spec sends it made-up traffic of the
+  // documentation address ranges from the loopback address, which is the device's address, for
+  // about half a minute (intervals are five seconds here, a minute in production).
+  {
+    kind: 'netflow',
+    target: 'none',
+    params: () => ({ window_secs: 60, top_n: 5 }),
+    feed: (t) => sendIpfix(t.flowPort, 30),
+    openEvent: true,
+  },
+  {
+    kind: 'sflow',
+    target: 'none',
+    params: () => ({ window_secs: 60, interface: 3, top_n: 5 }),
+    feed: (t) => sendSflow(t.sflowPort, 30),
+    openEvent: true,
   },
 
   // A Windows Server over WinRM.
@@ -230,6 +376,48 @@ export const SENSOR_SHOTS: SensorShot[] = [
     params: () => ({ datastore: process.env.PROBEWARD_TEST_VSPHERE_DATASTORE ?? 'datastore1' }),
   },
 
+  // A CloudWatch-compatible endpoint (AWS Emulator). The target seeds its own metrics.
+  {
+    kind: 'aws_cloudwatch',
+    target: 'aws',
+    params: () => ({
+      region: process.env.PROBEWARD_TEST_AWS_REGION,
+      endpoint: process.env.PROBEWARD_TEST_AWS_ENDPOINT,
+      look_back_minutes: 60,
+      queries: [
+        {
+          key: 'requests',
+          name: 'Requests',
+          namespace: AWS_NAMESPACE,
+          metric_name: 'Requests',
+          dimensions: [{ name: 'Service', value: 'web' }],
+          stat: 'Sum',
+          period_secs: 300,
+          unit: 'Count',
+        },
+        {
+          key: 'latency',
+          name: 'Latency',
+          namespace: AWS_NAMESPACE,
+          metric_name: 'Latency',
+          dimensions: [{ name: 'Service', value: 'web' }],
+          stat: 'Average',
+          period_secs: 300,
+          unit: 'Milliseconds',
+        },
+        {
+          key: 'idle',
+          name: 'Nothing reported',
+          namespace: AWS_NAMESPACE,
+          metric_name: 'Idle',
+          dimensions: [{ name: 'Service', value: 'web' }],
+          stat: 'Sum',
+          period_secs: 300,
+        },
+      ],
+    }),
+  },
+
   // Database servers. The queries read a count that does not name the machine.
   {
     kind: 'postgres_query',
@@ -309,6 +497,25 @@ export const SENSOR_SHOTS: SensorShot[] = [
     params: () => ({ security: 'starttls', verify_tls: false, item: 'folder', path: 'files' }),
   },
   { kind: 'sftp', target: 'mailsvc', params: () => ({ item: 'folder', path: 'files' }) },
+
+  // A program on a lab server, run over SSH, and a container on a lab Docker host, read over TLS
+  // with a client certificate. Both are described by the variables of the live tests.
+  {
+    kind: 'ssh_script',
+    target: 'sshscript',
+    params: () => ({
+      command: process.env.PROBEWARD_TEST_SSH_SCRIPT_COMMAND ?? '',
+      args: ['native'],
+      output: 'native_json',
+      host_key: process.env.PROBEWARD_TEST_SSH_SCRIPT_HOST_KEY ?? '',
+    }),
+  },
+  {
+    kind: 'docker_container',
+    target: 'dockersvc',
+    params: () => ({ container: process.env.PROBEWARD_TEST_DOCKER_SHOT ?? '' }),
+    needs: ['PROBEWARD_TEST_DOCKER_SHOT'],
+  },
 
   // The lab's industrial protocol targets on one machine: an MQTT broker, a Modbus TCP device and
   // an OPC UA server.

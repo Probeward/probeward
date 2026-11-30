@@ -82,7 +82,9 @@ const groups = computed(() => {
 })
 
 const readCredentials = computed(() =>
-  catalog.credentials.filter((c) => /^(snmp_|ssh_|windows$|vsphere$|secret$)/.test(c.kind)),
+  catalog.credentials.filter((c) =>
+    /^(snmp_|ssh_|windows$|vsphere$|tls_client$|secret$)/.test(c.kind),
+  ),
 )
 const hasSecret = computed(() => readCredentials.value.some((c) => c.kind === 'secret'))
 const destinationOptions = computed(() => [
@@ -255,7 +257,8 @@ const STATUS_LABEL: Record<string, string> = {
             Use read-only accounts. Probeward tries each one against each address, and tells you
             which worked. Skip this to find only what answers ping and TCP ports. To read a Proxmox
             VE host, tick a secret credential that holds its API token; to read an ESXi host or
-            vCenter, tick a vSphere credential.
+            vCenter, tick a vSphere credential; to read a Docker host's containers, tick a TLS
+            client credential.
           </p>
           <ul v-if="readCredentials.length" class="flex flex-col gap-1">
             <li v-for="c in readCredentials" :key="c.id">
@@ -282,7 +285,7 @@ const STATUS_LABEL: Record<string, string> = {
             sensors for them. Use a read-only token (the PVEAuditor role).
           </p>
           <p v-if="!readCredentials.length" class="text-muted-foreground">
-            No SNMP, SSH, Windows, vSphere or secret credentials exist yet.
+            No SNMP, SSH, Windows, vSphere, TLS client or secret credentials exist yet.
           </p>
           <div v-if="session.can('admin')">
             <AppButton size="sm" @click="addCredential = true"
@@ -387,7 +390,15 @@ const STATUS_LABEL: Record<string, string> = {
 
     <CredentialDialog
       v-if="addCredential"
-      :kinds="['snmp_v2c', 'snmp_v3', 'ssh_password', 'ssh_key', 'windows', 'vsphere']"
+      :kinds="[
+        'snmp_v2c',
+        'snmp_v3',
+        'ssh_password',
+        'ssh_key',
+        'windows',
+        'vsphere',
+        'tls_client',
+      ]"
       @close="addCredential = false"
       @saved="(c) => toggleCredential(c.id, true)"
     />

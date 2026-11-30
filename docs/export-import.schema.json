@@ -92,8 +92,10 @@
         "windows_credential": { "type": "string" },
         "radius_credential": { "type": "string" },
         "vsphere_credential": { "type": "string" },
+        "aws_credential": { "type": "string" },
         "secret_credential": { "type": "string" },
         "login_credential": { "type": "string" },
+        "tls_client_credential": { "type": "string" },
         "notify": { "type": "array", "items": { "$ref": "#/$defs/notify_rule" } },
         "monitoring_schedule": {
           "oneOf": [
@@ -252,7 +254,7 @@
       "required": ["name", "kind"],
       "properties": {
         "name": { "type": "string" },
-        "kind": { "enum": ["snmp_v2c", "snmp_v3", "ssh_password", "ssh_key", "smtp", "login", "secret", "windows", "vsphere", "radius"] },
+        "kind": { "enum": ["snmp_v2c", "snmp_v3", "ssh_password", "ssh_key", "smtp", "login", "secret", "windows", "vsphere", "aws", "radius", "tls_client"] },
         "details": { "type": "object" }
       }
     },

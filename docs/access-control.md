@@ -60,7 +60,8 @@ These are not part of the tree. They need `administer`, which only a root admin 
 - schedules (the shared weekly calendars);
 - the audit record;
 - exporting and importing configuration files, of the whole tree or of a single branch;
-- sensors that run programs on the probe host (`script`, `nagios_plugin`), and the sensor that sends a
+- sensors that run programs on the probe host (`script`, `nagios_plugin`), the sensor that runs a program on the
+  target over SSH (`ssh_script`), and the sensor that sends a
   WQL query of the administrator's own (`win_wql`, see [its page](sensors/win-wql.md#who-can-attach-it)), and the sensors
   that send a database query of the administrator's own (`postgres_query`, `mysql_query`, `mssql_query`, see
   [who can attach them](sensors/postgres-query.md#who-can-attach-it)).

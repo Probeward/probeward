@@ -86,12 +86,14 @@ pub async fn check_devices(
             let Some(eff) = index.effective(node, now) else {
                 continue;
             };
-            let slots: [(&str, Sourced<Option<CredentialId>>); 7] = [
+            let slots: [(&str, Sourced<Option<CredentialId>>); 9] = [
                 ("SNMP", eff.snmp_credential),
                 ("SSH", eff.ssh_credential),
                 ("Windows", eff.windows_credential),
                 ("RADIUS", eff.radius_credential),
                 ("vSphere", eff.vsphere_credential),
+                ("TLS client", eff.tls_client_credential),
+                ("AWS", eff.aws_credential),
                 ("secret", eff.secret_credential),
                 ("login", eff.login_credential),
             ];

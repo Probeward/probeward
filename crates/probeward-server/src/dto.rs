@@ -174,6 +174,12 @@ pub struct NodeSettingsDto {
     /// A `vsphere` credential for the VMware sensors.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub vsphere_credential: Option<Uuid>,
+    /// A `tls_client` credential (client certificate) for the Docker sensor.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tls_client_credential: Option<Uuid>,
+    /// An `aws` credential for the CloudWatch sensors.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub aws_credential: Option<Uuid>,
     /// Replaces the inherited list as a whole; an empty list notifies nobody below here.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub notify: Option<Vec<NotifyRuleDto>>,
@@ -296,6 +302,8 @@ impl From<&m::NodeSettings> for NodeSettingsDto {
             windows_credential: s.windows_credential.map(|c| c.0),
             radius_credential: s.radius_credential.map(|c| c.0),
             vsphere_credential: s.vsphere_credential.map(|c| c.0),
+            tls_client_credential: s.tls_client_credential.map(|c| c.0),
+            aws_credential: s.aws_credential.map(|c| c.0),
             notify: s
                 .notify
                 .as_ref()
@@ -321,6 +329,8 @@ impl From<&NodeSettingsDto> for m::NodeSettings {
             windows_credential: s.windows_credential.map(m::CredentialId),
             radius_credential: s.radius_credential.map(m::CredentialId),
             vsphere_credential: s.vsphere_credential.map(m::CredentialId),
+            tls_client_credential: s.tls_client_credential.map(m::CredentialId),
+            aws_credential: s.aws_credential.map(m::CredentialId),
             notify: s
                 .notify
                 .as_ref()
@@ -775,6 +785,25 @@ pub enum CredentialInput {
         username: String,
         password: String,
     },
+    /// A TLS client certificate and its key, for the Docker sensor and any other service that
+    /// authenticates the client by certificate. All three are PEM text.
+    TlsClient {
+        /// The client certificate, then any intermediate certificates.
+        certificate: String,
+        /// The private key of the certificate, unencrypted.
+        private_key: String,
+        /// The authority to trust for the server's certificate, instead of the system store.
+        #[serde(default)]
+        ca_certificate: Option<String>,
+    },
+    /// An AWS access key for the CloudWatch sensors. The session token is only for temporary
+    /// credentials. The IAM user needs `cloudwatch:GetMetricData` and `cloudwatch:ListMetrics`.
+    Aws {
+        access_key_id: String,
+        secret_access_key: String,
+        #[serde(default)]
+        session_token: Option<String>,
+    },
 }
 
 impl fmt::Debug for CredentialInput {
@@ -796,6 +825,8 @@ impl CredentialInput {
             CredentialInput::Windows { .. } => "windows",
             CredentialInput::Radius { .. } => "radius",
             CredentialInput::Vsphere { .. } => "vsphere",
+            CredentialInput::TlsClient { .. } => "tls_client",
+            CredentialInput::Aws { .. } => "aws",
         }
     }
 
@@ -803,6 +834,62 @@ impl CredentialInput {
     /// are relative to the credential object.
     pub fn problems(&self) -> Vec<(&'static str, &'static str)> {
         let mut out = Vec::new();
+        if let CredentialInput::TlsClient {
+            certificate,
+            private_key,
+            ca_certificate,
+        } = self
+        {
+            if !certificate.contains("-----BEGIN CERTIFICATE-----") {
+                out.push(("certificate", "paste the client certificate in PEM form"));
+            }
+            if !private_key.contains("PRIVATE KEY-----") || private_key.contains("ENCRYPTED") {
+                out.push((
+                    "private_key",
+                    "paste the private key in PEM form, without a passphrase",
+                ));
+            }
+            if ca_certificate
+                .as_deref()
+                .is_some_and(|c| !c.trim().is_empty() && !c.contains("-----BEGIN CERTIFICATE-----"))
+            {
+                out.push((
+                    "ca_certificate",
+                    "paste the authority's certificate in PEM form, or leave it empty",
+                ));
+            }
+        }
+        if let CredentialInput::Aws {
+            access_key_id,
+            secret_access_key,
+            session_token,
+        } = self
+        {
+            let clean = |v: &str| {
+                !v.trim().is_empty() && v.trim() == v && !v.chars().any(char::is_whitespace)
+            };
+            if !clean(access_key_id) {
+                out.push((
+                    "access_key_id",
+                    "give the access key id, without spaces or line breaks",
+                ));
+            }
+            if !clean(secret_access_key) {
+                out.push((
+                    "secret_access_key",
+                    "give the secret access key, without spaces or line breaks",
+                ));
+            }
+            if session_token
+                .as_deref()
+                .is_some_and(|t| !t.is_empty() && !clean(t))
+            {
+                out.push((
+                    "session_token",
+                    "the session token has spaces or line breaks in it",
+                ));
+            }
+        }
         if let CredentialInput::Vsphere { username, password } = self {
             if username.trim().is_empty() || username.chars().any(char::is_control) {
                 out.push(("username", "give the account name"));
@@ -932,9 +1019,29 @@ impl CredentialInput {
                 m::Credential::Login { username, password }
             }
             CredentialInput::Secret { value } => m::Credential::Secret { value },
+            CredentialInput::Aws {
+                access_key_id,
+                secret_access_key,
+                session_token,
+            } => m::Credential::Aws {
+                access_key_id,
+                secret_access_key,
+                session_token: session_token.filter(|t| !t.is_empty()),
+            },
             CredentialInput::Vsphere { username, password } => m::Credential::Vsphere {
                 username: username.trim().to_owned(),
                 password,
+            },
+            CredentialInput::TlsClient {
+                certificate,
+                private_key,
+                ca_certificate,
+            } => m::Credential::TlsClient {
+                certificate: certificate.trim().to_owned(),
+                private_key: private_key.trim().to_owned(),
+                ca_certificate: ca_certificate
+                    .map(|c| c.trim().to_owned())
+                    .filter(|c| !c.is_empty()),
             },
             CredentialInput::Windows {
                 username,
@@ -1006,6 +1113,8 @@ mod tests {
             windows_credential: Some(m::CredentialId(Uuid::from_u128(6))),
             radius_credential: Some(m::CredentialId(Uuid::from_u128(10))),
             vsphere_credential: Some(m::CredentialId(Uuid::from_u128(12))),
+            tls_client_credential: Some(m::CredentialId(Uuid::from_u128(14))),
+            aws_credential: Some(m::CredentialId(Uuid::from_u128(13))),
             notify: Some(vec![m::NotifyRule {
                 destination: m::DestinationId(Uuid::from_u128(7)),
                 on_warning: true,
@@ -1079,6 +1188,28 @@ mod tests {
     }
 
     #[test]
+    fn aws_credentials_are_checked_and_an_empty_token_is_no_token() {
+        let parse =
+            |v: serde_json::Value| -> CredentialInput { serde_json::from_value(v).unwrap() };
+        let ok = parse(
+            serde_json::json!({"kind": "aws", "access_key_id": "AKIDEXAMPLE",
+            "secret_access_key": "secret", "session_token": ""}),
+        );
+        assert!(ok.problems().is_empty());
+        let m::Credential::Aws { session_token, .. } = ok.into_model() else {
+            panic!("not an aws credential");
+        };
+        assert!(session_token.is_none());
+        let bad = parse(serde_json::json!({"kind": "aws", "access_key_id": " ",
+            "secret_access_key": "a b", "session_token": "x\ny"}));
+        let fields: Vec<_> = bad.problems().into_iter().map(|(f, _)| f).collect();
+        assert_eq!(
+            fields,
+            ["access_key_id", "secret_access_key", "session_token"]
+        );
+    }
+
+    #[test]
     fn vsphere_credentials_are_checked_and_stored_trimmed() {
         let parse =
             |v: serde_json::Value| -> CredentialInput { serde_json::from_value(v).unwrap() };
@@ -1102,6 +1233,32 @@ mod tests {
             )
             .is_err()
         );
+    }
+
+    #[test]
+    fn tls_client_credentials_are_checked_and_stored_trimmed() {
+        let parse =
+            |v: serde_json::Value| -> CredentialInput { serde_json::from_value(v).unwrap() };
+        let cert = "-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----";
+        let key = "-----BEGIN PRIVATE KEY-----\nAAAA\n-----END PRIVATE KEY-----";
+        let ok = parse(serde_json::json!({"kind": "tls_client",
+            "certificate": format!("\n{cert}\n"), "private_key": format!("{key}\n"),
+            "ca_certificate": "  "}));
+        assert!(ok.problems().is_empty());
+        let m::Credential::TlsClient {
+            certificate,
+            private_key,
+            ca_certificate,
+        } = ok.into_model()
+        else {
+            panic!("not a tls_client credential");
+        };
+        assert_eq!((certificate.as_str(), private_key.as_str()), (cert, key));
+        assert_eq!(ca_certificate, None);
+        let bad = parse(serde_json::json!({"kind": "tls_client", "certificate": "x",
+            "private_key": "-----BEGIN ENCRYPTED PRIVATE KEY-----", "ca_certificate": "y"}));
+        let fields: Vec<_> = bad.problems().into_iter().map(|(f, _)| f).collect();
+        assert_eq!(fields, ["certificate", "private_key", "ca_certificate"]);
     }
 
     #[test]

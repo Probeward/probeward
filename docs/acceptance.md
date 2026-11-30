@@ -84,6 +84,51 @@ the database tests are `crates/probeward-store/tests/db/events.rs` and `crates/p
 | Messages from an address no sensor watches are dropped before they are read; garbage and v3 messages that do not authenticate are counted as unreadable and never kept; a community is never kept | `receivers_net.rs` `garbage_and_unwatched_senders_are_not_kept`; `a_v3_trap_is_read_with_the_sensors_credential_and_only_then`; `a_credential_of_authpriv_does_not_accept_a_message_that_is_not_encrypted`; `a_v2c_trap_is_stored_without_its_community` | not covered | not covered |
 | A port that cannot be opened is a visible, explained collection failure of the sensor, not silence | `a_port_that_cannot_be_opened_fails_the_poll_with_what_to_do`; `receivers_net.rs` `a_port_another_program_holds_is_named_in_the_failure`; `a_privileged_port_names_the_capability_it_needs` | not covered | not covered |
 
+## Derived sensors
+
+The rules are in [business process](sensors/business-process.md) and [combined](sensors/combined.md), and how
+the engine does it in the "Derived sensors" section of [architecture](architecture.md). Engine tests are in
+`crates/probeward-engine/tests/derived.rs` unless named otherwise; runtime tests in
+`crates/probeward-server/tests/runtime/derived.rs`; API tests in `crates/probeward-server/tests/api/derived.rs`.
+
+| Behaviour | Engine | Runtime and API | Browser |
+| :--- | :--- | :--- | :--- |
+| A business process "down when two of three are down": one source down is a warning and pages nothing for the process; the second, once confirmed, opens one incident after the process's own failure count, with the sources named in the page; the first source recovering closes it with one recovery | `a_process_is_down_when_two_of_three_are_down_and_recovers_when_one_returns` | `a_business_process_pages_once_when_its_rule_holds_and_recovers_with_its_sources` (webhook payload, summary, no secret) | picture in `91-sensor-screenshots.spec.ts` (one source down, process in warning) |
+| The process follows a change of source straight away, and a source whose values only move does not make it record a sample each time | `the_process_follows_a_change_of_source_at_once_not_a_whole_interval_later`; `a_source_whose_values_only_move_does_not_make_the_sensor_record_a_sample_each_time` | not covered separately | not covered |
+| A combined sensor computes sum, average, minimum, maximum and difference of chosen channels; limits on the computed channels page; its state is the worst of its sources or only its limits | `a_combined_sensor_computes_its_channels_from_the_channels_it_names`; `the_sensors_own_limits_apply_to_what_it_computes`; `a_combined_sensor_takes_its_state_from_its_sources_unless_told_not_to`; unit tests in `src/derived.rs` | `a_combined_sensor_sums_its_sources_and_a_deleted_source_leaves_its_value_unknown` (sum and maximum on the status) | picture in `91-sensor-screenshots.spec.ts` |
+| A source that is stale, paused or deleted: the channel has no value (or is computed from the rest when told to skip), a rule counts it as `unknown_as` says, the message names it, and the sensor itself neither fails nor pages for it | `a_source_that_goes_stale_leaves_its_value_unknown_and_the_sensor_keeps_working`; `a_paused_source_counts_as_the_process_is_told_and_a_process_with_nothing_to_read_decides_nothing`; `a_deleted_source_is_read_as_unknown_by_name_and_the_rest_still_decide`; `a_source_still_settling_is_left_out_whatever_the_setting` | the deleted source in `a_combined_sensor_sums_its_sources_and_a_deleted_source_leaves_its_value_unknown` | not covered |
+| When no source can be read the sensor is Unknown with a reason and an open incident is neither recovered nor repeated by it; the same after a restart, when every source is stale at once | `a_paused_source_counts_as_the_process_is_told_and_a_process_with_nothing_to_read_decides_nothing`; `a_restart_keeps_the_incident_and_does_not_page_again` | not covered | not covered |
+| Derived sensors reading each other: a chain follows its sources, a circle (a sensor reading itself included) is refused at save time with its path, and a derived sensor cannot be a master check or a dependency | `a_process_can_read_another_derived_sensor_and_both_follow_the_sources`; `a_process_in_a_circle_of_derived_sensors_is_refused`; `a_derived_sensor_cannot_be_a_master_check_or_a_dependency` | `api/derived.rs` `sources_must_exist_and_derived_sensors_cannot_read_each_other_in_a_circle` | not covered |
+| A branch operator cannot read a sensor outside their branch through a derived sensor of their own, and is answered as for one that does not exist | not applicable | `api/derived.rs` `a_branch_operator_cannot_read_a_sensor_outside_the_branch_through_one_of_their_own` | not covered |
+| A paused derived sensor is not evaluated and evaluates again when resumed; Scan now evaluates at once without a poll; a derived sensor is never polled | `a_paused_process_is_not_evaluated_and_evaluates_again_when_it_resumes`; `scan_now_evaluates_a_derived_sensor_at_once_without_a_poll` | `polls_of` is zero in the business process runtime test | not covered |
+
+## Flow collectors
+
+The `netflow` and `sflow` sensors sum what a device exports as flows. The design and every limit are in
+[architecture](architecture.md#flow-collectors); the engine is unchanged, because a flow sensor reaches it as an ordinary
+poll result: rates and shares on channels with limits. No alerting rule is new, so the scenarios below are about what the
+channels say and what is bounded, not about incidents (those are the receivers' scenarios above, which a flow sensor shares:
+a limit on a channel, the failure count, one page). Tests that need no database are in `crates/probeward-sensors/`: the
+decoders and the store in `src/proto/flow/` (hand-made packets, a scripted clock), `tests/sensors_flows.rs` against a
+scripted collector, and `tests/flows_net.rs` on real loopback sockets.
+
+| Behaviour | Decoders and store | Sensors | Browser |
+| :--- | :--- | :--- | :--- |
+| NetFlow v5, v9 and IPFIX are read from hand-made packets: templates (also many unused fields, variable-length and enterprise fields, IPv6), template expiry, replacement and withdrawal, options templates giving the sampling interval, per-domain caches; sFlow v5 flow samples (headers, VLAN, IPv4, IPv6, expanded) and counter samples | `netflow.rs` `v5_flows_are_read_and_scaled_by_the_header`; `v9_needs_the_template_and_reads_data_once_it_has_it`; `templates_are_per_domain_and_expire`; `a_resent_template_replaces_the_old_one`; `ipfix_reads_variable_length_and_enterprise_fields`; `ipfix_ipv6_and_withdrawal`; `options_data_sets_the_sampling_interval`; `a_template_with_many_unused_fields_is_stepped_over_by_length`; `sflow.rs` `a_flow_sample_from_a_packet_header_is_read_with_its_rate`; `vlan_tags_and_udp_are_read`; `sampled_ipv6_is_read`; `counter_samples_give_the_interface_octets`; `expanded_samples_and_unknown_samples` | not covered | not covered |
+| Truncated, malformed and hostile datagrams never panic, allocate from a number in the datagram or loop without advancing; template, field, domain and record limits hold | `netflow.rs` `every_truncation_of_a_valid_datagram_is_handled`; `mutated_and_random_datagrams_never_panic` (60,000 datagrams); `hostile_lengths_do_not_allocate_or_loop`; `template_limits_hold`; `records_per_datagram_are_capped`; `sflow.rs` the same three (80,000 datagrams); `store.rs` `hostile_traffic_through_the_store_never_panics` | not covered | not covered |
+| Counts are scaled by the sampling rate; a sensor's rate replaces the device's; totals stay exact whatever the tables hold; a scan of 20,000 sources keeps the tables at their limit and the heavy talker on top | `store.rs` `sampling_scales_and_a_sensors_rate_overrides`; `tables_are_bounded_and_totals_stay_exact`; `the_cost_of_a_flow_is_small` | `sensors_flows.rs` `the_channels_are_sums_over_the_covered_window` | the two pictures' tables |
+| Only finished intervals count, and only the part of the window the probe has watched; nothing is measured before the first complete interval; a silent device is zero traffic and a growing `since_last_flow_s`, not a failure | `store.rs` `an_interval_is_aggregated_and_kept_when_it_ends`; `what_was_not_watched_for_a_whole_interval_is_not_covered` | `sensors_flows.rs` `before_the_first_complete_interval_nothing_is_measured`; `a_silent_device_is_zero_traffic_and_the_age_of_its_last_flow` | not covered |
+| A sensor for an interface sees that interface's traffic in the direction asked; an exporter has at most 16 such scopes; at most the configured number of exporters is watched | `store.rs` `a_scope_sees_only_its_interface`; `scopes_are_bounded`; `exporters_are_bounded` | `sensors_flows.rs` `the_sensor_asks_for_its_device_its_interface_and_its_window`; `parameters_are_checked` | not covered |
+| Exporters nobody watches are dropped before decoding; one that floods is cut at its datagram rate and the cut is counted; unreadable datagrams, data without a template and gaps in the sequence are counted and said | `store.rs` `unwatched_exporters_are_dropped_before_decoding`; `a_flood_of_datagrams_is_rate_limited_and_counted`; `unreadable_datagrams_are_counted`; `missing_datagrams_are_found_in_the_sequence`; `templates_work_through_the_store_and_data_without_one_is_counted` | `sensors_flows.rs` `trouble_is_counted_and_said`; `an_approximate_interval_and_a_short_retention_are_reported_as_minimums` | not covered |
+| The ring of finished intervals stays within its retention and its byte budget; exporters nobody watches are forgotten | `store.rs` `retention_and_the_byte_budget_bound_the_ring`; `prune_forgets_exporters_nobody_watches` | not covered | not covered |
+| Each interval is in one summary event, also when polls overlap, and a restarted collector's events are new; a failure to open the port is a failed poll that says what to do, with the cursor kept | not covered | `sensors_flows.rs` `each_interval_is_in_one_summary_event`; `a_failure_to_listen_is_a_failed_poll_with_the_collectors_words` | `91-sensor-screenshots.spec.ts`: the page lists "Who talked" from IPFIX and sFlow sent to the runtime server's collectors |
+| Real datagrams on loopback are collected: v5 and IPFIX on one port, a template that arrives after data, sFlow samples scaled and counters followed, a flood, a port another program holds | `flows_net.rs` (six tests) | not covered | not covered |
+| A real router's exports are read: IPFIX from a RouterOS router, sFlow from a VyOS router | `live_flows.rs`, skipped without `PROBEWARD_TEST_FLOW_*` | the same | not covered |
+
+Not covered: the flow sensors have no scenario test through the runtime and PostgreSQL of their own. Their poll result is the
+same `PollOutcome::Ok` with events that the receivers' runtime tests already carry through the journal into `sensor_events`,
+and the summary event is an ordinary event.
+
 ## Inherited permissions verified through UI and API
 
 The M3 exit criterion. The rules are in [access control](access-control.md), how routes declare
@@ -139,4 +184,7 @@ Stated plainly so nobody assumes otherwise:
 - **Receivers against real devices in the browser.** The pictures of the trap and syslog sensors are made with messages sent
   from the loopback address; the real routers were checked with the live test only (`live_receivers.rs`), outside the
   browser suite. A remote probe's receiver is the same code as the local one, but no test runs one against a remote probe.
+- **Flow collectors against many real devices.** The two lab routers export a few hundred packets a second at most; the
+  limits, the table bounds and the cost per flow are tested with synthetic traffic, and no test sends a million flows a
+  second. A remote probe's collector is the same code as the local one; no test runs one against a remote probe.
 - **Timing and usability** in the pilot exercises, and exercises 5 and 6, need people.

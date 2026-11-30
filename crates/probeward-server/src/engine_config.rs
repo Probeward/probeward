@@ -298,6 +298,7 @@ fn sensor_config(
     }
     c.limits = limits;
     c.depends_on = depends_on.unwrap_or_default();
+    c.derived = derived_spec(&s.kind, &s.params);
     if s.kind == probeward_sensors::sensors::http_push::KIND {
         // A push sensor is not polled: its interval is how often the sender should report.
         let grace = s
@@ -315,6 +316,25 @@ fn sensor_config(
         });
     }
     c
+}
+
+/// What a combined sensor or a business process reads, from its parameters. `None` for every
+/// other kind, and for parameters that do not parse (the API refuses those at save time, so
+/// this only guards the running configuration against an old row).
+pub fn derived_spec(
+    kind: &str,
+    params: &serde_json::Value,
+) -> Option<probeward_model::DerivedSpec> {
+    use probeward_model::{BUSINESS_PROCESS_KIND, COMBINED_KIND, DerivedSpec};
+    match kind {
+        COMBINED_KIND => serde_json::from_value(params.clone())
+            .ok()
+            .map(DerivedSpec::Combined),
+        BUSINESS_PROCESS_KIND => serde_json::from_value(params.clone())
+            .ok()
+            .map(DerivedSpec::Process),
+        _ => None,
+    }
 }
 
 /// The earliest moment after `now` at which a timed pause anywhere in the tree ends, so the

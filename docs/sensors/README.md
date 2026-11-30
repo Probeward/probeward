@@ -66,8 +66,11 @@ the target, and what its failures mean. The pages follow the sensor's code and i
 | [`vmware_host`](vmware-host.md) | ESXi host (directly or through vCenter): connection, health, CPU, memory, uptime | vSphere | 60 s |
 | [`vmware_vm`](vmware-vm.md) | Virtual machine: power state, health, CPU, memory, disk space, disk and network rates | vSphere | 60 s |
 | [`vmware_datastore`](vmware-datastore.md) | Datastore: accessibility, capacity, free space, provisioned share | vSphere | 300 s |
+| [`docker_container`](docker-container.md) | State, health check, restarts, CPU and memory of one Docker container, over TLS with a client certificate | optional TLS client | 60 s |
+| [`aws_cloudwatch`](aws-cloudwatch.md) | Newest datapoint of CloudWatch metrics (namespace, dimensions, statistic, period), one channel each; no data reads as unknown | AWS access key | 300 s |
 | [`redfish`](redfish.md) | Server hardware health from the management controller | secret (`user:password`) | 300 s |
 | [`script`](script.md) | A program from the script directory, in the native or the incumbent's result format | optional secret | 300 s |
+| [`ssh_script`](ssh-script.md) | A program on the target, run over SSH, in the native or the incumbent's result format (administrators only) | SSH | 300 s |
 | [`nagios_plugin`](nagios-plugin.md) | A Nagios-compatible plugin, unchanged | optional secret | 300 s |
 | [`prometheus`](prometheus.md) | Series selected from a Prometheus exporter | optional secret | 60 s |
 | [`rest_json`](rest-json.md) | Values from a JSON document | optional secret | 60 s |
@@ -82,11 +85,16 @@ the target, and what its failures mean. The pages follow the sensor's code and i
 | [`modbus`](modbus.md) | Modbus TCP registers, coils and discrete inputs by unit id and address, decoded with a scale (read only) | none | 30 s |
 | [`opcua`](opcua.md) | OPC UA server state and node values, security None and anonymous | none | 30 s |
 | [`http_push`](http-push.md) | A value a job, script or agent reports to the sensor's URL | none | 3600 s |
+| [`combined`](combined.md) | Sum, average, minimum, maximum or difference of channels of other sensors; state from theirs and its own limits | none (never polled) | 60 s |
+| [`business_process`](business-process.md) | The state of a service from rules over other sensors ("down when two of three are down"), and how many are up, in warning and down | none (never polled) | 60 s |
 | [`snmp_trap`](snmp-trap.md) | SNMP traps and informs (v1, v2c, v3) a device sent in a window, filtered by trap OID and variable bindings; the matches are kept | optional SNMP (v3) | 60 s |
 | [`syslog`](syslog.md) | Syslog messages (RFC 3164 and 5424, UDP and TCP) a device sent in a window, filtered by facility, severity, program and text; the matches are kept | none | 60 s |
+| [`netflow`](netflow.md) | Traffic a device exports as NetFlow v5, v9 or IPFIX, summed over a window: rate, top source, destination, conversation and service with their shares, protocol mix, for the device or one interface; a summary of who talked is kept | none | 60 s |
+| [`sflow`](sflow.md) | Traffic a device exports as sFlow v5 samples, scaled by the sampling rate: the same channels, and for an interface its exact byte counters | none | 60 s |
 
 `snmp_trap` and `syslog` do not ask the device anything: the probe listens, and the sensor counts what the device sent.
-They share one receiver per probe, described in [Receivers](../receivers.md).
+They share one receiver per probe, described in [Receivers](../receivers.md). `netflow` and `sflow` listen the same way, on UDP
+2055 and 6343, and keep only per-interval top lists, never a flow; see [flow collectors](../architecture.md#flow-collectors).
 
 ## Channel names and units
 
@@ -105,8 +113,8 @@ sensor page, the tree, incident pages and notifications show `Running` instead o
 email, Discord, Telegram) use the same names, units and labels as the sensor page; the text is escaped for each
 destination, and the webhook's [channel names](../webhook.md#channel-names-units-and-labels) section says how.
 
-Only administrators can create the sensors that run programs (`script`, `nagios_plugin`), and the host has to be
-set up for them first; see [scripts, plugins and the security model](../scripts.md). The same goes for `win_wql`,
+Only administrators can create the sensors that run programs (`script`, `nagios_plugin`, and `ssh_script` on the
+target), and the host has to be set up for `script` and `nagios_plugin` first; see [scripts, plugins and the security model](../scripts.md). The same goes for `win_wql`,
 which sends a query of the administrator's own to a target; see [who can attach it](win-wql.md#who-can-attach-it). So do
 the database query sensors (`postgres_query`, `mysql_query`, `mssql_query`), which send a query of the
 administrator's own with a login the operator cannot see; see [who can attach them](postgres-query.md#who-can-attach-it).
@@ -118,6 +126,7 @@ administrator's own with a login the operator cannot see; see [who can attach th
 A sensor ships when it is verified (principle 7 of the product requirements). This is what each one was
 checked against. "Real" means a real daemon or server started by the test; "scripted" means canned
 answers; "written fixture" means a response written from documentation, not recorded from a device.
+The variables that point the live tests at a lab are listed in [live tests](../dev/live-tests.md).
 
 | Sensors | Checked against |
 | :--- | :--- |
@@ -139,16 +148,20 @@ answers; "written fixture" means a response written from documentation, not reco
 | `proxmox_node`, `proxmox_guest`, `proxmox_storage` | Recordings of a real Proxmox VE 9.1 host, and live tests against it. Not seen: a cluster of several nodes, shared storage, an offline node. |
 | `proxmox_backup`, `proxmox_cluster` | Run against a real Proxmox VE 9.1 host: real `vzdump` runs (one alone, two in a job, one failing) recorded with their task logs. A single node's cluster status is recorded too; **a clustered status is written by hand**, and the tests say so. See each page's Verification section. |
 | `vmware_host`, `vmware_vm`, `vmware_datastore` | Recordings of a real ESXi 8.0 Update 3 host (free edition, one datastore, one machine on and one off), and that host live, with the root account and with a read-only user; the vSphere simulator `vcsim` 0.56.2 in a container, as vCenter and as a single host, and discovery against it. Not seen: a real vCenter, a cluster, NFS or vSAN datastores, maintenance mode, a host vCenter lost. See [VMware vSphere](vmware.md#verification) |
+| `aws_cloudwatch` | AWS Emulator in a container (signatures are checked: a wrong secret and an unknown key id are refused), with its own seeded metrics, and a scripted service that recomputes every signature; the SigV4 signer against AWS's published test suite. **Not seen:** the real service, its error answers (written by hand), the region check, a VPC endpoint, temporary credentials. See [verification](aws-cloudwatch.md#verification) |
 | `redfish` | The DMTF Redfish mockup server (a mockup, not a real controller, in a container), scripted controllers for the failure cases and session login, and sushy-tools in front of a running libvirt virtual machine |
 | `script`, incumbent result formats | Representative JSON and XML documents, and real programs in a script directory |
 | `nagios_plugin` | Representative plugin output, and the real Monitoring Plugins 2.3.3 (Debian) run unchanged |
+| `ssh_script` | Scripted SSH servers for the formats, the command line, the host key rules and the parameter checks, and a real OpenSSH server (Debian 13) running a test program in each format with hostile arguments, wrong pins and a wrong password. See its Verification section |
+| `docker_container` | Answers recorded from a real Docker Engine 26.1 daemon (running, healthy, unhealthy and exited containers, CPU and memory under limits), and that daemon live over TLS with client certificates from a lab authority, with refused certificates, a wrong pin and plain HTTP sent to the TLS port. Not seen: Windows hosts, cgroup v1, authorisation plugins. See its Verification section |
 | `prometheus` | A local exporter started by the test, and scripted bodies |
 | `rest_json` | A local server, and scripted answers |
 | `http_transaction` | A real Keycloak identity server: the whole authorisation code flow (page, login form, code from the redirect, token, user record) with a good and with a wrong password, and a real go-httpbin for cookies set by a redirect and values carried into a bearer token; scripted web servers for the rest (form reader, cookie rules, same-host rule, encodings, no secret in any message). Not seen: sign-in built by JavaScript, one-time codes, multipart bodies, client certificates. See its Verification section |
 | `http_page_load` | A real nginx site over HTTPS (pinned lab certificate) with a page, a stylesheet, a script, two images and a one-second iframe, and scripted web servers for failed assets, the asset and byte limits and other hosts. Not seen: very large pages, HTTP/2 specifics. See its Verification section |
 | `win_process`, `win_file` | WS-Man responses recorded from a real Windows Server 2022 domain controller (lab files of known ages, an empty folder, the running processes with two counter readings), and that machine live over NTLM with message encryption. Not seen: a read-only account, native WMI over DCOM, a folder of thousands of files, a target whose clock disagrees with the probe's other than the lab's own |
-| `win_cpu`, `win_memory`, `win_disk`, `win_service`, `win_services`, `win_eventlog`, `win_uptime`, `win_update_age` | WS-Man responses recorded from a real Windows 11 machine, and that machine live over NTLM with message encryption. Kerberos against an MIT KDC and an MIT GSSAPI endpoint, and against the key distribution centre and WinRM service of a real Windows Server 2022 domain controller (login, sealed messages in both directions, the kept session and ticket, a wrong password, an unregistered service principal) |
+| `win_cpu`, `win_memory`, `win_disk`, `win_service`, `win_services`, `win_eventlog`, `win_uptime`, `win_update_age` | WS-Man responses recorded from a real Windows 11 machine, and that machine live over NTLM with message encryption. Kerberos against an MIT KDC and an MIT GSSAPI endpoint, and against the key distribution centre and WinRM service of a real Windows Server 2022 domain controller (login, sealed messages in both directions, the kept session and ticket, a wrong password, an unregistered service principal) The whole Windows live suite (`tests/winrm_live.rs`: every kind above, the role sensors, discovery and the failure cases) also passes over Kerberos against a real Windows Server 2022 domain controller, with its realm and key distribution centre. |
 | `win_perf`, `win_wql` | WS-Man responses recorded from a real Windows Server 2022 domain controller, and that server live over NTLM with message encryption. Native WMI only through the shared client interface, not against a Windows probe |
+| `combined`, `business_process` | The engine on a simulated clock (rules, functions, failure count, incident and recovery, unknown, paused, stale and deleted sources, circles, restart, pause), and a real server on PostgreSQL with scripted sources, a webhook and a manual clock; the API on PostgreSQL for the sources' existence, their visibility to a branch operator and circles. Pictures: ordinary HTTP and TCP sensors on the e2e runtime's own targets, one of them down. Not seen: sources on a remote probe in a test (the engine reads them the same way), thousands of derived sensors |
 | `win_iis`, `win_sqlserver`, `win_ad_replication` | WS-Man responses recorded from a real Windows Server 2022 domain controller that also runs IIS 10 and a default SQL Server 2022 instance (the rate counters read twice, eight seconds apart), and that machine live over NTLM with message encryption. Replication was **broken on purpose** on the lab's second controller and watched live (error 8457, the failure count growing, the age of the last success growing) and then repaired; the recorded answers are of the healthy state, and the broken, stopped-pool, stopped-service and missing-database states are **written by hand** in the tests, which say so. The IIS stopped-pool state and the offline-database behaviour were each seen live once. Not seen: a busy server, a deadlock, several sites, named SQL Server instances, a non-administrator account, more than two controllers, and native WMI over DCOM |
 | `win_hyperv_host`, `win_hyperv_vm`, `win_hyperv_storage` | WS-Man responses recorded from a real Windows Server 2022 Hyper-V host (itself a virtual machine under KVM, so the role runs nested) with one small Linux guest, running and turned off, the load counters read twice; and that host live over NTLM with message encryption: the guest running, stopped (turned off while the tests ran) and started again, and a disk read. The unhealthy, lost-heartbeat, replication, share-path, missing-file and stopped-service states are **written by hand** in the tests, which say so. Fragmentation of a disk file is not reported: only a method gives it. Not seen: a clustered host, load, a Windows guest, dynamic memory pressure, replication, snapshots, Cluster Shared Volumes, a non-administrator account, and native WMI over DCOM. See [the Hyper-V storage page](win-hyperv-storage.md#verification) |
 | `postgres_query` | Real PostgreSQL 18 servers: one with TLS and a self-signed certificate, and the development database of the test suite. Rows, values, the read-only transaction, errors, the timeout, encryption and pinning. See its Verification section |
@@ -160,6 +173,8 @@ answers; "written fixture" means a response written from documentation, not reco
 | `opcua` | The open source OPC PLC simulator with security None: server state, ServiceLevel, its own nodes, a node that does not exist; a server written for the tests for the chunked session answer, an opaque session token, refusals and silence. **Secured policies and user name login are not implemented**, and no server other than the simulator was seen. See [why](opcua.md#why-only-security-none-and-what-that-means) |
 | `ftp`, `sftp` | A small scripted FTP server (MLSD, LIST with MDTM, missing items, logins), and a real vsftpd with explicit FTPS and an OpenSSH SFTP-only chrooted account in a lab, with files 0, 1, 7 and 30 days old. Not seen: implicit FTPS against a real server, active mode, a server that requires TLS session reuse, a folder of thousands of files, an SFTP server other than OpenSSH |
 | `snmp_trap`, `syslog` | A MikroTik RouterOS Cloud Hosted Router and a VyOS router in a lab, sending v2c traps and syslog to a probe on ports 162 and 514 (link up and down of an interface that was added, switched and removed, a restart of the SNMP service, SSH logins and failed logins), read live. On loopback: the SNMP library's own sender for v2c traps, informs (acknowledged) and v3 traps at authPriv and authNoPriv; hand-built v1 traps; real UDP and TCP syslog in both formats with both framings; a flood cut by the rate limit; ports held by another program. The store, retention and limits with a scripted clock; the filters and events against a scripted receiver; the whole path through the runtime on PostgreSQL. **Not seen:** v1 or v3 traps from a real device, informs from a real device, RFC 5424 or TCP syslog from a real device, TLS (not implemented), IPv6 senders |
+| `netflow` | A MikroTik RouterOS 7 Cloud Hosted Router exporting IPFIX to a probe on port 2055, read live (its two templates, data before the first template counted as `undecoded`, traffic of many short connections). Hand-made NetFlow v5, v9 and IPFIX datagrams byte by byte, every truncation of them and 60,000 mutated and random ones without a panic; real loopback sockets; the store with a scripted clock. **Not seen:** NetFlow v5 or v9 from a real device, IPFIX from another make, IPv6 flows from a real device, IPFIX over TCP, a remote probe's collector |
+| `sflow` | A VyOS router sampling one packet in 64 and sending counter samples, exported to a probe on port 6343, read live for the whole device and for one interface with its counters. Hand-made flow and counter samples, every truncation and 80,000 mutated and random datagrams without a panic; real loopback sockets. **Not seen:** other makes, expanded or IPv6 samples from a real device, extended records, a remote probe's collector |
 | `win_net`, `win_disk_io` | WS-Man responses recorded from a real Windows Server 2022 domain controller (one virtual Intel adapter, one disk), and that machine live over NTLM with message encryption, polled twice for the rates. **Byte counts of the adapter are written by hand** in the tests: that virtual adapter reports none. Not seen: several adapters, a teamed or Hyper-V virtual adapter, a disk array with several physical disks, and native WMI over DCOM (the sensors use the same client interface as the other Windows sensors, which is tested on Linux only) |
 
 ## How a sensor reports
@@ -192,8 +207,12 @@ devices it finds.
   guides for [WinRM](../setup/windows-winrm.md) and [native WMI](../setup/windows-wmi.md).
 - **RADIUS** sensors need a `radius` credential: the shared secret, and the user name and password of the
   login to try. It is inherited through the RADIUS credential setting.
+- **Docker** sensors need a `tls_client` credential (client certificate, its key and optionally the authority of the daemon's certificate), inherited through the TLS client credential setting. It is not needed when the sensor is set to plain HTTP. See [Docker container](docker-container.md#the-credential-a-client-certificate).
 - **vSphere** sensors need a `vsphere` credential (user name and password of a read-only account on the ESXi host
   or vCenter), inherited through the vSphere credential setting. See [VMware vSphere](vmware.md#the-account).
+- **AWS** sensors need an `aws` credential (access key id, secret access key and, for temporary credentials, a session
+  token), inherited through the AWS credential setting. The IAM policy needs `cloudwatch:GetMetricData` and
+  `cloudwatch:ListMetrics` only. See [AWS CloudWatch](aws-cloudwatch.md#the-access-key).
 - **Login** sensors (mail, round trip, FTP and MQTT) take a `login` credential: a user name and password, inherited as the
   **login credential** of the sensor, its device or a group above it. The SMTP, IMAP, POP3, FTP and MQTT sensors use it only
   when told to sign in (`authenticate`, or not `anonymous`); the mail round trip always does. SFTP uses the SSH
@@ -221,11 +240,14 @@ Credential values are stored encrypted and are never shown by the API; see [secu
 | HTTP content, REST, Prometheus | the port | a path that answers; for a secret, the token or login the sensor sends |
 | Proxmox VE | TCP 8006 | an API token with the `PVEAuditor` role |
 | VMware vSphere | TCP 443 of the ESXi host or vCenter | a read-only account; see [VMware vSphere](vmware.md#the-account) |
+| Docker | TCP 2376 of the Docker host | the daemon started with `--tlsverify`, and a client certificate its authority issued; see [Docker container](docker-container.md#on-the-target) |
+| AWS CloudWatch | TCP 443 of the regional endpoint, a VPC endpoint or an emulator | an IAM key with `cloudwatch:GetMetricData` and `cloudwatch:ListMetrics`; see [AWS CloudWatch](aws-cloudwatch.md#the-access-key) |
 | Redfish | TCP 443 of the management controller | a read-only account |
 | MQTT | TCP 1883, or 8883 for TLS | the client, and the topic it subscribes to or publishes the round trip to |
 | Modbus TCP | TCP 502 (or the port you set) | connections from the probe host; nothing else, the sensor only reads |
 | OPC UA | TCP 4840 (or the port you set) | an endpoint with security None that allows anonymous users |
 | Script, Nagios plugin | nothing on the target | the program and its runtime on the probe host, in `PROBEWARD_SCRIPT_DIR` |
+| SSH script | TCP 22 (or the port you set) | the program on the target and an account with a POSIX-like or fish login shell; see [SSH script](ssh-script.md#on-the-target) |
 
 How to set the targets up: [SNMP](../setup/snmp.md), [Linux over SSH](../setup/linux-ssh.md),
 [Windows over WinRM](../setup/windows-winrm.md) or [native WMI](../setup/windows-wmi.md), [Proxmox](proxmox.md#the-token), [VMware vSphere](vmware.md#the-account), [Redfish](redfish.md),
@@ -250,6 +272,7 @@ Discovery decides which sensors to attach with these templates (`crates/probewar
 | Web server | port 80 or 443 open | an HTTP sensor for each, and a TLS certificate sensor when 443 is open |
 | Proxmox VE | 8006 open | a TCP check and a certificate check for the web interface; with an API token offered as a secret credential, also the cluster, each node, each enabled storage, each node's backups and each running guest (stopped guests and templates are listed, not selected), pinned to the certificate seen. See [Proxmox VE](proxmox.md#discovery) |
 | VMware vSphere | 443 answers the vSphere API | a TCP check and a certificate check; with a `vsphere` credential offered, also each connected host, each datastore and each powered-on virtual machine (machines that are off and templates are listed, not selected), pinned to the certificate seen. See [VMware vSphere](vmware.md#discovery) |
+| Docker host | 2376 accepts a TLS connection | a TCP check; with a `tls_client` credential offered, also one sensor per container (stopped containers are listed, not selected), pinned to the certificate seen. See [Docker container](docker-container.md#discovery-one-sensor-per-container) |
 | Well-known TCP services | any of 21, 22, 25, 53, 110, 143, 389, 445, 465, 587, 993, 995, 1433, 3306, 3389, 5432, 6379 open | one TCP port sensor per open port |
 | Reachability only | the address answers ping and nothing else is known | ping; the device is labelled "reachability only" |
 

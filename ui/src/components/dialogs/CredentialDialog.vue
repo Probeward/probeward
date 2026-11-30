@@ -39,6 +39,8 @@ const ALL: { value: Kind; label: string }[] = [
   { value: 'windows', label: 'Windows (WinRM)' },
   { value: 'radius', label: 'RADIUS login' },
   { value: 'vsphere', label: 'VMware vSphere' },
+  { value: 'tls_client', label: 'TLS client certificate (Docker)' },
+  { value: 'aws', label: 'AWS access key' },
 ]
 const kindOptions = computed(() => ALL.filter((k) => !props.kinds || props.kinds.includes(k.value)))
 
@@ -66,6 +68,11 @@ const v = reactive({
   realm: '',
   kdc: '',
   shared_secret: '',
+  certificate: '',
+  ca_certificate: '',
+  access_key_id: '',
+  secret_access_key: '',
+  session_token: '',
   auth: 'negotiate' as WindowsAuth,
   tls_accept_self_signed: false,
 })
@@ -109,6 +116,20 @@ function build(): CredentialValue {
       return { kind: 'login', username: v.username, password: v.password }
     case 'vsphere':
       return { kind: 'vsphere', username: v.username, password: v.password }
+    case 'tls_client':
+      return {
+        kind: 'tls_client',
+        certificate: v.certificate,
+        private_key: v.private_key,
+        ca_certificate: v.ca_certificate.trim() || null,
+      }
+    case 'aws':
+      return {
+        kind: 'aws',
+        access_key_id: v.access_key_id.trim(),
+        secret_access_key: v.secret_access_key.trim(),
+        session_token: v.session_token.trim() || null,
+      }
     case 'windows':
       if (v.auth === 'service_account')
         return { kind: 'windows', auth: 'service_account', username: '', password: '' }
@@ -169,6 +190,8 @@ async function submit() {
       private_key: '',
       passphrase: '',
       value: '',
+      certificate: '',
+      ca_certificate: '',
     })
     emit('saved', r)
     open.value = false
@@ -339,6 +362,55 @@ async function submit() {
               v-model="v.password"
               type="password"
               autocomplete="new-password"
+              :invalid="invalid"
+            />
+          </FormField>
+        </template>
+
+        <template v-if="kind === 'aws'">
+          <FormField
+            v-slot="{ id, invalid }"
+            label="Access key id"
+            :error="form.field('access_key_id')"
+            hint="The IAM user needs only cloudwatch:GetMetricData and cloudwatch:ListMetrics."
+            required
+          >
+            <AppInput
+              :id="id"
+              v-model="v.access_key_id"
+              type="password"
+              autocomplete="off"
+              mono
+              :invalid="invalid"
+            />
+          </FormField>
+          <FormField
+            v-slot="{ id, invalid }"
+            label="Secret access key"
+            :error="form.field('secret_access_key')"
+            required
+          >
+            <AppInput
+              :id="id"
+              v-model="v.secret_access_key"
+              type="password"
+              autocomplete="new-password"
+              mono
+              :invalid="invalid"
+            />
+          </FormField>
+          <FormField
+            v-slot="{ id, invalid }"
+            label="Session token"
+            :error="form.field('session_token')"
+            hint="Only for temporary credentials. They expire, and then the sensors fail until a new token is put here."
+          >
+            <AppInput
+              :id="id"
+              v-model="v.session_token"
+              type="password"
+              autocomplete="off"
+              mono
               :invalid="invalid"
             />
           </FormField>
@@ -516,6 +588,62 @@ async function submit() {
           </FormField>
           <FormField v-slot="{ id }" label="Passphrase" hint="Only if the key has one.">
             <AppInput :id="id" v-model="v.passphrase" type="password" autocomplete="new-password" />
+          </FormField>
+        </template>
+
+        <template v-if="kind === 'tls_client'">
+          <FormField
+            v-slot="{ id, invalid }"
+            label="Client certificate"
+            :error="form.field('certificate')"
+            hint="PEM: the certificate the Docker daemon trusts, then any intermediate certificates."
+            required
+          >
+            <textarea
+              :id="id"
+              v-model="v.certificate"
+              rows="4"
+              spellcheck="false"
+              autocomplete="off"
+              class="border-input bg-background w-full rounded-md border px-2.5 py-1.5 font-mono text-[0.85rem]"
+              :aria-invalid="invalid"
+              data-testid="tls-certificate"
+            />
+          </FormField>
+          <FormField
+            v-slot="{ id, invalid }"
+            label="Private key"
+            :error="form.field('private_key')"
+            hint="PEM, without a passphrase."
+            required
+          >
+            <textarea
+              :id="id"
+              v-model="v.private_key"
+              rows="4"
+              spellcheck="false"
+              autocomplete="off"
+              class="border-input bg-background w-full rounded-md border px-2.5 py-1.5 font-mono text-[0.85rem]"
+              :aria-invalid="invalid"
+              data-testid="tls-private-key"
+            />
+          </FormField>
+          <FormField
+            v-slot="{ id, invalid }"
+            label="Certificate authority"
+            :error="form.field('ca_certificate')"
+            hint="PEM: the authority that issued the daemon's certificate. Leave empty to use the system's trust store."
+          >
+            <textarea
+              :id="id"
+              v-model="v.ca_certificate"
+              rows="4"
+              spellcheck="false"
+              autocomplete="off"
+              class="border-input bg-background w-full rounded-md border px-2.5 py-1.5 font-mono text-[0.85rem]"
+              :aria-invalid="invalid"
+              data-testid="tls-ca"
+            />
           </FormField>
         </template>
 

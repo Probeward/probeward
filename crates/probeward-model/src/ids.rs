@@ -37,6 +37,14 @@ macro_rules! id_type {
                 Uuid::parse_str(s).map(Self)
             }
         }
+        impl schemars::JsonSchema for $name {
+            fn schema_name() -> std::borrow::Cow<'static, str> {
+                stringify!($name).into()
+            }
+            fn json_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
+                schemars::json_schema!({ "type": "string", "format": "uuid" })
+            }
+        }
         impl From<Uuid> for $name {
             fn from(u: Uuid) -> Self {
                 Self(u)
@@ -74,7 +82,9 @@ id_type!(
 ///
 /// History is keyed by this, never by position or display name, so a template update can
 /// rename or reorder channels without relabelling stored data.
-#[derive(Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, Debug)]
+#[derive(
+    Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, Debug, schemars::JsonSchema,
+)]
 #[serde(transparent)]
 pub struct ChannelKey(pub String);
 

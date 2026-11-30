@@ -59,6 +59,8 @@ pub const SETTINGS_FIELDS: &[(&str, Treatment)] = &[
     ("windows_credential", Treatment::CredentialName),
     ("radius_credential", Treatment::CredentialName),
     ("vsphere_credential", Treatment::CredentialName),
+    ("tls_client_credential", Treatment::CredentialName),
+    ("aws_credential", Treatment::CredentialName),
     ("notify", Treatment::NotifyRules),
     (
         "pause",
@@ -268,6 +270,16 @@ pub fn credential_details(c: &Credential) -> Map<String, Value> {
         Credential::Vsphere {
             username: _,
             password: _,
+        } => {}
+        Credential::TlsClient {
+            certificate: _,
+            private_key: _,
+            ca_certificate: _,
+        } => {}
+        Credential::Aws {
+            access_key_id: _,
+            secret_access_key: _,
+            session_token: _,
         } => {}
         Credential::Windows {
             username: _,

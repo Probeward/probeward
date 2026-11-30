@@ -1,0 +1,67 @@
+{
+  "cpu_stats": {
+    "cpu_usage": {
+      "total_usage": 36473206000,
+      "usage_in_kernelmode": 27136000,
+      "usage_in_usermode": 36446069000
+    },
+    "system_cpu_usage": 93880770000000,
+    "online_cpus": 4,
+    "throttling_data": {
+      "periods": 729,
+      "throttled_periods": 728,
+      "throttled_time": 36185851000
+    }
+  },
+  "precpu_stats": {
+    "cpu_usage": {
+      "total_usage": 35973265000,
+      "usage_in_kernelmode": 26557000,
+      "usage_in_usermode": 35946707000
+    },
+    "system_cpu_usage": 93876840000000,
+    "online_cpus": 4,
+    "throttling_data": {
+      "periods": 719,
+      "throttled_periods": 718,
+      "throttled_time": 35693622000
+    }
+  },
+  "memory_stats": {
+    "usage": 4505600,
+    "stats": {
+      "active_anon": 4059136,
+      "active_file": 4096,
+      "anon": 4063232,
+      "anon_thp": 0,
+      "file": 53248,
+      "file_dirty": 0,
+      "file_mapped": 0,
+      "file_writeback": 0,
+      "inactive_anon": 0,
+      "inactive_file": 53248,
+      "kernel_stack": 16384,
+      "pgactivate": 0,
+      "pgdeactivate": 0,
+      "pgfault": 2112,
+      "pglazyfree": 0,
+      "pglazyfreed": 0,
+      "pgmajfault": 0,
+      "pgrefill": 0,
+      "pgscan": 0,
+      "pgsteal": 0,
+      "shmem": 0,
+      "slab": 278680,
+      "slab_reclaimable": 127400,
+      "slab_unreclaimable": 151280,
+      "sock": 0,
+      "thp_collapse_alloc": 0,
+      "thp_fault_alloc": 0,
+      "unevictable": 0,
+      "workingset_activate": 0,
+      "workingset_nodereclaim": 0,
+      "workingset_refault": 0
+    },
+    "limit": 67108864
+  }
+}

@@ -605,8 +605,12 @@ impl ProbeHub {
             if dev.probe != probe {
                 continue;
             }
-            // A push sensor's reports go to the core, never through a probe.
-            let Some(cfg) = configs.get(id).filter(|c| c.push.is_none()) else {
+            // A push sensor's reports go to the core, never through a probe, and a derived
+            // sensor is computed there from the other sensors' state.
+            let Some(cfg) = configs
+                .get(id)
+                .filter(|c| c.push.is_none() && c.derived.is_none())
+            else {
                 continue;
             };
             // The core answers its polls with the refusal; the probe must not poll it on its own
@@ -633,6 +637,8 @@ impl ProbeHub {
                     windows: spec.windows_credential,
                     radius: spec.radius_credential,
                     vsphere: spec.vsphere_credential,
+                    tls_client: spec.tls_client_credential,
+                    aws: spec.aws_credential,
                     secret: spec.secret_credential,
                     login: spec.login_credential,
                 },
@@ -656,6 +662,8 @@ impl ProbeHub {
                 windows_credential: spec.windows_credential,
                 radius_credential: spec.radius_credential,
                 vsphere_credential: spec.vsphere_credential,
+                tls_client_credential: spec.tls_client_credential,
+                aws_credential: spec.aws_credential,
                 secret_credential: spec.secret_credential,
                 login_credential: spec.login_credential,
                 windows_transport: spec.windows_transport,

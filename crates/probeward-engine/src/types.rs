@@ -144,6 +144,8 @@ pub enum UnknownReason {
     /// A maintenance window that stopped polling ended; the sensor is being polled before its
     /// health is decided.
     AwaitingPollAfterMaintenance,
+    /// A derived sensor has no source it can read, so there is nothing to decide from.
+    SourcesUnknown,
 }
 
 /// The maintenance window a sensor is in.

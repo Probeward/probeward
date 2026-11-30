@@ -124,7 +124,7 @@ impl Root {
 #[serde(deny_unknown_fields)]
 pub struct CredentialDoc {
     pub name: String,
-    /// `snmp_v2c`, `snmp_v3`, `ssh_password`, `ssh_key`, `smtp`, `secret`, `windows` or `vsphere`.
+    /// `snmp_v2c`, `snmp_v3`, `ssh_password`, `ssh_key`, `smtp`, `secret`, `windows`, `vsphere`, `aws` or `tls_client`.
     pub kind: String,
     /// The settings of the credential that are not secret, such as the SNMPv3 security level.
     #[serde(default, skip_serializing_if = "is_empty_map")]

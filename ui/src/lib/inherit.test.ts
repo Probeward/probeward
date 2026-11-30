@@ -27,6 +27,8 @@ function effective(over: Partial<EffectiveSettings> = {}): EffectiveSettings {
     windows_credential: { ...defaults },
     radius_credential: { ...defaults },
     vsphere_credential: { ...defaults },
+    tls_client_credential: { ...defaults },
+    aws_credential: { ...defaults },
     secret_credential: { ...defaults },
     login_credential: { ...defaults },
     monitoring_schedule: { ...defaults },
@@ -178,6 +180,7 @@ describe('settingRows', () => {
   it('has a row for every setting the API accepts', () => {
     expect(SETTING_DEFS.map((d) => d.key).sort()).toEqual(
       [
+        'aws_credential',
         'failure_count',
         'interval_secs',
         'login_credential',
@@ -190,6 +193,7 @@ describe('settingRows', () => {
         'snmp_credential',
         'ssh_credential',
         'timeout_secs',
+        'tls_client_credential',
         'vsphere_credential',
         'windows_credential',
       ].sort(),
@@ -228,6 +232,10 @@ describe('credentialNote', () => {
     expect(credentialNote('vsphere_credential')).toMatch(
       /^This sensor needs a vSphere credential\./,
     )
+    expect(credentialNote('tls_client_credential')).toMatch(
+      /^This sensor needs a TLS client credential\./,
+    )
+    expect(credentialNote('aws_credential')).toMatch(/^This sensor needs an AWS credential\./)
     expect(credentialNote('ssh_credential')).toMatch(/^This sensor needs an SSH credential\./)
     expect(credentialNote('snmp_credential')).toMatch(/^This sensor needs an SNMP credential\./)
     expect(credentialNote('secret_credential')).toMatch(/^This sensor needs a secret credential\./)

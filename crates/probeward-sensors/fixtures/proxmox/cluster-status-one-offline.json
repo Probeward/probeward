@@ -1,0 +1,43 @@
+{
+  "data": [
+    {
+      "cluster-id": "0000000000000000000a",
+      "id": "cluster",
+      "name": "lab",
+      "nodes": 3,
+      "quorate": 1,
+      "type": "cluster",
+      "version": 3
+    },
+    {
+      "id": "node/node3",
+      "ip": "192.0.2.13",
+      "level": "",
+      "local": 0,
+      "name": "node3",
+      "nodeid": 3,
+      "online": 1,
+      "type": "node"
+    },
+    {
+      "id": "node/node1",
+      "ip": "192.0.2.11",
+      "level": "",
+      "local": 1,
+      "name": "node1",
+      "nodeid": 1,
+      "online": 1,
+      "type": "node"
+    },
+    {
+      "id": "node/node2",
+      "ip": "192.0.2.12",
+      "level": "",
+      "local": 0,
+      "name": "node2",
+      "nodeid": 2,
+      "online": 0,
+      "type": "node"
+    }
+  ]
+}

@@ -3,7 +3,8 @@
 Most sensors ask a device a question. Two do not: the [`snmp_trap`](sensors/snmp-trap.md) and
 [`syslog`](sensors/syslog.md) sensors count what a device *sends* to the probe. This page is the design: how the
 listening is arranged, what is kept, how a flood is held back, and what to set up on the probe. Each sensor's own page
-has its parameters and channels.
+has its parameters and channels. NetFlow, IPFIX and sFlow are collected the same way and keep aggregates instead of
+messages; see [flow collectors](architecture.md#flow-collectors).
 
 ## The shape
 

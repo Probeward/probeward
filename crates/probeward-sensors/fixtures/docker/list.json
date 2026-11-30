@@ -1,0 +1,38 @@
+[
+  {
+    "Id": "0000000000000000000000000000000000000000000000000000000000000001",
+    "Names": [
+      "/web"
+    ],
+    "Image": "example/app:1",
+    "State": "running",
+    "Status": "Up About a minute (healthy)"
+  },
+  {
+    "Id": "0000000000000000000000000000000000000000000000000000000000000002",
+    "Names": [
+      "/worker"
+    ],
+    "Image": "example/app:1",
+    "State": "running",
+    "Status": "Up About a minute"
+  },
+  {
+    "Id": "0000000000000000000000000000000000000000000000000000000000000003",
+    "Names": [
+      "/cache"
+    ],
+    "Image": "example/app:1",
+    "State": "running",
+    "Status": "Up About a minute (unhealthy)"
+  },
+  {
+    "Id": "0000000000000000000000000000000000000000000000000000000000000004",
+    "Names": [
+      "/batch"
+    ],
+    "Image": "example/app:1",
+    "State": "exited",
+    "Status": "Exited (1) 42 seconds ago"
+  }
+]

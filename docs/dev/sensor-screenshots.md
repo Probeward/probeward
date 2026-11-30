@@ -56,6 +56,11 @@ A target is defined in `ui/e2e/sensor-targets.ts`.
   host and machine names to hide; each entry is `name` or `name=what to show instead`
   (`lab-host=esx1,lab-vm=app-vm`), and a name also hides when DNS labels follow it. The root account of an ESXi host
   is not hidden, as it names nobody.
+- `aws` is a CloudWatch-compatible endpoint such as AWS Emulator in a container on this machine, described by the variables of
+  the live tests: `PROBEWARD_TEST_AWS_ENDPOINT` (a URL with an IP address), `_REGION`, `_KEY_ID`, `_SECRET` and `_PIN` (the
+  certificate's fingerprint). The run seeds the metrics it shows (a namespace `Example/Web`, 55 minutes of datapoints) with a
+  signed `PutMetricData`, and the sensor's credential is made the group's AWS credential. The endpoint's address and port
+  are shown as `192.0.2.10:9297`. The key is only ever in a password field, which a picture does not show.
 - `postgres`, `mysql` and `mssql` are database servers. Each is described by `PROBEWARD_TEST_PGQ_*`,
   `PROBEWARD_TEST_MYSQL_*` or `PROBEWARD_TEST_MSSQL_*` with `ADDR` (`host:port`), `USER` and `PASSWORD`, the
   same variables the live tests use, and the login is made the group's `secret` credential as `user:password`.
@@ -89,6 +94,11 @@ A target is defined in `ui/e2e/sensor-targets.ts`.
   function sends them messages from the loopback address, which is the device's address, once the sensor has polled
   (a receiver sensor watches a device from its first poll on). `receiver-feed.ts` has the senders. The addresses inside
   the messages are in the documentation ranges. Nothing about a lab is needed.
+- **Flow collectors.** The `netflow` and `sflow` kinds look at `none` as well: the runtime server's NetFlow and sFlow
+  collectors listen on loopback ports the harness picks (`flowPort` and `sflowPort` in the state), with 5-second
+  intervals (`PROBEWARD_FLOW_INTERVAL_SECS`), and the entry's `feed` function sends them half a minute of made-up traffic
+  (IPFIX and sFlow datagrams, `flow-feed.ts`) between hosts of the documentation ranges, from the loopback address, once
+  the sensor has polled. Nothing about a lab is needed.
 - `iot` is a machine that runs an MQTT broker, a Modbus TCP device and an OPC UA server; the sensors of the `mqtt_broker`,
   `mqtt_topic`, `modbus` and `opcua` kinds look at it. It is described by the variables the live Rust tests read:
   `PROBEWARD_TEST_MQTT_HOST` (the machine's address, which the Modbus and OPC UA cases use too),
@@ -108,6 +118,15 @@ A target is defined in `ui/e2e/sensor-targets.ts`.
   `PROBEWARD_TEST_WEB_KEYCLOAK_PORT` (default 8080). `PROBEWARD_TEST_WEB_HIDE` is a comma-separated list of host and
   domain names to hide. The address becomes `192.0.2.10`, the account `monitor`, the client `web-app` and the realm and
   the listed names `example`. The page load picture does not check the lab's certificate.
+
+- `sshscript` is a Linux server with a test account that has a normal shell and a small program, for the `ssh_script`
+  kind, described by the variables of its live tests: `PROBEWARD_TEST_SSH_SCRIPT_HOST`, `_USER`, `_PASSWORD` (made the
+  group's SSH credential), `_COMMAND` (the program's path) and `_HOST_KEY` (its fingerprint, shown as a made-up one).
+  `PROBEWARD_TEST_SSH_SCRIPT_HIDE` lists names to hide. The address becomes `192.0.2.30` and the account `monitor`.
+- `dockersvc` is a Docker host with its API on the TLS port, for the `docker_container` kind: `PROBEWARD_TEST_DOCKER_HOST`,
+  `_CERT_FILE`, `_KEY_FILE` and `_CA_FILE` (PEM files, made the group's TLS client credential) and
+  `PROBEWARD_TEST_DOCKER_SHOT`, the container to photograph, shown as `orders-api`. `PROBEWARD_TEST_DOCKER_HIDE` lists
+  names to hide, `PROBEWARD_TEST_DOCKER_PORT` is the port if it is not 2376, and the address becomes `192.0.2.31`.
 
 A new kind of lab machine is a new key in `TargetName` (in `sensor-shots.ts`) and a new entry in
 `TARGETS`: what it is called, its group and intervals, the credential to create, and the words to hide. Read
@@ -137,3 +156,5 @@ PROBEWARD_TEST_WINRM_HOST=... PROBEWARD_TEST_WINRM_USER=... PROBEWARD_TEST_WINRM
 
 Run on its own like this, the spec creates the administrator itself. The whole suite (`pnpm e2e`)
 produces the same pictures at its end.
+
+The variables of every target, and the `_HIDE` lists, are described in [live tests](live-tests.md).

@@ -27,7 +27,7 @@ use utoipa::ToSchema;
 pub struct CredentialRequirement {
     /// Where the credential is taken from: an inherited node setting (`snmp_credential`,
     /// `ssh_credential`, `secret_credential`, `windows_credential`, `radius_credential`,
-    /// `vsphere_credential`, `login_credential`).
+    /// `vsphere_credential`, `login_credential`, `tls_client_credential`).
     pub source: String,
     /// Acceptable credential kinds, e.g. `snmp_v2c`, `snmp_v3`.
     pub kinds: Vec<String>,
@@ -274,6 +274,16 @@ fn credential_of(r: Option<SensorCredential>) -> Option<CredentialRequirement> {
             kinds: vec!["vsphere".into()],
             required: true,
         }),
+        SensorCredential::OptionalTlsClient => Some(CredentialRequirement {
+            source: "tls_client_credential".into(),
+            kinds: vec!["tls_client".into()],
+            required: false,
+        }),
+        SensorCredential::Aws => Some(CredentialRequirement {
+            source: "aws_credential".into(),
+            kinds: vec!["aws".into()],
+            required: true,
+        }),
         SensorCredential::Secret => Some(CredentialRequirement {
             source: "secret_credential".into(),
             kinds: vec!["secret".into()],
@@ -451,9 +461,10 @@ mod tests {
             assert!(names.iter().any(|n| n == k), "{k}");
         }
         for k in c.kinds() {
-            // A push sensor's channels are whatever its sender names.
+            // A push sensor's channels are whatever its sender names, and a combined sensor's
+            // are the ones its parameters define.
             assert!(
-                !k.channels.is_empty() || k.kind == "http_push",
+                !k.channels.is_empty() || k.kind == "http_push" || k.kind == "combined",
                 "{}",
                 k.kind
             );
@@ -478,6 +489,11 @@ mod tests {
         assert_eq!(
             (vm.source.as_str(), vm.kinds.as_slice()),
             ("vsphere_credential", ["vsphere".to_owned()].as_slice())
+        );
+        let aws = c.kind("aws_cloudwatch").unwrap().credential.unwrap();
+        assert_eq!(
+            (aws.source.as_str(), aws.kinds.as_slice()),
+            ("aws_credential", ["aws".to_owned()].as_slice())
         );
         assert_eq!(
             c.kind("ssh_disk").unwrap().credential.unwrap().kinds,
@@ -522,7 +538,7 @@ mod tests {
             resolve_channel_names(None, &[], &[d("a", "A", "")]).len(),
             1
         );
-        assert_eq!(c.kinds_declaring_channels().len(), 13);
+        assert_eq!(c.kinds_declaring_channels().len(), 15);
     }
 
     #[test]

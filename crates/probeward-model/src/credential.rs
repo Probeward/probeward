@@ -168,6 +168,27 @@ pub enum Credential {
         username: String,
         password: String,
     },
+    /// A TLS client certificate for a service that authenticates the client by certificate (the
+    /// Docker Engine API on its TLS port), and optionally the authority that issued the
+    /// server's certificate.
+    TlsClient {
+        /// PEM: the client certificate, then any intermediate certificates.
+        certificate: String,
+        /// PEM: the private key of the certificate, unencrypted.
+        private_key: String,
+        /// PEM: the authority to trust for the server's certificate, instead of the system store.
+        #[serde(default)]
+        ca_certificate: Option<String>,
+    },
+    /// An AWS access key for signing API requests (CloudWatch). The session token is only set
+    /// for temporary credentials. The IAM user needs `cloudwatch:GetMetricData` and
+    /// `cloudwatch:ListMetrics` and nothing else.
+    Aws {
+        access_key_id: String,
+        secret_access_key: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        session_token: Option<String>,
+    },
 }
 
 impl Credential {
@@ -184,6 +205,8 @@ impl Credential {
             Credential::Windows { .. } => "windows",
             Credential::Radius { .. } => "radius",
             Credential::Vsphere { .. } => "vsphere",
+            Credential::TlsClient { .. } => "tls_client",
+            Credential::Aws { .. } => "aws",
         }
     }
 }
@@ -243,6 +266,21 @@ mod tests {
         let v = serde_json::to_value(&c).unwrap();
         assert_eq!(v["kind"], "radius");
         assert_eq!(c.kind(), "radius");
+    }
+
+    #[test]
+    fn aws_debug_is_redacted_and_the_tag_matches() {
+        let c = Credential::Aws {
+            access_key_id: "AKIDEXAMPLE".into(),
+            secret_access_key: "wJalrXUt-secret".into(),
+            session_token: Some("token-value".into()),
+        };
+        let s = format!("{c:?}");
+        for hidden in ["AKIDEXAMPLE", "wJalrXUt-secret", "token-value"] {
+            assert!(!s.contains(hidden), "{s}");
+        }
+        assert_eq!(serde_json::to_value(&c).unwrap()["kind"], "aws");
+        assert_eq!(c.kind(), "aws");
     }
 
     #[test]

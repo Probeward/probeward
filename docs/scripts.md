@@ -1,12 +1,13 @@
 # Scripts, plugins and the security model
 
 Probeward can run programs on the probe host to measure things that have no sensor of their own. Two sensor
-kinds use this:
+kinds use this, and a third runs a program on the monitored machine over SSH ([below](#running-a-program-on-the-target-over-ssh)):
 
 | Kind | Runs | Reads |
 | :--- | :--- | :--- |
-| [`script`](sensors/script.md) | a program you wrote | Probeward's native JSON result, or the incumbent's custom sensor result format (JSON or XML) |
-| [`nagios_plugin`](sensors/nagios-plugin.md) | a Nagios-compatible plugin, unchanged | the exit status, the first line of output and the performance data |
+| [`script`](sensors/script.md) | a program you wrote, on the probe host | Probeward's native JSON result, or the incumbent's custom sensor result format (JSON or XML) |
+| [`nagios_plugin`](sensors/nagios-plugin.md) | a Nagios-compatible plugin, unchanged, on the probe host | the exit status, the first line of output and the performance data |
+| [`ssh_script`](sensors/ssh-script.md) | a program that already exists on the target, over SSH | the same formats as `script` |
 
 Running a program is the most powerful thing a monitoring server does, so it is switched off until an
 administrator of the host turns it on, and it is fenced in.
@@ -139,6 +140,29 @@ ENV PROBEWARD_SCRIPT_DIR=/var/lib/probeward/scripts
 The plugin's exit status becomes health, its first line the message, and its performance data the channels. Run
 the plugin by hand as the Probeward user first. Plugins that use the network need it from the probe host. A plugin
 that wants to run `sudo` will not work: Probeward does not allow it any rights.
+
+## Running a program on the target over SSH
+
+The [`ssh_script`](sensors/ssh-script.md) sensor does not use the script directory and does not need
+`PROBEWARD_SCRIPT_DIR`: the program is a file on the monitored machine, and it runs as the account of the sensor's SSH
+credential. It parses what the program prints with the same parsers as `script`. The model is different in what is
+trusted and what is fenced:
+
+| | |
+| :--- | :--- |
+| Who | Only an administrator can create such a sensor or change its parameters, by the API and in the interface, as for `script`. A device template cannot attach one, so discovery never proposes it. |
+| What runs | A **fixed absolute path** on the target, and arguments. The path may hold only letters, digits, `.`, `_`, `-`, `+` and `/`, with no `.` or `..` segment, so a shell can read nothing into it. Each argument is sent as **one single-quoted word** in the one `exec` request (a `'` inside becomes `'\''`), so `a b`, `; reboot`, `$(id)` and backticks are the characters of one argument. Arguments have no control characters, at most 32 of at most 1024 bytes. No part of the command line is built from the device's name, the program's output or anything but the sensor's own parameters. |
+| Shell | The target's login shell for the account reads the line, so it has to understand single quotes (`sh`, `bash`, `dash`, `zsh`, fish). |
+| Host key | A pinned fingerprint (`host_key`) is required, or `trust_on_first_use` has to be switched on by name. Without either the sensor is refused when it is saved. A pinned key is checked before any credential is sent. Trust on first use records the first key seen and warns in the message of every poll. |
+| Credential | The `ssh_password` or `ssh_key` credential of the sensor, as for the other SSH sensors. It is never in a message, log or event. |
+| Output | At most 256 KiB on standard output is read; the first line of standard error is quoted in a failure message. |
+| Limits | The poll's timeout covers connecting, signing in and the run. |
+
+What this does not do: it is not a sandbox on the target. The program runs with every right the SSH account has, and
+anyone who can write to the program's file, or to a directory in its path, controls what Probeward runs there. Use an
+account of its own, give it only what the program needs, and keep the program and its directories writable by root
+alone. The fence keeps untrusted *input* (a parameter, a stolen operator account) from becoming code; it does not
+make an untrusted *program* safe.
 
 ## What the runner guarantees
 
