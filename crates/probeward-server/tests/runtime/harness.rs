@@ -107,8 +107,8 @@ impl Sensor for Scripted {
                     channels: vec![ChannelValue::new("response_time", v)],
                     verdict: None,
                     message: None,
-                    descriptors: Vec::new(),
-                    events: Vec::new(),
+                    descriptors: Box::default(),
+                    events: Box::default(),
                 },
                 state,
             },
@@ -120,8 +120,8 @@ impl Sensor for Scripted {
                         .collect(),
                     verdict: None,
                     message: Some(msg.to_owned()),
-                    descriptors: Vec::new(),
-                    events: Vec::new(),
+                    descriptors: Box::default(),
+                    events: Box::default(),
                 },
                 state,
             },
@@ -134,7 +134,7 @@ impl Sensor for Scripted {
                     channels: vec![ChannelValue::new("matched", matched)],
                     verdict,
                     message: Some(format!("{matched} matched")),
-                    descriptors: Vec::new(),
+                    descriptors: Box::default(),
                     events: events
                         .iter()
                         .map(|(key, summary)| {

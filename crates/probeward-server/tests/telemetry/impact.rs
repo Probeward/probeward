@@ -45,8 +45,8 @@ impl Sensor for Sim {
                 channels: vec![ChannelValue::new("response_time", 5.0)],
                 verdict: None,
                 message: None,
-                descriptors: Vec::new(),
-                events: Vec::new(),
+                descriptors: Box::default(),
+                events: Box::default(),
             },
             state: None,
         }

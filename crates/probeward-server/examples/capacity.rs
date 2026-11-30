@@ -61,8 +61,8 @@ impl Sensor for Sim {
                 ],
                 verdict: None,
                 message: None,
-                descriptors: Vec::new(),
-                events: Vec::new(),
+                descriptors: Box::default(),
+                events: Box::default(),
             },
             state: None,
         }

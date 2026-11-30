@@ -73,8 +73,8 @@ impl Report {
                 Status::Down => Some(Health::Down),
             },
             message: self.message,
-            descriptors: self.descriptors,
-            events: Vec::new(),
+            descriptors: self.descriptors.into_boxed_slice(),
+            events: Box::default(),
         }
     }
 }

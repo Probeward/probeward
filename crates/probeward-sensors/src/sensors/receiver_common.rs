@@ -265,7 +265,7 @@ fn summarise(
     let state = json!({ "boot": batch.boot, "last_seq": if same_run { newest_seq.max(cursor.last_seq) } else { newest_seq } });
     let mut out = PollOutput::ok(channels, verdict, Some(message), Some(state));
     if let probeward_model::PollOutcome::Ok { events: e, .. } = &mut out.outcome {
-        *e = events;
+        *e = events.into_boxed_slice();
     }
     out
 }

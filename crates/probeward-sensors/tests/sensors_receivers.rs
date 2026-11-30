@@ -90,7 +90,7 @@ fn line(
 
 fn events(out: &PollOutput) -> Vec<SensorEvent> {
     match &out.outcome {
-        PollOutcome::Ok { events, .. } => events.clone(),
+        PollOutcome::Ok { events, .. } => events.to_vec(),
         other => panic!("expected an Ok poll, got {other:?}"),
     }
 }

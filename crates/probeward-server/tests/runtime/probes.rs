@@ -455,8 +455,8 @@ fn ok_outcome() -> PollOutcome {
         channels: vec![ChannelValue::new("response_time", 1.0)],
         verdict: None,
         message: None,
-        descriptors: Vec::new(),
-        events: Vec::new(),
+        descriptors: Box::default(),
+        events: Box::default(),
     }
 }
 

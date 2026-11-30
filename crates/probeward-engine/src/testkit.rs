@@ -50,8 +50,8 @@ pub fn ok() -> PollOutcome {
         channels: vec![],
         verdict: None,
         message: None,
-        descriptors: Vec::new(),
-        events: Vec::new(),
+        descriptors: Box::default(),
+        events: Box::default(),
     }
 }
 
@@ -60,8 +60,8 @@ pub fn ok_value(channel: &str, value: f64) -> PollOutcome {
         channels: vec![ChannelValue::new(channel, value)],
         verdict: None,
         message: None,
-        descriptors: Vec::new(),
-        events: Vec::new(),
+        descriptors: Box::default(),
+        events: Box::default(),
     }
 }
 
@@ -74,8 +74,8 @@ pub fn down_verdict() -> PollOutcome {
         channels: vec![],
         verdict: Some(Health::Down),
         message: Some("unexpected status".into()),
-        descriptors: Vec::new(),
-        events: Vec::new(),
+        descriptors: Box::default(),
+        events: Box::default(),
     }
 }
 

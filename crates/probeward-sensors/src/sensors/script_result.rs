@@ -52,14 +52,14 @@ impl Report {
             verdict: self.verdict,
             message: self.message.map(|m| truncate(&m, 300)),
             descriptors: descriptors_of(&self.readings),
-            events: Vec::new(),
+            events: Box::default(),
         }
     }
 }
 
 /// What the readings say about their own names and units, cleaned and bounded: the script's
 /// text is untrusted.
-pub(crate) fn descriptors_of(readings: &[Reading]) -> Vec<ChannelDescriptor> {
+pub(crate) fn descriptors_of(readings: &[Reading]) -> Box<[ChannelDescriptor]> {
     readings
         .iter()
         .take(MAX_DESCRIPTORS)

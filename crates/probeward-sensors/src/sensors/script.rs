@@ -369,7 +369,7 @@ impl Sensor for NagiosSensor {
                 descriptors: result::descriptors_of(
                     &readings[..readings.len().min(result::MAX_CHANNELS)],
                 ),
-                events: Vec::new(),
+                events: Box::default(),
             },
             state: previous,
         }

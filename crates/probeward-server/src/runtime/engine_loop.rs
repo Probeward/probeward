@@ -355,7 +355,7 @@ impl EngineLoop {
                             if !events.is_empty() {
                                 self.journal.push(JournalItem::Events {
                                     sensor: s.sensor,
-                                    events,
+                                    events: events.into_vec(),
                                 });
                             }
                             (ScanOutcome::Ok, channels)
@@ -449,7 +449,7 @@ impl EngineLoop {
         &mut self,
         sensor: SensorId,
         started: Timestamp,
-        descriptors: Vec<ChannelDescriptor>,
+        descriptors: Box<[ChannelDescriptor]>,
     ) {
         if descriptors.is_empty() {
             return;

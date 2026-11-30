@@ -60,7 +60,7 @@ impl PollOutput {
     /// channels to describe and is returned unchanged.
     pub fn with_descriptors(mut self, found: Vec<ChannelDescriptor>) -> Self {
         if let PollOutcome::Ok { descriptors, .. } = &mut self.outcome {
-            *descriptors = found;
+            *descriptors = found.into_boxed_slice();
         }
         self
     }
@@ -76,8 +76,8 @@ impl PollOutput {
                 channels,
                 verdict,
                 message,
-                descriptors: Vec::new(),
-                events: Vec::new(),
+                descriptors: Box::default(),
+                events: Box::default(),
             },
             state,
         }
