@@ -42,6 +42,13 @@ the environment too. They are listed in `telemetry.md` rather than here, apart f
 | `PROBEWARD_RECEIVER_RATE`, `PROBEWARD_RECEIVER_BURST` | `100`, `500` | Messages per second one device may send to a receiver, sustained and at once; more are dropped and counted. 1 to 1,000,000. |
 | `PROBEWARD_RECEIVER_MESSAGES`, `PROBEWARD_RECEIVER_RETENTION_SECS` | `1000`, `3600` | Messages a receiver keeps per device and kind (10 to 100,000), and for how long (60 to 604,800 s). |
 | `PROBEWARD_RECEIVER_BYTES`, `PROBEWARD_RECEIVER_SOURCES`, `PROBEWARD_RECEIVER_WATCH_SECS` | 64 MiB, `1024`, `21600` | Bytes a receiver keeps in all, devices it watches at once, and how long a device stays watched after its sensor last asked. See [receivers](receivers.md#limits-so-that-a-flood-cannot-overload-the-server). |
+| `PROBEWARD_FLOW_LISTEN`, `PROBEWARD_SFLOW_LISTEN` | `0.0.0.0:2055`, `0.0.0.0:6343` | Address and UDP port the NetFlow and IPFIX collector and the sFlow collector listen on, each opened when the first `netflow` or `sflow` sensor is polled. Both ports are above 1023. Read by every probe process. |
+| `PROBEWARD_FLOW_RATE`, `PROBEWARD_FLOW_BURST` | `2000`, `4000` | Datagrams per second one exporter may send to a flow collector, sustained and at once; more are dropped and counted. 1 to 1,000,000. |
+| `PROBEWARD_FLOW_EXPORTERS`, `PROBEWARD_FLOW_WATCH_SECS` | `256`, `21600` | Exporters a probe watches at once (1 to 100,000), and how long one stays watched after its sensor last asked (60 to 2,592,000 s). |
+| `PROBEWARD_FLOW_INTERVAL_SECS` | `60` | Length of the interval flows are summed in, 5 to 300 and a divisor of 3,600. Shorter intervals are for tests. |
+| `PROBEWARD_FLOW_KEYS`, `PROBEWARD_FLOW_TOP` | `1024`, `20` | Keys each table of the interval being filled holds (64 to 65,536), and entries kept per table in a finished interval (5 to 100). |
+| `PROBEWARD_FLOW_RETENTION_SECS`, `PROBEWARD_FLOW_BYTES` | `3600`, 64 MiB | How long finished intervals are kept (600 to 86,400 s), and the bytes they may use in all (1 MiB to 16 GiB). |
+| `PROBEWARD_FLOW_TEMPLATE_SECS` | `1800` | How long a NetFlow v9 or IPFIX template is kept after the exporter last sent it, 60 to 86,400. See [flow collectors](architecture.md#flow-collectors). |
 | `PROBEWARD_SCRIPT_DIR` | unset | The one directory that holds the programs the `script` and `nagios_plugin` sensors may run. Unset or empty, no program ever runs. Programs are chosen by file name only and cannot be uploaded through the API or the interface. See [scripts](scripts.md). |
 
 `PROBEWARD_OIDC_ALLOW_HTTP_LOOPBACK` (`true` or `false`, default `false`) lets single sign-on use a provider at

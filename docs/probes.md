@@ -179,6 +179,12 @@ privileged. Give the unit `CAP_NET_BIND_SERVICE` the same way, or set `PROBEWARD
 `PROBEWARD_SYSLOG_LISTEN` in `probe.env`; see [receivers](receivers.md#what-the-probe-needs). A device sends to the probe that
 polls its sensors, and the matches reach the core with the poll's result.
 
+**NetFlow, IPFIX and sFlow.** The `netflow` and `sflow` sensors make the probe listen on UDP 2055 and 6343, which are
+above 1023, so no capability is needed; `PROBEWARD_FLOW_LISTEN` and `PROBEWARD_SFLOW_LISTEN` change them. A router
+exports to the probe that polls its sensors, and only the sensor's result (channels and one summary of the top talkers per
+poll) reaches the core: a flow never leaves the probe, and the probe keeps no flow either. See
+[flow collectors](architecture.md#flow-collectors).
+
 ## Sensors on a probe
 
 - **Credentials.** Assignments carry every inherited credential slot the sensor uses: SNMP, SSH, Windows, RADIUS, vSphere and

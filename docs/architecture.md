@@ -162,7 +162,8 @@ pub struct PollOutput { pub outcome: PollOutcome, pub state: Option<serde_json::
   token bucket per source. A poll counts the matches in a sliding window and hands the newest matches to the core as
   `SensorEvent`s in its result; the journal writes them to `sensor_events`, which the sensor's page reads. The engine is
   unchanged and never sees a message. The design, the limits and what a probe needs are in
-  [receivers](receivers.md).
+  [receivers](receivers.md). NetFlow, IPFIX and sFlow collectors (`proto/flow/`) follow the same life cycle and keep only
+  per-interval top lists; see [flow collectors](#flow-collectors).
 - The tree can be exported as files and imported from files (`configfiles/`). The pieces are separate on
   purpose: `yaml` (a strict reader and a deterministic writer), `doc` and `layout` (the document model and its
   two file layouts), `export` (tree to document, reading settings generically so a new setting is exported
@@ -298,9 +299,9 @@ protection off.
 | Largest sampling rate accepted | 1,000,000 | fixed |
 | Top entries a sensor's summary event carries | 10 | fixed (`top_n`, at most 10) |
 
-Capacity: the interval being filled costs at most about 230 KiB per watched scope (three tables of 1,024 keys and one of
-512) and a finished interval about 3.6 KiB, so 256 exporters with one scope each use at most about 60 MiB in the tables
-being filled, plus the ring's 64 MiB; a typical probe with a few exporters uses a few MiB. CPU is bounded by the datagram
+Capacity: the interval being filled costs at most about 300 KiB per watched scope (three tables of 1,024 keys and one of
+512, with the hash tables' spare room) and a finished interval at most about 6 KiB (counted generously), so 256 exporters
+with one scope each use at most about 80 MiB in the tables being filled, plus the ring's 64 MiB; a typical probe with a few exporters uses a few MiB. CPU is bounded by the datagram
 rate limit; the measured cost of a record is on [the sensor page](sensors/netflow.md#capacity). What a probe cannot keep
 up with is dropped by the kernel's receive buffer (4 MiB requested), which the collector cannot see; the sequence numbers
 of NetFlow v5, v9 and sFlow datagrams are read for exactly that (IPFIX counts records, which cannot be known for
