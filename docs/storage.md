@@ -356,6 +356,15 @@ all. The 5-minute level at 90 days costs about as much as raw at 30 days; shorte
 The cost of the job itself, the replay of a probe's buffer and the series queries are in
 [capacity](capacity.md#rollups).
 
+## Receiver events
+
+`sensor_events` holds the messages a receiver sensor matched (migration 0011): one row per message with a key that is stable
+for it (the receiver's run and its sequence number), so a message reported twice is stored once, its time, its level, a one-line
+summary of at most 300 characters and the parsed message as JSON. Rows go with the sensor, past the timeline's retention
+(housekeeping prunes them with the timeline), and past 1,000 per sensor (the newest stay, enforced when the rows are written).
+They are for reading and never feed alerting; the counts the sensors report are ordinary channels in the scan history. The
+messages a receiver counts from live in the probe's memory and not here; see [receivers](receivers.md).
+
 ## Credential vault
 
 Credentials are encrypted with envelope encryption using XChaCha20-Poly1305:

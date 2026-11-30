@@ -284,11 +284,15 @@ pub struct EffectiveSettingsDto {
     pub snmp_credential: SourcedCredential,
     pub ssh_credential: SourcedCredential,
     pub windows_credential: SourcedCredential,
+    pub radius_credential: SourcedCredential,
+    pub vsphere_credential: SourcedCredential,
     pub notify: SourcedNotify,
     /// The pause in force now, if any.
     pub pause: Option<SourcedPause>,
     /// The generic `secret` credential for web API sensors.
     pub secret_credential: SourcedCredential,
+    /// The `login` credential (user name and password) for the mail and FTP sensors.
+    pub login_credential: SourcedCredential,
     /// The monitoring schedule in force; `null` means always monitored.
     pub monitoring_schedule: SourcedSchedule,
 }
@@ -348,6 +352,14 @@ impl Names {
                 probeward_model::CredentialId,
             >| v
                 .map(|c| c.0)),
+            radius_credential: conv!(SourcedCredential, e.radius_credential, |v: Option<
+                probeward_model::CredentialId,
+            >| v
+                .map(|c| c.0)),
+            vsphere_credential: conv!(SourcedCredential, e.vsphere_credential, |v: Option<
+                probeward_model::CredentialId,
+            >| v
+                .map(|c| c.0)),
             notify: conv!(SourcedNotify, e.notify, |v: Vec<
                 probeward_model::NotifyRule,
             >| v
@@ -360,6 +372,10 @@ impl Names {
                 ))
             }),
             secret_credential: conv!(SourcedCredential, e.secret_credential, |v: Option<
+                probeward_model::CredentialId,
+            >| v
+                .map(|c| c.0)),
+            login_credential: conv!(SourcedCredential, e.login_credential, |v: Option<
                 probeward_model::CredentialId,
             >| v
                 .map(|c| c.0)),

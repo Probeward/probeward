@@ -1,0 +1,29 @@
+id: sensor.postgres_query
+version: 1
+kind: postgres_query
+name: PostgreSQL query
+description: >-
+  Connects to a PostgreSQL server, runs one read-only query of your own in a read-only
+  transaction, and reports how long it took, how many rows it returned and one value from the
+  first row. The value can be held to limits or required to equal an expected one. Only
+  administrators can attach this sensor, because the query is theirs and it runs with a login the
+  operator cannot see.
+failure: >-
+  The server did not answer, refused the login or the encryption, the query is not valid, it ran
+  longer than the timeout, or it returned more rows than max_rows. A value that is different from
+  the expected one, or a query that returns no row when a value is expected, makes the sensor Down.
+suggested_interval_secs: 300
+channels:
+  - key: response_ms
+    name: Response time
+    unit: ms
+    limits: { warn_max: 2000, error_max: 10000 }
+  - key: query_ms
+    name: Query time
+    unit: ms
+  - key: rows
+    name: Rows returned
+    unit: ""
+  - key: value
+    name: Value
+    unit: ""

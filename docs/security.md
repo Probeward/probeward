@@ -23,7 +23,8 @@ should do around it. Report a vulnerability privately, as [`SECURITY.md`](https:
 - **Roles.** A user holds a role (viewer, operator or admin) on a node of the tree, and it applies to
   everything below that node. What each role may do, and what stays global, is in
   [access control](access-control.md). Sensors that run programs on the probe host (`script`,
-  `nagios_plugin`) and the WQL query sensor (`win_wql`) can be created and have their parameters changed by an admin only; see
+  `nagios_plugin`), the WQL query sensor (`win_wql`) and the database query sensors (`postgres_query`, `mysql_query`,
+  `mssql_query`) can be created and have their parameters changed by an admin only; see
   [scripts](scripts.md#what-a-run-looks-like). Give every user the lowest role that fits.
 - **Two-factor login (TOTP).** Any user can enrol an authenticator app (6 digits, 30-second step, one step of
   clock tolerance) and receives ten single-use recovery codes. With TOTP on, a correct password only creates
@@ -70,6 +71,15 @@ combined backup. See [backup and restore](backup-restore.md).
 Use read-only accounts everywhere: SNMP communities and v3 users with read access only, SSH users with no
 shell privileges beyond `cat`, `df` and `getconf`. A monitoring server is a high-value target and the
 credentials in it should be worth little.
+
+## Trap and syslog receivers
+
+The trap and syslog sensors make a probe listen on UDP 162 and UDP and TCP 514 (or the ports you set), open to the
+devices and to anyone else who can reach them. A source address can be forged, and v1, v2c and syslog messages carry no
+proof of who sent them, so a match is evidence and not proof: firewall the ports to the devices, and use SNMPv3 with
+authentication where the device can. A datagram from an address no sensor watches is dropped before it is read; a
+flood is cut by a rate limit per device and a bound on memory; a community is never stored; what a device writes in a
+log line is stored as written. [Receivers](receivers.md#security) has the details.
 
 ## Remote probes
 

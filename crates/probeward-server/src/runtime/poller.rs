@@ -112,7 +112,15 @@ pub fn wipe(c: &mut Credential) {
             username.zeroize();
             password.zeroize();
         }
+        Credential::Login { username, password } => {
+            username.zeroize();
+            password.zeroize();
+        }
         Credential::Secret { value } => value.zeroize(),
+        Credential::Vsphere { username, password } => {
+            username.zeroize();
+            password.zeroize();
+        }
         Credential::Windows {
             username,
             password,
@@ -126,6 +134,15 @@ pub fn wipe(c: &mut Credential) {
             domain.zeroize();
             realm.zeroize();
             kdc.zeroize();
+        }
+        Credential::Radius {
+            shared_secret,
+            username,
+            password,
+        } => {
+            shared_secret.zeroize();
+            username.zeroize();
+            password.zeroize();
         }
     }
 }
@@ -459,7 +476,10 @@ impl Poller {
                 snmp: spec.snmp_credential,
                 ssh: spec.ssh_credential,
                 windows: spec.windows_credential,
+                radius: spec.radius_credential,
+                vsphere: spec.vsphere_credential,
                 secret: spec.secret_credential,
+                login: spec.login_credential,
             },
         );
         let (want, kinds, label) = (choice.want, choice.kinds, choice.label);
@@ -553,7 +573,10 @@ pub struct CredentialSlots {
     pub snmp: Option<CredentialId>,
     pub ssh: Option<CredentialId>,
     pub windows: Option<CredentialId>,
+    pub radius: Option<CredentialId>,
+    pub vsphere: Option<CredentialId>,
     pub secret: Option<CredentialId>,
+    pub login: Option<CredentialId>,
 }
 
 pub fn credential_choice(
@@ -562,16 +585,28 @@ pub fn credential_choice(
 ) -> CredentialChoice {
     let (want, kinds, label): (_, &'static [&'static str], _) = match requirement {
         CredentialRequirement::None => (None, &[], ""),
-        CredentialRequirement::Snmp => (slots.snmp, &["snmp_v2c", "snmp_v3"], "SNMP"),
+        CredentialRequirement::Snmp | CredentialRequirement::OptionalSnmp => {
+            (slots.snmp, &["snmp_v2c", "snmp_v3"], "SNMP")
+        }
         CredentialRequirement::Ssh => (slots.ssh, &["ssh_password", "ssh_key"], "SSH"),
         CredentialRequirement::Windows => (slots.windows, &["windows"], "Windows"),
+        CredentialRequirement::Radius => (slots.radius, &["radius"], "RADIUS"),
+        CredentialRequirement::Vsphere => (slots.vsphere, &["vsphere"], "vSphere"),
         CredentialRequirement::Secret | CredentialRequirement::OptionalSecret => {
             (slots.secret, &["secret"], "secret")
         }
+        CredentialRequirement::Login | CredentialRequirement::OptionalLogin => {
+            (slots.login, &["login"], "login")
+        }
     };
-    // A sensor that only uses a secret when it has one runs without when none is set.
-    let needed = !kinds.is_empty()
-        && !(requirement == CredentialRequirement::OptionalSecret && want.is_none());
+    // A sensor that only uses a secret or a login when it has one runs without when none is set.
+    let optional = matches!(
+        requirement,
+        CredentialRequirement::OptionalSnmp
+            | CredentialRequirement::OptionalSecret
+            | CredentialRequirement::OptionalLogin
+    );
+    let needed = !kinds.is_empty() && !(optional && want.is_none());
     CredentialChoice {
         want,
         kinds,

@@ -118,10 +118,16 @@ pub fn condition_holds(c: &Condition, fp: &Fingerprint) -> bool {
         Condition::WinrmOk(want) => fp.winrm.is_some() == *want,
         Condition::ProxmoxWeb(want) => fp.proxmox.is_some() == *want,
         Condition::ProxmoxApi(want) => fp.proxmox.as_ref().is_some_and(|p| p.api) == *want,
+        Condition::VmwareWeb(want) => fp.vmware.is_some() == *want,
+        Condition::VmwareApi(want) => fp.vmware.as_ref().is_some_and(|v| v.api) == *want,
         Condition::WindowsRegex(p) => fp
             .winrm
             .as_ref()
             .is_some_and(|w| regex_matches(p, &w.description())),
+        Condition::WindowsService(name) => fp
+            .winrm
+            .as_ref()
+            .is_some_and(|w| w.services.iter().any(|s| s.name.eq_ignore_ascii_case(name))),
         Condition::SysObjectIdStartsWith(prefix) => {
             dotted_sys_object_id(fp).is_some_and(|o| o.starts_with(prefix.as_str()))
         }
@@ -336,6 +342,9 @@ fn expansions(ts: &TemplateSensor, fp: &Fingerprint) -> Vec<Expanded> {
         Some(Expansion::ProxmoxNodes) => return proxmox_nodes(ts, fp),
         Some(Expansion::ProxmoxGuests) => return proxmox_guests(ts, fp),
         Some(Expansion::ProxmoxStorages) => return proxmox_storages(ts, fp),
+        Some(Expansion::VmwareHosts) => return vmware_hosts(ts, fp),
+        Some(Expansion::VmwareDatastores) => return vmware_datastores(ts, fp),
+        Some(Expansion::VmwareVms) => return vmware_vms(ts, fp),
         Some(Expansion::SnmpInterfaces) => fp
             .snmp
             .iter()
@@ -408,6 +417,16 @@ fn expansions(ts: &TemplateSensor, fp: &Fingerprint) -> Vec<Expanded> {
             .map(|a| {
                 let mut p = base.clone();
                 p.insert("adapter".into(), json!(a));
+                (p, None)
+            })
+            .collect(),
+        Some(Expansion::WindowsReplicationPartners) => fp
+            .winrm
+            .iter()
+            .flat_map(|w| w.replication_partners.iter())
+            .map(|partner| {
+                let mut p = base.clone();
+                p.insert("partner".into(), json!(partner));
                 (p, None)
             })
             .collect(),
@@ -668,6 +687,77 @@ fn proxmox_storages(ts: &TemplateSensor, fp: &Fingerprint) -> Vec<Expanded> {
         .collect()
 }
 
+fn vmware_hosts(ts: &TemplateSensor, fp: &Fingerprint) -> Vec<Expanded> {
+    fp.vmware
+        .iter()
+        .flat_map(|v| v.hosts.iter().map(move |h| (v, h)))
+        .filter(|(_, h)| h.connected)
+        .map(|(v, h)| {
+            let mut params = ts.params.clone();
+            // An ESXi host has only itself, and the sensor then needs no name, which keeps it
+            // working when the host is renamed. vCenter holds many.
+            if v.vcenter {
+                params.insert("host".into(), json!(h.name));
+            }
+            Expanded {
+                params,
+                service: None,
+                name: Some(fill_placeholders(
+                    &ts.name,
+                    &BTreeMap::from([("host".to_owned(), h.name.clone())]),
+                )),
+                selected: true,
+                limits: ts.channel_limits.clone(),
+            }
+        })
+        .collect()
+}
+
+fn vmware_datastores(ts: &TemplateSensor, fp: &Fingerprint) -> Vec<Expanded> {
+    fp.vmware
+        .iter()
+        .flat_map(|v| v.datastores.iter())
+        .map(|d| {
+            let mut params = ts.params.clone();
+            params.insert("datastore".into(), json!(d.name));
+            Expanded {
+                params,
+                service: None,
+                name: Some(fill_placeholders(
+                    &ts.name,
+                    &BTreeMap::from([("datastore".to_owned(), d.name.clone())]),
+                )),
+                selected: d.accessible,
+                limits: ts.channel_limits.clone(),
+            }
+        })
+        .collect()
+}
+
+fn vmware_vms(ts: &TemplateSensor, fp: &Fingerprint) -> Vec<Expanded> {
+    fp.vmware
+        .iter()
+        .flat_map(|v| v.vms.iter())
+        .map(|m| {
+            let mut params = ts.params.clone();
+            params.insert("vm".into(), json!(m.name));
+            // A template can never run: expecting it to would be a permanent Down.
+            if m.template {
+                params.insert("expect_running".into(), json!(false));
+            }
+            let what = if m.template { "template" } else { "VM" };
+            Expanded {
+                params,
+                service: None,
+                name: Some(format!("{what} {}", m.name)),
+                // A parked machine would otherwise page for being parked.
+                selected: m.powered_on && !m.template,
+                limits: ts.channel_limits.clone(),
+            }
+        })
+        .collect()
+}
+
 fn name_suggestion(fp: &Fingerprint) -> String {
     let from_snmp = fp
         .snmp
@@ -808,6 +898,17 @@ pub fn propose(templates: &Templates, registry: &Registry, fp: &Fingerprint) -> 
                         params.insert("port".into(), json!(pf.port));
                     }
                 }
+                // The same for the VMware sensors.
+                if ts.kind.starts_with("vmware_")
+                    && let Some(vf) = fp.vmware.as_ref()
+                {
+                    params
+                        .entry("tls_fingerprint")
+                        .or_insert_with(|| json!(vf.fingerprint));
+                    if vf.port != 443 {
+                        params.insert("port".into(), json!(vf.port));
+                    }
+                }
                 let value = Value::Object(params.clone());
                 let Ok(identity_key) = registry.identity_key(&ts.kind, &value) else {
                     continue;
@@ -819,13 +920,23 @@ pub fn propose(templates: &Templates, registry: &Registry, fp: &Fingerprint) -> 
                     .required_credential(&ts.kind)
                     .unwrap_or(CredentialRequirement::None);
                 let credential_id = match credential {
-                    CredentialRequirement::Snmp => fp.snmp.as_ref().map(|s| s.credential_id),
+                    CredentialRequirement::Snmp | CredentialRequirement::OptionalSnmp => {
+                        fp.snmp.as_ref().map(|s| s.credential_id)
+                    }
                     CredentialRequirement::Ssh => fp.ssh.as_ref().map(|s| s.credential_id),
                     CredentialRequirement::Windows => fp.winrm.as_ref().map(|w| w.credential_id),
                     CredentialRequirement::Secret => {
                         fp.proxmox.as_ref().and_then(|p| p.credential_id)
                     }
-                    CredentialRequirement::None | CredentialRequirement::OptionalSecret => None,
+                    CredentialRequirement::Vsphere => {
+                        fp.vmware.as_ref().and_then(|v| v.credential_id)
+                    }
+                    // Discovery has no RADIUS, mail or file transfer login to offer.
+                    CredentialRequirement::None
+                    | CredentialRequirement::Radius
+                    | CredentialRequirement::OptionalSecret
+                    | CredentialRequirement::Login
+                    | CredentialRequirement::OptionalLogin => None,
                 };
                 proposal.sensors.push(ProposedSensor {
                     kind: ts.kind.clone(),

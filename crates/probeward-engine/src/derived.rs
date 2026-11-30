@@ -205,7 +205,8 @@ fn combined(spec: &CombinedSpec, readings: &[Reading]) -> Evaluation {
         channels,
         verdict,
         message: problems(readings),
-        descriptors,
+        descriptors: descriptors.into(),
+        events: Box::default(),
     })
 }
 
@@ -276,7 +277,8 @@ fn process(spec: &ProcessSpec, readings: &[Reading]) -> Evaluation {
         channels,
         verdict: Some(verdict),
         message,
-        descriptors: Vec::new(),
+        descriptors: Box::default(),
+        events: Box::default(),
     })
 }
 

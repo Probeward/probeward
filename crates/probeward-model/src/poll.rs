@@ -1,4 +1,4 @@
-use crate::{ChannelDescriptor, ChannelKey, Health};
+use crate::{ChannelDescriptor, ChannelKey, Health, SensorEvent};
 use serde::{Deserialize, Serialize};
 use std::net::IpAddr;
 
@@ -71,8 +71,15 @@ pub enum PollOutcome {
         /// plugin's performance data, a script's own result, a push sender). Display only: the
         /// key stays the identity. Defaulted so results stored or buffered by an older build
         /// still read.
-        #[serde(default, skip_serializing_if = "Vec::is_empty")]
-        descriptors: Vec<ChannelDescriptor>,
+        #[serde(default, skip_serializing_if = "<[ChannelDescriptor]>::is_empty")]
+        descriptors: Box<[ChannelDescriptor]>,
+        /// Messages the poll wants kept for the sensor's page (see [`crate::SensorEvent`]).
+        /// Defaulted so results stored or buffered by an older build still read. Like
+        /// `descriptors`, a boxed slice rather than a `Vec`: almost every poll has none, an empty
+        /// one does not allocate, and the smaller size keeps `PollOutput` small enough to be the
+        /// error of the sensors' helper functions (clippy's `result_large_err`).
+        #[serde(default, skip_serializing_if = "<[SensorEvent]>::is_empty")]
+        events: Box<[SensorEvent]>,
     },
     Failed {
         kind: FailureKind,

@@ -171,9 +171,17 @@ What the package does to the probe later:
 `AmbientCapabilities=CAP_NET_RAW` (commented out in the unit). Do not use `setcap` on the binary: an update
 replaces the file and the file capability with it.
 
+**DHCP.** The DHCP sensor listens on UDP port 68, which is privileged, and the unit drops every capability. Give it
+`CAP_NET_BIND_SERVICE` with a drop-in, as [the sensor's page](sensors/dhcp.md#what-the-probe-needs) shows.
+
+**SNMP traps and syslog.** The trap and syslog sensors make the probe listen on UDP 162 and UDP and TCP 514, which are
+privileged. Give the unit `CAP_NET_BIND_SERVICE` the same way, or set `PROBEWARD_TRAP_LISTEN` and
+`PROBEWARD_SYSLOG_LISTEN` in `probe.env`; see [receivers](receivers.md#what-the-probe-needs). A device sends to the probe that
+polls its sensors, and the matches reach the core with the poll's result.
+
 ## Sensors on a probe
 
-- **Credentials.** Assignments carry every inherited credential slot the sensor uses: SNMP, SSH, Windows and
+- **Credentials.** Assignments carry every inherited credential slot the sensor uses: SNMP, SSH, Windows, RADIUS, vSphere and
   the secret slot of the web API sensors (Prometheus, REST JSON, Redfish, Proxmox, HTTP content with a secret
   header). They are held in the probe's memory only, as described [below](#held-samples-and-the-buffer).
 - **Script and Nagios plugin sensors** run on the probe, from the probe host's own directory: set

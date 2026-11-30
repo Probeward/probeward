@@ -26,7 +26,10 @@ pub struct PollSpec {
     pub snmp_credential: Option<CredentialId>,
     pub ssh_credential: Option<CredentialId>,
     pub windows_credential: Option<CredentialId>,
+    pub radius_credential: Option<CredentialId>,
+    pub vsphere_credential: Option<CredentialId>,
     pub secret_credential: Option<CredentialId>,
+    pub login_credential: Option<CredentialId>,
     /// Inherited credentials left out above, slot by slot, because the device's address is
     /// outside their allowed ranges. A sensor that needs one of them fails instead of polling.
     pub refused: CredentialSlots,
@@ -111,7 +114,10 @@ impl Bundle {
                 let snmp = allowed(eff.snmp_credential.value, &mut refused.snmp);
                 let ssh = allowed(eff.ssh_credential.value, &mut refused.ssh);
                 let windows = allowed(eff.windows_credential.value, &mut refused.windows);
+                let radius = allowed(eff.radius_credential.value, &mut refused.radius);
+                let vsphere = allowed(eff.vsphere_credential.value, &mut refused.vsphere);
                 let secret = allowed(eff.secret_credential.value, &mut refused.secret);
+                let login = allowed(eff.login_credential.value, &mut refused.login);
                 Some((
                     s.id,
                     PollSpec {
@@ -124,7 +130,10 @@ impl Bundle {
                         snmp_credential: snmp,
                         ssh_credential: ssh,
                         windows_credential: windows,
+                        radius_credential: radius,
+                        vsphere_credential: vsphere,
                         secret_credential: secret,
+                        login_credential: login,
                         refused,
                     },
                 ))

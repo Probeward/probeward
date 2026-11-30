@@ -20,6 +20,110 @@ Milestones M2 (first public release) and M3 (broader site support). The version 
   the form for the sources and their channels. See [`docs/sensors/combined.md`](docs/sensors/combined.md),
   [`docs/sensors/business-process.md`](docs/sensors/business-process.md) and "Derived sensors" in
   [`docs/architecture.md`](docs/architecture.md).
+- Network quality sensors. `ping` gains a `jitter_ms` channel (the mean difference between consecutive round-trip
+  times, with a warning-only default limit of 30 ms, so existing ping sensors gain it without a new page).
+  `traceroute` finds the path with probes of growing time to live over unprivileged ICMP or UDP sockets on a Linux
+  probe, and reports the hop count, whether the target was reached, whether the path changed since the last poll and
+  optionally that a named router is on it. `tcp_port_range` tries a list or range of up to 1024 ports with bounded
+  concurrency and reports open, closed and filtered counts, checked against the ports that must be open or closed.
+  `qos` sends a stream of numbered UDP packets and reports round-trip time, jitter, loss and out-of-order packets,
+  and with the new `probeward reflector` command at the other end the delay, jitter and loss of each direction
+  (the absolute one-way delays need synchronised clocks, and the page says so). See
+  [`docs/sensors/ping.md`](docs/sensors/ping.md), [`traceroute.md`](docs/sensors/traceroute.md),
+  [`tcp-port-range.md`](docs/sensors/tcp-port-range.md) and [`qos.md`](docs/sensors/qos.md).
+- SNMP trap and syslog receivers, as two new sensor kinds. `snmp_trap` counts the traps and informs (v1, v2c and v3)
+  a device sent in a sliding window, with filters on the trap OID and on variable bindings; `syslog` counts syslog
+  messages (RFC 3164 and RFC 5424, over UDP and TCP) with filters on facility, severity, program and text. Each can
+  leave the state to the channel limits or set the sensor to Warning or Down while a match is in the window. The
+  probe (the core's local probe or a remote one) opens UDP 162 and UDP and TCP 514 when the first such sensor is
+  polled, matches each message to a device by its source address, keeps a bounded in-memory store with a rate limit
+  per source, a byte budget, a retention time and a limit on the devices watched (`PROBEWARD_RECEIVER_*`), and drops
+  what nobody watches before reading it. The matches are kept in a new table, `sensor_events` (migration 0011), listed
+  on the sensor's page and served at `GET /api/v1/sensors/{id}/events`, and pruned with the timeline. A poll can now
+  carry such messages in its result. The ports are `PROBEWARD_TRAP_LISTEN` and `PROBEWARD_SYSLOG_LISTEN`, and port
+  162 and 514 need `CAP_NET_BIND_SERVICE` or an unprivileged port. A new `OptionalSnmp` credential requirement lets
+  the trap sensor read v3 traps with the inherited SNMPv3 credential. Syslog over TLS is not implemented. See
+  [`docs/receivers.md`](docs/receivers.md), [`snmp-trap.md`](docs/sensors/snmp-trap.md) and
+  [`syslog.md`](docs/sensors/syslog.md).
+- Four industrial protocol sensors. `mqtt_broker` connects to an MQTT broker (plain or TLS, with the `login`
+  credential if told to) and reports the connect time and, optionally, the round trip of a message published to the
+  broker and received back. `mqtt_topic` subscribes to a topic and reports whether a message arrived, how long it
+  took, whether it was retained, the number in it (the payload, or a value at a JSON path, with a scale) and its age
+  when the payload carries a time. `modbus` reads holding or input registers, coils or discrete inputs of a Modbus TCP
+  device by unit id and address, decoded as 16-bit or 32-bit integers or floats in either word order with a scale and
+  an offset, and never writes. `opcua` reads the server state and the values of the nodes you name from an OPC UA
+  server with security None and an anonymous user; secured policies are not implemented, and the page says why. The
+  MQTT and OPC UA clients and the Modbus client are written in the sensors crate with no new dependency, and MQTT over
+  TLS follows the web sensors' pinning rules. See [`docs/sensors/mqtt-broker.md`](docs/sensors/mqtt-broker.md),
+  [`mqtt-topic.md`](docs/sensors/mqtt-topic.md), [`modbus.md`](docs/sensors/modbus.md) and
+  [`opcua.md`](docs/sensors/opcua.md).
+- Two web sensors. `http_transaction` runs a sequence of HTTP steps as one test: cookies are kept between them,
+  values taken from one answer (a header, a JSON value, a regular expression match, a form input or a parameter of
+  the `Location` header) are used in later steps, a form on the previous page can be submitted, and every step is
+  checked for its status and content. It reports the time of each step and in total and which step failed, and
+  can sign in with the inherited `login` credential, for example through an authorisation code flow, without the
+  password ever being a parameter. It sends only to the device it is on, and only administrators can attach it.
+  `http_page_load` fetches a page and the stylesheets, scripts, images and frames it references, with bounded
+  concurrency and limits on the number and total size of assets, and reports the total time, the slowest asset,
+  the asset count, the bytes and the failed assets. It does not run JavaScript. The web client gained a generic
+  request body and the `PUT` and `PATCH` methods. See [`docs/sensors/http-transaction.md`](docs/sensors/http-transaction.md)
+  and [`docs/sensors/http-page-load.md`](docs/sensors/http-page-load.md).
+- Six mail and file transfer sensors. `smtp`, `imap` and `pop3` connect (plain, STARTTLS or STLS, or TLS from the
+  first byte), check the greeting, optionally sign in, report the response time and the days the certificate
+  lasts, and for IMAP and POP3 count the messages. `mail_roundtrip` sends a tagged message over submission, finds
+  it over IMAP or POP3, reports the time it took and deletes it, along with the leftovers of earlier failed runs.
+  `ftp` (explicit or implicit FTPS, passive or active) and `sftp` (over the SSH session and credential of the other
+  SSH sensors) sign in and optionally check a file's existence, size and age, or count the files of a folder. A new
+  `login` credential kind (user name and password) and a `login_credential` setting, inherited like the others,
+  carry the login of the mail and FTP sensors. See [`docs/sensors/smtp.md`](docs/sensors/smtp.md),
+  [`imap.md`](docs/sensors/imap.md), [`pop3.md`](docs/sensors/pop3.md),
+  [`mail-roundtrip.md`](docs/sensors/mail-roundtrip.md), [`ftp.md`](docs/sensors/ftp.md) and
+  [`sftp.md`](docs/sensors/sftp.md).
+- Five network protocol sensors. `ldap` binds anonymously or with an account over plain LDAP, StartTLS or LDAPS,
+  runs a search with a base, filter and scope, and reports the response time, the number of entries, whether an
+  attribute has an expected value and, over TLS, the days until the certificate expires, with the same pinning and
+  `verify_tls` rules as the web sensors. `radius` logs in with PAP or CHAP and reports the answer, with the healthy
+  answer configurable so that a deliberately refused login can be the check. `ntp` reports a server's offset from the
+  probe's clock, its delay, stratum and leap state. `dhcp` broadcasts a DISCOVER, never a REQUEST, and reports the
+  offer, its server and its time; it needs UDP port 68, and the page says what the probe has to be allowed.
+  `sip` sends OPTIONS over UDP, TCP or TLS and reports the status code and time. A new credential kind, `radius`
+  (shared secret, user name and password), has its own inherited setting, `radius_credential`. The LDAP sensor
+  takes its bind login from the secret credential as `bind name:password`. See
+  [`docs/sensors/ldap.md`](docs/sensors/ldap.md), [`radius.md`](docs/sensors/radius.md),
+  [`ntp.md`](docs/sensors/ntp.md), [`dhcp.md`](docs/sensors/dhcp.md) and [`sip.md`](docs/sensors/sip.md).
+- Three Windows sensors over WinRM and native WMI for server roles. `win_iis` reports the state of the web
+  service and the process activation service, the connections and the requests, bytes and not-found errors per
+  second of one site or all of them, and how many application pools are not running. `win_sqlserver` reads
+  the default SQL Server instance from its own performance counters, with no database login: service state,
+  batch requests, user connections, buffer cache hit ratio, page life expectancy, deadlocks, blocked processes
+  and whether the databases you list are online. `win_ad_replication` reads the inbound replication links of
+  a domain controller (`MSAD_ReplNeighbor`): failing links, the count of failures in a row, the error code and
+  how long ago the oldest link last succeeded, for every partner or one. The Windows device template adds
+  the first two when the role's service is installed and one replication sensor for each partner, through a new
+  `windows_service` condition and a `windows_replication_partners` expansion. See
+  [`docs/sensors/win-iis.md`](docs/sensors/win-iis.md), [`docs/sensors/win-sqlserver.md`](docs/sensors/win-sqlserver.md)
+  and [`docs/sensors/win-ad-replication.md`](docs/sensors/win-ad-replication.md).
+- Kerberos is now tested against the key distribution centre and WinRM service of a Windows Server 2022
+  domain controller, not only against MIT Kerberos.
+- VMware vSphere sensors, over the vSphere Web Services API with a read-only account, from an ESXi host (the free
+  edition included) or from vCenter. `vmware_host` reports whether a host is connected, the health vSphere gives it,
+  CPU, memory, uptime and maintenance mode; `vmware_vm` reports a machine's power state, health, CPU, memory, disk
+  space and the disk and network rates; `vmware_datastore` reports whether a datastore is accessible, how full it is
+  and how much of it the thin disks could still claim. They need a new credential kind, `vsphere` (user name and
+  password), inherited through a new `vsphere_credential` setting. Discovery recognises the API on port 443 and,
+  given a `vsphere` credential, proposes a sensor for each connected host, each datastore and each powered-on
+  machine, pinned to the certificate it saw. The tests start the vSphere simulator `vcsim` in a container. See
+  [`docs/sensors/vmware.md`](docs/sensors/vmware.md).
+- Three database query sensors: `postgres_query`, `mysql_query` (MySQL and MariaDB) and `mssql_query` (SQL Server, with
+  a SQL login or a Windows account over NTLM). Each connects, runs one read-only query of your own and reports the
+  response time, the number of rows and one value from the first row, which can be held to limits or required to
+  equal an expected value. The query runs in a read-only transaction where the engine has one, is checked to be a
+  single read-only statement, and is bounded by the poll's timeout and a row limit. TLS follows the web sensors'
+  rules: the system trust store, `verify_tls`, or a pinned `tls_fingerprint`. The login is a `secret` credential
+  holding `user:password`, and only administrators can attach the sensors. See
+  [`docs/sensors/postgres-query.md`](docs/sensors/postgres-query.md),
+  [`docs/sensors/mysql-query.md`](docs/sensors/mysql-query.md) and
+  [`docs/sensors/mssql-query.md`](docs/sensors/mssql-query.md).
 - Two Windows sensors, over WinRM and native WMI. `win_perf` reads named properties of one performance counter
   instance from a `Win32_PerfFormattedData_*` or `Win32_PerfRawData_*` class, with the channel name and unit
   you choose, and turns cumulative raw counters into a rate per second or a percentage between two polls
@@ -153,6 +257,12 @@ Milestones M2 (first public release) and M3 (broader site support). The version 
 
 ### Fixed
 
+- `snmp_ups` and discovery, checked against recordings of real UPSes: APC management cards that serve only the
+  PowerNet MIB are read (they were refused, and discovery did not offer the sensor for them); the load of a
+  three-phase UPS whose agent does not count its output lines is the busiest phase's, not the first's; a battery
+  temperature of 0, which several agents answer for a missing probe, is unknown. The verification table is in
+  [`docs/sensors/snmp-ups.md`](docs/sensors/snmp-ups.md). A design note records why there is no Oracle query
+  sensor yet: [`docs/sensors/oracle-query.md`](docs/sensors/oracle-query.md).
 - The reference installation can be opened by IP address: the TLS handshake failed because clients send no
   server name for an address. On an existing installation, update the files and run
   `docker compose up -d --force-recreate caddy`.

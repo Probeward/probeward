@@ -124,9 +124,17 @@ pub enum Condition {
     ProxmoxWeb(bool),
     /// A `secret` credential offered to discovery is an API token that Proxmox VE accepted.
     ProxmoxApi(bool),
+    /// Port 443 answered as the vSphere API of an ESXi host or vCenter.
+    VmwareWeb(bool),
+    /// A `vsphere` credential offered to discovery logged in and could read the inventory.
+    VmwareApi(bool),
     /// The Windows caption and version read over WinRM (`Microsoft Windows Server 2022
     /// Standard 10.0.20348`) match the regular expression.
     WindowsRegex(String),
+    /// A server-role service (`W3SVC`, `MSSQLSERVER`, `NTDS`; the names in
+    /// `win_service::ROLE_SERVICES`) is installed and set to start automatically, as found
+    /// over WinRM. The name is compared without regard to case.
+    WindowsService(String),
     /// `sysObjectID`, written with a leading dot (`.1.3.6.1.4.1.9.1.5`), starts with this text.
     /// Unlike `sys_object_id_prefix` this compares characters, not arcs, so `.1.3.6.1.4.1.9.1`
     /// also matches `.1.3.6.1.4.1.9.10`; imported definitions rely on that.
@@ -335,6 +343,8 @@ pub enum Expansion {
     WindowsVolumes,
     /// One per physical network adapter that is connected, found over WinRM.
     WindowsAdapters,
+    /// One per replication partner of a domain controller, found over WinRM.
+    WindowsReplicationPartners,
     /// One per service set to start automatically that was running, found over WinRM.
     /// Per-user service instances (`Name_1a2b3c`) are left out: their names change at every
     /// logon.
@@ -349,6 +359,13 @@ pub enum Expansion {
     ProxmoxGuests,
     /// One per enabled storage (a shared one once).
     ProxmoxStorages,
+    /// One per connected host of the vSphere server (an ESXi host has only itself).
+    VmwareHosts,
+    /// One per datastore. Inaccessible ones are proposed but not selected.
+    VmwareDatastores,
+    /// One per virtual machine. Machines that are off and templates are proposed but not
+    /// selected.
+    VmwareVms,
     /// One per row of an SNMP table column the template names.
     SnmpTable(Box<SnmpTable>),
 }
@@ -887,6 +904,9 @@ fn validate_device(d: &DeviceTemplate, registry: &Registry) -> Result<(), String
             Some(Expansion::WindowsAdapters) => {
                 params.insert("adapter".into(), "Ethernet Adapter".into());
             }
+            Some(Expansion::WindowsReplicationPartners) => {
+                params.insert("partner".into(), "DC2".into());
+            }
             Some(Expansion::WindowsServices) => {
                 params.insert("name".into(), "WinRM".into());
             }
@@ -912,6 +932,13 @@ fn validate_device(d: &DeviceTemplate, registry: &Registry) -> Result<(), String
             Some(Expansion::ProxmoxStorages) => {
                 params.insert("node".into(), "pve".into());
                 params.insert("storage".into(), "local".into());
+            }
+            Some(Expansion::VmwareHosts) => {}
+            Some(Expansion::VmwareDatastores) => {
+                params.insert("datastore".into(), "datastore1".into());
+            }
+            Some(Expansion::VmwareVms) => {
+                params.insert("vm".into(), "vm1".into());
             }
             Some(Expansion::SnmpTable(t)) => {
                 check_snmp_table(t)?;
@@ -982,6 +1009,19 @@ fn check_condition_at(c: &Condition, depth: usize) -> Result<(), String> {
         | Condition::BannerRegex { pattern: p, .. } => compile_bounded(p)
             .map(|_| ())
             .map_err(|e| format!("bad regular expression {p:?}: {e}")),
+        Condition::WindowsService(n) => {
+            if crate::sensors::win_service::ROLE_SERVICES
+                .iter()
+                .any(|r| r.eq_ignore_ascii_case(n))
+            {
+                Ok(())
+            } else {
+                Err(format!(
+                    "windows_service {n:?} is not one of the role services discovery looks for: {}",
+                    crate::sensors::win_service::ROLE_SERVICES.join(", ")
+                ))
+            }
+        }
         Condition::SysObjectIdPrefix(p) => crate::proto::snmp::Oid::parse(p)
             .map(|_| ())
             .ok_or_else(|| format!("sys_object_id_prefix {p:?} is not a dotted OID")),

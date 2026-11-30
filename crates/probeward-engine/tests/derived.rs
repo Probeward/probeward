@@ -391,7 +391,8 @@ fn a_combined_sensor_takes_its_state_from_its_sources_unless_told_not_to() {
                 channels: vec![probeward_model::ChannelValue::new("bps", 5.0)],
                 verdict: Some(Health::Down),
                 message: None,
-                descriptors: Vec::new(),
+                descriptors: Box::default(),
+                events: Box::default(),
             },
         );
         sim.run_for(secs(130));

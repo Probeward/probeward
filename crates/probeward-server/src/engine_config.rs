@@ -560,7 +560,11 @@ mod tests {
             .insert(ChannelKey::new("custom"), over);
         let c = build_engine_config(&tree, &catalog(), t0());
         let ping = &c.sensors[0];
-        assert_eq!(ping.limits.len(), 3, "two defaults plus one extra channel");
+        assert_eq!(
+            ping.limits.len(),
+            4,
+            "three defaults plus one extra channel"
+        );
         assert_eq!(
             ping.limits[&ChannelKey::new("rtt_avg_ms")].error_max,
             Some(1000.0)

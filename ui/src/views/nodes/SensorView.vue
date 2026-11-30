@@ -11,6 +11,7 @@ import DependenciesCard from '@/components/forms/DependenciesCard.vue'
 import SettingsEditor from '@/components/forms/SettingsEditor.vue'
 import NodeIncidents from '@/components/alarms/NodeIncidents.vue'
 import SensorGraphs from '@/components/charts/SensorGraphs.vue'
+import SensorEvents from '@/components/nodes/SensorEvents.vue'
 import ChannelsTable from '@/components/nodes/ChannelsTable.vue'
 import NodeHeader from '@/components/nodes/NodeHeader.vue'
 import HandlingChips from '@/components/status/HandlingChips.vue'
@@ -406,6 +407,12 @@ async function forgetState() {
             :sensor-id="id"
             :can-edit="canEdit"
             :poll-stamp="status?.last_poll_at"
+          />
+          <SensorEvents
+            v-if="data.sensor.kind === 'snmp_trap' || data.sensor.kind === 'syslog'"
+            :sensor-id="id"
+            :poll-stamp="status?.last_poll_at"
+            :noun="data.sensor.kind === 'snmp_trap' ? 'trap' : 'message'"
           />
           <ChannelsTable
             ref="channelsTable"

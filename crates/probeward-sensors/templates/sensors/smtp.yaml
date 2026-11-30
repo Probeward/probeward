@@ -1,0 +1,35 @@
+id: sensor.smtp
+version: 1
+kind: smtp
+name: SMTP server
+description: >-
+  Connects to a mail server on its SMTP port, checks that it greets like one, and measures how long that takes. It can
+  protect the connection with STARTTLS or TLS and sign in with a login credential. The sign-in uses AUTH PLAIN or LOGIN, and the connection is closed without sending anything.
+  With TLS it also reports how long the server's certificate, and the earliest certificate in
+  the chain it sent, remain valid, read from the same connection, also when the certificate is
+  untrusted or pinned.
+failure: >-
+  The connection was refused or timed out, the greeting was not that of the protocol, STARTTLS
+  was asked for and not offered, the certificate was refused, or the login was rejected. A
+  greeting that lacks the text you expect, and an expired certificate that is trusted by pin or
+  with verification off, make the sensor Down.
+suggested_interval_secs: 60
+channels:
+  - key: connect_ms
+    name: Connect time
+    unit: ms
+    limits: { warn_max: 1000, error_max: 3000 }
+  - key: response_ms
+    name: Response time (connecting, TLS and signing in)
+    unit: ms
+    limits: { warn_max: 2000, error_max: 5000 }
+  - key: cert_days_remaining
+    name: Days until the certificate expires
+    unit: days
+    limits: { warn_min: 21, error_min: 7 }
+    optional: true
+  - key: chain_days_remaining
+    name: Days until the earliest expiry in the chain
+    unit: days
+    limits: { warn_min: 21, error_min: 7 }
+    optional: true

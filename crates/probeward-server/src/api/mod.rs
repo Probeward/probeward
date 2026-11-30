@@ -17,6 +17,7 @@ pub mod nodes;
 pub mod oidc;
 pub mod probes;
 pub mod push;
+pub mod sensor_events;
 pub mod settings;
 pub mod setup;
 pub mod system;

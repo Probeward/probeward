@@ -7,6 +7,7 @@ mod calendar;
 mod channel;
 mod credential;
 mod derived;
+mod event;
 mod hostname;
 mod ids;
 mod limits;
@@ -29,6 +30,10 @@ pub use derived::{
     Aggregate, BUSINESS_PROCESS_KIND, COMBINED_KIND, CombinedChannel, CombinedSpec, DerivedSpec,
     InputChannel, MAX_CHANNEL_INPUTS, MAX_COMBINED_CHANNELS, MAX_PROCESS_SOURCES, MissingInputs,
     ProcessSpec, Rule, RuleState, SpecError, UnknownAs,
+};
+pub use event::{
+    MAX_EVENT_KEY_CHARS, MAX_EVENT_SUMMARY_CHARS, MAX_EVENTS_PER_POLL, MAX_EVENTS_PER_SENSOR,
+    SensorEvent,
 };
 pub use hostname::{MAX_HOSTNAME_CHARS, check_hostname};
 pub use ids::{

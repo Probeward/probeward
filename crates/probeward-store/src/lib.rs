@@ -15,6 +15,7 @@ mod destinations;
 mod discovery;
 mod engine_state;
 mod error;
+mod events;
 mod incidents;
 pub mod metrics;
 pub mod migrate;
@@ -53,6 +54,7 @@ pub use engine_state::{
     StatusMaintenance, StatusOutsideSchedule,
 };
 pub use error::{Error, Result};
+pub use events::{SensorEvents, StoredEvent};
 pub use incidents::{Incident, IncidentCursor, IncidentSubject, Incidents, NewIncident};
 pub use ipnetwork;
 pub use notifications::{
@@ -194,6 +196,9 @@ impl Store {
     }
     pub fn sensor_channels(&self) -> SensorChannels<'_> {
         SensorChannels::new(&self.pool)
+    }
+    pub fn sensor_events(&self) -> SensorEvents<'_> {
+        SensorEvents::new(&self.pool)
     }
     pub fn api_tokens(&self) -> ApiTokens<'_> {
         ApiTokens::new(&self.pool)

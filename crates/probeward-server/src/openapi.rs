@@ -52,6 +52,7 @@ use utoipa::{Modify, OpenApi, ToSchema};
         api::controls::scan_now, api::controls::acknowledge_sensor, api::controls::simulate_error,
         api::controls::clear_simulation, api::controls::acknowledge_incident,
         api::metrics::series, api::metrics::scans, api::metrics::latest, api::metrics::availability,
+        api::sensor_events::list,
         api::tokens::list, api::tokens::create, api::tokens::revoke,
         api::push::ingest_post, api::push::ingest_get, api::push::token_status,
         api::push::issue_token,

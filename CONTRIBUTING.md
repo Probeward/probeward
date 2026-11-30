@@ -80,6 +80,7 @@ These come from [`CLAUDE.md`](CLAUDE.md), which states them for everyone working
 - **Live tests** against real machines read their target from environment variables and skip with a
   clear message when the variables are unset. Addresses, user names and passwords of test machines never
   enter the repository: not its fixtures, its documents or its commit messages.
+  The variables, by area, are listed in [docs/dev/live-tests.md](docs/dev/live-tests.md).
 - **A change to who may see or do what** comes with API tests for every affected route, covering both
   the allowed and the refused case.
 - **UI changes** also pass `pnpm build` in `ui/`, and the Playwright suite in `ui/e2e` for the pages

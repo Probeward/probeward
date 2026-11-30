@@ -117,7 +117,7 @@ fn folder_fakes() -> Fakes {
 #[tokio::test]
 async fn a_folder_of_recorded_files() {
     let f = folder_fakes();
-    let params = json!({"item": "folder", "path": r"C:\PWLab\files"});
+    let params = json!({"item": "folder", "path": r"C:\Data\files"});
     let out = run_at("win_file", params, &f, utc(NOW), None).await;
     assert_eq!(value(&out, "exists"), 1.0);
     assert_eq!(value(&out, "file_count"), 4.0);
@@ -138,18 +138,18 @@ async fn a_folder_of_recorded_files() {
     assert_eq!(q[2], "SELECT LocalDateTime FROM Win32_OperatingSystem");
     assert_eq!(
         q[0],
-        r"SELECT Name,FileSize,LastModified FROM CIM_DataFile WHERE Drive='C:' AND Path='\\PWLab\\files\\'"
+        r"SELECT Name,FileSize,LastModified FROM CIM_DataFile WHERE Drive='C:' AND Path='\\Data\\files\\'"
     );
     assert_eq!(
         q[1],
-        r"SELECT Name FROM Win32_Directory WHERE Drive='C:' AND Path='\\PWLab\\' AND Name='C:\\PWLab\\files'"
+        r"SELECT Name FROM Win32_Directory WHERE Drive='C:' AND Path='\\Data\\' AND Name='C:\\Data\\files'"
     );
 }
 
 #[tokio::test]
 async fn the_backup_check_a_filter_picks_the_newest_matching_file() {
     let f = folder_fakes();
-    let params = json!({"item": "folder", "path": r"c:/pwlab/FILES/", "filter": "*.BAK"});
+    let params = json!({"item": "folder", "path": r"c:/data/FILES/", "filter": "*.BAK"});
     let out = run_at("win_file", params, &f, utc(NOW), None).await;
     assert_eq!(value(&out, "file_count"), 2.0);
     assert_eq!(value(&out, "size_bytes"), 2000.0);
@@ -176,7 +176,7 @@ async fn filters_match_like_a_directory_listing() {
     let count = |filter: String| {
         let f = &f;
         async move {
-            let p = json!({"item": "folder", "path": r"C:\PWLab\files", "filter": filter});
+            let p = json!({"item": "folder", "path": r"C:\Data\files", "filter": filter});
             let out = run_at("win_file", p, f, utc(NOW), None).await;
             value(&out, "file_count")
         }
@@ -189,7 +189,7 @@ async fn filters_match_like_a_directory_listing() {
     assert_eq!(count("FRESH.TXT".to_owned()).await, 1.0);
     assert_eq!(count("*.zip".to_owned()).await, 0.0);
     // A filter is matched against the file's name, never its path.
-    assert_eq!(count("*pwlab*".to_owned()).await, 0.0);
+    assert_eq!(count("*data*".to_owned()).await, 0.0);
     // Wildcard abuse is just a pattern that matches nothing.
     assert_eq!(count("*a".repeat(60)).await, 0.0);
 }
@@ -197,7 +197,7 @@ async fn filters_match_like_a_directory_listing() {
 #[tokio::test]
 async fn no_file_matches_the_filter_in_a_folder_that_has_files() {
     let f = folder_fakes();
-    let params = json!({"item": "folder", "path": r"C:\PWLab\files", "filter": "*.zip"});
+    let params = json!({"item": "folder", "path": r"C:\Data\files", "filter": "*.zip"});
     let out = run_at("win_file", params, &f, utc(NOW), None).await;
     assert_eq!(value(&out, "exists"), 1.0);
     assert_eq!(value(&out, "file_count"), 0.0);
@@ -219,7 +219,7 @@ async fn an_empty_folder_exists_but_is_down_by_default() {
             .on_fixture(DATA_FILE, &rec("file-none.xml"))
             .on_fixture(DIRECTORY, &rec("directory-one.xml")),
     );
-    let params = json!({"item": "folder", "path": r"C:\PWLab\empty"});
+    let params = json!({"item": "folder", "path": r"C:\Data\empty"});
     let out = run_at("win_file", params, &f, utc(NOW), None).await;
     assert_eq!(value(&out, "exists"), 1.0);
     assert_eq!(value(&out, "file_count"), 0.0);
@@ -240,13 +240,13 @@ async fn a_folder_that_is_not_there() {
             .on_fixture(DATA_FILE, &rec("file-none.xml"))
             .on(DIRECTORY, vec![]),
     );
-    let params = json!({"item": "folder", "path": r"C:\PWLab\gone"});
+    let params = json!({"item": "folder", "path": r"C:\Data\gone"});
     let out = run_at("win_file", params, &f, utc(NOW), None).await;
     assert_eq!(value(&out, "exists"), 0.0);
     assert_eq!(value(&out, "file_count"), 0.0);
     assert!(is_unknown(&out, "age_s") && is_unknown(&out, "size_bytes"));
     assert!(
-        message(&out).contains("folder C:\\PWLab\\gone does not exist"),
+        message(&out).contains("folder C:\\Data\\gone does not exist"),
         "{}",
         message(&out)
     );
@@ -256,7 +256,7 @@ async fn a_folder_that_is_not_there() {
 #[tokio::test]
 async fn a_recorded_file_and_its_age_around_the_limits() {
     let f = fakes(FakeWinrm::default().on_fixture(DATA_FILE, &rec("file-one.xml")));
-    let params = json!({"item": "file", "path": r"C:\PWLab\files\one-week.bak"});
+    let params = json!({"item": "file", "path": r"C:\Data\files\one-week.bak"});
     // Written 2026-11-23 16:11:01.545373 UTC.
     let out = run_at(
         "win_file",
@@ -273,7 +273,7 @@ async fn a_recorded_file_and_its_age_around_the_limits() {
     assert_channels_declared("win_file", &out);
     assert_eq!(
         f.winrm.queries()[0],
-        r"SELECT Name,FileSize,LastModified FROM CIM_DataFile WHERE Drive='C:' AND Path='\\PWLab\\files\\' AND Name='C:\\PWLab\\files\\one-week.bak'"
+        r"SELECT Name,FileSize,LastModified FROM CIM_DataFile WHERE Drive='C:' AND Path='\\Data\\files\\' AND Name='C:\\Data\\files\\one-week.bak'"
     );
     assert!(
         message(&out).contains("last written 3 h 0 min ago"),
@@ -305,7 +305,7 @@ fn is_unknown_or_absent(out: &PollOutput, key: &str) -> bool {
 #[tokio::test]
 async fn a_missing_file_is_a_reading_and_down_by_default() {
     let f = fakes(FakeWinrm::default().on_fixture(DATA_FILE, &rec("file-none.xml")));
-    let params = json!({"item": "file", "path": r"C:\PWLab\files\nightly.bak"});
+    let params = json!({"item": "file", "path": r"C:\Data\files\nightly.bak"});
     let prev = Some(json!({"keep": 1}));
     let out = run_at("win_file", params, &f, utc(NOW), prev.clone()).await;
     assert_eq!(value(&out, "exists"), 0.0);
@@ -374,7 +374,7 @@ async fn write_times_ahead_of_the_poll_clock_and_unreadable_ones() {
 #[tokio::test]
 async fn ages_follow_the_clock_of_the_machine_not_ours() {
     let f = fakes(FakeWinrm::default().on_fixture(DATA_FILE, &rec("file-one.xml")));
-    let params = json!({"item": "file", "path": r"C:\PWLab\files\one-week.bak"});
+    let params = json!({"item": "file", "path": r"C:\Data\files\one-week.bak"});
     // Written 2026-11-23 16:11:01.5 UTC by the target's clock. Ours is nine hours behind it,
     // as a lab machine's can be: the age is still what the target says.
     let target_now = utc("2026-11-23T19:11:01.545373Z");

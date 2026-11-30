@@ -75,7 +75,9 @@ async function fillParams(page: Page, params: Record<string, unknown>) {
     // The sensor's own Name comes first, so a parameter called `name` is the last match.
     const field = dialog.getByLabel(new RegExp(`^${humanise(key)}(?: \\*)?$`)).last()
     if (typeof value === 'boolean') {
+      // A switch that starts on and is meant to be off has to be turned off.
       if (value) await field.check()
+      else await field.uncheck()
     } else if (Array.isArray(value) && value.some((v) => typeof v === 'object' && v !== null))
       // A list of objects is edited as JSON text.
       await field.fill(JSON.stringify(value, null, 2))
@@ -135,6 +137,8 @@ for (const shot of SENSOR_SHOTS) {
     test.setTimeout(240_000)
     const target = TARGETS[shot.target]
     test.skip(target.unavailable() !== null, target.unavailable() ?? '')
+    const lacking = (shot.needs ?? []).filter((v) => !process.env[v])
+    test.skip(lacking.length > 0, `${lacking.join(', ')} not set`)
     const info = kinds.find((k) => k.kind === shot.kind)
     expect(info, `${shot.kind} is not a sensor kind this build has`).toBeDefined()
     await run(page, shot, info!)
@@ -196,6 +200,17 @@ async function run(page: Page, shot: SensorShot, info: KindInfo) {
   })
   expect(created.ok(), await created.text()).toBe(true)
   const sensor = (await created.json()) as { id: string }
+  if (shot.feed) {
+    // A receiver sensor watches its device from its first poll; what is sent before that is
+    // dropped. So wait for one poll, send, and let the following polls count it.
+    await expect
+      .poll(async () => (await statusOf(page, sensor.id))?.last_good_at ?? null, {
+        timeout: 60_000,
+        intervals: [500],
+      })
+      .not.toBeNull()
+    await shot.feed(localTargets())
+  }
   await waitForPolls(page, sensor.id)
 
   // Taller than the other pictures, so the channels and the charts below them fit.
@@ -205,6 +220,8 @@ async function run(page: Page, shot: SensorShot, info: KindInfo) {
     await setTheme(page, theme)
     await expect(page.getByTestId('node-title')).toHaveText(name)
     await expect(page.getByTestId('channels')).toBeVisible()
+    // A receiver sensor keeps what it matched, and the page lists it.
+    if (shot.feed) await expect(page.getByTestId('sensor-event').first()).toBeVisible()
     // The default range reads hourly rollups, which a sensor made a minute ago does not have yet;
     // the last hour is drawn from the polls themselves.
     await page.getByRole('button', { name: '1 h', exact: true }).click()

@@ -3,7 +3,7 @@ use async_trait::async_trait;
 use probeward_model::Credential;
 use std::net::SocketAddr;
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 #[derive(Clone, Debug)]
 pub struct SshExecRequest {
@@ -46,7 +46,7 @@ struct HostKeyState {
     mismatch: bool,
 }
 
-struct Handler {
+pub(crate) struct Handler {
     expected: Option<String>,
     state: Arc<Mutex<HostKeyState>>,
 }
@@ -76,7 +76,7 @@ impl russh::client::Handler for Handler {
     }
 }
 
-fn ssh_error(e: &russh::Error, addr: SocketAddr) -> ProtoError {
+pub(crate) fn ssh_error(e: &russh::Error, addr: SocketAddr) -> ProtoError {
     match e {
         russh::Error::IO(io) => io_error(&format!("SSH connection to {addr}"), io),
         russh::Error::ConnectionTimeout | russh::Error::InactivityTimeout => {
@@ -103,11 +103,27 @@ impl SshClient for SystemSsh {
     }
 }
 
-async fn run(req: &SshExecRequest) -> Result<SshExecResult, ProtoError> {
-    use russh::keys::PrivateKeyWithHashAlg;
-    use russh::{ChannelMsg, client};
+/// An SSH session that has passed the host key check and signed in.
+pub(crate) struct OpenSession {
+    pub session: russh::client::Handle<Handler>,
+    /// Fingerprint of the host key the server presented, `SHA256:...`.
+    pub host_key: String,
+    /// Opening the connection and exchanging keys, before any credential was sent.
+    pub connect: Duration,
+}
 
-    let (username, password, key) = match &req.credential {
+/// Connect, check the host key against the recorded one before any credential is sent, and sign
+/// in. Shared by running a command and by the SFTP client.
+pub(crate) async fn open_session(
+    addr: SocketAddr,
+    credential: &Credential,
+    expected_host_key: Option<&str>,
+    timeout: Duration,
+) -> Result<OpenSession, ProtoError> {
+    use russh::client;
+    use russh::keys::PrivateKeyWithHashAlg;
+
+    let (username, password, key) = match credential {
         Credential::SshPassword { username, password } => {
             (username.as_str(), Some(password.as_str()), None)
         }
@@ -130,11 +146,11 @@ async fn run(req: &SshExecRequest) -> Result<SshExecResult, ProtoError> {
 
     let state = Arc::new(Mutex::new(HostKeyState::default()));
     let handler = Handler {
-        expected: req.expected_host_key.clone(),
+        expected: expected_host_key.map(str::to_owned),
         state: state.clone(),
     };
     let config = Arc::new(client::Config {
-        inactivity_timeout: Some(req.timeout),
+        inactivity_timeout: Some(timeout),
         ..client::Config::default()
     });
 
@@ -144,21 +160,22 @@ async fn run(req: &SshExecRequest) -> Result<SshExecResult, ProtoError> {
             return None;
         }
         Some(ProtoError::protocol(format!(
-            "{HOST_KEY_CHANGED}: {} now presents {} but {} was recorded. Nothing was sent. \
+            "{HOST_KEY_CHANGED}: {addr} now presents {} but {} was recorded. Nothing was sent. \
              If the change is expected, choose \"Forget stored state\" in the sensor's settings \
              (DELETE /api/v1/sensors/{{id}}/state) and the next poll records the new key.",
-            req.addr,
             s.seen.as_deref().unwrap_or("an unknown key"),
-            req.expected_host_key.as_deref().unwrap_or("?"),
+            expected_host_key.unwrap_or("?"),
         )))
     };
 
-    let mut session = match client::connect(config, req.addr, handler).await {
+    let started = Instant::now();
+    let mut session = match client::connect(config, addr, handler).await {
         Ok(s) => s,
         Err(e) => {
-            return Err(mismatch_error(&state).unwrap_or_else(|| ssh_error(&e, req.addr)));
+            return Err(mismatch_error(&state).unwrap_or_else(|| ssh_error(&e, addr)));
         }
     };
+    let connect = started.elapsed();
     let host_key = state
         .lock()
         .ok()
@@ -169,26 +186,43 @@ async fn run(req: &SshExecRequest) -> Result<SshExecResult, ProtoError> {
         (Some(pw), _) => session
             .authenticate_password(username, pw)
             .await
-            .map_err(|e| ssh_error(&e, req.addr))?,
+            .map_err(|e| ssh_error(&e, addr))?,
         (None, Some(key)) => {
             let hash = session
                 .best_supported_rsa_hash()
                 .await
-                .map_err(|e| ssh_error(&e, req.addr))?
+                .map_err(|e| ssh_error(&e, addr))?
                 .flatten();
             session
                 .authenticate_publickey(username, PrivateKeyWithHashAlg::new(key, hash))
                 .await
-                .map_err(|e| ssh_error(&e, req.addr))?
+                .map_err(|e| ssh_error(&e, addr))?
         }
         (None, None) => return Err(ProtoError::config("no SSH secret in the credential")),
     };
     if !auth.success() {
         return Err(ProtoError::auth(format!(
-            "{} rejected the SSH credential for user {username}",
-            req.addr
+            "{addr} rejected the SSH credential for user {username}"
         )));
     }
+    Ok(OpenSession {
+        session,
+        host_key,
+        connect,
+    })
+}
+
+async fn run(req: &SshExecRequest) -> Result<SshExecResult, ProtoError> {
+    use russh::ChannelMsg;
+
+    let open = open_session(
+        req.addr,
+        &req.credential,
+        req.expected_host_key.as_deref(),
+        req.timeout,
+    )
+    .await?;
+    let (session, host_key) = (open.session, open.host_key);
 
     let mut channel = session
         .channel_open_session()

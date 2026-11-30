@@ -13,12 +13,24 @@ use std::fmt;
 pub enum CredentialRequirement {
     None,
     Snmp,
+    /// The SNMP credential the sensor uses when one is assigned or inherited (SNMPv3 traps
+    /// are read with it); without one it still works for v1 and v2c.
+    OptionalSnmp,
     Ssh,
     Windows,
+    /// A `radius` credential: the shared secret, and the account and password to try.
+    Radius,
+    /// A `vsphere` credential: the account that reads an ESXi host or vCenter.
+    Vsphere,
     /// A generic `secret` credential (token, `user:password`) that the sensor needs.
     Secret,
     /// A `secret` credential the sensor uses when one is assigned or inherited.
     OptionalSecret,
+    /// A `login` credential (user name and password) that the sensor needs.
+    Login,
+    /// A `login` credential the sensor uses when one is assigned or inherited: it then signs
+    /// in, and without one it only looks at the service.
+    OptionalLogin,
 }
 
 /// A rejected parameter object. `field` names the offending parameter when it is known, so
@@ -206,6 +218,8 @@ impl Registry {
                 e::<sensors::rest_json::RestJson>(),
                 e::<sensors::dns::Dns>(),
                 e::<sensors::http_content::HttpContent>(),
+                e::<sensors::http_transaction::HttpTransaction>(),
+                e::<sensors::http_page::HttpPageLoad>(),
                 e::<sensors::snmp_disk::SnmpDisk>(),
                 e::<sensors::snmp_custom::SnmpCustomOid>(),
                 e::<sensors::snmp_custom::SnmpCustomTable>(),
@@ -226,6 +240,35 @@ impl Registry {
                 e::<sensors::win_wql::WinWql>(),
                 e::<sensors::derived::Combined>(),
                 e::<sensors::derived::BusinessProcess>(),
+                e::<sensors::mail::Smtp>(),
+                e::<sensors::mail::Imap>(),
+                e::<sensors::mail::Pop3>(),
+                e::<sensors::mail_roundtrip::MailRoundTrip>(),
+                e::<sensors::ftp::Ftp>(),
+                e::<sensors::sftp::Sftp>(),
+                e::<sensors::ldap::Ldap>(),
+                e::<sensors::radius::Radius>(),
+                e::<sensors::ntp::Ntp>(),
+                e::<sensors::dhcp::Dhcp>(),
+                e::<sensors::sip::Sip>(),
+                e::<sensors::win_iis::WinIis>(),
+                e::<sensors::win_sqlserver::WinSqlServer>(),
+                e::<sensors::win_ad_replication::WinAdReplication>(),
+                e::<sensors::vmware::VmwareHost>(),
+                e::<sensors::vmware::VmwareVm>(),
+                e::<sensors::vmware::VmwareDatastore>(),
+                e::<sensors::db_query::PostgresQuery>(),
+                e::<sensors::db_query::MySqlQuery>(),
+                e::<sensors::db_query::MsSqlQuery>(),
+                e::<sensors::tcp_port_range::TcpPortRange>(),
+                e::<sensors::traceroute::Traceroute>(),
+                e::<sensors::qos::Qos>(),
+                e::<sensors::snmp_trap::SnmpTrap>(),
+                e::<sensors::syslog::Syslog>(),
+                e::<sensors::modbus::Modbus>(),
+                e::<sensors::mqtt::MqttBroker>(),
+                e::<sensors::mqtt::MqttTopic>(),
+                e::<sensors::opcua::OpcUa>(),
             ],
         }
     }

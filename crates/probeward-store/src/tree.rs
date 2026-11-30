@@ -1497,6 +1497,10 @@ impl<'a> TreeRepo<'a> {
             settings.windows_credential = d.windows_credential;
             credentials_set = true;
         }
+        if settings.vsphere_credential.is_none() && d.vsphere_credential.is_some() {
+            settings.vsphere_credential = d.vsphere_credential;
+            credentials_set = true;
+        }
         if settings.secret_credential.is_none() && d.secret_credential.is_some() {
             settings.secret_credential = d.secret_credential;
             credentials_set = true;
@@ -1586,6 +1590,7 @@ pub struct DiscoveredDevice {
     pub snmp_credential: Option<probeward_model::CredentialId>,
     pub ssh_credential: Option<probeward_model::CredentialId>,
     pub windows_credential: Option<probeward_model::CredentialId>,
+    pub vsphere_credential: Option<probeward_model::CredentialId>,
     /// The API token that Proxmox accepted, stored as the device's secret credential.
     pub secret_credential: Option<probeward_model::CredentialId>,
     /// Becomes the notification rule of the target group (or of the probe, without one) if it has none.

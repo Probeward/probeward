@@ -580,3 +580,156 @@ async fn ups_with_missing_objects_and_not_a_ups() {
     assert_eq!(k, FailureKind::Protocol);
     assert!(m.contains("UPS-MIB"), "{m}");
 }
+
+// ------------------------------------------------------------ UPS, APC PowerNet MIB
+
+/// Objects of the APC PowerNet MIB (1.3.6.1.4.1.318.1.1.1), one fact each, written by hand from the
+/// object definitions and the shape of what an APC management card answers: the output status
+/// and the "high precision" objects in tenths, and no UPS-MIB and no battery status object.
+fn powernet(rows: &[(&str, SnmpValue)]) -> Fakes {
+    let snmp = Arc::new(FakeSnmp::new(rows.iter().filter_map(|(o, v)| {
+        Some((
+            Oid::parse(&format!("1.3.6.1.4.1.318.1.1.1.{o}"))?,
+            v.clone(),
+        ))
+    })));
+    let mut f = Fakes::new();
+    f.snmp = snmp;
+    f
+}
+
+fn healthy_apc() -> Vec<(&'static str, SnmpValue)> {
+    vec![
+        ("2.2.3.0", SnmpValue::TimeTicks(456_000)), // 76 minutes
+        ("2.2.4.0", SnmpValue::Integer(1)),
+        ("2.3.1.0", SnmpValue::Gauge32(1000)),
+        ("2.3.2.0", SnmpValue::Gauge32(234)),
+        ("2.3.4.0", SnmpValue::Integer(547)),
+        ("3.3.1.0", SnmpValue::Gauge32(1191)),
+        ("3.3.4.0", SnmpValue::Gauge32(600)),
+        ("4.1.1.0", SnmpValue::Integer(2)),
+        ("4.3.1.0", SnmpValue::Gauge32(1191)),
+        ("4.3.2.0", SnmpValue::Gauge32(600)),
+        ("4.3.3.0", SnmpValue::Gauge32(176)),
+    ]
+}
+
+#[tokio::test]
+async fn an_apc_card_without_the_ups_mib_is_read_through_powernet() {
+    let f = powernet(&healthy_apc());
+    let out = run("snmp_ups", json!({}), &f).await;
+    assert_eq!(verdict(&out), None, "{}", message(&out));
+    for (key, want) in [
+        ("battery_status", 2.0),
+        ("on_battery", 0.0),
+        ("charge_pct", 100.0),
+        ("runtime_min", 76.0),
+        ("battery_voltage", 54.7),
+        ("battery_temp_c", 23.4),
+        ("input_voltage", 119.1),
+        ("input_hz", 60.0),
+        ("output_voltage", 119.1),
+        ("output_hz", 60.0),
+        ("load_pct", 17.6),
+    ] {
+        assert!((value(&out, key) - want).abs() < 1e-9, "{key}");
+    }
+    assert_channels_declared("snmp_ups", &out);
+    assert_eq!(
+        message(&out),
+        "battery normal, charge 100%, 76 min left, load 18%"
+    );
+}
+
+#[tokio::test]
+async fn powernet_on_battery_and_bypass_and_replacement_are_warnings() {
+    let with = |status: i64, replace: i64| {
+        let mut rows = healthy_apc();
+        rows.retain(|(o, _)| *o != "4.1.1.0" && *o != "2.2.4.0");
+        rows.push(("4.1.1.0", SnmpValue::Integer(status)));
+        rows.push(("2.2.4.0", SnmpValue::Integer(replace)));
+        powernet(&rows)
+    };
+    let out = run("snmp_ups", json!({}), &with(3, 1)).await;
+    assert_eq!(verdict(&out), Some(Health::Warning));
+    assert_eq!(value(&out, "on_battery"), 1.0);
+    assert!(message(&out).starts_with("running on battery"));
+    // Smart boost and trim run from the mains.
+    for s in [4, 12] {
+        let out = run("snmp_ups", json!({}), &with(s, 1)).await;
+        assert_eq!((verdict(&out), value(&out, "on_battery")), (None, 0.0));
+    }
+    let out = run("snmp_ups", json!({}), &with(6, 1)).await;
+    assert_eq!(verdict(&out), Some(Health::Warning));
+    assert!(
+        message(&out).starts_with("output in bypass"),
+        "{}",
+        message(&out)
+    );
+    let out = run("snmp_ups", json!({}), &with(7, 1)).await;
+    assert_eq!(verdict(&out), Some(Health::Down));
+    let out = run("snmp_ups", json!({}), &with(2, 2)).await;
+    assert_eq!(verdict(&out), Some(Health::Warning));
+    assert!(message(&out).starts_with("battery needs replacing"));
+}
+
+#[tokio::test]
+async fn powernet_falls_back_to_the_whole_unit_objects() {
+    // An older card: percent, degrees, volts and hertz in whole units, no high precision group.
+    let f = powernet(&[
+        ("2.2.1.0", SnmpValue::Gauge32(100)),
+        ("2.2.2.0", SnmpValue::Gauge32(21)),
+        ("2.2.3.0", SnmpValue::TimeTicks(756_000)),
+        ("2.2.8.0", SnmpValue::Integer(27)),
+        ("3.2.1.0", SnmpValue::Gauge32(244)),
+        ("3.2.4.0", SnmpValue::Gauge32(50)),
+        ("4.1.1.0", SnmpValue::Integer(2)),
+        ("4.2.1.0", SnmpValue::Gauge32(244)),
+        ("4.2.2.0", SnmpValue::Gauge32(50)),
+        ("4.2.3.0", SnmpValue::Gauge32(31)),
+    ]);
+    let out = run("snmp_ups", json!({}), &f).await;
+    for (key, want) in [
+        ("charge_pct", 100.0),
+        ("battery_temp_c", 21.0),
+        ("runtime_min", 126.0),
+        ("battery_voltage", 27.0),
+        ("input_voltage", 244.0),
+        ("input_hz", 50.0),
+        ("output_hz", 50.0),
+        ("load_pct", 31.0),
+    ] {
+        assert!((value(&out, key) - want).abs() < 1e-9, "{key}");
+    }
+}
+
+#[tokio::test]
+async fn a_zero_battery_temperature_is_not_a_reading() {
+    // Several UPS agents answer 0 for a battery without a probe (seen on recordings of Eaton and
+    // Dell units, see docs/sensors/snmp-ups.md).
+    let (f, snmp) = ups(false, 2);
+    snmp.set("1.3.6.1.2.1.33.1.2.7.0", SnmpValue::Integer(0));
+    let out = run("snmp_ups", json!({}), &f).await;
+    assert!(is_unknown(&out, "battery_temp_c"));
+}
+
+#[tokio::test]
+async fn an_agent_with_neither_mib_is_not_a_ups() {
+    let (f, _) = agent();
+    let (k, m) = failure(&run("snmp_ups", json!({}), &f).await);
+    assert_eq!(k, FailureKind::Protocol);
+    assert!(m.contains("PowerNet"), "{m}");
+}
+
+#[tokio::test]
+async fn load_is_the_busiest_phase_even_when_the_agent_omits_the_line_count() {
+    // A three-phase UPS whose agent has no upsOutputNumLines, as one recorded Eaton unit has
+    // none: percent load 7, 19 and 29 on lines 1 to 3.
+    let (f, snmp) = ups(false, 2);
+    snmp.remove("1.3.6.1.2.1.33.1.4.3.0");
+    snmp.set("1.3.6.1.2.1.33.1.4.4.1.5.1", SnmpValue::Integer(7));
+    snmp.set("1.3.6.1.2.1.33.1.4.4.1.5.2", SnmpValue::Integer(19));
+    snmp.set("1.3.6.1.2.1.33.1.4.4.1.5.3", SnmpValue::Integer(29));
+    let out = run("snmp_ups", json!({}), &f).await;
+    assert_eq!(value(&out, "load_pct"), 29.0);
+}

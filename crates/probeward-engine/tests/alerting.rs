@@ -256,6 +256,85 @@ fn warning_does_not_page_by_default() {
     );
 }
 
+/// A ping sensor with the default limit of the jitter channel: a warning at 30 ms and no
+/// error limit, so that sensors which gain the channel on upgrade can never page because of it.
+fn ping_with_jitter_limit(rules: Vec<NotifyRule>) -> (TreeBuilder, SensorId) {
+    let mut t = TreeBuilder::new();
+    let probe = t.probe("local");
+    let dev = t.device(NodeRef::Probe(probe), "router1");
+    let ping = t.sensor(dev, "ping");
+    t.limits(
+        ping,
+        "jitter_ms",
+        Limits {
+            warn_max: Some(30.0),
+            ..Default::default()
+        },
+    );
+    t.timing(NodeRef::Probe(probe), 60, 2, 0);
+    t.settings(NodeRef::Device(dev)).notify = Some(rules);
+    (t, ping)
+}
+
+fn ping_poll(rtt: f64, jitter: Option<f64>) -> probeward_model::PollOutcome {
+    let mut channels = vec![probeward_model::ChannelValue::new("rtt_avg_ms", rtt)];
+    channels.extend(jitter.map(|j| probeward_model::ChannelValue::new("jitter_ms", j)));
+    probeward_model::PollOutcome::Ok {
+        channels,
+        verdict: None,
+        message: None,
+        descriptors: Box::default(),
+        events: Box::default(),
+    }
+}
+
+#[test]
+fn high_ping_jitter_is_a_warning_that_pages_nobody_by_default() {
+    let (t, ping) = ping_with_jitter_limit(vec![NotifyRule {
+        destination: PAGER,
+        on_warning: false,
+        schedule: None,
+    }]);
+    let mut sim = Sim::new(t.build(start()), start());
+    // Steady, then jittery for a long time, with the round-trip time fine throughout.
+    let mut polls = vec![ping_poll(12.0, Some(2.0)), ping_poll(12.0, Some(3.0))];
+    polls.extend((0..20).map(|_| ping_poll(14.0, Some(45.0))));
+    sim.script(ping, Script::sequence(polls, ping_poll(12.0, Some(2.0))));
+    sim.run_for(secs(10 * 60));
+    let v = sim.engine.sensor(ping).unwrap();
+    assert_eq!(v.status.health, Some(Health::Warning), "visible");
+    assert!(!v.status.failing, "a warning is not a failure");
+    assert!(v.open_incident.is_none());
+    assert_eq!(sim.notifications().len(), 0, "nobody is paged");
+    assert!(
+        matches!(v.trigger, Some(Trigger::Limit { bound: probeward_engine::LimitBound::WarnMax, limit, value, .. })
+        if limit == 30.0 && value == 45.0)
+    );
+    check_invariants(&sim);
+}
+
+#[test]
+fn a_poll_without_the_jitter_channel_is_not_held_against_the_sensor() {
+    let (t, ping) = ping_with_jitter_limit(vec![NotifyRule {
+        destination: WARN_DEST,
+        on_warning: true,
+        schedule: None,
+    }]);
+    let mut sim = Sim::new(t.build(start()), start());
+    // One reply of four: the sensor has a round-trip time and no jitter. After a warning the
+    // sensor is healthy again on such a poll, and the warning page closes.
+    let mut polls = vec![ping_poll(12.0, Some(45.0)); 4];
+    polls.extend((0..20).map(|_| ping_poll(12.0, None)));
+    sim.script(ping, Script::sequence(polls, ping_poll(12.0, None)));
+    sim.run_for(secs(15 * 60));
+    assert_eq!(sim.pages(EventKind::Opened, ping), 1, "only for opted in");
+    assert_eq!(sim.pages(EventKind::Recovered, ping), 1);
+    let v = sim.engine.sensor(ping).unwrap();
+    assert_eq!(v.status.health, Some(Health::Up));
+    assert!(v.open_incident.is_none());
+    check_invariants(&sim);
+}
+
 #[test]
 fn warning_pages_only_opted_in_destinations() {
     let (t, cpu) = cpu_device(vec![

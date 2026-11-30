@@ -1,0 +1,35 @@
+id: sensor.syslog
+version: 1
+kind: syslog
+name: Syslog messages
+description: >-
+  Counts the syslog messages (RFC 3164 and RFC 5424, over UDP and TCP) that the device sent to
+  the probe in a sliding window, optionally only those of certain facilities, at least a
+  severity, from one program or matching a pattern, and keeps the matching ones for the sensor's
+  page. A match turns the sensor to Warning by default; it can be set to Down, or only to
+  count. The probe listens on port 514 once such a sensor exists; see the sensor's page for the
+  privilege that needs.
+failure: >-
+  The probe could not open its syslog port. Messages that did not arrive are not seen: no
+  messages is a reading, not a failure.
+suggested_interval_secs: 60
+channels:
+  - key: matched
+    name: Matching messages in the window
+    unit: ""
+    limits: { warn_max: 0 }
+  - key: received
+    name: Messages received in the window
+    unit: ""
+  - key: dropped
+    name: Dropped by the rate limit
+    unit: ""
+    limits: { warn_max: 0 }
+  - key: unreadable
+    name: Empty or unreadable
+    unit: ""
+    limits: { warn_max: 0 }
+  - key: since_last_match_s
+    name: Time since the last match
+    unit: s
+    optional: true

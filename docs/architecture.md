@@ -217,6 +217,13 @@ operator cannot make a sensor in their branch report the state or the values of 
 - Push sensors take their results from an inbound HTTP request (`POST /api/v1/push/{token}`). The engine treats
   the report as the poll result of a sensor that is never polled (`Input::Pushed`), and silence as staleness.
   See [HTTP push](sensors/http-push.md).
+- Receiver sensors (`snmp_trap`, `syslog`) are polled like any sensor, but what they count is what a device sent to the
+  probe. One receiver per probe process (`probeward-sensors/src/proto/receiver/`) opens UDP 162 and UDP and TCP 514 when the
+  first such sensor is polled and keeps a bounded in-memory store of the messages of the devices the sensors watch, with a
+  token bucket per source. A poll counts the matches in a sliding window and hands the newest matches to the core as
+  `SensorEvent`s in its result; the journal writes them to `sensor_events`, which the sensor's page reads. The engine is
+  unchanged and never sees a message. The design, the limits and what a probe needs are in
+  [receivers](receivers.md).
 - The tree can be exported as files and imported from files (`configfiles/`). The pieces are separate on
   purpose: `yaml` (a strict reader and a deterministic writer), `doc` and `layout` (the document model and its
   two file layouts), `export` (tree to document, reading settings generically so a new setting is exported

@@ -419,6 +419,28 @@ fn template_checks_refuse_what_discovery_could_not_run() {
         .contains("reserved")
     );
 
+    // Discovery only looks for the role services it knows, so a template cannot ask about
+    // another one and silently never match.
+    let unknown = TEMPLATE.replacen(
+        "    - all_of:",
+        "    - windows_service: NoSuchService\n    - all_of:",
+        1,
+    );
+    let e = base
+        .clone()
+        .with_device_template_yaml(&unknown)
+        .expect_err("refused");
+    assert!(e.message.contains("role services"), "{}", e.message);
+    assert!(
+        base.clone()
+            .with_device_template_yaml(&TEMPLATE.replacen(
+                "    - all_of:",
+                "    - windows_service: w3svc\n    - all_of:",
+                1,
+            ))
+            .is_ok()
+    );
+
     let mut nested = String::from("{sys_descr_contains: x}");
     for _ in 0..20 {
         nested = format!("{{not: {nested}}}");

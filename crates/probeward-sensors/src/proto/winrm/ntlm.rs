@@ -85,7 +85,7 @@ fn from_utf16le(b: &[u8]) -> String {
 
 /// HMAC-MD5 (RFC 2104), written out because the construction cannot fail and the generic
 /// one returns a `Result` for key lengths it would never reject.
-fn hmac_md5(key: &[u8], parts: &[&[u8]]) -> [u8; 16] {
+pub(crate) fn hmac_md5(key: &[u8], parts: &[&[u8]]) -> [u8; 16] {
     let mut block = [0u8; 64];
     if key.len() > 64 {
         block[..16].copy_from_slice(&md5(&[key]));
@@ -103,7 +103,7 @@ fn hmac_md5(key: &[u8], parts: &[&[u8]]) -> [u8; 16] {
     md5(&[&opad, &inner])
 }
 
-fn md5(parts: &[&[u8]]) -> [u8; 16] {
+pub(crate) fn md5(parts: &[&[u8]]) -> [u8; 16] {
     let mut h = Md5::new();
     for p in parts {
         h.update(p);

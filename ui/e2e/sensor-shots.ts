@@ -14,9 +14,40 @@
  * Targets are defined in sensor-targets.ts; a new kind of lab machine is one more entry there.
  */
 import type { Page } from '@playwright/test'
-import type { LocalTargets } from './sensor-targets'
+import {
+  IF_ADMIN_STATUS,
+  IF_DESCR,
+  IF_INDEX,
+  IF_OPER_STATUS,
+  LINK_DOWN,
+  LINK_UP,
+  sendSyslog,
+  sendTrap,
+  type TrapValue,
+} from './receiver-feed'
+import {
+  iotParams,
+  netemParams,
+  netsvcParams,
+  webParams,
+  type LocalTargets,
+} from './sensor-targets'
 
-export type TargetName = 'none' | 'winrm'
+export type TargetName =
+  | 'none'
+  | 'winrm'
+  | 'vsphere'
+  | 'postgres'
+  | 'mysql'
+  | 'mssql'
+  | 'netsvc'
+  | 'mailsvc'
+  | 'websvc'
+  | 'iot'
+  | 'netem_ping'
+  | 'netem_trace'
+  | 'netem_ports'
+  | 'netem_qos'
 
 /** An ordinary sensor a derived sensor reads, made on the case's device before the case runs. */
 export interface SourceSensor {
@@ -39,6 +70,13 @@ export interface SensorShot {
   sources?: SourceSensor[]
   /** The parameters, built from the ports the runtime picked for the local targets and the ids of the sources by key. */
   params: (local: LocalTargets, sources: Record<string, string>) => Record<string, unknown>
+  /** Environment variables the case needs besides its target's; it is skipped without them. */
+  needs?: string[]
+  /**
+   * Sends the sensor something to see, once it has polled (a receiver sensor watches a device only
+   * from its first poll on, so there is nothing for it to show before then).
+   */
+  feed?: (local: LocalTargets) => Promise<void>
   /**
    * Fills the open "Add sensor" form through the interface, for a kind whose parameters are
    * chosen with pickers and cannot be typed field by field.
@@ -164,6 +202,52 @@ export const SENSOR_SHOTS: SensorShot[] = [
     },
   },
 
+  // The receivers: the runtime server listens, and the spec sends it traps and syslog lines from
+  // the loopback address, which is the address of the device the sensors watch.
+  {
+    kind: 'snmp_trap',
+    target: 'none',
+    params: () => ({
+      window_secs: 600,
+      trap_oids: [LINK_DOWN, LINK_UP],
+      varbinds: [{ oid: IF_OPER_STATUS }],
+      state_on_match: 'warning',
+    }),
+    feed: async (t) => {
+      const port = (n: number, descr: string, oper: number): [string, TrapValue][] => [
+        [`${IF_INDEX}.${n}`, { int: n }],
+        [`${IF_DESCR}.${n}`, { text: descr }],
+        [`${IF_ADMIN_STATUS}.${n}`, { int: 1 }],
+        [`${IF_OPER_STATUS}.${n}`, { int: oper }],
+      ]
+      await sendTrap(t.trapPort, { oid: LINK_DOWN, varbinds: port(2, 'GigabitEthernet0/2', 2) }, 1)
+      await sendTrap(t.trapPort, { oid: LINK_UP, varbinds: port(2, 'GigabitEthernet0/2', 1) }, 2)
+      await sendTrap(t.trapPort, { oid: LINK_DOWN, varbinds: port(7, 'GigabitEthernet0/7', 2) }, 3)
+      // Not one the sensor asked for: coldStart.
+      await sendTrap(t.trapPort, { oid: '1.3.6.1.6.3.1.1.5.1' }, 4)
+    },
+  },
+  {
+    kind: 'syslog',
+    target: 'none',
+    params: () => ({
+      window_secs: 600,
+      facilities: ['auth', 'authpriv'],
+      severity_at_least: 'warning',
+      pattern: 'Failed password|authentication failure',
+      state_on_match: 'warning',
+    }),
+    feed: async (t) => {
+      await sendSyslog(t.syslogPort, [
+        '<35>Nov 30 10:15:02 gateway sshd[2211]: Failed password for invalid user admin from 198.51.100.7 port 51234 ssh2',
+        '<38>Nov 30 10:15:09 gateway sshd[2214]: Accepted publickey for deploy from 203.0.113.20 port 40122 ssh2',
+        '<35>Nov 30 10:15:31 gateway sshd[2216]: Failed password for root from 198.51.100.7 port 51310 ssh2',
+        '<36>1 2026-11-30T10:16:04+00:00 gateway login 2230 - - authentication failure; user=operator rhost=203.0.113.44',
+        '<30>Nov 30 10:16:10 gateway dhcpd[311]: DHCPACK on 192.0.2.77 to 02:00:00:00:00:01',
+      ])
+    },
+  },
+
   // A Windows Server over WinRM.
   { kind: 'win_cpu', target: 'winrm', params: () => ({ per_core: true }) },
   { kind: 'win_memory', target: 'winrm', params: noParams },
@@ -231,4 +315,149 @@ export const SENSOR_SHOTS: SensorShot[] = [
     // A folder the lab server keeps with a week of nightly backups.
     params: () => ({ item: 'folder', path: 'C:\\Backups', filter: '*.bak' }),
   },
+  // The roles the lab server plays: IIS, a default SQL Server instance and a domain controller.
+  { kind: 'win_iis', target: 'winrm', params: noParams },
+  {
+    kind: 'win_sqlserver',
+    target: 'winrm',
+    params: () => ({ databases: ['master', 'msdb', 'tempdb'] }),
+  },
+  { kind: 'win_ad_replication', target: 'winrm', params: noParams },
+
+  // An ESXi host, reached through the vSphere API. The machine and the datastore are named by
+  // the environment, so nothing of the lab is written here.
+  { kind: 'vmware_host', target: 'vsphere', params: noParams },
+  {
+    kind: 'vmware_vm',
+    target: 'vsphere',
+    params: () => ({ vm: process.env.PROBEWARD_TEST_VSPHERE_VM }),
+    needs: ['PROBEWARD_TEST_VSPHERE_VM'],
+  },
+  {
+    kind: 'vmware_datastore',
+    target: 'vsphere',
+    params: () => ({ datastore: process.env.PROBEWARD_TEST_VSPHERE_DATASTORE ?? 'datastore1' }),
+  },
+
+  // Database servers. The queries read a count that does not name the machine.
+  {
+    kind: 'postgres_query',
+    target: 'postgres',
+    params: () => ({
+      query:
+        "SELECT count(*) AS connections FROM pg_stat_activity WHERE backend_type = 'client backend'",
+      value_name: 'Client connections',
+      max_rows: 10,
+    }),
+  },
+  {
+    kind: 'mysql_query',
+    target: 'mysql',
+    params: () => ({
+      query: 'SELECT COUNT(*) AS connections FROM information_schema.processlist',
+      value_name: 'Connections',
+      max_rows: 10,
+    }),
+  },
+  {
+    kind: 'mssql_query',
+    target: 'mssql',
+    params: () => ({
+      query: 'SELECT COUNT(*) AS sessions FROM sys.dm_exec_sessions WHERE is_user_process = 1',
+      value_name: 'User sessions',
+      max_rows: 10,
+    }),
+  },
+
+  // The lab's protocol services: a directory, RADIUS, NTP, DHCP and SIP on one machine.
+  { kind: 'ldap', target: 'netsvc', params: () => netsvcParams('ldap') },
+  { kind: 'radius', target: 'netsvc', params: () => netsvcParams('radius') },
+  { kind: 'ntp', target: 'netsvc', params: () => netsvcParams('ntp') },
+  { kind: 'dhcp', target: 'netsvc', params: () => netsvcParams('dhcp') },
+  { kind: 'sip', target: 'netsvc', params: () => netsvcParams('sip') },
+
+  // The lab's mail and file transfer server. Its certificate comes from a lab authority the
+  // system does not trust, so the checks that use TLS turn verification off for the picture.
+  {
+    kind: 'smtp',
+    target: 'mailsvc',
+    params: () => ({ port: 587, security: 'starttls', authenticate: true, verify_tls: false }),
+  },
+  {
+    kind: 'imap',
+    target: 'mailsvc',
+    params: () => ({
+      security: 'tls',
+      authenticate: true,
+      mailbox: 'INBOX',
+      verify_tls: false,
+    }),
+  },
+  {
+    kind: 'pop3',
+    target: 'mailsvc',
+    params: () => ({
+      security: 'tls',
+      authenticate: true,
+      count_messages: true,
+      verify_tls: false,
+    }),
+  },
+  {
+    kind: 'mail_roundtrip',
+    target: 'mailsvc',
+    params: () => ({
+      address: process.env.PROBEWARD_TEST_MAIL_ADDRESS ?? '',
+      poll_interval_ms: 500,
+      verify_tls: false,
+    }),
+  },
+  {
+    kind: 'ftp',
+    target: 'mailsvc',
+    params: () => ({ security: 'starttls', verify_tls: false, item: 'folder', path: 'files' }),
+  },
+  { kind: 'sftp', target: 'mailsvc', params: () => ({ item: 'folder', path: 'files' }) },
+
+  // The lab's industrial protocol targets on one machine: an MQTT broker, a Modbus TCP device and
+  // an OPC UA server.
+  { kind: 'mqtt_broker', target: 'iot', params: () => iotParams('mqtt_broker') },
+  {
+    kind: 'mqtt_topic',
+    target: 'iot',
+    params: () => iotParams('mqtt_topic'),
+    needs: ['PROBEWARD_TEST_MQTT_TOPIC'],
+  },
+  {
+    kind: 'modbus',
+    target: 'iot',
+    params: () => iotParams('modbus'),
+    needs: ['PROBEWARD_TEST_MODBUS_HOST'],
+  },
+  {
+    kind: 'opcua',
+    target: 'iot',
+    params: () => iotParams('opcua'),
+    needs: ['PROBEWARD_TEST_OPCUA_HOST'],
+  },
+
+  // The lab's web server: a page with assets, and an identity server whose sign-in flow is walked.
+  // The names of the realm, the client and the host come from the environment.
+  {
+    kind: 'http_page_load',
+    target: 'websvc',
+    params: () => webParams('http_page_load'),
+  },
+  {
+    kind: 'http_transaction',
+    target: 'websvc',
+    params: () => webParams('http_transaction'),
+  },
+
+  // The lab's impairment target: one machine with an address per impairment. Each kind looks at
+  // the address that shows it best.
+  { kind: 'ping', target: 'netem_ping', params: () => netemParams('ping') },
+  { kind: 'traceroute', target: 'netem_trace', params: () => netemParams('traceroute') },
+  { kind: 'tcp_port_range', target: 'netem_ports', params: () => netemParams('tcp_port_range') },
+  { kind: 'qos', target: 'netem_qos', params: () => netemParams('qos') },
 ]
