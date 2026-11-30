@@ -81,6 +81,7 @@ use utoipa::{Modify, OpenApi, ToSchema};
         api::access::node_access, api::access::directory, api::access::create_grant,
         api::access::delete_grant, api::access::user_grants,
         api::config_files::export, api::config_files::plan, api::config_files::apply,
+        api::mibs::inspect, api::mibs::drafts,
     ),
     components(schemas(
         ErrorBody,

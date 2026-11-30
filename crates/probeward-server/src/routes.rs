@@ -253,6 +253,22 @@ pub fn routes() -> Vec<(RouteSpec, MethodRouter<AppState>)> {
             Body(Configure),
             nodes::create_sensor
         ),
+        (
+            RouteSpec {
+                method: "POST",
+                path: "/api/v1/devices/{id}/mib/inspect",
+                need: On(Configure, Locate::Device),
+            },
+            post(mibs::inspect).layer(DefaultBodyLimit::max(mibs::MAX_MIB_BODY)),
+        ),
+        (
+            RouteSpec {
+                method: "POST",
+                path: "/api/v1/devices/{id}/mib/drafts",
+                need: On(Configure, Locate::Device),
+            },
+            post(mibs::drafts).layer(DefaultBodyLimit::max(mibs::MAX_MIB_BODY)),
+        ),
         r!(
             get,
             "GET",
