@@ -16,8 +16,11 @@ fn every_kind_with_its_credential_requirement() {
             "http_content",
             "http_push",
             "http_status",
+            "mssql_query",
+            "mysql_query",
             "nagios_plugin",
             "ping",
+            "postgres_query",
             "prometheus",
             "proxmox_backup",
             "proxmox_cluster",
@@ -116,6 +119,9 @@ fn every_kind_with_its_credential_requirement() {
         "proxmox_backup",
         "proxmox_cluster",
         "redfish",
+        "postgres_query",
+        "mysql_query",
+        "mssql_query",
     ] {
         assert_eq!(r.required_credential(k), Some(Cred::Secret), "{k}");
     }
@@ -151,6 +157,15 @@ fn defaults_apply_when_parameters_are_omitted() {
         ("snmp_interface", json!({"if_index": 2, "if_name": "eth0"})),
         ("ssh_disk", json!({})),
         ("ssh_load", json!({})),
+        ("postgres_query", json!({"query": "SELECT 1"})),
+        (
+            "mysql_query",
+            json!({"query": "SELECT COUNT(*) FROM t", "tls": "optional", "expected": 0}),
+        ),
+        (
+            "mssql_query",
+            json!({"query": "SELECT 1", "auth": "windows", "database": "master"}),
+        ),
         ("win_cpu", json!({})),
         ("win_memory", json!({})),
         ("win_disk", json!({"volume": "C:"})),
@@ -304,6 +319,60 @@ fn rejections_name_the_offending_field() {
             "pattern",
         ),
         ("win_file", json!({"item": "file"}), "path"),
+        ("postgres_query", json!({}), "query"),
+        ("postgres_query", json!({"query": ""}), "query"),
+        ("postgres_query", json!({"query": "DELETE FROM t"}), "query"),
+        (
+            "postgres_query",
+            json!({"query": "SELECT 1; SELECT 2"}),
+            "query",
+        ),
+        (
+            "postgres_query",
+            json!({"query": "SELECT 1", "port": 0}),
+            "port",
+        ),
+        (
+            "postgres_query",
+            json!({"query": "SELECT 1", "max_rows": 0}),
+            "max_rows",
+        ),
+        (
+            "postgres_query",
+            json!({"query": "SELECT 1", "expected": [1]}),
+            "expected",
+        ),
+        (
+            "postgres_query",
+            json!({"query": "SELECT 1", "tls_fingerprint": "abc"}),
+            "tls_fingerprint",
+        ),
+        (
+            "postgres_query",
+            json!({"query": "SELECT 1", "tls": "maybe"}),
+            "tls",
+        ),
+        (
+            "mysql_query",
+            json!({"query": "SHOW STATUS", "sort": 1}),
+            "sort",
+        ),
+        (
+            "mysql_query",
+            json!({"query": "SELECT 1 INTO OUTFILE '/x'"}),
+            "query",
+        ),
+        (
+            "mssql_query",
+            json!({"query": "SELECT 1 DELETE FROM t"}),
+            "query",
+        ),
+        (
+            "mssql_query",
+            json!({"query": "SELECT 1", "auth": "kerberos"}),
+            "auth",
+        ),
+        ("mssql_query", json!({"query": "EXEC sp_who"}), "query"),
         (
             "win_file",
             json!({"item": "file", "path": "C:\\a\\..\\b"}),

@@ -224,6 +224,9 @@ impl Registry {
                 e::<sensors::win_services::WinServices>(),
                 e::<sensors::win_perf::WinPerf>(),
                 e::<sensors::win_wql::WinWql>(),
+                e::<sensors::db_query::PostgresQuery>(),
+                e::<sensors::db_query::MySqlQuery>(),
+                e::<sensors::db_query::MsSqlQuery>(),
             ],
         }
     }
