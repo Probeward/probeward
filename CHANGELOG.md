@@ -11,6 +11,20 @@ Milestones M2 (first public release) and M3 (broader site support). The version 
 
 ### Added
 
+- SNMP trap and syslog receivers, as two new sensor kinds. `snmp_trap` counts the traps and informs (v1, v2c and v3)
+  a device sent in a sliding window, with filters on the trap OID and on variable bindings; `syslog` counts syslog
+  messages (RFC 3164 and RFC 5424, over UDP and TCP) with filters on facility, severity, program and text. Each can
+  leave the state to the channel limits or set the sensor to Warning or Down while a match is in the window. The
+  probe (the core's local probe or a remote one) opens UDP 162 and UDP and TCP 514 when the first such sensor is
+  polled, matches each message to a device by its source address, keeps a bounded in-memory store with a rate limit
+  per source, a byte budget, a retention time and a limit on the devices watched (`PROBEWARD_RECEIVER_*`), and drops
+  what nobody watches before reading it. The matches are kept in a new table, `sensor_events` (migration 0011), listed
+  on the sensor's page and served at `GET /api/v1/sensors/{id}/events`, and pruned with the timeline. A poll can now
+  carry such messages in its result. The ports are `PROBEWARD_TRAP_LISTEN` and `PROBEWARD_SYSLOG_LISTEN`, and port
+  162 and 514 need `CAP_NET_BIND_SERVICE` or an unprivileged port. A new `OptionalSnmp` credential requirement lets
+  the trap sensor read v3 traps with the inherited SNMPv3 credential. Syslog over TLS is not implemented. See
+  [`docs/receivers.md`](docs/receivers.md), [`snmp-trap.md`](docs/sensors/snmp-trap.md) and
+  [`syslog.md`](docs/sensors/syslog.md).
 - Six mail and file transfer sensors. `smtp`, `imap` and `pop3` connect (plain, STARTTLS or STLS, or TLS from the
   first byte), check the greeting, optionally sign in, report the response time and the days the certificate
   lasts, and for IMAP and POP3 count the messages. `mail_roundtrip` sends a tagged message over submission, finds

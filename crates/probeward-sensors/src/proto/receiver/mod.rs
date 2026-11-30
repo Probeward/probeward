@@ -49,6 +49,10 @@ impl ReceiverKind {
 #[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub struct Varbind {
     pub oid: String,
+    /// The object's name and instance (`ifOperStatus.7`), for the objects the readers know: the
+    /// interface and system groups every device has. Absent for any other.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
     /// The SNMP type: `integer`, `octet_string`, `object_identifier`, `time_ticks`, ...
     pub kind: String,
     pub value: String,

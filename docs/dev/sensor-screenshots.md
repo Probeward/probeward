@@ -74,6 +74,12 @@ A target is defined in `ui/e2e/sensor-targets.ts`.
   "import os, struct; os.setxattr('/t/probeward', 'security.capability', struct.pack('<IIIII', 0x02000001, 1 << 10,
   0, 0, 0))"`. Without it the DHCP sensor fails with the message that says what it needs.
 
+- **Receivers.** The `snmp_trap` and `syslog` kinds look at `none`: the runtime server the e2e harness starts listens
+  for traps and syslog on loopback ports it picks (`trapPort` and `syslogPort` in the state), and the entry's `feed`
+  function sends them messages from the loopback address, which is the device's address, once the sensor has polled
+  (a receiver sensor watches a device from its first poll on). `receiver-feed.ts` has the senders. The addresses inside
+  the messages are in the documentation ranges. Nothing about a lab is needed.
+
 A new kind of lab machine is a new key in `TargetName` (in `sensor-shots.ts`) and a new entry in
 `TARGETS`: what it is called, its group and intervals, the credential to create, and the words to hide. Read
 the values from the environment and never write them into a file.

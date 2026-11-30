@@ -8,12 +8,10 @@
 //! than the window: a sensor that goes Down on a `linkDown` trap stays Down for the window and
 //! then recovers by itself, and a poll interval longer than the window can miss messages.
 
-use crate::proto::receiver::{ReceiverBatch, ReceiverKind, ReceiverQuery, Received};
+use crate::proto::receiver::{Received, ReceiverBatch, ReceiverKind, ReceiverQuery};
 use crate::registry::ParamError;
 use crate::sensor::{PollContext, PollOutput};
-use probeward_model::{
-    ChannelValue, Credential, Health, MAX_EVENTS_PER_POLL, SensorEvent,
-};
+use probeward_model::{ChannelValue, Credential, Health, MAX_EVENTS_PER_POLL, SensorEvent};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};

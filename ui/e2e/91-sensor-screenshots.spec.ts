@@ -203,6 +203,8 @@ async function run(page: Page, shot: SensorShot, info: KindInfo) {
     await setTheme(page, theme)
     await expect(page.getByTestId('node-title')).toHaveText(name)
     await expect(page.getByTestId('channels')).toBeVisible()
+    // A receiver sensor keeps what it matched, and the page lists it.
+    if (shot.feed) await expect(page.getByTestId('sensor-event').first()).toBeVisible()
     // The default range reads hourly rollups, which a sensor made a minute ago does not have yet;
     // the last hour is drawn from the polls themselves.
     await page.getByRole('button', { name: '1 h', exact: true }).click()

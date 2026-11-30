@@ -79,15 +79,19 @@ const pretty = (detail: unknown) => JSON.stringify(detail, null, 2)
         </div>
         <details class="mt-1">
           <summary class="text-muted-foreground cursor-pointer text-[0.88rem]">Details</summary>
-          <pre
-            class="bg-muted mt-1 overflow-x-auto rounded p-2 font-mono text-[0.82rem]"
-            >{{ pretty(e.detail) }}</pre
-          >
+          <pre class="bg-muted mt-1 overflow-x-auto rounded p-2 font-mono text-[0.82rem]">{{
+            pretty(e.detail)
+          }}</pre>
         </details>
       </li>
     </ul>
     <footer v-if="more" class="border-border border-t px-4 py-2">
-      <AppButton variant="secondary" :disabled="busy" data-testid="sensor-events-older" @click="load(true)">
+      <AppButton
+        variant="secondary"
+        :disabled="busy"
+        data-testid="sensor-events-older"
+        @click="load(true)"
+      >
         Older {{ noun }}s
       </AppButton>
     </footer>

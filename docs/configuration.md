@@ -36,6 +36,12 @@ the environment too. They are listed in `telemetry.md` rather than here, apart f
 | `PROBEWARD_PROBE_GRACE_SECS` | `60` | How long a remote probe may be gone before its probe incident opens. 0 to 3600. |
 | `PROBEWARD_PROBE_BINARIES_DIR` | unset | Directory with probe binaries and their `manifest.json`, for probe self-update. |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` and the other `OTEL_*` variables, `PROBEWARD_OTEL_SIGNALS` | unset | Optional export of Probeward's own logs, metrics and traces to an OpenTelemetry collector. **Off unless an endpoint is set**: no exporter, no task, no connection. The same variables configure a remote probe, in its own environment. Secrets (`OTEL_EXPORTER_OTLP_HEADERS`) are never logged. Every variable is described in [telemetry](telemetry.md). |
+| `PROBEWARD_TRAP_LISTEN` | `0.0.0.0:162` | Address and UDP port the SNMP trap receiver listens on, opened when the first `snmp_trap` sensor is polled. Port 162 is privileged; see [receivers](receivers.md#what-the-probe-needs). Read by every probe process, so a remote probe takes it from its own environment. |
+| `PROBEWARD_SYSLOG_LISTEN` | `0.0.0.0:514` | Address and port the syslog receiver listens on, UDP and TCP, opened when the first `syslog` sensor is polled. |
+| `PROBEWARD_SYSLOG_TCP` | `on` | `off`, `false`, `0` or `no` stops the TCP listener of the syslog receiver. |
+| `PROBEWARD_RECEIVER_RATE`, `PROBEWARD_RECEIVER_BURST` | `100`, `500` | Messages per second one device may send to a receiver, sustained and at once; more are dropped and counted. 1 to 1,000,000. |
+| `PROBEWARD_RECEIVER_MESSAGES`, `PROBEWARD_RECEIVER_RETENTION_SECS` | `1000`, `3600` | Messages a receiver keeps per device and kind (10 to 100,000), and for how long (60 to 604,800 s). |
+| `PROBEWARD_RECEIVER_BYTES`, `PROBEWARD_RECEIVER_SOURCES`, `PROBEWARD_RECEIVER_WATCH_SECS` | 64 MiB, `1024`, `21600` | Bytes a receiver keeps in all, devices it watches at once, and how long a device stays watched after its sensor last asked. See [receivers](receivers.md#limits-so-that-a-flood-cannot-overload-the-server). |
 | `PROBEWARD_SCRIPT_DIR` | unset | The one directory that holds the programs the `script` and `nagios_plugin` sensors may run. Unset or empty, no program ever runs. Programs are chosen by file name only and cannot be uploaded through the API or the interface. See [scripts](scripts.md). |
 
 `PROBEWARD_OIDC_ALLOW_HTTP_LOOPBACK` (`true` or `false`, default `false`) lets single sign-on use a provider at

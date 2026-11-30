@@ -58,7 +58,10 @@ impl ListenConfig {
             c.syslog = a;
         }
         if let Some(v) = get("PROBEWARD_SYSLOG_TCP") {
-            c.syslog_tcp = !matches!(v.trim().to_ascii_lowercase().as_str(), "off" | "false" | "0" | "no");
+            c.syslog_tcp = !matches!(
+                v.trim().to_ascii_lowercase().as_str(),
+                "off" | "false" | "0" | "no"
+            );
         }
         c
     }
@@ -201,7 +204,10 @@ impl SystemReceivers {
     }
 
     /// Open the listener for `kind` if it is not open, and say where it listens.
-    async fn ensure(&self, kind: ReceiverKind) -> Result<(Vec<String>, Option<String>), ProtoError> {
+    async fn ensure(
+        &self,
+        kind: ReceiverKind,
+    ) -> Result<(Vec<String>, Option<String>), ProtoError> {
         let mut slots = self.inner.slots.lock().await;
         let i = slot_index(kind);
         match &slots[i] {
@@ -236,8 +242,15 @@ impl SystemReceivers {
 
     async fn start_trap(&self) -> Result<(Vec<String>, Option<String>), ProtoError> {
         self.decoder()?;
-        let socket = bind_udp(self.inner.cfg.trap, "SNMP trap", "PROBEWARD_TRAP_LISTEN", 162)?;
-        let local = socket.local_addr().map_err(|e| crate::error::io_error("SNMP trap socket", &e))?;
+        let socket = bind_udp(
+            self.inner.cfg.trap,
+            "SNMP trap",
+            "PROBEWARD_TRAP_LISTEN",
+            162,
+        )?;
+        let local = socket
+            .local_addr()
+            .map_err(|e| crate::error::io_error("SNMP trap socket", &e))?;
         let me = self.clone();
         tokio::spawn(async move {
             let mut buf = vec![0u8; 65_535];
@@ -259,7 +272,9 @@ impl SystemReceivers {
     async fn start_syslog(&self) -> Result<(Vec<String>, Option<String>), ProtoError> {
         let cfg = &self.inner.cfg;
         let socket = bind_udp(cfg.syslog, "syslog", "PROBEWARD_SYSLOG_LISTEN", 514)?;
-        let local = socket.local_addr().map_err(|e| crate::error::io_error("syslog socket", &e))?;
+        let local = socket
+            .local_addr()
+            .map_err(|e| crate::error::io_error("syslog socket", &e))?;
         let me = self.clone();
         tokio::spawn(async move {
             let mut buf = vec![0u8; 65_535];
@@ -421,7 +436,12 @@ fn boot_id() -> [u8; 8] {
     b
 }
 
-fn bind_udp(addr: SocketAddr, what: &str, var: &str, standard: u16) -> Result<UdpSocket, ProtoError> {
+fn bind_udp(
+    addr: SocketAddr,
+    what: &str,
+    var: &str,
+    standard: u16,
+) -> Result<UdpSocket, ProtoError> {
     let fail = |e: &std::io::Error| {
         let port = addr.port();
         let hint = match e.kind() {
@@ -437,14 +457,12 @@ fn bind_udp(addr: SocketAddr, what: &str, var: &str, standard: u16) -> Result<Ud
             ),
             _ => format!("check {var}"),
         };
-        ProtoError::config(format!("cannot listen for {what} on UDP {addr}: {e}. {hint}"))
+        ProtoError::config(format!(
+            "cannot listen for {what} on UDP {addr}: {e}. {hint}"
+        ))
     };
-    let socket = Socket::new(
-        Domain::for_address(addr),
-        Type::DGRAM,
-        Some(Protocol::UDP),
-    )
-    .map_err(|e| fail(&e))?;
+    let socket = Socket::new(Domain::for_address(addr), Type::DGRAM, Some(Protocol::UDP))
+        .map_err(|e| fail(&e))?;
     // A burst should wait in the kernel's queue and not be lost before the loop reads it.
     let _ = socket.set_recv_buffer_size(4 * 1024 * 1024);
     socket.set_nonblocking(true).map_err(|e| fail(&e))?;
@@ -571,7 +589,9 @@ mod tests {
         assert_eq!(c.trap.port(), 1162);
         assert_eq!(c.syslog.port(), 5514);
         assert!(!c.syslog_tcp);
-        let d = ListenConfig::from_env(|k| (k == "PROBEWARD_TRAP_LISTEN").then(|| "nonsense".to_owned()));
+        let d = ListenConfig::from_env(|k| {
+            (k == "PROBEWARD_TRAP_LISTEN").then(|| "nonsense".to_owned())
+        });
         assert_eq!(d.trap.port(), 162, "a value that does not parse is ignored");
         assert!(d.syslog_tcp);
     }

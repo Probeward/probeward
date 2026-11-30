@@ -65,7 +65,11 @@ pub struct Clients {
 /// The one receiver set of the process: a second one would fight the first for the ports.
 fn process_receivers() -> Arc<dyn receiver::ReceiverClient> {
     static RECEIVERS: std::sync::OnceLock<receiver::SystemReceivers> = std::sync::OnceLock::new();
-    Arc::new(RECEIVERS.get_or_init(receiver::SystemReceivers::from_env).clone())
+    Arc::new(
+        RECEIVERS
+            .get_or_init(receiver::SystemReceivers::from_env)
+            .clone(),
+    )
 }
 
 impl Clients {

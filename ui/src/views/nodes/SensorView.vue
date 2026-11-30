@@ -395,6 +395,12 @@ async function forgetState() {
             :can-edit="canEdit"
             :poll-stamp="status?.last_poll_at"
           />
+          <SensorEvents
+            v-if="data.sensor.kind === 'snmp_trap' || data.sensor.kind === 'syslog'"
+            :sensor-id="id"
+            :poll-stamp="status?.last_poll_at"
+            :noun="data.sensor.kind === 'snmp_trap' ? 'trap' : 'message'"
+          />
           <ChannelsTable
             ref="channelsTable"
             :channels="data.channels"
@@ -409,12 +415,6 @@ async function forgetState() {
             :sensor-id="id"
             :channels="data.channels"
             :poll-stamp="status?.last_poll_at"
-          />
-          <SensorEvents
-            v-if="data.sensor.kind === 'snmp_trap' || data.sensor.kind === 'syslog'"
-            :sensor-id="id"
-            :poll-stamp="status?.last_poll_at"
-            :noun="data.sensor.kind === 'snmp_trap' ? 'trap' : 'message'"
           />
           <section class="bg-card border-border rounded-lg border" data-testid="scans">
             <header class="border-border border-b px-4 py-2.5">

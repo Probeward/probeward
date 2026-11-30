@@ -71,8 +71,7 @@ impl ReceiverLimits {
         if let Some(v) = num("PROBEWARD_RECEIVER_BURST").filter(|v| (1..=1_000_000).contains(v)) {
             l.burst = u32::try_from(v).unwrap_or(l.burst);
         }
-        if let Some(v) = num("PROBEWARD_RECEIVER_MESSAGES").filter(|v| (10..=100_000).contains(v))
-        {
+        if let Some(v) = num("PROBEWARD_RECEIVER_MESSAGES").filter(|v| (10..=100_000).contains(v)) {
             l.per_source_messages = usize::try_from(v).unwrap_or(l.per_source_messages);
         }
         if let Some(v) =
@@ -88,7 +87,8 @@ impl ReceiverLimits {
         if let Some(v) = num("PROBEWARD_RECEIVER_SOURCES").filter(|v| (1..=100_000).contains(v)) {
             l.max_sources = usize::try_from(v).unwrap_or(l.max_sources);
         }
-        if let Some(v) = num("PROBEWARD_RECEIVER_WATCH_SECS").filter(|v| (60..=30 * 86_400).contains(v))
+        if let Some(v) =
+            num("PROBEWARD_RECEIVER_WATCH_SECS").filter(|v| (60..=30 * 86_400).contains(v))
         {
             l.watch_for = TimeDelta::seconds(i64::try_from(v).unwrap_or(21_600));
         }
@@ -323,19 +323,18 @@ impl Store {
     }
 
     /// What the watched `ips` have received since `since`. Also keeps them watched.
-    pub fn fetch(
-        &mut self,
-        kind: ReceiverKind,
-        ips: &[IpAddr],
-        since: Timestamp,
-    ) -> Fetched {
+    pub fn fetch(&mut self, kind: ReceiverKind, ips: &[IpAddr], since: Timestamp) -> Fetched {
         let mut out = Fetched::default();
         for ip in ips {
             let Some(s) = self.sources.get(&(kind, *ip)) else {
                 continue;
             };
-            out.messages
-                .extend(s.ring.iter().filter(|(m, _)| m.at >= since).map(|(m, _)| m.clone()));
+            out.messages.extend(
+                s.ring
+                    .iter()
+                    .filter(|(m, _)| m.at >= since)
+                    .map(|(m, _)| m.clone()),
+            );
             out.rate_limited = out.rate_limited.saturating_add(s.limited.since(since));
             out.rejected = out.rejected.saturating_add(s.rejected.since(since));
             out.truncated |= s.evicted.is_some_and(|e| e >= since);
@@ -542,7 +541,12 @@ mod tests {
         s.watch(K, B, t(0)).unwrap();
         s.push(K, B, t(0), body("quiet")).unwrap();
         for i in 0..200 {
-            s.push(K, A, t(i), body("a longer message to use up the budget quickly"));
+            s.push(
+                K,
+                A,
+                t(i),
+                body("a longer message to use up the budget quickly"),
+            );
         }
         assert!(s.bytes_kept() <= 4000);
         assert_eq!(
@@ -588,6 +592,9 @@ mod tests {
             ("PROBEWARD_RECEIVER_MESSAGES", "1"),
             ("PROBEWARD_RECEIVER_RETENTION_SECS", "5"),
         ]));
-        assert_eq!(l, d, "values that do not parse or are out of range change nothing");
+        assert_eq!(
+            l, d,
+            "values that do not parse or are out of range change nothing"
+        );
     }
 }

@@ -9,7 +9,7 @@ use super::receiver_common::{
     self as common, OnMatch, Spec, compile, default_window, validate_sources, validate_window,
 };
 use crate::proto::receiver::syslog::{SyslogMessage, facility_number, severity_number};
-use crate::proto::receiver::{Body, ReceiverKind, Received};
+use crate::proto::receiver::{Body, Received, ReceiverKind};
 use crate::registry::{CredentialRequirement, KindSpec, ParamError};
 use crate::sensor::{PollContext, PollOutput, Sensor};
 use async_trait::async_trait;
@@ -74,7 +74,9 @@ impl KindSpec for Syslog {
             if facility_number(f).is_none() {
                 return Err(ParamError::field(
                     "facilities",
-                    format!("`{f}` is not a syslog facility (kern, user, mail, daemon, auth, syslog, lpr, news, uucp, cron, authpriv, ftp, ntp, security, console, local0 to local7, or 0 to 23)"),
+                    format!(
+                        "`{f}` is not a syslog facility (kern, user, mail, daemon, auth, syslog, lpr, news, uucp, cron, authpriv, ftp, ntp, security, console, local0 to local7, or 0 to 23)"
+                    ),
                 ));
             }
         }
@@ -83,7 +85,9 @@ impl KindSpec for Syslog {
         {
             return Err(ParamError::field(
                 "severity_at_least",
-                format!("`{s}` is not a syslog severity (emerg, alert, crit, err, warning, notice, info, debug, or 0 to 7)"),
+                format!(
+                    "`{s}` is not a syslog severity (emerg, alert, crit, err, warning, notice, info, debug, or 0 to 7)"
+                ),
             ));
         }
         if let Some(prog) = &p.program
@@ -126,8 +130,14 @@ impl SyslogSensor {
                 .iter()
                 .filter_map(|f| facility_number(f))
                 .collect(),
-            severity: params.severity_at_least.as_deref().and_then(severity_number),
-            pattern: params.pattern.as_deref().and_then(|p| compile("pattern", p).ok()),
+            severity: params
+                .severity_at_least
+                .as_deref()
+                .and_then(severity_number),
+            pattern: params
+                .pattern
+                .as_deref()
+                .and_then(|p| compile("pattern", p).ok()),
             exclude: params
                 .exclude_pattern
                 .as_deref()
@@ -161,7 +171,10 @@ impl SyslogSensor {
         {
             return false;
         }
-        !self.exclude.as_ref().is_some_and(|re| re.is_match(&s.message))
+        !self
+            .exclude
+            .as_ref()
+            .is_some_and(|re| re.is_match(&s.message))
     }
 }
 
@@ -177,7 +190,13 @@ fn level(severity: u8) -> Health {
 
 fn summary(s: &SyslogMessage) -> String {
     let who = s.app.as_deref().map_or(String::new(), |a| format!(" {a}:"));
-    format!("{}.{}{} {}", s.facility_name(), s.severity_name(), who, s.message)
+    format!(
+        "{}.{}{} {}",
+        s.facility_name(),
+        s.severity_name(),
+        who,
+        s.message
+    )
 }
 
 #[async_trait]

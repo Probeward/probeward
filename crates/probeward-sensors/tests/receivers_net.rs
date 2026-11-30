@@ -8,8 +8,7 @@ use chrono::Utc;
 use probeward_model::{Credential, SnmpAuthProtocol, SnmpPrivProtocol, SnmpV3Level};
 use probeward_sensors::proto::receiver::store::ReceiverLimits;
 use probeward_sensors::proto::receiver::{
-    Body, ListenConfig, ReceiverBatch, ReceiverClient, ReceiverKind, ReceiverQuery,
-    SystemReceivers,
+    Body, ListenConfig, ReceiverBatch, ReceiverClient, ReceiverKind, ReceiverQuery, SystemReceivers,
 };
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::time::Duration;
@@ -67,7 +66,10 @@ async fn until(
         last = Some(b);
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
-    panic!("wanted {want} messages, have {:?}", last.map(|b| b.messages));
+    panic!(
+        "wanted {want} messages, have {:?}",
+        last.map(|b| b.messages)
+    );
 }
 
 fn trap_of(b: &ReceiverBatch, i: usize) -> probeward_sensors::proto::receiver::TrapMessage {
@@ -93,7 +95,10 @@ fn v3(level: SnmpV3Level, auth: &str, privacy: &str) -> Credential {
 #[tokio::test]
 async fn a_v2c_trap_is_stored_without_its_community() {
     let r = SystemReceivers::new(config(ReceiverLimits::default()));
-    let first = r.fetch(&query(ReceiverKind::Trap, None)).await.expect("listening");
+    let first = r
+        .fetch(&query(ReceiverKind::Trap, None))
+        .await
+        .expect("listening");
     assert!(first.messages.is_empty());
     let target = port_of(&first, "udp");
     let client = Client::builder(target.to_string(), Auth::v2c(COMMUNITY))
@@ -112,13 +117,19 @@ async fn a_v2c_trap_is_stored_without_its_community() {
     assert_eq!(t.uptime_ticks, 4242);
     assert_eq!(b.messages[0].source, LOOPBACK);
     let kept = format!("{:?}", b.messages);
-    assert!(!kept.contains(COMMUNITY), "a community is a credential and is not kept");
+    assert!(
+        !kept.contains(COMMUNITY),
+        "a community is a credential and is not kept"
+    );
 }
 
 #[tokio::test]
 async fn an_inform_is_kept_and_acknowledged() {
     let r = SystemReceivers::new(config(ReceiverLimits::default()));
-    let target = port_of(&r.fetch(&query(ReceiverKind::Trap, None)).await.unwrap(), "udp");
+    let target = port_of(
+        &r.fetch(&query(ReceiverKind::Trap, None)).await.unwrap(),
+        "udp",
+    );
     let client = Client::builder(target.to_string(), Auth::v2c(COMMUNITY))
         .request_timeout(Duration::from_secs(3))
         .connect()
@@ -139,7 +150,11 @@ fn ber(tag: u8, body: &[u8]) -> Vec<u8> {
     if body.len() < 128 {
         v.push(u8::try_from(body.len()).unwrap());
     } else {
-        v.extend([0x82, u8::try_from(body.len() >> 8).unwrap(), u8::try_from(body.len() & 0xff).unwrap()]);
+        v.extend([
+            0x82,
+            u8::try_from(body.len() >> 8).unwrap(),
+            u8::try_from(body.len() & 0xff).unwrap(),
+        ]);
     }
     v.extend_from_slice(body);
     v
@@ -167,14 +182,22 @@ fn v1_trap() -> Vec<u8> {
     .concat();
     ber(
         0x30,
-        &[ber(0x02, &[0]), ber(0x04, COMMUNITY.as_bytes()), ber(0xa4, &pdu)].concat(),
+        &[
+            ber(0x02, &[0]),
+            ber(0x04, COMMUNITY.as_bytes()),
+            ber(0xa4, &pdu),
+        ]
+        .concat(),
     )
 }
 
 #[tokio::test]
 async fn a_v1_trap_is_read_and_mapped_to_a_trap_oid() {
     let r = SystemReceivers::new(config(ReceiverLimits::default()));
-    let target = port_of(&r.fetch(&query(ReceiverKind::Trap, None)).await.unwrap(), "udp");
+    let target = port_of(
+        &r.fetch(&query(ReceiverKind::Trap, None)).await.unwrap(),
+        "udp",
+    );
     let s = UdpSocket::bind((LOOPBACK, 0)).await.unwrap();
     s.send_to(&v1_trap(), target).await.unwrap();
     let b = until(&r, ReceiverKind::Trap, None, 1).await;
@@ -203,7 +226,9 @@ async fn garbage_and_unwatched_senders_are_not_kept() {
     let b = r.fetch(&query(ReceiverKind::Trap, None)).await.unwrap();
     assert!(b.messages.is_empty());
     s.send_to(b"GET / HTTP/1.1\r\n\r\n", target).await.unwrap();
-    s.send_to(&[0x30, 0x03, 0x02, 0x01, 0x03], target).await.unwrap();
+    s.send_to(&[0x30, 0x03, 0x02, 0x01, 0x03], target)
+        .await
+        .unwrap();
     let mut rejected = 0;
     for _ in 0..60 {
         let b = r.fetch(&query(ReceiverKind::Trap, None)).await.unwrap();
@@ -218,11 +243,15 @@ async fn garbage_and_unwatched_senders_are_not_kept() {
 }
 
 /// A v3 sender with its own engine, as a device is: the trap carries the sender's engine.
-async fn v3_sender(target: SocketAddr, level: SnmpV3Level, auth: &str, privacy: &str) -> Client<async_snmp::UdpHandle> {
-    let engine = AuthoritativeEngine::install(
-        async_snmp::generate_engine_id().unwrap(),
-        |_| Ok::<(), std::convert::Infallible>(()),
-    )
+async fn v3_sender(
+    target: SocketAddr,
+    level: SnmpV3Level,
+    auth: &str,
+    privacy: &str,
+) -> Client<async_snmp::UdpHandle> {
+    let engine = AuthoritativeEngine::install(async_snmp::generate_engine_id().unwrap(), |_| {
+        Ok::<(), std::convert::Infallible>(())
+    })
     .unwrap();
     let usm = async_snmp::UsmConfig::new("trapuser");
     let usm = match level {
@@ -241,12 +270,24 @@ async fn v3_sender(target: SocketAddr, level: SnmpV3Level, auth: &str, privacy: 
 #[tokio::test]
 async fn a_v3_trap_is_read_with_the_sensors_credential_and_only_then() {
     let r = SystemReceivers::new(config(ReceiverLimits::default()));
-    let good = v3(SnmpV3Level::AuthPriv, "authpass12345678", "privpass12345678");
+    let good = v3(
+        SnmpV3Level::AuthPriv,
+        "authpass12345678",
+        "privpass12345678",
+    );
     let target = port_of(
-        &r.fetch(&query(ReceiverKind::Trap, Some(good.clone()))).await.unwrap(),
+        &r.fetch(&query(ReceiverKind::Trap, Some(good.clone())))
+            .await
+            .unwrap(),
         "udp",
     );
-    let sender = v3_sender(target, SnmpV3Level::AuthPriv, "authpass12345678", "privpass12345678").await;
+    let sender = v3_sender(
+        target,
+        SnmpV3Level::AuthPriv,
+        "authpass12345678",
+        "privpass12345678",
+    )
+    .await;
     sender
         .send_trap(&oid!(1, 3, 6, 1, 6, 3, 1, 1, 5, 4), 5, vec![])
         .await
@@ -261,14 +302,23 @@ async fn a_v3_trap_is_read_with_the_sensors_credential_and_only_then() {
     assert!(!kept.contains("authpass") && !kept.contains("privpass"));
 
     // A sender whose passwords are other than the sensor's is counted as unreadable.
-    let wrong = v3_sender(target, SnmpV3Level::AuthPriv, "otherpass1234567", "otherpriv1234567").await;
+    let wrong = v3_sender(
+        target,
+        SnmpV3Level::AuthPriv,
+        "otherpass1234567",
+        "otherpriv1234567",
+    )
+    .await;
     wrong
         .send_trap(&oid!(1, 3, 6, 1, 6, 3, 1, 1, 5, 3), 6, vec![])
         .await
         .unwrap();
     let mut rejected = 0;
     for _ in 0..60 {
-        let b = r.fetch(&query(ReceiverKind::Trap, Some(good.clone()))).await.unwrap();
+        let b = r
+            .fetch(&query(ReceiverKind::Trap, Some(good.clone())))
+            .await
+            .unwrap();
         assert_eq!(b.messages.len(), 1, "the forged one is not counted");
         rejected = b.rejected;
         if rejected >= 1 {
@@ -282,7 +332,10 @@ async fn a_v3_trap_is_read_with_the_sensors_credential_and_only_then() {
 #[tokio::test]
 async fn a_v3_message_without_a_credential_is_unreadable_not_stored() {
     let r = SystemReceivers::new(config(ReceiverLimits::default()));
-    let target = port_of(&r.fetch(&query(ReceiverKind::Trap, None)).await.unwrap(), "udp");
+    let target = port_of(
+        &r.fetch(&query(ReceiverKind::Trap, None)).await.unwrap(),
+        "udp",
+    );
     let sender = v3_sender(target, SnmpV3Level::AuthNoPriv, "authpass12345678", "").await;
     sender
         .send_trap(&oid!(1, 3, 6, 1, 6, 3, 1, 1, 5, 3), 1, vec![])
@@ -303,9 +356,15 @@ async fn a_v3_message_without_a_credential_is_unreadable_not_stored() {
 #[tokio::test]
 async fn a_credential_of_authpriv_does_not_accept_a_message_that_is_not_encrypted() {
     let r = SystemReceivers::new(config(ReceiverLimits::default()));
-    let cred = v3(SnmpV3Level::AuthPriv, "authpass12345678", "privpass12345678");
+    let cred = v3(
+        SnmpV3Level::AuthPriv,
+        "authpass12345678",
+        "privpass12345678",
+    );
     let target = port_of(
-        &r.fetch(&query(ReceiverKind::Trap, Some(cred.clone()))).await.unwrap(),
+        &r.fetch(&query(ReceiverKind::Trap, Some(cred.clone())))
+            .await
+            .unwrap(),
         "udp",
     );
     // Signed but not encrypted, with the right password: below the level the sensor asked for.
@@ -314,13 +373,19 @@ async fn a_credential_of_authpriv_does_not_accept_a_message_that_is_not_encrypte
         .send_trap(&oid!(1, 3, 6, 1, 6, 3, 1, 1, 5, 3), 1, vec![])
         .await
         .unwrap();
-    let mut b = r.fetch(&query(ReceiverKind::Trap, Some(cred.clone()))).await.unwrap();
+    let mut b = r
+        .fetch(&query(ReceiverKind::Trap, Some(cred.clone())))
+        .await
+        .unwrap();
     for _ in 0..60 {
         if b.rejected > 0 {
             break;
         }
         tokio::time::sleep(Duration::from_millis(50)).await;
-        b = r.fetch(&query(ReceiverKind::Trap, Some(cred.clone()))).await.unwrap();
+        b = r
+            .fetch(&query(ReceiverKind::Trap, Some(cred.clone())))
+            .await
+            .unwrap();
     }
     assert!(b.messages.is_empty());
     assert_eq!(b.rejected, 1);
@@ -331,7 +396,10 @@ async fn a_credential_of_authpriv_does_not_accept_a_message_that_is_not_encrypte
 #[tokio::test]
 async fn syslog_over_udp_in_both_formats() {
     let r = SystemReceivers::new(config(ReceiverLimits::default()));
-    let target = port_of(&r.fetch(&query(ReceiverKind::Syslog, None)).await.unwrap(), "udp");
+    let target = port_of(
+        &r.fetch(&query(ReceiverKind::Syslog, None)).await.unwrap(),
+        "udp",
+    );
     let s = UdpSocket::bind((LOOPBACK, 0)).await.unwrap();
     s.send_to(
         b"<34>Nov 30 10:00:00 host1 sshd[77]: Failed password for admin",
@@ -377,7 +445,9 @@ async fn syslog_over_tcp_with_lines_and_with_octet_counting() {
     a.flush().await.unwrap();
     let mut c = TcpStream::connect(tcp).await.unwrap();
     let msg = "<14>1 2026-11-30T10:00:02Z h1 app - - - third";
-    c.write_all(format!("{} {msg}", msg.len()).as_bytes()).await.unwrap();
+    c.write_all(format!("{} {msg}", msg.len()).as_bytes())
+        .await
+        .unwrap();
     c.flush().await.unwrap();
     let b = until(&r, ReceiverKind::Syslog, None, 3).await;
     let texts: Vec<String> = b
@@ -414,7 +484,10 @@ async fn a_flood_is_cut_at_the_rate_limit_and_counted() {
         ..ReceiverLimits::default()
     };
     let r = SystemReceivers::new(config(limits));
-    let target = port_of(&r.fetch(&query(ReceiverKind::Syslog, None)).await.unwrap(), "udp");
+    let target = port_of(
+        &r.fetch(&query(ReceiverKind::Syslog, None)).await.unwrap(),
+        "udp",
+    );
     let s = UdpSocket::bind((LOOPBACK, 0)).await.unwrap();
     for i in 0..300 {
         s.send_to(format!("<14>host flood {i}").as_bytes(), target)
@@ -450,7 +523,10 @@ async fn a_second_source_keeps_its_own_allowance_during_a_flood() {
     let noisy = UdpSocket::bind((LOOPBACK, 0)).await.unwrap();
     let calm = UdpSocket::bind((quiet, 0)).await.unwrap();
     for i in 0..100 {
-        noisy.send_to(format!("<14>noisy {i}").as_bytes(), target).await.unwrap();
+        noisy
+            .send_to(format!("<14>noisy {i}").as_bytes(), target)
+            .await
+            .unwrap();
     }
     calm.send_to(b"<14>calm one", target).await.unwrap();
     let mut got = false;
@@ -462,7 +538,10 @@ async fn a_second_source_keeps_its_own_allowance_during_a_flood() {
         }
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
-    assert!(got, "the flood of one device does not use up another's allowance");
+    assert!(
+        got,
+        "the flood of one device does not use up another's allowance"
+    );
 }
 
 // ---------------------------------------------------------------------------------- ports
@@ -488,7 +567,10 @@ async fn a_port_another_program_holds_is_named_in_the_failure() {
 async fn a_privileged_port_names_the_capability_it_needs() {
     // Only meaningful for an ordinary user: root may bind anything.
     if std::fs::read_to_string("/proc/self/status")
-        .map(|s| s.lines().any(|l| l.starts_with("Uid:") && l.split_whitespace().nth(2) == Some("0")))
+        .map(|s| {
+            s.lines()
+                .any(|l| l.starts_with("Uid:") && l.split_whitespace().nth(2) == Some("0"))
+        })
         .unwrap_or(true)
     {
         return;

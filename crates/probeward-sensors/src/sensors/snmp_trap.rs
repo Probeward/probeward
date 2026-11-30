@@ -9,7 +9,7 @@ use super::receiver_common::{
     self as common, OnMatch, Spec, compile, default_window, parse_oid, under, validate_sources,
     validate_window,
 };
-use crate::proto::receiver::{Body, ReceiverKind, Received, TrapMessage};
+use crate::proto::receiver::{Body, Received, ReceiverKind, TrapMessage};
 use crate::registry::{CredentialRequirement, KindSpec, ParamError};
 use crate::sensor::{PollContext, PollOutput, Sensor};
 use async_trait::async_trait;
@@ -129,14 +129,21 @@ struct TrapSensor {
 
 impl TrapSensor {
     fn new(params: SnmpTrapParams) -> Self {
-        let trap_oids = params.trap_oids.iter().filter_map(|o| parse_oid(o)).collect();
+        let trap_oids = params
+            .trap_oids
+            .iter()
+            .filter_map(|o| parse_oid(o))
+            .collect();
         // Validation has already compiled these; one that somehow does not matches nothing.
         let filters = params
             .varbinds
             .iter()
             .map(|v| Filter {
                 oid: parse_oid(&v.oid).unwrap_or_default(),
-                pattern: v.pattern.as_deref().and_then(|p| compile("varbinds", p).ok()),
+                pattern: v
+                    .pattern
+                    .as_deref()
+                    .and_then(|p| compile("varbinds", p).ok()),
             })
             .collect();
         TrapSensor {
@@ -170,7 +177,13 @@ fn summary(t: &TrapMessage, from: IpAddr) -> String {
         .varbinds
         .iter()
         .take(4)
-        .map(|v| format!("{}={}", v.oid.rsplit('.').next().unwrap_or(&v.oid), v.value))
+        .map(|v| {
+            let label = v
+                .name
+                .as_deref()
+                .unwrap_or_else(|| v.oid.rsplit('.').next().unwrap_or(&v.oid));
+            format!("{label}={}", v.value)
+        })
         .collect();
     if !shown.is_empty() {
         s.push_str(": ");

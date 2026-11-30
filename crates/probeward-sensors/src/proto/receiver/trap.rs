@@ -14,10 +14,9 @@
 use super::{Body, TrapMessage, Varbind};
 use async_snmp::{
     AuthProtocol, AuthoritativeEngine, DecodeConfig, EndpointId, LocalEngine,
-    NotificationAdmissionDecision, NotificationProcessResult, NotificationProcessor,
-    PrivProtocol, ProcessingInput, ProcessingLimits, ReceivedMessageInfo, ReceivedPacket,
-    SecurityLevel, UsmSecurityContext, UsmUser, UsmUserEntry, Value,
-    notification::Notification,
+    NotificationAdmissionDecision, NotificationProcessResult, NotificationProcessor, PrivProtocol,
+    ProcessingInput, ProcessingLimits, ReceivedMessageInfo, ReceivedPacket, SecurityLevel,
+    UsmSecurityContext, UsmUser, UsmUserEntry, Value, notification::Notification,
 };
 use bytes::Bytes;
 use probeward_model::{Credential, SnmpAuthProtocol, SnmpPrivProtocol, SnmpV3Level};
@@ -34,10 +33,7 @@ const MAX_VALUE_CHARS: usize = 256;
 #[derive(Debug)]
 pub enum Decoded {
     /// A notification, and the acknowledgement an inform needs to be sent back, if any.
-    Message {
-        body: Body,
-        reply: Option<Bytes>,
-    },
+    Message { body: Body, reply: Option<Bytes> },
     /// Nothing to keep. `reply` is a v3 report that lets the sender recover (an unknown engine
     /// or a stale clock); `rejected` is set when the sender should be held to account for it:
     /// the datagram was damaged, or failed authentication or decryption.
@@ -236,8 +232,8 @@ fn v3_processor(c: &Credential) -> Result<NotificationProcessor, String> {
     let engine = AuthoritativeEngine::install(id, |_| Ok::<(), Infallible>(()))
         .and_then(LocalEngine::new)
         .map_err(|e| err(&e.to_string()))?;
-    let context = UsmSecurityContext::new([UsmUserEntry::new(user)])
-        .map_err(|e| err(&e.to_string()))?;
+    let context =
+        UsmSecurityContext::new([UsmUserEntry::new(user)]).map_err(|e| err(&e.to_string()))?;
     let minimum = match level {
         SnmpV3Level::NoAuthNoPriv => SecurityLevel::NoAuthNoPriv,
         SnmpV3Level::AuthNoPriv => SecurityLevel::AuthNoPriv,
@@ -291,6 +287,7 @@ fn to_message(n: &Notification) -> Option<Body> {
         .iter()
         .take(MAX_VARBINDS)
         .map(|v| Varbind {
+            name: object_name(&v.oid.to_string()),
             oid: v.oid.to_string(),
             kind: v.value.kind().as_str().to_owned(),
             value: render(&v.value),
@@ -335,6 +332,78 @@ fn hex(b: &[u8]) -> String {
     b.iter().take(64).map(|x| format!("{x:02x}")).collect()
 }
 
+/// The IF-MIB `ifEntry` columns, by their number.
+const IF_COLUMNS: [&str; 22] = [
+    "ifIndex",
+    "ifDescr",
+    "ifType",
+    "ifMtu",
+    "ifSpeed",
+    "ifPhysAddress",
+    "ifAdminStatus",
+    "ifOperStatus",
+    "ifLastChange",
+    "ifInOctets",
+    "ifInUcastPkts",
+    "ifInNUcastPkts",
+    "ifInDiscards",
+    "ifInErrors",
+    "ifInUnknownProtos",
+    "ifOutOctets",
+    "ifOutUcastPkts",
+    "ifOutNUcastPkts",
+    "ifOutDiscards",
+    "ifOutErrors",
+    "ifOutQLen",
+    "ifSpecific",
+];
+
+/// The name and instance of an object every device has: the system group (`sysName.0`), the
+/// `ifTable` (`ifOperStatus.7`), and the names `ifXTable` adds (`ifName.7`, `ifAlias.7`).
+/// Anything else has no name here, and the summary shows its last number.
+pub fn object_name(oid: &str) -> Option<String> {
+    let arcs: Vec<u32> = oid
+        .split('.')
+        .map(|a| a.parse().ok())
+        .collect::<Option<_>>()?;
+    let under = |p: &[u32]| arcs.starts_with(p);
+    let suffix = |n: usize| {
+        arcs[n..]
+            .iter()
+            .map(u32::to_string)
+            .collect::<Vec<_>>()
+            .join(".")
+    };
+    // 1.3.6.1.2.1.2.2.1.<column>.<ifIndex>
+    if under(&[1, 3, 6, 1, 2, 1, 2, 2, 1]) && arcs.len() > 10 {
+        let name = IF_COLUMNS.get(usize::try_from(arcs[9]).ok()?.checked_sub(1)?)?;
+        return Some(format!("{name}.{}", suffix(10)));
+    }
+    // 1.3.6.1.2.1.31.1.1.1.<column>.<ifIndex>
+    if under(&[1, 3, 6, 1, 2, 1, 31, 1, 1, 1]) && arcs.len() > 11 {
+        let name = match arcs[10] {
+            1 => "ifName",
+            18 => "ifAlias",
+            _ => return None,
+        };
+        return Some(format!("{name}.{}", suffix(11)));
+    }
+    // 1.3.6.1.2.1.1.<n>.0
+    if under(&[1, 3, 6, 1, 2, 1, 1]) && arcs.len() > 8 {
+        let name = match arcs[7] {
+            1 => "sysDescr",
+            2 => "sysObjectID",
+            3 => "sysUpTime",
+            4 => "sysContact",
+            5 => "sysName",
+            6 => "sysLocation",
+            _ => return None,
+        };
+        return Some(format!("{name}.{}", suffix(8)));
+    }
+    None
+}
+
 /// The names of the traps every device sends, so that the list says `linkDown` and not an OID.
 /// Only the standard ones, from RFC 3418 and RFC 2863; vendor traps keep their numbers.
 pub fn well_known(oid: &str) -> Option<&'static str> {
@@ -357,10 +426,41 @@ mod tests {
     fn the_version_is_read_from_the_header() {
         assert_eq!(version_of(&[0x30, 0x10, 0x02, 0x01, 0x01, 0x04]), Some(1));
         assert_eq!(version_of(&[0x30, 0x81, 0x90, 0x02, 0x01, 0x00]), Some(0));
-        assert_eq!(version_of(&[0x30, 0x82, 0x01, 0x00, 0x02, 0x01, 0x03]), Some(3));
+        assert_eq!(
+            version_of(&[0x30, 0x82, 0x01, 0x00, 0x02, 0x01, 0x03]),
+            Some(3)
+        );
         assert_eq!(version_of(&[0x31, 0x10, 0x02, 0x01, 0x01]), None);
         assert_eq!(version_of(&[0x30]), None);
         assert_eq!(version_of(&[]), None);
+    }
+
+    #[test]
+    fn well_known_objects_are_named_with_their_instance() {
+        assert_eq!(
+            object_name("1.3.6.1.2.1.2.2.1.8.7").as_deref(),
+            Some("ifOperStatus.7")
+        );
+        assert_eq!(
+            object_name("1.3.6.1.2.1.2.2.1.2.12").as_deref(),
+            Some("ifDescr.12")
+        );
+        assert_eq!(
+            object_name("1.3.6.1.2.1.31.1.1.1.1.3").as_deref(),
+            Some("ifName.3")
+        );
+        assert_eq!(
+            object_name("1.3.6.1.2.1.1.5.0").as_deref(),
+            Some("sysName.0")
+        );
+        assert_eq!(
+            object_name("1.3.6.1.2.1.2.2.1.99.1"),
+            None,
+            "no such column"
+        );
+        assert_eq!(object_name("1.3.6.1.2.1.2.2.1.8"), None, "no instance");
+        assert_eq!(object_name("1.3.6.1.4.1.2021.251.1"), None);
+        assert_eq!(object_name("not an oid"), None);
     }
 
     #[test]

@@ -70,6 +70,11 @@ the target, and what its failures mean. The pages follow the sensor's code and i
 | [`ftp`](ftp.md) | FTP and FTPS sign-in time, a file's existence, size and age, files in a folder | optional login | 300 s |
 | [`sftp`](sftp.md) | SFTP sign-in time, a file's existence, size and age, files in a folder | SSH | 300 s |
 | [`http_push`](http-push.md) | A value a job, script or agent reports to the sensor's URL | none | 3600 s |
+| [`snmp_trap`](snmp-trap.md) | SNMP traps and informs (v1, v2c, v3) a device sent in a window, filtered by trap OID and variable bindings; the matches are kept | optional SNMP (v3) | 60 s |
+| [`syslog`](syslog.md) | Syslog messages (RFC 3164 and 5424, UDP and TCP) a device sent in a window, filtered by facility, severity, program and text; the matches are kept | none | 60 s |
+
+`snmp_trap` and `syslog` do not ask the device anything: the probe listens, and the sensor counts what the device sent.
+They share one receiver per probe, described in [Receivers](../receivers.md).
 
 ## Channel names and units
 
@@ -132,6 +137,7 @@ answers; "written fixture" means a response written from documentation, not reco
 | `mssql_query` | A real SQL Server 2022 Developer instance on Windows Server 2022, with a SQL login that only reads and with a domain account over NTLM, with and without encryption. Not seen: SQL Server 2016 to 2019, Azure SQL, Force Encryption, Kerberos (not spoken) |
 | `smtp`, `imap`, `pop3`, `mail_roundtrip` | Scripted servers on the loopback interface for the protocol steps (STARTTLS, the downgrade and injection cases, AUTH PLAIN and LOGIN, IMAP literals, POP3 deletion on sign-out, certificate and pin failures), and a real Postfix and Dovecot in a lab (SMTP on 25, 465 and 587, IMAP on 143 and 993, POP3 on 110 and 995, with a lab authority): every way of connecting, wrong passwords, a wrong name, an untrusted authority, a pin, round trips over IMAP and POP3 that left the mailbox as it was, and leftovers of failed runs cleaned up. Not seen: a server that throttles or greylists, a mailbox of thousands of messages, Exchange or a hosted mail service |
 | `ftp`, `sftp` | A small scripted FTP server (MLSD, LIST with MDTM, missing items, logins), and a real vsftpd with explicit FTPS and an OpenSSH SFTP-only chrooted account in a lab, with files 0, 1, 7 and 30 days old. Not seen: implicit FTPS against a real server, active mode, a server that requires TLS session reuse, a folder of thousands of files, an SFTP server other than OpenSSH |
+| `snmp_trap`, `syslog` | A MikroTik RouterOS Cloud Hosted Router and a VyOS router in a lab, sending v2c traps and syslog to a probe on ports 162 and 514 (link up and down of an interface that was added, switched and removed, a restart of the SNMP service, SSH logins and failed logins), read live. On loopback: the SNMP library's own sender for v2c traps, informs (acknowledged) and v3 traps at authPriv and authNoPriv; hand-built v1 traps; real UDP and TCP syslog in both formats with both framings; a flood cut by the rate limit; ports held by another program. The store, retention and limits with a scripted clock; the filters and events against a scripted receiver; the whole path through the runtime on PostgreSQL. **Not seen:** v1 or v3 traps from a real device, informs from a real device, RFC 5424 or TCP syslog from a real device, TLS (not implemented), IPv6 senders |
 | `win_net`, `win_disk_io` | WS-Man responses recorded from a real Windows Server 2022 domain controller (one virtual Intel adapter, one disk), and that machine live over NTLM with message encryption, polled twice for the rates. **Byte counts of the adapter are written by hand** in the tests: that virtual adapter reports none. Not seen: several adapters, a teamed or Hyper-V virtual adapter, a disk array with several physical disks, and native WMI over DCOM (the sensors use the same client interface as the other Windows sensors, which is tested on Linux only) |
 
 ## How a sensor reports

@@ -36,6 +36,7 @@ fn trap(seq: u64, secs: i64, source: IpAddr, oid: &str, varbinds: &[(&str, &str)
             varbinds: varbinds
                 .iter()
                 .map(|(o, v)| Varbind {
+                    name: None,
                     oid: (*o).to_owned(),
                     kind: "integer".into(),
                     value: (*v).to_owned(),
@@ -112,7 +113,11 @@ async fn traps_are_counted_by_oid_below_a_prefix_and_other_devices_are_not() {
     assert_eq!(value(&out, "received"), 3.0, "the other device is not ours");
     assert!((value(&out, "since_last_match_s") - 50.0).abs() < 1e-9);
     assert_channels_declared("snmp_trap", &out);
-    assert!(message(&out).contains("1 of 3 traps matched"), "{}", message(&out));
+    assert!(
+        message(&out).contains("1 of 3 traps matched"),
+        "{}",
+        message(&out)
+    );
     assert!(message(&out).contains("linkDown"), "{}", message(&out));
 }
 
@@ -153,15 +158,24 @@ async fn a_varbind_condition_needs_its_binding_and_its_value() {
 async fn a_message_ages_out_of_the_window_and_the_sensor_recovers() {
     let f = Fakes::new();
     f.receivers.add(trap(1, 0, DEVICE, LINK_DOWN, &[]));
-    let sensor = build("snmp_trap", json!({"window_secs": 120, "state_on_match": "down"}));
+    let sensor = build(
+        "snmp_trap",
+        json!({"window_secs": 120, "state_on_match": "down"}),
+    );
     let inside = sensor.poll(&f.ctx(None, at(100)), None).await;
     assert_eq!(value(&inside, "matched"), 1.0);
     assert_eq!(verdict(&inside), Some(Health::Down));
-    let after = sensor.poll(&f.ctx(None, at(200)), inside.state.clone()).await;
+    let after = sensor
+        .poll(&f.ctx(None, at(200)), inside.state.clone())
+        .await;
     assert_eq!(value(&after, "matched"), 0.0);
     assert_eq!(verdict(&after), None, "nothing matched, the limits judge");
     assert!(is_unknown(&after, "since_last_match_s"));
-    assert!(message(&after).starts_with("No matching traps"), "{}", message(&after));
+    assert!(
+        message(&after).starts_with("No matching traps"),
+        "{}",
+        message(&after)
+    );
 }
 
 #[tokio::test]
@@ -178,9 +192,12 @@ async fn state_on_match_sets_warning_or_down_only_while_something_matched() {
             .await;
         assert_eq!(verdict(&out), want, "{on}");
     }
-    let out = build("snmp_trap", json!({"state_on_match": "down", "trap_oids": [LINK_UP]}))
-        .poll(&f.ctx(None, at(60)), None)
-        .await;
+    let out = build(
+        "snmp_trap",
+        json!({"state_on_match": "down", "trap_oids": [LINK_UP]}),
+    )
+    .poll(&f.ctx(None, at(60)), None)
+    .await;
     assert_eq!(verdict(&out), None);
 }
 
@@ -204,7 +221,9 @@ async fn each_match_becomes_one_event_however_often_it_is_in_the_window() {
     assert!(events(&second).is_empty());
     // A third arrives: one event.
     f.receivers.add(trap(3, 100, DEVICE, LINK_DOWN, &[]));
-    let third = sensor.poll(&f.ctx(None, at(110)), second.state.clone()).await;
+    let third = sensor
+        .poll(&f.ctx(None, at(110)), second.state.clone())
+        .await;
     assert_eq!(events(&third).len(), 1);
     assert_eq!(value(&third, "matched"), 3.0);
 }
@@ -229,14 +248,24 @@ async fn a_restarted_receiver_starts_its_numbering_again_without_losing_events()
     let mut unique = keys.clone();
     unique.sort();
     unique.dedup();
-    assert_eq!(unique.len(), 3, "a key names the run and the number: {keys:?}");
+    assert_eq!(
+        unique.len(),
+        3,
+        "a key names the run and the number: {keys:?}"
+    );
 }
 
 #[tokio::test]
 async fn a_flood_keeps_only_the_newest_events_but_counts_them_all() {
     let f = Fakes::new();
     for i in 0..120 {
-        f.receivers.add(trap(i + 1, i64::try_from(i).unwrap(), DEVICE, LINK_DOWN, &[]));
+        f.receivers.add(trap(
+            i + 1,
+            i64::try_from(i).unwrap(),
+            DEVICE,
+            LINK_DOWN,
+            &[],
+        ));
     }
     let out = build("snmp_trap", json!({}))
         .poll(&f.ctx(None, at(200)), None)
@@ -265,12 +294,16 @@ async fn only_an_snmpv3_credential_is_handed_to_the_receiver() {
     let f = Fakes::new();
     let sensor = build("snmp_trap", json!({}));
     sensor
-        .poll(&f.ctx(Some(probeward_sensors::testing::snmp_v2c()), at(60)), None)
+        .poll(
+            &f.ctx(Some(probeward_sensors::testing::snmp_v2c()), at(60)),
+            None,
+        )
         .await;
-    assert!(f.receivers.requests()[0].credential.is_none(), "a community is no use here");
-    sensor
-        .poll(&f.ctx(Some(v3()), at(60)), None)
-        .await;
+    assert!(
+        f.receivers.requests()[0].credential.is_none(),
+        "a community is no use here"
+    );
+    sensor.poll(&f.ctx(Some(v3()), at(60)), None).await;
     assert!(f.receivers.requests()[1].credential.is_some());
 }
 
@@ -300,7 +333,10 @@ async fn a_port_that_cannot_be_opened_fails_the_poll_with_what_to_do() {
         "cannot listen for SNMP trap on UDP 0.0.0.0:162: permission denied. Port 162 is privileged",
     ));
     let out = build("snmp_trap", json!({}))
-        .poll(&f.ctx(None, at(60)), Some(json!({"boot": 1, "last_seq": 4})))
+        .poll(
+            &f.ctx(None, at(60)),
+            Some(json!({"boot": 1, "last_seq": 4})),
+        )
         .await;
     match &out.outcome {
         PollOutcome::Failed { kind, message } => {
@@ -309,7 +345,11 @@ async fn a_port_that_cannot_be_opened_fails_the_poll_with_what_to_do() {
         }
         other => panic!("{other:?}"),
     }
-    assert_eq!(out.state, Some(json!({"boot": 1, "last_seq": 4})), "the cursor is kept");
+    assert_eq!(
+        out.state,
+        Some(json!({"boot": 1, "last_seq": 4})),
+        "the cursor is kept"
+    );
 }
 
 // ---------------------------------------------------------------------------------- syslog
@@ -318,26 +358,71 @@ async fn a_port_that_cannot_be_opened_fails_the_poll_with_what_to_do() {
 async fn syslog_filters_on_facility_severity_program_and_text() {
     let f = Fakes::new();
     // facility 4 is auth, 3 is daemon; severity 3 is err, 6 is info.
-    f.receivers.add(line(1, 10, DEVICE, 4, 3, "sshd", "Failed password for admin"));
-    f.receivers.add(line(2, 11, DEVICE, 4, 6, "sshd", "Accepted password for admin"));
-    f.receivers.add(line(3, 12, DEVICE, 3, 3, "dhcpd", "no free leases"));
-    f.receivers.add(line(4, 13, DEVICE, 4, 3, "SSHD", "Failed password for guest"));
-    f.receivers.add(line(5, 14, OTHER, 4, 3, "sshd", "Failed password for admin"));
+    f.receivers.add(line(
+        1,
+        10,
+        DEVICE,
+        4,
+        3,
+        "sshd",
+        "Failed password for admin",
+    ));
+    f.receivers.add(line(
+        2,
+        11,
+        DEVICE,
+        4,
+        6,
+        "sshd",
+        "Accepted password for admin",
+    ));
+    f.receivers
+        .add(line(3, 12, DEVICE, 3, 3, "dhcpd", "no free leases"));
+    f.receivers.add(line(
+        4,
+        13,
+        DEVICE,
+        4,
+        3,
+        "SSHD",
+        "Failed password for guest",
+    ));
+    f.receivers.add(line(
+        5,
+        14,
+        OTHER,
+        4,
+        3,
+        "sshd",
+        "Failed password for admin",
+    ));
     let count = |params: Value| {
         let f = &f;
         async move {
-            let out = build("syslog", params).poll(&f.ctx(None, at(60)), None).await;
+            let out = build("syslog", params)
+                .poll(&f.ctx(None, at(60)), None)
+                .await;
             value(&out, "matched")
         }
     };
     assert_eq!(count(json!({})).await, 4.0);
     assert_eq!(count(json!({"facilities": ["auth"]})).await, 3.0);
-    assert_eq!(count(json!({"facilities": ["authpriv", "daemon"]})).await, 1.0);
+    assert_eq!(
+        count(json!({"facilities": ["authpriv", "daemon"]})).await,
+        1.0
+    );
     assert_eq!(count(json!({"severity_at_least": "err"})).await, 3.0);
     assert_eq!(count(json!({"severity_at_least": "info"})).await, 4.0);
-    assert_eq!(count(json!({"program": "sshd"})).await, 3.0, "case does not matter");
+    assert_eq!(
+        count(json!({"program": "sshd"})).await,
+        3.0,
+        "case does not matter"
+    );
     assert_eq!(count(json!({"pattern": "Failed password"})).await, 2.0);
-    assert_eq!(count(json!({"pattern": "password", "exclude_pattern": "guest"})).await, 2.0);
+    assert_eq!(
+        count(json!({"pattern": "password", "exclude_pattern": "guest"})).await,
+        2.0
+    );
     assert_eq!(
         count(json!({"facilities": ["auth"], "severity_at_least": "err", "program": "sshd", "pattern": "admin"})).await,
         1.0
@@ -347,13 +432,19 @@ async fn syslog_filters_on_facility_severity_program_and_text() {
 #[tokio::test]
 async fn syslog_events_carry_the_sender_s_severity_as_their_level() {
     let f = Fakes::new();
-    f.receivers.add(line(1, 10, DEVICE, 4, 2, "sshd", "disk failure"));
+    f.receivers
+        .add(line(1, 10, DEVICE, 4, 2, "sshd", "disk failure"));
     f.receivers.add(line(2, 11, DEVICE, 4, 4, "sshd", "slow"));
     f.receivers.add(line(3, 12, DEVICE, 4, 6, "sshd", "hello"));
-    let out = build("syslog", json!({})).poll(&f.ctx(None, at(60)), None).await;
+    let out = build("syslog", json!({}))
+        .poll(&f.ctx(None, at(60)), None)
+        .await;
     let e = events(&out);
     let levels: Vec<_> = e.iter().map(|e| e.level).collect();
-    assert_eq!(levels, [Some(Health::Down), Some(Health::Warning), Some(Health::Up)]);
+    assert_eq!(
+        levels,
+        [Some(Health::Down), Some(Health::Warning), Some(Health::Up)]
+    );
     assert_eq!(e[0].summary, "auth.crit sshd: disk failure");
     assert_eq!(e[0].detail["facility"], json!("auth"));
     assert_eq!(e[0].detail["severity"], json!("crit"));
@@ -365,9 +456,13 @@ async fn a_syslog_sensor_does_not_count_traps_and_the_other_way_round() {
     let f = Fakes::new();
     f.receivers.add(trap(1, 10, DEVICE, LINK_DOWN, &[]));
     f.receivers.add(line(2, 11, DEVICE, 4, 3, "sshd", "x"));
-    let s = build("syslog", json!({})).poll(&f.ctx(None, at(60)), None).await;
+    let s = build("syslog", json!({}))
+        .poll(&f.ctx(None, at(60)), None)
+        .await;
     assert_eq!(value(&s, "matched"), 1.0);
-    let t = build("snmp_trap", json!({})).poll(&f.ctx(None, at(60)), None).await;
+    let t = build("snmp_trap", json!({}))
+        .poll(&f.ctx(None, at(60)), None)
+        .await;
     assert_eq!(value(&t, "matched"), 1.0);
 }
 
@@ -388,16 +483,40 @@ fn parameters_are_checked() {
     bad("snmp_trap", json!({"window_secs": 5}), "window_secs");
     bad("snmp_trap", json!({"window_secs": 90_000}), "window_secs");
     bad("snmp_trap", json!({"trap_oids": ["linkDown"]}), "trap_oids");
-    bad("snmp_trap", json!({"varbinds": [{"oid": "x.y"}]}), "varbinds");
-    bad("snmp_trap", json!({"varbinds": [{"oid": "1.3", "pattern": "("}]}), "varbinds");
-    bad("snmp_trap", json!({"extra_sources": ["not an address"]}), "extra_sources");
-    bad("snmp_trap", json!({"state_on_match": "explode"}), "state_on_match");
+    bad(
+        "snmp_trap",
+        json!({"varbinds": [{"oid": "x.y"}]}),
+        "varbinds",
+    );
+    bad(
+        "snmp_trap",
+        json!({"varbinds": [{"oid": "1.3", "pattern": "("}]}),
+        "varbinds",
+    );
+    bad(
+        "snmp_trap",
+        json!({"extra_sources": ["not an address"]}),
+        "extra_sources",
+    );
+    bad(
+        "snmp_trap",
+        json!({"state_on_match": "explode"}),
+        "state_on_match",
+    );
     bad("syslog", json!({"facilities": ["nope"]}), "facilities");
-    bad("syslog", json!({"severity_at_least": "loud"}), "severity_at_least");
+    bad(
+        "syslog",
+        json!({"severity_at_least": "loud"}),
+        "severity_at_least",
+    );
     bad("syslog", json!({"pattern": "(unclosed"}), "pattern");
     bad("syslog", json!({"exclude_pattern": ""}), "exclude_pattern");
     bad("syslog", json!({"surprise": 1}), "surprise");
     assert!(
-        r.validate("syslog", &json!({"facilities": ["local0", "16", "AUTH"], "severity_at_least": "4"})).is_ok()
+        r.validate(
+            "syslog",
+            &json!({"facilities": ["local0", "16", "AUTH"], "severity_at_least": "4"})
+        )
+        .is_ok()
     );
 }
