@@ -16,8 +16,10 @@ fn every_kind_with_its_credential_requirement() {
             "dns",
             "ftp",
             "http_content",
+            "http_page_load",
             "http_push",
             "http_status",
+            "http_transaction",
             "imap",
             "ldap",
             "mail_roundtrip",
@@ -163,7 +165,11 @@ fn every_kind_with_its_credential_requirement() {
     ] {
         assert_eq!(r.required_credential(k), Some(Cred::OptionalSecret), "{k}");
     }
-    for k in ["smtp", "imap", "pop3", "ftp"] {
+    assert_eq!(
+        r.required_credential("http_page_load"),
+        Some(Cred::OptionalSecret)
+    );
+    for k in ["smtp", "imap", "pop3", "ftp", "http_transaction"] {
         assert_eq!(r.required_credential(k), Some(Cred::OptionalLogin), "{k}");
     }
     assert_eq!(r.required_credential("mail_roundtrip"), Some(Cred::Login));
@@ -205,6 +211,18 @@ fn defaults_apply_when_parameters_are_omitted() {
         (
             "ldap",
             json!({"base": "dc=example,dc=org", "attribute": "mail", "expected_value": "a@example.org"}),
+        ),
+        ("http_page_load", json!({})),
+        (
+            "http_page_load",
+            json!({"path": "/shop/", "max_assets": 20, "max_concurrency": 4, "include_external": true}),
+        ),
+        ("http_transaction", json!({"steps": [{"path": "/"}]})),
+        (
+            "http_transaction",
+            json!({"scheme": "http", "steps": [
+                {"path": "/login"},
+                {"submit_form": {"fields": [{"name": "user", "value": "{{username}}"}]}}]}),
         ),
         ("snmp_cpu", json!({})),
         ("snmp_memory", json!({})),

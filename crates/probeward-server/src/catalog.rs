@@ -514,7 +514,7 @@ mod tests {
             resolve_channel_names(None, &[], &[d("a", "A", "")]).len(),
             1
         );
-        assert_eq!(c.kinds_declaring_channels().len(), 9);
+        assert_eq!(c.kinds_declaring_channels().len(), 10);
     }
 
     #[test]
