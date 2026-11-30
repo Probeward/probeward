@@ -1,0 +1,39 @@
+id: sensor.opcua
+version: 1
+kind: opcua
+name: OPC UA
+description: >-
+  Connects to an OPC UA server (security policy None, anonymous user), reads the state of the
+  server and the value of each node you name, and reports them as channels that can be held to
+  limits. Numbers and booleans are reported as they are with a scale and an offset; text states
+  can be mapped to numbers. A value whose quality is bad is left unknown and makes the sensor
+  Down.
+failure: >-
+  The server did not answer, refused the connection or the session, or does not offer anonymous
+  access with security None. A server that reports itself as not running, a node that does not
+  exist or cannot be read, or a value that is not a number is a successful poll that is Down.
+suggested_interval_secs: 30
+channels:
+  - key: connect_ms
+    name: Connect time
+    unit: ms
+    limits: { warn_max: 1000, error_max: 5000 }
+  - key: session_ms
+    name: Session set-up time
+    unit: ms
+    limits: { warn_max: 2000, error_max: 10000 }
+  - key: read_ms
+    name: Read time
+    unit: ms
+    limits: { warn_max: 1000, error_max: 5000 }
+  - key: server_state
+    name: Server state
+    unit: ""
+    value_map:
+      - { value: 0, label: Running, health: up }
+      - { value: 1, label: Failed, health: down }
+      - { value: 2, label: No configuration, health: down }
+      - { value: 3, label: Suspended, health: warning }
+      - { value: 4, label: Shutdown, health: down }
+      - { value: 5, label: Test, health: warning }
+      - { value: 6, label: Communication fault, health: down }

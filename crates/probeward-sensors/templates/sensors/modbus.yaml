@@ -1,0 +1,24 @@
+id: sensor.modbus
+version: 1
+kind: modbus
+name: Modbus TCP
+description: >-
+  Reads holding registers, input registers, coils or discrete inputs from a Modbus TCP device or
+  gateway by unit id and address, decodes them as 16-bit or 32-bit integers or single-precision
+  floats with the word order you set, applies a scale and an offset, and reports each value as
+  a channel that can be held to limits. It only reads: the sensor has no way to write to the
+  device.
+failure: >-
+  The device did not answer, closed the connection, or answered with something that is not Modbus.
+  A read the device refuses with a Modbus exception (an address it does not have, a table it does
+  not support) is a successful poll that is Down, with the exception in the message.
+suggested_interval_secs: 30
+channels:
+  - key: connect_ms
+    name: Connect time
+    unit: ms
+    limits: { warn_max: 1000, error_max: 5000 }
+  - key: response_ms
+    name: Response time
+    unit: ms
+    limits: { warn_max: 1000, error_max: 5000 }
