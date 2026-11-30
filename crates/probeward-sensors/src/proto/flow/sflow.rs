@@ -67,12 +67,17 @@ pub fn decode(data: &[u8]) -> Result<Decoded, DecodeError> {
 /// An interface value: the top two bits say what kind of value it is, and only an interface
 /// index (0) is of use.
 fn interface(value: u32) -> u32 {
-    if value >> 30 == 0 { value & 0x3fff_ffff } else { 0 }
+    if value >> 30 == 0 {
+        value & 0x3fff_ffff
+    } else {
+        0
+    }
 }
 
 fn flow_sample(r: &mut Reader<'_>, expanded: bool, out: &mut Decoded) -> Result<(), DecodeError> {
     r.skip(4).ok_or(DecodeError::Truncated)?; // sequence number
-    r.skip(if expanded { 8 } else { 4 }).ok_or(DecodeError::Truncated)?; // source id
+    r.skip(if expanded { 8 } else { 4 })
+        .ok_or(DecodeError::Truncated)?; // source id
     let rate = r.u32().ok_or(DecodeError::Truncated)?;
     r.skip(8).ok_or(DecodeError::Truncated)?; // sample pool, drops
     let (input, output) = if expanded {
@@ -255,7 +260,8 @@ fn counter_sample(
     out: &mut Decoded,
 ) -> Result<(), DecodeError> {
     r.skip(4).ok_or(DecodeError::Truncated)?; // sequence number
-    r.skip(if expanded { 8 } else { 4 }).ok_or(DecodeError::Truncated)?;
+    r.skip(if expanded { 8 } else { 4 })
+        .ok_or(DecodeError::Truncated)?;
     let records = r.u32().ok_or(DecodeError::Truncated)?;
     for _ in 0..records {
         let Some(kind) = r.u32() else { break };
@@ -419,7 +425,11 @@ pub(crate) mod tests {
     #[test]
     fn a_flow_sample_from_a_packet_header_is_read_with_its_rate() {
         let h = eth_ipv4([192, 0, 2, 1], [198, 51, 100, 7], 6, 51000, 443, false);
-        let p = datagram(0, 9, &[flow_sample(512, 3, 4, &[raw_header_record(1514, &h)])]);
+        let p = datagram(
+            0,
+            9,
+            &[flow_sample(512, 3, 4, &[raw_header_record(1514, &h)])],
+        );
         let got = decode(&p).unwrap();
         assert_eq!(got.records.len(), 1);
         let r = got.records[0];
@@ -427,15 +437,26 @@ pub(crate) mod tests {
         assert_eq!((r.protocol, r.src_port, r.dst_port), (6, 51000, 443));
         assert_eq!((r.bytes, r.packets, r.sampling), (1514, 1, 512));
         assert_eq!((r.in_if, r.out_if), (3, 4));
-        assert_eq!(got.sequence, Some(Sequence { stream: 0, number: 9, advance: 1 }));
+        assert_eq!(
+            got.sequence,
+            Some(Sequence {
+                stream: 0,
+                number: 9,
+                advance: 1
+            })
+        );
         assert_eq!(agent_address(&p).unwrap().to_string(), "192.0.2.254");
     }
 
     #[test]
     fn vlan_tags_and_udp_are_read() {
         let h = eth_ipv4([10, 1, 1, 1], [10, 1, 1, 2], 17, 5353, 53, true);
-        let got = decode(&datagram(0, 1, &[flow_sample(1, 0, 0, &[raw_header_record(90, &h)])]))
-            .unwrap();
+        let got = decode(&datagram(
+            0,
+            1,
+            &[flow_sample(1, 0, 0, &[raw_header_record(90, &h)])],
+        ))
+        .unwrap();
         assert_eq!((got.records[0].protocol, got.records[0].dst_port), (17, 53));
     }
 
@@ -460,8 +481,12 @@ pub(crate) mod tests {
         // The captured header ends after the IP header: no ports, still a flow.
         let h = eth_ipv4([1, 2, 3, 4], [5, 6, 7, 8], 6, 1, 2, false);
         let cut = &h[..14 + 20];
-        let got = decode(&datagram(0, 1, &[flow_sample(1, 0, 0, &[raw_header_record(64, cut)])]))
-            .unwrap();
+        let got = decode(&datagram(
+            0,
+            1,
+            &[flow_sample(1, 0, 0, &[raw_header_record(64, cut)])],
+        ))
+        .unwrap();
         assert_eq!((got.records[0].src_port, got.records[0].dst_port), (0, 0));
         assert_eq!(got.records[0].protocol, 6);
     }
@@ -477,8 +502,12 @@ pub(crate) mod tests {
         b.extend(be32(53));
         b.extend(be32(0));
         b.extend(be32(0));
-        let got = decode(&datagram(0, 1, &[flow_sample(8, 1, 2, &[record(SAMPLED_IPV6, &b)])]))
-            .unwrap();
+        let got = decode(&datagram(
+            0,
+            1,
+            &[flow_sample(8, 1, 2, &[record(SAMPLED_IPV6, &b)])],
+        ))
+        .unwrap();
         assert_eq!(got.records[0].dst.to_string(), "2001:db8::2");
     }
 
@@ -487,7 +516,11 @@ pub(crate) mod tests {
         let p = datagram(
             0,
             2,
-            &[counter_sample(&[counter_record(3, 123_456_789_012, 987_654_321)])],
+            &[counter_sample(&[counter_record(
+                3,
+                123_456_789_012,
+                987_654_321,
+            )])],
         );
         let got = decode(&p).unwrap();
         assert_eq!(
@@ -593,7 +626,7 @@ pub(crate) mod tests {
         for _ in 0..40_000 {
             let n = (rng.next() % 400) as usize;
             let mut p: Vec<u8> = (0..n).map(|_| rng.next() as u8).collect();
-            if rng.next() % 2 == 0 && p.len() >= 8 {
+            if rng.next().is_multiple_of(2) && p.len() >= 8 {
                 p[..4].copy_from_slice(&be32(5));
                 p[4..8].copy_from_slice(&be32(1 + (rng.next() % 2) as u32));
             }

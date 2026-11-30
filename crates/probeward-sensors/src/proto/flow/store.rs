@@ -787,12 +787,14 @@ impl Store {
             let first = ceil_to(s.created, interval)
                 .max(window_start)
                 .max(retention_start);
-            let covered_secs = u32::try_from((window_end - first).num_seconds().max(0)).unwrap_or(0);
+            let covered_secs =
+                u32::try_from((window_end - first).num_seconds().max(0)).unwrap_or(0);
             let intervals: Vec<Interval> = s
                 .done
                 .iter()
                 .filter(|iv| {
-                    iv.start >= first && iv.start + TimeDelta::seconds(i64::from(iv.secs)) <= window_end
+                    iv.start >= first
+                        && iv.start + TimeDelta::seconds(i64::from(iv.secs)) <= window_end
                 })
                 .cloned()
                 .collect();
@@ -886,8 +888,7 @@ fn apply(ex: &mut Exporter, limits: &FlowLimits, d: Decoded, now: Timestamp) {
 fn counter(ex: &mut Exporter, c: &InterfaceCounters, limits: &FlowLimits, now: Timestamp) {
     let previous = ex.counters.get(&c.interface).copied();
     if previous.is_some() || ex.counters.len() < MAX_COUNTER_INTERFACES {
-        ex.counters
-            .insert(c.interface, (c.in_octets, c.out_octets));
+        ex.counters.insert(c.interface, (c.in_octets, c.out_octets));
     }
     // A counter that went down was reset: no difference to report.
     let Some((pin, pout)) = previous else { return };
@@ -957,7 +958,11 @@ mod tests {
     }
 
     fn v5_datagram(bytes: u32, seq: u32) -> Vec<u8> {
-        nf::v5(&[([10, 0, 0, 1], [10, 0, 0, 2], 3, 4, 10, bytes, 40000, 443, 6)], 0, seq)
+        nf::v5(
+            &[([10, 0, 0, 1], [10, 0, 0, 2], 3, 4, 10, bytes, 40000, 443, 6)],
+            0,
+            seq,
+        )
     }
 
     #[test]
@@ -973,14 +978,26 @@ mod tests {
     #[test]
     fn unwatched_exporters_are_dropped_before_decoding() {
         let mut s = store();
-        assert_eq!(s.ingest(N, A, &v5_datagram(100, 1), t(0)), Ingest::NotWatched);
+        assert_eq!(
+            s.ingest(N, A, &v5_datagram(100, 1), t(0)),
+            Ingest::NotWatched
+        );
         assert_eq!(s.unmatched(), 1);
         s.watch(N, A, Scope::ALL, None, t(0)).unwrap();
-        assert_eq!(s.ingest(N, B, &v5_datagram(100, 1), t(0)), Ingest::NotWatched);
-        assert!(matches!(s.ingest(N, A, &v5_datagram(100, 1), t(1)), Ingest::Accepted { records: 1 }));
+        assert_eq!(
+            s.ingest(N, B, &v5_datagram(100, 1), t(0)),
+            Ingest::NotWatched
+        );
+        assert!(matches!(
+            s.ingest(N, A, &v5_datagram(100, 1), t(1)),
+            Ingest::Accepted { records: 1 }
+        ));
         // Watching ends after the time the limits say.
         let after = t(0) + s.limits().watch_for + TimeDelta::seconds(1);
-        assert_eq!(s.ingest(N, A, &v5_datagram(100, 2), after), Ingest::NotWatched);
+        assert_eq!(
+            s.ingest(N, A, &v5_datagram(100, 2), after),
+            Ingest::NotWatched
+        );
     }
 
     #[test]
@@ -997,13 +1014,28 @@ mod tests {
         assert!(got[0].intervals.is_empty(), "the interval has not ended");
         let got = s.fetch(N, &[A], Scope::ALL, at(61), 300);
         let iv = &got[0].intervals[0];
-        assert_eq!(iv.totals, Count { bytes: 3000, packets: 30 });
+        assert_eq!(
+            iv.totals,
+            Count {
+                bytes: 3000,
+                packets: 30
+            }
+        );
         assert_eq!(iv.flows, 3);
         assert_eq!(iv.class_bytes, [3000, 0, 0, 0]);
         assert_eq!(iv.sources[0].0, IpAddr::V4(Ipv4Addr::new(10, 0, 0, 1)));
         assert_eq!(iv.conversations[0].0.port, 443);
-        assert_eq!(iv.services[0].0, Service { protocol: 6, port: 443 });
-        assert_eq!(got[0].covered_secs, 120, "watched since the start of the interval before");
+        assert_eq!(
+            iv.services[0].0,
+            Service {
+                protocol: 6,
+                port: 443
+            }
+        );
+        assert_eq!(
+            got[0].covered_secs, 120,
+            "watched since the start of the interval before"
+        );
         assert_eq!(got[0].last_flow, Some(at(7)));
         assert!(!iv.approximate);
     }
@@ -1012,7 +1044,8 @@ mod tests {
     fn what_was_not_watched_for_a_whole_interval_is_not_covered() {
         let mut s = store();
         let first = floor_to(t(0), 60) + TimeDelta::seconds(60);
-        s.watch(N, A, Scope::ALL, None, first + TimeDelta::seconds(20)).unwrap();
+        s.watch(N, A, Scope::ALL, None, first + TimeDelta::seconds(20))
+            .unwrap();
         // 20 s into an interval: that interval is not covered, the ones after it are.
         let got = s.fetch(N, &[A], Scope::ALL, first + TimeDelta::seconds(100), 300);
         assert_eq!(got[0].covered_secs, 0);
@@ -1025,11 +1058,21 @@ mod tests {
         let limits = FlowLimits::default();
         let mut s = Store::new(limits, 1);
         s.watch(N, A, Scope::ALL, None, t(0)).unwrap();
-        let p = nf::v5(&[([10, 0, 0, 1], [10, 0, 0, 2], 3, 4, 10, 1000, 1, 2, 17)], 0x4000 | 10, 1);
+        let p = nf::v5(
+            &[([10, 0, 0, 1], [10, 0, 0, 2], 3, 4, 10, 1000, 1, 2, 17)],
+            0x4000 | 10,
+            1,
+        );
         s.ingest(N, A, &p, t(1));
         let got = s.fetch(N, &[A], Scope::ALL, t(300), 3600);
         let iv = &got[0].intervals[0];
-        assert_eq!(iv.totals, Count { bytes: 10_000, packets: 100 });
+        assert_eq!(
+            iv.totals,
+            Count {
+                bytes: 10_000,
+                packets: 100
+            }
+        );
         assert_eq!(iv.flows, 10);
         assert_eq!(got[0].sampling, Some(10));
         // A sensor that knows better.
@@ -1046,10 +1089,15 @@ mod tests {
         let mut s = store();
         let ifc = Scope::interface(4, Direction::Out);
         s.watch(N, A, ifc, None, t(0)).unwrap();
-        s.watch(N, A, Scope::interface(3, Direction::In), None, t(0)).unwrap();
+        s.watch(N, A, Scope::interface(3, Direction::In), None, t(0))
+            .unwrap();
         // v5: in 3, out 4.
         s.ingest(N, A, &v5_datagram(500, 1), t(1));
-        let other = nf::v5(&[([10, 0, 0, 9], [10, 0, 0, 8], 7, 8, 1, 77, 1, 2, 6)], 0, 2);
+        let other = nf::v5(
+            &[([10, 0, 0, 9], [10, 0, 0, 8], 7, 8, 1, 77, 1, 2, 6)],
+            0,
+            2,
+        );
         s.ingest(N, A, &other, t(2));
         let out = s.fetch(N, &[A], ifc, t(300), 3600);
         assert_eq!(out[0].intervals[0].totals.bytes, 500);
@@ -1065,13 +1113,15 @@ mod tests {
     fn scopes_are_bounded() {
         let mut s = store();
         for i in 0..MAX_SCOPES as u32 {
-            s.watch(N, A, Scope::interface(i, Direction::Either), None, t(0)).unwrap();
+            s.watch(N, A, Scope::interface(i, Direction::Either), None, t(0))
+                .unwrap();
         }
         assert_eq!(
             s.watch(N, A, Scope::interface(99, Direction::Either), None, t(0)),
             Err(WatchError::TooManyScopes { limit: MAX_SCOPES })
         );
-        s.watch(N, A, Scope::interface(1, Direction::Either), None, t(0)).unwrap();
+        s.watch(N, A, Scope::interface(1, Direction::Either), None, t(0))
+            .unwrap();
     }
 
     #[test]
@@ -1089,7 +1139,8 @@ mod tests {
             s.watch(N, ip(3), Scope::ALL, None, t(0)),
             Err(WatchError::TooManyExporters { limit: 2 })
         );
-        s.watch(FlowKind::Sflow, ip(1), Scope::ALL, None, t(0)).unwrap_err();
+        s.watch(FlowKind::Sflow, ip(1), Scope::ALL, None, t(0))
+            .unwrap_err();
         s.watch(N, ip(1), Scope::ALL, None, t(10)).unwrap();
     }
 
@@ -1112,7 +1163,10 @@ mod tests {
         }
         assert_eq!(limited, 80);
         // A second later 10 more get in.
-        assert!(matches!(s.ingest(N, A, &v5_datagram(1, 200), t(2)), Ingest::Accepted { .. }));
+        assert!(matches!(
+            s.ingest(N, A, &v5_datagram(1, 200), t(2)),
+            Ingest::Accepted { .. }
+        ));
         let got = s.fetch(N, &[A], Scope::ALL, t(400), 3600);
         assert_eq!(got[0].dropped, 80);
     }
@@ -1121,8 +1175,14 @@ mod tests {
     fn unreadable_datagrams_are_counted() {
         let mut s = store();
         s.watch(N, A, Scope::ALL, None, t(0)).unwrap();
-        assert!(matches!(s.ingest(N, A, &[0, 5, 1], t(1)), Ingest::Unreadable(_)));
-        assert!(matches!(s.ingest(N, A, b"hello, world", t(1)), Ingest::Unreadable(_)));
+        assert!(matches!(
+            s.ingest(N, A, &[0, 5, 1], t(1)),
+            Ingest::Unreadable(_)
+        ));
+        assert!(matches!(
+            s.ingest(N, A, b"hello, world", t(1)),
+            Ingest::Unreadable(_)
+        ));
         assert_eq!(s.fetch(N, &[A], Scope::ALL, t(400), 3600)[0].unreadable, 2);
     }
 
@@ -1151,10 +1211,16 @@ mod tests {
             set.extend(body);
             set
         };
-        let p = nf::v9(5, 1, &[data.clone()]);
-        assert!(matches!(s.ingest(N, A, &p, t(1)), Ingest::Accepted { records: 0 }));
+        let p = nf::v9(5, 1, std::slice::from_ref(&data));
+        assert!(matches!(
+            s.ingest(N, A, &p, t(1)),
+            Ingest::Accepted { records: 0 }
+        ));
         let p = nf::v9(5, 2, &[nf::basic_template_v9(256), data]);
-        assert!(matches!(s.ingest(N, A, &p, t(2)), Ingest::Accepted { records: 1 }));
+        assert!(matches!(
+            s.ingest(N, A, &p, t(2)),
+            Ingest::Accepted { records: 1 }
+        ));
         let got = s.fetch(N, &[A], Scope::ALL, t(300), 3600);
         assert_eq!(got[0].undecoded, 1);
         assert_eq!(got[0].intervals[0].totals.bytes, 400);
@@ -1168,16 +1234,40 @@ mod tests {
         let h = sf::eth_ipv4([192, 0, 2, 10], [198, 51, 100, 7], 6, 51000, 443, false);
         let sample = sf::flow_sample(100, 3, 4, &[sf::raw_header_record(1000, &h)]);
         let counters = |i, o| sf::counter_sample(&[sf::counter_record(3, i, o)]);
-        s.ingest(FlowKind::Sflow, A, &sf::datagram(0, 1, &[sample.clone(), counters(1000, 5000)]), t(1));
-        s.ingest(FlowKind::Sflow, A, &sf::datagram(0, 2, &[sample, counters(3500, 9000)]), t(20));
+        s.ingest(
+            FlowKind::Sflow,
+            A,
+            &sf::datagram(0, 1, &[sample.clone(), counters(1000, 5000)]),
+            t(1),
+        );
+        s.ingest(
+            FlowKind::Sflow,
+            A,
+            &sf::datagram(0, 2, &[sample, counters(3500, 9000)]),
+            t(20),
+        );
         let got = s.fetch(FlowKind::Sflow, &[A], ifc, t(300), 3600);
         let iv = &got[0].intervals[0];
-        assert_eq!(iv.totals, Count { bytes: 200_000, packets: 200 });
+        assert_eq!(
+            iv.totals,
+            Count {
+                bytes: 200_000,
+                packets: 200
+            }
+        );
         assert_eq!((iv.in_octets, iv.out_octets), (2500, 4000));
         // A reset counter yields no difference.
-        s.ingest(FlowKind::Sflow, A, &sf::datagram(0, 3, &[counters(10, 10)]), t(400));
+        s.ingest(
+            FlowKind::Sflow,
+            A,
+            &sf::datagram(0, 3, &[counters(10, 10)]),
+            t(400),
+        );
         let got = s.fetch(FlowKind::Sflow, &[A], ifc, t(700), 3600);
-        assert_eq!(got[0].intervals.iter().map(|i| i.in_octets).sum::<u64>(), 2500);
+        assert_eq!(
+            got[0].intervals.iter().map(|i| i.in_octets).sum::<u64>(),
+            2500
+        );
     }
 
     #[test]
@@ -1206,14 +1296,20 @@ mod tests {
         let b = ex.scopes.get(&Scope::ALL).unwrap().bucket.as_ref().unwrap();
         assert!(b.sources.map.len() <= 64);
         assert!(b.conversations.map.len() <= 64);
-        assert_eq!(b.totals.bytes, total, "the totals do not depend on the tables");
+        assert_eq!(
+            b.totals.bytes, total,
+            "the totals do not depend on the tables"
+        );
         let ScopeAgg { bucket, .. } = ex.scopes.remove(&Scope::ALL).unwrap();
         let iv = bucket.unwrap().finish(60, 5);
         assert!(iv.approximate);
         assert_eq!(iv.sources.len(), 5);
         assert_eq!(iv.sources[0].0, ip(900_000), "the heavy talker is first");
         assert_eq!(iv.destinations[0].0, victim);
-        assert_eq!(iv.destinations[0].1.bytes, total, "one destination is never evicted");
+        assert_eq!(
+            iv.destinations[0].1.bytes, total,
+            "one destination is never evicted"
+        );
     }
 
     #[test]
@@ -1231,7 +1327,11 @@ mod tests {
         }
         s.prune(t(30 * 60 + 5));
         let got = s.fetch(N, &[A], Scope::ALL, t(30 * 60 + 5), 3600);
-        assert!(got[0].intervals.len() <= 11, "{} kept", got[0].intervals.len());
+        assert!(
+            got[0].intervals.len() <= 11,
+            "{} kept",
+            got[0].intervals.len()
+        );
         assert!(got[0].intervals.len() >= 9);
         assert!(s.bytes_kept() > 0);
 
@@ -1282,7 +1382,8 @@ mod tests {
         assert_eq!(l.top, d.top);
         assert_eq!(l.burst, d.burst);
         assert_eq!(l.retention, d.retention);
-        let odd = FlowLimits::from_env(|k| (k == "PROBEWARD_FLOW_INTERVAL_SECS").then(|| "7".to_owned()));
+        let odd =
+            FlowLimits::from_env(|k| (k == "PROBEWARD_FLOW_INTERVAL_SECS").then(|| "7".to_owned()));
         assert_eq!(odd.interval_secs, 60, "an interval must divide an hour");
     }
 

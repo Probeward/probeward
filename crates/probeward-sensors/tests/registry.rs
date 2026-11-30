@@ -29,6 +29,7 @@ fn every_kind_with_its_credential_requirement() {
             "mssql_query",
             "mysql_query",
             "nagios_plugin",
+            "netflow",
             "ntp",
             "opcua",
             "ping",
@@ -45,6 +46,7 @@ fn every_kind_with_its_credential_requirement() {
             "redfish",
             "rest_json",
             "script",
+            "sflow",
             "sftp",
             "sip",
             "smtp",
@@ -105,6 +107,8 @@ fn every_kind_with_its_credential_requirement() {
         "qos",
         "modbus",
         "opcua",
+        "netflow",
+        "sflow",
     ] {
         assert_eq!(r.required_credential(k), Some(Cred::None), "{k}");
     }
@@ -226,6 +230,12 @@ fn defaults_apply_when_parameters_are_omitted() {
             json!({"ports": "1-1024", "expected_open": "22,80-81", "expected_closed": "23", "others_closed": true, "concurrency": 100, "connect_timeout_ms": 50}),
         ),
         ("qos", json!({})),
+        ("netflow", json!({})),
+        (
+            "netflow",
+            json!({"window_secs": 900, "interface": 3, "direction": "out", "extra_sources": ["192.0.2.9"], "sampling_rate": 100, "top_n": 10}),
+        ),
+        ("sflow", json!({})),
         (
             "qos",
             json!({"port": 862, "count": 500, "interval_ms": 1, "packet_size": 1400, "reply_wait_ms": 10000, "one_way": true}),

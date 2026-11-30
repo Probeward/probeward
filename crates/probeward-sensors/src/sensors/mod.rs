@@ -65,10 +65,13 @@ pub mod mail;
 pub mod mail_roundtrip;
 pub mod sftp;
 
+pub mod netflow;
+pub mod sflow;
 pub mod snmp_trap;
 pub mod syslog;
 
 pub(crate) mod file_common;
+pub(crate) mod flow_common;
 pub(crate) mod mail_common;
 pub(crate) mod receiver_common;
 pub mod script_result;

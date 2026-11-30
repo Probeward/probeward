@@ -1,0 +1,88 @@
+id: sensor.sflow
+version: 1
+kind: sflow
+name: sFlow traffic
+description: >-
+  Sums the packet samples a router or switch exports as sFlow version 5 over a sliding window,
+  each scaled by the device's sampling rate: traffic in bits and packets per second, the
+  biggest source, destination, conversation and service (as a rate and as a share of all
+  traffic), the split into TCP, UDP, ICMP and other, and how many hosts were active. It can be
+  limited to one interface of the device and one direction, and for an interface the exact byte
+  counters from the device's counter samples are reported beside the estimates. The probe
+  listens on UDP 6343 once such a sensor exists, keeps only top lists per interval, never the
+  samples, and a summary of the top talkers of each poll is kept for the sensor's page. Limits
+  apply to every channel.
+failure: >-
+  The probe could not open its sFlow port. A device that sends nothing is not a failed poll:
+  the time since its last datagram is a channel, so a limit on it raises the alarm.
+suggested_interval_secs: 60
+channels:
+  - key: bits_per_s
+    name: Traffic (estimated)
+    unit: bit/s
+  - key: packets_per_s
+    name: Packets (estimated)
+    unit: packets/s
+  - key: top_source_bps
+    name: Top source
+    unit: bit/s
+  - key: top_source_share_pct
+    name: Top source share of traffic
+    unit: "%"
+  - key: top_destination_bps
+    name: Top destination
+    unit: bit/s
+  - key: top_destination_share_pct
+    name: Top destination share of traffic
+    unit: "%"
+  - key: top_conversation_bps
+    name: Top conversation
+    unit: bit/s
+  - key: top_conversation_share_pct
+    name: Top conversation share of traffic
+    unit: "%"
+  - key: top_service_bps
+    name: Top service
+    unit: bit/s
+  - key: top_service_share_pct
+    name: Top service share of traffic
+    unit: "%"
+  - key: tcp_bps
+    name: TCP traffic
+    unit: bit/s
+  - key: udp_bps
+    name: UDP traffic
+    unit: bit/s
+  - key: icmp_bps
+    name: ICMP traffic
+    unit: bit/s
+  - key: other_bps
+    name: Other protocols
+    unit: bit/s
+  - key: active_sources
+    name: Active source hosts (busiest interval)
+    unit: hosts
+  - key: interface_in_bps
+    name: Interface traffic in (counters)
+    unit: bit/s
+    optional: true
+  - key: interface_out_bps
+    name: Interface traffic out (counters)
+    unit: bit/s
+    optional: true
+  - key: since_last_flow_s
+    name: Time since the last datagram
+    unit: s
+    optional: true
+  - key: dropped
+    name: Datagrams dropped by the rate limit
+    unit: ""
+    limits: { warn_max: 0 }
+  - key: lost
+    name: Missing from the exporter's sequence
+    unit: ""
+    limits: { warn_max: 0 }
+  - key: unreadable
+    name: Datagrams that could not be read
+    unit: ""
+    limits: { warn_max: 0 }

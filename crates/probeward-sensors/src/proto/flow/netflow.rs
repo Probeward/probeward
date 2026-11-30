@@ -110,7 +110,9 @@ impl NetflowDecoder {
         r.skip(2).ok_or(DecodeError::Truncated)?;
         let sampling_field = r.u16().ok_or(DecodeError::Truncated)?;
         if count > 30 {
-            return Err(DecodeError::Malformed("a v5 datagram holds at most 30 records"));
+            return Err(DecodeError::Malformed(
+                "a v5 datagram holds at most 30 records",
+            ));
         }
         // The two high bits are the mode (0: not sampled); the rest is the interval.
         let interval = u32::from(sampling_field & 0x3fff);
@@ -187,7 +189,9 @@ impl NetflowDecoder {
         let domain = r.u32().ok_or(DecodeError::Truncated)?;
         // The length covers the header (16 bytes, of which 4 are read) and may be shorter than
         // the datagram when the sender padded it; it may never be longer.
-        let body_len = length.checked_sub(16).ok_or(DecodeError::Malformed("IPFIX length"))?;
+        let body_len = length
+            .checked_sub(16)
+            .ok_or(DecodeError::Malformed("IPFIX length"))?;
         let body = r.take(body_len).ok_or(DecodeError::Truncated)?;
         let mut body = Reader::new(body);
         let mut out = Decoded {
@@ -225,8 +229,12 @@ impl NetflowDecoder {
             let body = r.take(body_len).ok_or(DecodeError::Truncated)?;
             let mut body = Reader::new(body);
             match (ipfix, id) {
-                (false, 0) | (true, 2) => self.templates_set(&mut body, ipfix, false, domain, now)?,
-                (false, 1) | (true, 3) => self.templates_set(&mut body, ipfix, true, domain, now)?,
+                (false, 0) | (true, 2) => {
+                    self.templates_set(&mut body, ipfix, false, domain, now)?
+                }
+                (false, 1) | (true, 3) => {
+                    self.templates_set(&mut body, ipfix, true, domain, now)?
+                }
                 (_, 256..) => self.data_set(id, &mut body, domain, out),
                 // Sets 4 to 255 are reserved: nothing to read.
                 _ => {}
@@ -327,11 +335,19 @@ impl NetflowDecoder {
     ) -> Result<(), DecodeError> {
         let min_len: usize = fields
             .iter()
-            .map(|f| if f.len == 0xFFFF { 1 } else { usize::from(f.len) })
+            .map(|f| {
+                if f.len == 0xFFFF {
+                    1
+                } else {
+                    usize::from(f.len)
+                }
+            })
             .sum();
         if min_len == 0 {
             // A record that takes no bytes cannot be told apart in a set.
-            return Err(DecodeError::Malformed("a template whose records take no bytes"));
+            return Err(DecodeError::Malformed(
+                "a template whose records take no bytes",
+            ));
         }
         if !self.templates.contains_key(&(domain, id)) {
             if self.templates.len() >= MAX_TEMPLATES {
@@ -563,6 +579,7 @@ pub(crate) mod tests {
     }
 
     /// One data record for `BASIC`.
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn basic_record(
         src: [u8; 4],
         dst: [u8; 4],
@@ -622,7 +639,17 @@ pub(crate) mod tests {
         let mut d = NetflowDecoder::new(ttl());
         let p = v5(
             &[
-                ([192, 0, 2, 1], [198, 51, 100, 7], 3, 4, 10, 1500, 51000, 443, 6),
+                (
+                    [192, 0, 2, 1],
+                    [198, 51, 100, 7],
+                    3,
+                    4,
+                    10,
+                    1500,
+                    51000,
+                    443,
+                    6,
+                ),
                 ([192, 0, 2, 2], [198, 51, 100, 9], 3, 4, 1, 80, 5353, 53, 17),
             ],
             0x4000 | 100,
@@ -635,9 +662,20 @@ pub(crate) mod tests {
         assert_eq!((r.protocol, r.src_port, r.dst_port), (6, 51000, 443));
         assert_eq!((r.bytes, r.packets, r.in_if, r.out_if), (1500, 10, 3, 4));
         assert_eq!(r.sampling, 100);
-        assert_eq!(got.sequence, Some(Sequence { stream: 0, number: 77, advance: 2 }));
+        assert_eq!(
+            got.sequence,
+            Some(Sequence {
+                stream: 0,
+                number: 77,
+                advance: 2
+            })
+        );
         // Mode 0 means unsampled whatever the interval says.
-        let p = v5(&[([192, 0, 2, 1], [192, 0, 2, 2], 1, 2, 1, 1, 1, 1, 1)], 100, 1);
+        let p = v5(
+            &[([192, 0, 2, 1], [192, 0, 2, 2], 1, 2, 1, 1, 1, 1, 1)],
+            100,
+            1,
+        );
         assert_eq!(d.decode(&p, t(0)).unwrap().records[0].sampling, 1);
     }
 
@@ -663,7 +701,9 @@ pub(crate) mod tests {
             .concat(),
         );
         // Data before its template is counted, not read.
-        let got = d.decode(&v9(1, 1, &[data.clone()]), t(0)).unwrap();
+        let got = d
+            .decode(&v9(1, 1, std::slice::from_ref(&data)), t(0))
+            .unwrap();
         assert!(got.records.is_empty());
         assert_eq!(got.undecoded, 1);
         // The template and data in one datagram.
@@ -676,33 +716,60 @@ pub(crate) mod tests {
         // And later without it.
         let got = d.decode(&v9(1, 3, &[data]), t(2)).unwrap();
         assert_eq!(got.records.len(), 2);
-        assert_eq!(got.sequence, Some(Sequence { stream: 1, number: 3, advance: 1 }));
+        assert_eq!(
+            got.sequence,
+            Some(Sequence {
+                stream: 1,
+                number: 3,
+                advance: 1
+            })
+        );
     }
 
     #[test]
     fn templates_are_per_domain_and_expire() {
         let mut d = NetflowDecoder::new(TimeDelta::seconds(100));
-        let data = set(256, &basic_record([10, 0, 0, 1], [10, 0, 0, 2], 6, 1, 2, 3, 4, 5, 6));
-        d.decode(&v9(1, 1, &[basic_template_v9(256)]), t(0)).unwrap();
-        assert_eq!(d.decode(&v9(1, 2, &[data.clone()]), t(50)).unwrap().records.len(), 1);
+        let data = set(
+            256,
+            &basic_record([10, 0, 0, 1], [10, 0, 0, 2], 6, 1, 2, 3, 4, 5, 6),
+        );
+        d.decode(&v9(1, 1, &[basic_template_v9(256)]), t(0))
+            .unwrap();
         assert_eq!(
-            d.decode(&v9(2, 3, &[data.clone()]), t(50)).unwrap().undecoded,
+            d.decode(&v9(1, 2, std::slice::from_ref(&data)), t(50))
+                .unwrap()
+                .records
+                .len(),
+            1
+        );
+        assert_eq!(
+            d.decode(&v9(2, 3, std::slice::from_ref(&data)), t(50))
+                .unwrap()
+                .undecoded,
             1,
             "another domain has its own templates"
         );
         // Using a template does not refresh it; only sending it again does.
-        let got = d.decode(&v9(1, 4, &[data.clone()]), t(101)).unwrap();
+        let got = d
+            .decode(&v9(1, 4, std::slice::from_ref(&data)), t(101))
+            .unwrap();
         assert_eq!((got.records.len(), got.undecoded), (0, 1));
         assert_eq!(d.template_count(), 0, "the expired template is gone");
-        d.decode(&v9(1, 5, &[basic_template_v9(256)]), t(200)).unwrap();
-        d.decode(&v9(1, 6, &[basic_template_v9(256)]), t(280)).unwrap();
-        assert_eq!(d.decode(&v9(1, 7, &[data]), t(350)).unwrap().records.len(), 1);
+        d.decode(&v9(1, 5, &[basic_template_v9(256)]), t(200))
+            .unwrap();
+        d.decode(&v9(1, 6, &[basic_template_v9(256)]), t(280))
+            .unwrap();
+        assert_eq!(
+            d.decode(&v9(1, 7, &[data]), t(350)).unwrap().records.len(),
+            1
+        );
     }
 
     #[test]
     fn a_resent_template_replaces_the_old_one() {
         let mut d = NetflowDecoder::new(ttl());
-        d.decode(&v9(1, 1, &[basic_template_v9(300)]), t(0)).unwrap();
+        d.decode(&v9(1, 1, &[basic_template_v9(300)]), t(0))
+            .unwrap();
         // Same id, now only the addresses and bytes.
         let short = set(
             0,
@@ -774,7 +841,13 @@ pub(crate) mod tests {
         let mut d = NetflowDecoder::new(ttl());
         let tmpl = template_record(
             500,
-            &[(SRC_V6, 16), (DST_V6, 16), (IN_BYTES, 8), (IN_PKTS, 8), (PROTOCOL, 1)],
+            &[
+                (SRC_V6, 16),
+                (DST_V6, 16),
+                (IN_BYTES, 8),
+                (IN_PKTS, 8),
+                (PROTOCOL, 1),
+            ],
         );
         let mut rec = Vec::new();
         rec.extend([0x20, 1, 0x0d, 0xb8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1]);
@@ -811,11 +884,18 @@ pub(crate) mod tests {
         let mut data = Vec::new();
         data.extend(be32(0));
         data.extend(be32(512));
-        let p = v9(1, 1, &[set(1, &ot), set(260, &data), basic_template_v9(256)]);
+        let p = v9(
+            1,
+            1,
+            &[set(1, &ot), set(260, &data), basic_template_v9(256)],
+        );
         let got = d.decode(&p, t(0)).unwrap();
         assert!(got.records.is_empty(), "an options record is not a flow");
         assert_eq!(got.sampling, Some(512));
-        let flow = set(256, &basic_record([1, 1, 1, 1], [2, 2, 2, 2], 6, 1, 2, 100, 1, 1, 2));
+        let flow = set(
+            256,
+            &basic_record([1, 1, 1, 1], [2, 2, 2, 2], 6, 1, 2, 100, 1, 1, 2),
+        );
         let got = d.decode(&v9(1, 2, &[flow]), t(1)).unwrap();
         assert_eq!(got.records[0].sampling, 512);
     }
@@ -829,32 +909,51 @@ pub(crate) mod tests {
         assert!(matches!(r, Err(DecodeError::Malformed(_))));
         // Too many templates.
         for i in 0..MAX_TEMPLATES as u16 {
-            d.decode(&v9(1, 1, &[basic_template_v9(256 + i)]), t(0)).unwrap();
+            d.decode(&v9(1, 1, &[basic_template_v9(256 + i)]), t(0))
+                .unwrap();
         }
-        assert!(d.decode(&v9(1, 1, &[basic_template_v9(999)]), t(0)).is_err());
+        assert!(
+            d.decode(&v9(1, 1, &[basic_template_v9(999)]), t(0))
+                .is_err()
+        );
         assert_eq!(d.template_count(), MAX_TEMPLATES);
         // Replacing one is still allowed.
-        d.decode(&v9(1, 1, &[basic_template_v9(256)]), t(1)).unwrap();
+        d.decode(&v9(1, 1, &[basic_template_v9(256)]), t(1))
+            .unwrap();
         // Too many domains.
         let mut d = NetflowDecoder::new(ttl());
         for dom in 0..MAX_DOMAINS as u32 {
-            d.decode(&v9(dom, 1, &[basic_template_v9(256)]), t(0)).unwrap();
+            d.decode(&v9(dom, 1, &[basic_template_v9(256)]), t(0))
+                .unwrap();
         }
-        assert!(d.decode(&v9(100, 1, &[basic_template_v9(256)]), t(0)).is_err());
+        assert!(
+            d.decode(&v9(100, 1, &[basic_template_v9(256)]), t(0))
+                .is_err()
+        );
     }
 
     #[test]
     fn a_template_of_zero_length_records_is_refused() {
         let mut d = NetflowDecoder::new(ttl());
-        let r = d.decode(&v9(1, 1, &[set(0, &template_record(256, &[(SRC_V4, 0)]))]), t(0));
+        let r = d.decode(
+            &v9(1, 1, &[set(0, &template_record(256, &[(SRC_V4, 0)]))]),
+            t(0),
+        );
         assert!(matches!(r, Err(DecodeError::Malformed(_))));
     }
 
     #[test]
     fn records_per_datagram_are_capped() {
         let mut d = NetflowDecoder::new(ttl());
-        d.decode(&v9(1, 1, &[set(0, &template_record(256, &[(SRC_V4, 4), (DST_V4, 4)]))]), t(0))
-            .unwrap();
+        d.decode(
+            &v9(
+                1,
+                1,
+                &[set(0, &template_record(256, &[(SRC_V4, 4), (DST_V4, 4)]))],
+            ),
+            t(0),
+        )
+        .unwrap();
         // 8,000 two-address records do not fit a datagram's 16 bit length, so use several sets.
         let rec: Vec<u8> = [1, 1, 1, 1, 2, 2, 2, 2].to_vec();
         let one_set = set(256, &rec.repeat(1000));
@@ -901,8 +1000,21 @@ pub(crate) mod tests {
         ot.extend(be16(SAMPLING_INTERVAL));
         ot.extend(be16(4));
         vec![
-            v5(&[([1, 1, 1, 1], [2, 2, 2, 2], 1, 2, 3, 4, 5, 6, 6)], 0x4001, 1),
-            v9(1, 1, &[basic_template_v9(256), data.clone(), set(1, &ot), set(260, &[0, 0, 0, 0, 0, 0, 2, 0])]),
+            v5(
+                &[([1, 1, 1, 1], [2, 2, 2, 2], 1, 2, 3, 4, 5, 6, 6)],
+                0x4001,
+                1,
+            ),
+            v9(
+                1,
+                1,
+                &[
+                    basic_template_v9(256),
+                    data.clone(),
+                    set(1, &ot),
+                    set(260, &[0, 0, 0, 0, 0, 0, 2, 0]),
+                ],
+            ),
             ipfix(1, 1, &[set(2, &template_record(256, &BASIC)), data]),
         ]
     }
@@ -947,7 +1059,7 @@ pub(crate) mod tests {
             let n = (rng.next() % 300) as usize;
             let mut p: Vec<u8> = (0..n).map(|_| rng.next() as u8).collect();
             // Give half of them a plausible version so they get past the first check.
-            if rng.next() % 2 == 0 && p.len() >= 2 {
+            if rng.next().is_multiple_of(2) && p.len() >= 2 {
                 p[0] = 0;
                 p[1] = [5, 9, 10][(rng.next() % 3) as usize];
             }
@@ -974,6 +1086,9 @@ pub(crate) mod tests {
         body.extend(be16(0xfffc));
         assert!(d.decode(&v9(1, 1, &[set(1, &body)]), t(0)).is_err());
         // IPFIX length shorter than its header.
-        assert!(d.decode(&[0, 10, 0, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], t(0)).is_err());
+        assert!(
+            d.decode(&[0, 10, 0, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], t(0))
+                .is_err()
+        );
     }
 }

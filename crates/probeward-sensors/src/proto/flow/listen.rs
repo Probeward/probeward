@@ -270,6 +270,10 @@ mod tests {
         let d = FlowListenConfig::from_env(|k| {
             (k == "PROBEWARD_FLOW_LISTEN").then(|| "nonsense".to_owned())
         });
-        assert_eq!(d.netflow.port(), 2055, "a value that does not parse is ignored");
+        assert_eq!(
+            d.netflow.port(),
+            2055,
+            "a value that does not parse is ignored"
+        );
     }
 }

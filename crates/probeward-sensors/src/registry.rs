@@ -261,6 +261,8 @@ impl Registry {
                 e::<sensors::tcp_port_range::TcpPortRange>(),
                 e::<sensors::traceroute::Traceroute>(),
                 e::<sensors::qos::Qos>(),
+                e::<sensors::netflow::Netflow>(),
+                e::<sensors::sflow::Sflow>(),
                 e::<sensors::snmp_trap::SnmpTrap>(),
                 e::<sensors::syslog::Syslog>(),
                 e::<sensors::modbus::Modbus>(),
