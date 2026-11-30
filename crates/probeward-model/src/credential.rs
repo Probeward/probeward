@@ -168,6 +168,18 @@ pub enum Credential {
         username: String,
         password: String,
     },
+    /// A TLS client certificate for a service that authenticates the client by certificate (the
+    /// Docker Engine API on its TLS port), and optionally the authority that issued the
+    /// server's certificate.
+    TlsClient {
+        /// PEM: the client certificate, then any intermediate certificates.
+        certificate: String,
+        /// PEM: the private key of the certificate, unencrypted.
+        private_key: String,
+        /// PEM: the authority to trust for the server's certificate, instead of the system store.
+        #[serde(default)]
+        ca_certificate: Option<String>,
+    },
 }
 
 impl Credential {
@@ -184,6 +196,7 @@ impl Credential {
             Credential::Windows { .. } => "windows",
             Credential::Radius { .. } => "radius",
             Credential::Vsphere { .. } => "vsphere",
+            Credential::TlsClient { .. } => "tls_client",
         }
     }
 }

@@ -1,0 +1,31 @@
+{
+  "Name": "/web",
+  "RestartCount": 0,
+  "State": {
+    "Status": "running",
+    "Running": true,
+    "Paused": false,
+    "Restarting": false,
+    "OOMKilled": false,
+    "Dead": false,
+    "ExitCode": 0,
+    "Error": "",
+    "StartedAt": "2026-11-30T13:29:01.964143696Z",
+    "FinishedAt": "0001-01-01T00:00:00Z",
+    "Health": {
+      "Status": "healthy",
+      "FailingStreak": 0
+    }
+  },
+  "Config": {
+    "Image": "example/app:1"
+  },
+  "HostConfig": {
+    "RestartPolicy": {
+      "Name": "unless-stopped",
+      "MaximumRetryCount": 0
+    },
+    "Memory": 67108864,
+    "NanoCpus": 0
+  }
+}

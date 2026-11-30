@@ -196,7 +196,7 @@ pub struct CreateJob {
     #[schema(example = json!(["192.0.2.0/24"]))]
     pub ranges: Vec<String>,
     /// SNMP, SSH, Windows and `vsphere` credentials to try (the last against ESXi and vCenter on
-    /// port 443), and `secret` credentials holding Proxmox VE API
+    /// port 443), `tls_client` credentials (against a Docker daemon on port 2376), and `secret` credentials holding Proxmox VE API
     /// tokens (`user@realm!tokenid=secret`), which a host answering on port 8006 as Proxmox is read
     /// with. The one that works is stored on the device.
     #[serde(default)]
@@ -250,6 +250,7 @@ pub async fn create(
                     || m.kind.starts_with("ssh_")
                     || m.kind == "windows"
                     || m.kind == "vsphere"
+                    || m.kind == "tls_client"
                     || m.kind == "secret" =>
             {
                 creds.push(CredentialId(*c));
@@ -257,7 +258,7 @@ pub async fn create(
             Ok(m) => errors.push(FieldError::new(
                 format!("credential_ids[{i}]"),
                 format!(
-                    "must be an SNMP, SSH, Windows, vSphere or secret credential, not {}",
+                    "must be an SNMP, SSH, Windows, vSphere, TLS client or secret credential, not {}",
                     m.kind
                 ),
             )),
@@ -748,6 +749,7 @@ async fn apply_one(
             ssh_credential: proposal.device.ssh_credential_id.map(CredentialId),
             windows_credential: proposal.device.windows_credential_id.map(CredentialId),
             vsphere_credential: proposal.device.vsphere_credential_id.map(CredentialId),
+            tls_client_credential: proposal.device.tls_client_credential_id.map(CredentialId),
             secret_credential: proposal.device.secret_credential_id.map(CredentialId),
             notify_destination: job.notify_destination_id,
             reuse,

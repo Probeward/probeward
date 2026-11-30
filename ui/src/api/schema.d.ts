@@ -2047,7 +2047,7 @@ export interface components {
             /**
              * @description Where the credential is taken from: an inherited node setting (`snmp_credential`,
              *     `ssh_credential`, `secret_credential`, `windows_credential`, `radius_credential`,
-             *     `vsphere_credential`, `login_credential`).
+             *     `vsphere_credential`, `login_credential`, `tls_client_credential`).
              */
             source: string;
         };
@@ -2127,6 +2127,15 @@ export interface components {
             kind: "vsphere";
             password: string;
             username: string;
+        } | {
+            /** @description The authority to trust for the server's certificate, instead of the system store. */
+            ca_certificate?: string | null;
+            /** @description The client certificate, then any intermediate certificates. */
+            certificate: string;
+            /** @enum {string} */
+            kind: "tls_client";
+            /** @description The private key of the certificate, unencrypted. */
+            private_key: string;
         };
         /** @description What a delete removes, or removed. */
         DeletePreviewDto: {
@@ -2476,6 +2485,8 @@ export interface components {
             timeout_clamped: boolean;
             /** @description Milliseconds; always shorter than the interval. */
             timeout_ms: components["schemas"]["SourcedU64"];
+            /** @description The `tls_client` credential (client certificate) for the Docker sensor. */
+            tls_client_credential: components["schemas"]["SourcedCredential"];
             vsphere_credential: components["schemas"]["SourcedCredential"];
             windows_credential: components["schemas"]["SourcedCredential"];
         };
@@ -2947,6 +2958,11 @@ export interface components {
              * @description Poll timeout in seconds; clamped below the interval.
              */
             timeout_secs?: number | null;
+            /**
+             * Format: uuid
+             * @description A `tls_client` credential (client certificate) for the Docker sensor.
+             */
+            tls_client_credential?: string | null;
             /**
              * Format: uuid
              * @description A `vsphere` credential for the VMware sensors.

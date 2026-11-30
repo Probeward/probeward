@@ -1501,6 +1501,10 @@ impl<'a> TreeRepo<'a> {
             settings.vsphere_credential = d.vsphere_credential;
             credentials_set = true;
         }
+        if settings.tls_client_credential.is_none() && d.tls_client_credential.is_some() {
+            settings.tls_client_credential = d.tls_client_credential;
+            credentials_set = true;
+        }
         if settings.secret_credential.is_none() && d.secret_credential.is_some() {
             settings.secret_credential = d.secret_credential;
             credentials_set = true;
@@ -1591,6 +1595,8 @@ pub struct DiscoveredDevice {
     pub ssh_credential: Option<probeward_model::CredentialId>,
     pub windows_credential: Option<probeward_model::CredentialId>,
     pub vsphere_credential: Option<probeward_model::CredentialId>,
+    /// The `tls_client` credential that the Docker daemon accepted.
+    pub tls_client_credential: Option<probeward_model::CredentialId>,
     /// The API token that Proxmox accepted, stored as the device's secret credential.
     pub secret_credential: Option<probeward_model::CredentialId>,
     /// Becomes the notification rule of the target group (or of the probe, without one) if it has none.

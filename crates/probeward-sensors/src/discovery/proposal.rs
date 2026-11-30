@@ -120,6 +120,8 @@ pub fn condition_holds(c: &Condition, fp: &Fingerprint) -> bool {
         Condition::ProxmoxApi(want) => fp.proxmox.as_ref().is_some_and(|p| p.api) == *want,
         Condition::VmwareWeb(want) => fp.vmware.is_some() == *want,
         Condition::VmwareApi(want) => fp.vmware.as_ref().is_some_and(|v| v.api) == *want,
+        Condition::DockerWeb(want) => fp.docker.is_some() == *want,
+        Condition::DockerApi(want) => fp.docker.as_ref().is_some_and(|d| d.api) == *want,
         Condition::WindowsRegex(p) => fp
             .winrm
             .as_ref()
@@ -345,6 +347,7 @@ fn expansions(ts: &TemplateSensor, fp: &Fingerprint) -> Vec<Expanded> {
         Some(Expansion::VmwareHosts) => return vmware_hosts(ts, fp),
         Some(Expansion::VmwareDatastores) => return vmware_datastores(ts, fp),
         Some(Expansion::VmwareVms) => return vmware_vms(ts, fp),
+        Some(Expansion::DockerContainers) => return docker_containers(ts, fp),
         Some(Expansion::SnmpInterfaces) => fp
             .snmp
             .iter()
@@ -758,6 +761,28 @@ fn vmware_vms(ts: &TemplateSensor, fp: &Fingerprint) -> Vec<Expanded> {
         .collect()
 }
 
+fn docker_containers(ts: &TemplateSensor, fp: &Fingerprint) -> Vec<Expanded> {
+    fp.docker
+        .iter()
+        .flat_map(|d| d.containers.iter())
+        .map(|c| {
+            let mut params = ts.params.clone();
+            params.insert("container".into(), json!(c.name));
+            Expanded {
+                params,
+                service: None,
+                name: Some(fill_placeholders(
+                    &ts.name,
+                    &BTreeMap::from([("container".to_owned(), c.name.clone())]),
+                )),
+                // A container someone stopped would otherwise page for being stopped.
+                selected: c.state == "running",
+                limits: ts.channel_limits.clone(),
+            }
+        })
+        .collect()
+}
+
 fn name_suggestion(fp: &Fingerprint) -> String {
     let from_snmp = fp
         .snmp
@@ -909,6 +934,18 @@ pub fn propose(templates: &Templates, registry: &Registry, fp: &Fingerprint) -> 
                         params.insert("port".into(), json!(vf.port));
                     }
                 }
+                // The Docker sensors pin the certificate discovery saw, and use the port it was
+                // found on.
+                if ts.kind.starts_with("docker_")
+                    && let Some(df) = fp.docker.as_ref()
+                {
+                    params
+                        .entry("tls_fingerprint")
+                        .or_insert_with(|| json!(df.fingerprint));
+                    if df.port != 2376 {
+                        params.insert("port".into(), json!(df.port));
+                    }
+                }
                 let value = Value::Object(params.clone());
                 let Ok(identity_key) = registry.identity_key(&ts.kind, &value) else {
                     continue;
@@ -930,6 +967,9 @@ pub fn propose(templates: &Templates, registry: &Registry, fp: &Fingerprint) -> 
                     }
                     CredentialRequirement::Vsphere => {
                         fp.vmware.as_ref().and_then(|v| v.credential_id)
+                    }
+                    CredentialRequirement::OptionalTlsClient => {
+                        fp.docker.as_ref().and_then(|d| d.credential_id)
                     }
                     // Discovery has no RADIUS, mail or file transfer login to offer.
                     CredentialRequirement::None

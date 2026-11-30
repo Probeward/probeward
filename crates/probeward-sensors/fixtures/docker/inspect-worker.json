@@ -1,0 +1,27 @@
+{
+  "Name": "/worker",
+  "RestartCount": 0,
+  "State": {
+    "Status": "running",
+    "Running": true,
+    "Paused": false,
+    "Restarting": false,
+    "OOMKilled": false,
+    "Dead": false,
+    "ExitCode": 0,
+    "Error": "",
+    "StartedAt": "2026-11-30T13:29:02.308605408Z",
+    "FinishedAt": "0001-01-01T00:00:00Z"
+  },
+  "Config": {
+    "Image": "example/app:1"
+  },
+  "HostConfig": {
+    "RestartPolicy": {
+      "Name": "unless-stopped",
+      "MaximumRetryCount": 0
+    },
+    "Memory": 67108864,
+    "NanoCpus": 500000000
+  }
+}

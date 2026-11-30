@@ -90,6 +90,12 @@ fn params_for(kind: &str) -> Value {
         }
         "ssh_systemd" => json!({"unit": "sshd.service"}),
         "ssh_process" => json!({"match_by": "name", "pattern": "nginx"}),
+        "ssh_script" => {
+            json!({"command": "/usr/local/bin/queue-depth", "args": ["--site", "{address}", "it's \"quoted\""], "output": "incumbent_json", "host_key": "SHA256:uNiVztksCsDhcc0u9e8BujQXVUpKZIDTMczCvj3tD2s"})
+        }
+        "docker_container" => {
+            json!({"container": "web-1", "port": 2376, "verify_tls": false, "stats": false})
+        }
         "proxmox_node" => json!({"node": "pve1"}),
         "proxmox_guest" => json!({"vmid": 101}),
         "vmware_vm" => json!({"vm": "web 01"}),
@@ -267,6 +273,14 @@ pub async fn credentials(app: &App) -> BTreeMap<&'static str, CredentialId> {
                 password: format!("{MARKER}-loginpass"),
             },
         ),
+        (
+            "tls_client",
+            Credential::TlsClient {
+                certificate: format!("{MARKER}-tlscert"),
+                private_key: format!("{MARKER}-tlskey"),
+                ca_certificate: Some(format!("{MARKER}-tlsca")),
+            },
+        ),
     ];
     for (key, c) in all {
         let name = format!("cred-{key}");
@@ -408,6 +422,7 @@ pub async fn rich(app: &App) -> Rich {
         windows_credential: Some(creds["windows"]),
         vsphere_credential: Some(creds["vsphere"]),
         login_credential: Some(creds["login"]),
+        tls_client_credential: Some(creds["tls_client"]),
         secret_credential: Some(creds["apitoken"]),
         ..NodeSettings::default()
     };
@@ -728,6 +743,11 @@ pub async fn provide_credentials(app: &App, files: &FileSet) {
             "login" => Credential::Login {
                 username: "x".into(),
                 password: "x".into(),
+            },
+            "tls_client" => Credential::TlsClient {
+                certificate: "x".into(),
+                private_key: "x".into(),
+                ca_certificate: None,
             },
             _ => Credential::Windows {
                 username: "x".into(),
