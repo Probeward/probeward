@@ -793,6 +793,12 @@ async fn discovery_over_localhost_finds_the_daemons_and_is_idempotent() {
                     s.kind
                 )
             }
+            probeward_sensors::CredentialRequirement::Vsphere => {
+                panic!(
+                    "no vSphere target in the Linux discovery test, yet {} wants one",
+                    s.kind
+                )
+            }
         };
         let out = poll(&s.kind, s.params.clone(), &ctx(credential, secs(10)), None).await;
         assert!(
