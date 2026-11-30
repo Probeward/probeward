@@ -1,0 +1,12 @@
+{
+  "data": {
+    "active": 1,
+    "avail": 3217031168,
+    "content": "rootdir,images",
+    "enabled": 1,
+    "shared": 1,
+    "total": 6438256640,
+    "type": "lvm",
+    "used": 3221225472
+  }
+}

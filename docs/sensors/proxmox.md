@@ -6,9 +6,11 @@ backup jobs) and [`proxmox_cluster`](proxmox-cluster.md) (quorum and nodes onlin
 
 They were checked against a Proxmox VE 9.1 host, a single node with an LVM-thin and a directory storage,
 containers and virtual machines. Every value was compared with what the host itself reports (`free`, `df`, `lvs`,
-a container's cgroup, and the web interface's own API read with a password login). A cluster of
-several nodes, shared storage (NFS, Ceph), a disabled storage and an offline node were not available: those
-answers are written by hand in the tests, and marked so there. Please report any difference.
+a container's cgroup, and the web interface's own API read with a password login). A three-node Proxmox VE 9.3
+cluster with a shared LVM storage was also checked, healthy, with a node shut down, with a node powered off
+without warning and with quorum lost; its answers are recorded in the tests. NFS and Ceph storage and a
+disabled storage were not available: those answers are written by hand in the tests, and marked so there.
+Please report any difference.
 
 What these sensors do not cover: ZFS pools and their health, HA state, and a node's swap, load and I/O wait. Watch the host's own disks and services over [SSH](ssh-disk.md) or
 [SNMP](snmp-cpu.md), and use [REST (JSON)](rest-json.md) with the same token for anything else the API offers.
@@ -122,7 +124,8 @@ self-signed Proxmox certificate can still be watched for expiry.
 | `uptime_s` | Uptime | s | none |
 | `api_ms` | API response time | ms | none |
 
-One request to `/nodes`. A node that the cluster reports offline is Down; its other channels are unknown. A
+One request to `/nodes`. A node that the cluster reports offline is Down; its measurements are unknown (the
+cluster still lists the memory and disk sizes the node had when it was last seen). A
 token that can list the node but lacks `Sys.Audit` gets the node's name and status and nothing else from
 Proxmox; the sensor reports that as a collection failure naming the privilege, not as an online node with no
 figures. Memory is total minus available, as `free` shows it. The root disk is the file system that holds `/`;
@@ -150,7 +153,11 @@ the sensor.
 | `disk_read_bps`, `disk_write_bps` | Disk I/O | B/s | none. Rates from the cumulative counters. |
 | `api_ms` | API response time | ms | none |
 
-One request to `/cluster/resources?type=vm`. The rates are unknown on the first poll and after the guest
+One request to `/cluster/resources?type=vm`, and a second to `/cluster/resources?type=node` to see whether the
+guest's node is up. A node that has crashed leaves its guests listed as running, with the figures they had;
+the sensor reads such a guest as status 3 (other) with every measurement unknown, and Down unless
+`expect_running` is off, and the message says that the node is offline. If the second request fails the guest
+is read from the first alone. The rates are unknown on the first poll and after the guest
 restarts, when its counters start from zero. CPU is the share of the guest's own CPUs, as the web interface shows
 it (a container with one core at full load reads 100). A container's memory leaves out its file cache. A virtual
 machine's is what Proxmox reports for it, which for a machine without the balloon driver can be most of what it
