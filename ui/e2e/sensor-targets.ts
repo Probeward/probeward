@@ -16,7 +16,7 @@
  * A server on this machine (a container) is shown as it is; the SQL Server lab is masked.
  */
 import { spawn, type ChildProcess } from 'node:child_process'
-import { existsSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { delimiter, join } from 'node:path'
 import type { APIRequestContext } from '@playwright/test'
@@ -30,6 +30,9 @@ export interface LocalTargets {
   /** The runtime server's trap and syslog receivers (UDP, and TCP for syslog), on loopback. */
   trapPort: number
   syslogPort: number
+  /** The runtime server's NetFlow/IPFIX and sFlow collectors (UDP), on loopback. */
+  flowPort: number
+  sflowPort: number
 }
 
 /** Text that must not be visible, and what to show instead. */
@@ -598,6 +601,90 @@ export const TARGETS: Record<TargetName, Target> = {
       ]
     },
   },
+  // A lab server with a test account that has a normal shell and a small program, for the SSH
+  // script sensor: the variables of `ssh_script_live.rs`.
+  sshscript: {
+    unavailable() {
+      const missing = ['HOST', 'USER', 'PASSWORD', 'COMMAND', 'HOST_KEY'].filter(
+        (k) => !process.env[`PROBEWARD_TEST_SSH_SCRIPT_${k}`],
+      )
+      return missing.length
+        ? `the SSH script lab server is not configured (PROBEWARD_TEST_SSH_SCRIPT_${missing.join(', _')} not set)`
+        : null
+    },
+    group: 'Linux servers',
+    intervalSecs: 5,
+    timeoutSecs: 8,
+    device: () => ({
+      name: 'Linux server',
+      address: process.env.PROBEWARD_TEST_SSH_SCRIPT_HOST ?? '',
+    }),
+    sensorParams: () => ({}),
+    credential: () => ({
+      kind: 'ssh_password',
+      username: process.env.PROBEWARD_TEST_SSH_SCRIPT_USER!,
+      password: process.env.PROBEWARD_TEST_SSH_SCRIPT_PASSWORD!,
+    }),
+    credentialSetting: { key: 'ssh_credential', name: 'Script account' },
+    hide() {
+      const word = (w: string) => `(?<![\\w-])${escape(w)}(?![\\w-])`
+      const dns = (w: string) => `(?<![\\w-])${escape(w)}(?:\\.[a-z0-9-]+)*(?![\\w-])`
+      const host = process.env.PROBEWARD_TEST_SSH_SCRIPT_HOST ?? ''
+      const user = process.env.PROBEWARD_TEST_SSH_SCRIPT_USER ?? ''
+      const key = process.env.PROBEWARD_TEST_SSH_SCRIPT_HOST_KEY ?? ''
+      const names = listVar('PROBEWARD_TEST_SSH_SCRIPT_HIDE').sort((a, b) => b.length - a.length)
+      return [
+        // The host's key is its own; the picture shows a made-up one.
+        { pattern: escape(key), replacement: 'SHA256:uNiVztksCsDhcc0u9e8BujQXVUpKZIDTMczCvj3tD2s' },
+        ...names.map((n) => ({ pattern: dns(n), replacement: 'example' })),
+        { pattern: `${escape(host)}(?!\\d)`, replacement: '192.0.2.30' },
+        { pattern: word(user), replacement: 'monitor' },
+      ]
+    },
+  },
+  // A lab Docker host with the API on its TLS port. `PROBEWARD_TEST_DOCKER_CERT_FILE`, `_KEY_FILE`
+  // and `_CA_FILE` (PEM files) become the group's TLS client credential; `_SHOT` is the container
+  // to photograph, shown as `orders-api`; `_HIDE` lists further names to hide.
+  dockersvc: {
+    unavailable() {
+      const missing = ['HOST', 'CERT_FILE', 'KEY_FILE', 'CA_FILE'].filter(
+        (k) => !process.env[`PROBEWARD_TEST_DOCKER_${k}`],
+      )
+      return missing.length
+        ? `the Docker lab host is not configured (PROBEWARD_TEST_DOCKER_${missing.join(', _')} not set)`
+        : null
+    },
+    group: 'Container hosts',
+    intervalSecs: 10,
+    timeoutSecs: 8,
+    device: () => ({
+      name: 'Container host',
+      address: process.env.PROBEWARD_TEST_DOCKER_HOST ?? '',
+    }),
+    sensorParams: () => {
+      const port = process.env.PROBEWARD_TEST_DOCKER_PORT
+      return port ? { port: Number(port) } : {}
+    },
+    credential: () => ({
+      kind: 'tls_client',
+      certificate: readFileSync(process.env.PROBEWARD_TEST_DOCKER_CERT_FILE!, 'utf8'),
+      private_key: readFileSync(process.env.PROBEWARD_TEST_DOCKER_KEY_FILE!, 'utf8'),
+      ca_certificate: readFileSync(process.env.PROBEWARD_TEST_DOCKER_CA_FILE!, 'utf8'),
+    }),
+    credentialSetting: { key: 'tls_client_credential', name: 'Docker client certificate' },
+    hide() {
+      const word = (w: string) => `(?<![\\w-])${escape(w)}(?![\\w-])`
+      const dns = (w: string) => `(?<![\\w-])${escape(w)}(?:\\.[a-z0-9-]+)*(?![\\w-])`
+      const host = process.env.PROBEWARD_TEST_DOCKER_HOST ?? ''
+      const shot = process.env.PROBEWARD_TEST_DOCKER_SHOT ?? ''
+      const names = listVar('PROBEWARD_TEST_DOCKER_HIDE').sort((a, b) => b.length - a.length)
+      return [
+        ...(shot ? [{ pattern: word(shot), replacement: 'orders-api' }] : []),
+        ...names.map((n) => ({ pattern: dns(n), replacement: 'example' })),
+        { pattern: `${escape(host)}(?!\\d)`, replacement: '192.0.2.31' },
+      ]
+    },
+  },
   netem_ping: netemTarget('ping', 'Remote sites', 'Remote site gateway'),
   netem_trace: netemTarget('traceroute', 'Network paths', 'Branch office router'),
   netem_ports: netemTarget('tcp_port_range', 'Exposed services', 'Public server', [
@@ -880,5 +967,7 @@ export function localTargets(): LocalTargets {
     tcpPort: s.tcpTargetPort,
     trapPort: s.trapPort,
     syslogPort: s.syslogPort,
+    flowPort: s.flowPort,
+    sflowPort: s.sflowPort,
   }
 }

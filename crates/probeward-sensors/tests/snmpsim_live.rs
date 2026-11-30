@@ -430,6 +430,7 @@ const ENVIRONMENT: &str = "device.snmp-environment";
 const SYNOLOGY: &str = "device.snmp-synology-health";
 const QNAP: &str = "device.snmp-qnap-health";
 const HPE: &str = "device.snmp-hpe-health";
+const NETAPP: &str = "device.snmp-netapp-health";
 
 #[tokio::test]
 async fn discovery_adds_the_ups_sensor_to_ups_recordings() {
@@ -597,8 +598,17 @@ async fn discovery_adds_the_vendor_sensors_where_the_device_has_what_they_read()
                 has: &["snmp_hardware", "snmp_disk"],
                 lacks: &[],
             },
-            // Not a server: a Dell modular chassis controller, a NetApp that answers only its
-            // description, Cisco small-business switches and a wireless controller, a UPS.
+            // A NetApp filer is recognised by its system object identifier. This recording
+            // answers only its description, so the sensor it gets can do no more than fail.
+            Disco {
+                recording: "netapp",
+                template: GENERIC,
+                addons: &[NETAPP],
+                has: &["snmp_hardware"],
+                lacks: &[],
+            },
+            // Not a server: a Dell modular chassis controller, a NetApp E-series array, Cisco
+            // small-business switches and a wireless controller, a UPS.
             Disco {
                 recording: "dell-ome-m_dell-ome-m",
                 template: GENERIC,
@@ -607,7 +617,7 @@ async fn discovery_adds_the_vendor_sensors_where_the_device_has_what_they_read()
                 lacks: &["snmp_hardware"],
             },
             Disco {
-                recording: "netapp",
+                recording: "netapp_e2700",
                 template: GENERIC,
                 addons: &[],
                 has: &[],

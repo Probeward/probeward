@@ -27,7 +27,7 @@ use utoipa::ToSchema;
 pub struct CredentialRequirement {
     /// Where the credential is taken from: an inherited node setting (`snmp_credential`,
     /// `ssh_credential`, `secret_credential`, `windows_credential`, `radius_credential`,
-    /// `vsphere_credential`, `login_credential`).
+    /// `vsphere_credential`, `login_credential`, `tls_client_credential`).
     pub source: String,
     /// Acceptable credential kinds, e.g. `snmp_v2c`, `snmp_v3`.
     pub kinds: Vec<String>,
@@ -274,6 +274,11 @@ fn credential_of(r: Option<SensorCredential>) -> Option<CredentialRequirement> {
             kinds: vec!["vsphere".into()],
             required: true,
         }),
+        SensorCredential::OptionalTlsClient => Some(CredentialRequirement {
+            source: "tls_client_credential".into(),
+            kinds: vec!["tls_client".into()],
+            required: false,
+        }),
         SensorCredential::Secret => Some(CredentialRequirement {
             source: "secret_credential".into(),
             kinds: vec!["secret".into()],
@@ -448,9 +453,10 @@ mod tests {
             assert!(names.iter().any(|n| n == k), "{k}");
         }
         for k in c.kinds() {
-            // A push sensor's channels are whatever its sender names.
+            // A push sensor's channels are whatever its sender names, and a combined sensor's
+            // are the ones its parameters define.
             assert!(
-                !k.channels.is_empty() || k.kind == "http_push",
+                !k.channels.is_empty() || k.kind == "http_push" || k.kind == "combined",
                 "{}",
                 k.kind
             );
@@ -519,7 +525,7 @@ mod tests {
             resolve_channel_names(None, &[], &[d("a", "A", "")]).len(),
             1
         );
-        assert_eq!(c.kinds_declaring_channels().len(), 13);
+        assert_eq!(c.kinds_declaring_channels().len(), 14);
     }
 
     #[test]

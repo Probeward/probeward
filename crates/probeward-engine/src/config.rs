@@ -3,8 +3,8 @@
 use crate::calendar::{CompiledSchedule, CompiledWindow};
 use crate::inherit::NodeRef;
 use probeward_model::{
-    ChannelKey, DeviceId, GroupId, Limits, MaintenanceAdjustment, MaintenanceWindowId, NotifyRule,
-    Pause, ProbeId, ScheduleId, ScheduleSpec, SensorId, WindowTiming,
+    ChannelKey, DerivedSpec, DeviceId, GroupId, Limits, MaintenanceAdjustment, MaintenanceWindowId,
+    NotifyRule, Pause, ProbeId, ScheduleId, ScheduleSpec, SensorId, WindowTiming,
 };
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fmt;
@@ -118,6 +118,9 @@ pub struct SensorConfig {
     pub push: Option<PushConfig>,
     /// The effective monitoring schedule: outside it the sensor is not polled.
     pub monitoring_schedule: Option<ScheduleId>,
+    /// Set for a sensor whose result the engine computes from other sensors (a combined sensor
+    /// or a business process). It is never polled; its interval is how often it is evaluated.
+    pub derived: Option<DerivedSpec>,
 }
 
 /// How the engine treats a sensor whose values are pushed to it ([`crate::Input::Pushed`]).
@@ -150,6 +153,7 @@ impl SensorConfig {
             depends_on: Vec::new(),
             push: None,
             monitoring_schedule: None,
+            derived: None,
         }
     }
 }
@@ -248,6 +252,15 @@ pub enum ConfigError {
         referenced_by: String,
         sensor: SensorId,
     },
+    /// A derived sensor is never polled either, so nothing can confirm its state on demand.
+    DerivedNotPollable {
+        referenced_by: String,
+        sensor: SensorId,
+    },
+    /// Derived sensors read each other in a circle. `path` starts and ends with the same sensor.
+    DerivedCycle {
+        path: Vec<SensorId>,
+    },
     UnknownSchedule {
         referenced_by: String,
         schedule: ScheduleId,
@@ -315,6 +328,21 @@ impl fmt::Display for ConfigError {
                 f,
                 "{referenced_by} depends on push sensor {sensor}, which is never polled and so cannot be a master check or a dependency"
             ),
+            ConfigError::DerivedNotPollable {
+                referenced_by,
+                sensor,
+            } => write!(
+                f,
+                "{referenced_by} depends on derived sensor {sensor}, which is never polled and so cannot be a master check or a dependency"
+            ),
+            ConfigError::DerivedCycle { path } => {
+                let p: Vec<String> = path.iter().map(|s| s.to_string()).collect();
+                write!(
+                    f,
+                    "derived sensors read each other in a circle: {}",
+                    p.join(" -> ")
+                )
+            }
             ConfigError::UnknownSchedule {
                 referenced_by,
                 schedule,
@@ -473,14 +501,19 @@ pub fn validate_config(config: &EngineConfig) -> Result<(), Vec<ConfigError>> {
     }
 
     // A push sensor cannot be asked for its state, so nothing may wait on it.
-    let push_targets = |referenced_by: String, id: SensorId, errors: &mut Vec<ConfigError>| {
-        if sensors.get(&id).is_some_and(|t| t.push.is_some()) {
-            errors.push(ConfigError::PushNotPollable {
+    let push_targets =
+        |referenced_by: String, id: SensorId, errors: &mut Vec<ConfigError>| match sensors.get(&id)
+        {
+            Some(t) if t.push.is_some() => errors.push(ConfigError::PushNotPollable {
                 referenced_by,
                 sensor: id,
-            });
-        }
-    };
+            }),
+            Some(t) if t.derived.is_some() => errors.push(ConfigError::DerivedNotPollable {
+                referenced_by,
+                sensor: id,
+            }),
+            _ => {}
+        };
     for d in &config.devices {
         if let Some(m) = d.master_check {
             push_targets(format!("master check of device {}", d.id), m, &mut errors);
@@ -496,6 +529,12 @@ pub fn validate_config(config: &EngineConfig) -> Result<(), Vec<ConfigError>> {
     }
 
     validate_calendars(config, &mut errors);
+
+    // A source that does not exist is allowed (it was deleted: the sensor reads it as unknown),
+    // so only the sources that are there can form a circle.
+    if let Some(path) = find_derived_cycle(&sensors) {
+        errors.push(ConfigError::DerivedCycle { path });
+    }
 
     if errors.is_empty() {
         // Only meaningful once every reference resolves.
@@ -597,6 +636,69 @@ fn find_dependency_cycle(
     // overflow the stack.
     let mut colour: HashMap<SensorId, u8> = HashMap::new();
     for start in config.sensors.iter().map(|s| s.id) {
+        if colour.get(&start).copied().unwrap_or(0) != 0 {
+            continue;
+        }
+        let mut stack: Vec<(SensorId, Vec<SensorId>, usize)> = vec![(start, edges(start), 0)];
+        colour.insert(start, 1);
+        while let Some((node, next, i)) = stack.last_mut() {
+            if *i < next.len() {
+                let child = next[*i];
+                *i += 1;
+                match colour.get(&child).copied().unwrap_or(0) {
+                    0 => {
+                        colour.insert(child, 1);
+                        let e = edges(child);
+                        stack.push((child, e, 0));
+                    }
+                    1 => {
+                        let mut path: Vec<SensorId> = Vec::new();
+                        let mut on = false;
+                        for (n, _, _) in stack.iter() {
+                            if *n == child {
+                                on = true;
+                            }
+                            if on {
+                                path.push(*n);
+                            }
+                        }
+                        path.push(child);
+                        return Some(path);
+                    }
+                    _ => {}
+                }
+            } else {
+                colour.insert(*node, 2);
+                stack.pop();
+            }
+        }
+    }
+    None
+}
+
+/// A cycle among derived sensors, following only the sources that are themselves derived.
+fn find_derived_cycle(sensors: &HashMap<SensorId, &SensorConfig>) -> Option<Vec<SensorId>> {
+    let edges = |id: SensorId| -> Vec<SensorId> {
+        sensors
+            .get(&id)
+            .and_then(|s| s.derived.as_ref())
+            .map(|d| {
+                d.sources()
+                    .into_iter()
+                    .filter(|x| sensors.get(x).is_some_and(|t| t.derived.is_some()))
+                    .collect()
+            })
+            .unwrap_or_default()
+    };
+    let mut starts: Vec<SensorId> = sensors
+        .values()
+        .filter(|s| s.derived.is_some())
+        .map(|s| s.id)
+        .collect();
+    starts.sort();
+    // 0 = unvisited, 1 = on the current path, 2 = done. Iterative, like the dependency check.
+    let mut colour: HashMap<SensorId, u8> = HashMap::new();
+    for start in starts {
         if colour.get(&start).copied().unwrap_or(0) != 0 {
             continue;
         }

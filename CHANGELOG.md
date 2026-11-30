@@ -30,6 +30,27 @@ Milestones M2 (first public release) and M3 (broader site support). The version 
   sensors are verified against scripted answers only; the pages say which recordings the others were read against.
   See [`snmp-hardware.md`](docs/sensors/snmp-hardware.md), [`snmp-cisco-qos.md`](docs/sensors/snmp-cisco-qos.md),
   [`snmp-printer.md`](docs/sensors/snmp-printer.md) and [`snmp-environment.md`](docs/sensors/snmp-environment.md).
+- The `ssh_script` sensor runs one program that already exists on the monitored machine over SSH and reads its result
+  in Probeward's native format or in the incumbent's custom sensor format (JSON or XML), with the parsers of the
+  `script` sensor. Only administrators can create it. The command is a fixed absolute path, and each argument is sent
+  as one single-quoted word of the one `exec` request, so no parameter can become more than one argument. The server's
+  host key has to be pinned (`host_key`) or trust on first use has to be switched on by name, and a sensor that trusts
+  on first use says so in every message. It uses the SSH credential and the SSH client of the other SSH sensors. See
+  [`docs/sensors/ssh-script.md`](docs/sensors/ssh-script.md) and [scripts](docs/scripts.md).
+- The `docker_container` sensor reports the state, health check, restarts, uptime, CPU and memory of one container
+  from the Docker Engine API, over TLS on port 2376 with a client certificate. The new `tls_client` credential kind
+  (certificate, key and optionally the authority of the daemon's certificate) is inherited as the TLS client
+  credential setting. Plain HTTP needs `allow_insecure` on the sensor, is discouraged on its page and is flagged in
+  every message. See [`docs/sensors/docker-container.md`](docs/sensors/docker-container.md).
+- Two derived sensors that are computed from other sensors instead of being polled. `combined` computes
+  channels from chosen channels of other sensors (sum, average, minimum, maximum, or the difference of two) and
+  takes its state from its sources and its own limits. `business_process` takes its state from rules over a set
+  of sensors ("down when at least two of three are down", "warning when any is") and reports how many of them are
+  up, in warning, down and unknown. Both are evaluated by the engine on a simulated-clock-tested path, with
+  unknown, paused, stale and deleted sources handled by a setting, circles refused at save time, and pickers in
+  the form for the sources and their channels. See [`docs/sensors/combined.md`](docs/sensors/combined.md),
+  [`docs/sensors/business-process.md`](docs/sensors/business-process.md) and "Derived sensors" in
+  [`docs/architecture.md`](docs/architecture.md).
 - Network quality sensors. `ping` gains a `jitter_ms` channel (the mean difference between consecutive round-trip
   times, with a warning-only default limit of 30 ms, so existing ping sensors gain it without a new page).
   `traceroute` finds the path with probes of growing time to live over unprivileged ICMP or UDP sockets on a Linux
@@ -55,6 +76,20 @@ Milestones M2 (first public release) and M3 (broader site support). The version 
   the trap sensor read v3 traps with the inherited SNMPv3 credential. Syslog over TLS is not implemented. See
   [`docs/receivers.md`](docs/receivers.md), [`snmp-trap.md`](docs/sensors/snmp-trap.md) and
   [`syslog.md`](docs/sensors/syslog.md).
+- NetFlow, IPFIX and sFlow collectors, as two new sensor kinds. `netflow` reads NetFlow v5, NetFlow v9 and IPFIX (with
+  template caches per exporter and observation domain, template expiry and withdrawal, options templates for the sampling
+  interval, variable-length and enterprise fields); `sflow` reads sFlow v5 flow samples and counter samples, scaled by the
+  sampling rate. The decoders are written for this project and tested with hand-made, truncated, mutated and random
+  datagrams. Like the trap and syslog receivers, the probe opens UDP 2055 and 6343 (`PROBEWARD_FLOW_LISTEN`,
+  `PROBEWARD_SFLOW_LISTEN`) when the first such sensor is polled and drops what nobody watches before decoding it. A flow
+  is never kept: each exporter's traffic is summed per interval into bounded tables by host, conversation and service,
+  only the top entries of finished intervals stay in memory (`PROBEWARD_FLOW_*` limits: datagram rate, exporters, keys,
+  entries, retention, bytes), and the database receives channel values and one summary event of who talked per poll. A
+  sensor covers a device or one interface in one direction and reports traffic, packets, flows, the top source,
+  destination, conversation and service as rates and shares, the TCP, UDP, ICMP and other split, active sources, the
+  time since the last flow, and drops, losses and unreadable datagrams, all with limits. The sensor's page lists the
+  summaries as "Who talked". See [`architecture.md`](docs/architecture.md#flow-collectors),
+  [`netflow.md`](docs/sensors/netflow.md) and [`sflow.md`](docs/sensors/sflow.md).
 - Four industrial protocol sensors. `mqtt_broker` connects to an MQTT broker (plain or TLS, with the `login`
   credential if told to) and reports the connect time and, optionally, the round trip of a message published to the
   broker and received back. `mqtt_topic` subscribes to a topic and reports whether a message arrived, how long it

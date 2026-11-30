@@ -365,6 +365,10 @@ summary of at most 300 characters and the parsed message as JSON. Rows go with t
 They are for reading and never feed alerting; the counts the sensors report are ordinary channels in the scan history. The
 messages a receiver counts from live in the probe's memory and not here; see [receivers](receivers.md).
 
+The flow sensors use the same table for one row per poll that found new intervals: a summary of the top sources,
+destinations, conversations and services of those minutes (a few kilobytes), never a flow. The aggregates they count from
+live in the probe's memory with their own limits; see [flow collectors](architecture.md#flow-collectors).
+
 ## Credential vault
 
 Credentials are encrypted with envelope encryption using XChaCha20-Poly1305:

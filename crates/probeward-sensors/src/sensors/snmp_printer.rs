@@ -322,11 +322,9 @@ mod tests {
         assert_eq!(percent(Some(50), Some(200)), Some(25.0));
         assert_eq!(percent(Some(-3), Some(100)), None);
         assert_eq!(percent(Some(10), Some(-2)), None);
-        assert_eq!(
-            percent(Some(0), Some(-2)),
-            Some(0.0),
-            "nothing left is known without a capacity"
-        );
+        // 0 of an unknown capacity may mean empty or no reading: it is not taken for 0 %.
+        assert_eq!(percent(Some(0), Some(-2)), None);
+        assert_eq!(percent(Some(0), Some(100)), Some(0.0));
         assert_eq!(percent(Some(250), Some(100)), Some(100.0));
         assert_eq!(percent(None, Some(100)), None);
     }

@@ -124,7 +124,8 @@ on the address answering).
 | TrueNAS | SNMP device | SNMP storage | uptime, CPU, memory, interfaces, disks |
 | Brother and Dell laser printers | SNMP device | Printer (SNMP) | uptime, memory, interface, printer |
 | FortiGate 100E | SNMP device | none | uptime, interfaces |
-| Dell modular chassis (not a server), Juniper EX, Cisco small business, HP and Netgear switches, NetApp, Windows, OPNsense, VyOS | SNMP device | none | only what the recording answers: often the system group only |
+| NetApp filer | SNMP device | NetApp hardware health | the hardware health sensor, which can only fail here: the recording answers `sysDescr` and nothing else |
+| Dell modular chassis (not a server), NetApp E-series, Juniper EX, Cisco small business, HP and Netgear switches, Windows, OPNsense, VyOS | SNMP device | none | only what the recording answers: often the system group only |
 
 Two things stood out. The recordings are sparse (only what the recorder polled), so a switch that answers nothing
 below the system group gets a ping and nothing more, which is right for what it answers. And a host with a UPS

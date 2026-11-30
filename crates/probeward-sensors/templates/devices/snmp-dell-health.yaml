@@ -9,9 +9,8 @@ description: >-
 role: addon
 priority: 40
 match:
-  any:
+  all:
     - sys_object_id_prefix: "1.3.6.1.4.1.674.10892.5"
-    - snmp_get: { oid: "1.3.6.1.4.1.674.10892.5.2.1.0", op: exists, value: ["true"] }
 protocol_chain: [snmp]
 sensors:
   - kind: snmp_hardware

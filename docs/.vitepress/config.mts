@@ -192,6 +192,11 @@ export default defineConfig({
             ],
           },
           {
+            text: 'Docker',
+            collapsed: true,
+            items: [sensor('Container', 'docker-container')],
+          },
+          {
             text: 'VMware vSphere',
             collapsed: true,
             items: [
@@ -207,6 +212,7 @@ export default defineConfig({
             items: [
               sensor('Redfish', 'redfish'),
               sensor('Script', 'script'),
+              sensor('SSH script', 'ssh-script'),
               sensor('Nagios plugin', 'nagios-plugin'),
               sensor('Prometheus', 'prometheus'),
               sensor('REST (JSON)', 'rest-json'),
@@ -220,6 +226,15 @@ export default defineConfig({
               { text: 'How receivers work', link: '/receivers' },
               sensor('SNMP traps', 'snmp-trap'),
               sensor('Syslog', 'syslog'),
+            ],
+          },
+          {
+            text: 'Traffic flows',
+            collapsed: true,
+            items: [
+              { text: 'How flow collectors work', link: '/architecture#flow-collectors' },
+              sensor('NetFlow and IPFIX', 'netflow'),
+              sensor('sFlow', 'sflow'),
             ],
           },
           { text: 'Device templates', link: '/templates' },
@@ -273,6 +288,7 @@ export default defineConfig({
           { text: 'Contributing', link: `${repo}/blob/main/CONTRIBUTING.md` },
           { text: 'VS Code', link: '/dev/vscode' },
           { text: 'Building the Windows probe', link: '/dev/windows-build' },
+          { text: 'Live tests', link: '/dev/live-tests' },
           { text: 'Declaring access on a route', link: '/dev/route-access' },
           { text: 'Releasing', link: '/releasing' },
           { text: 'The LibreNMS licence', link: '/dev/librenms-licence' },

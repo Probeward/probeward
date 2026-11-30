@@ -68,8 +68,10 @@ not fire, and the graph shows a gap, not a flat line at zero. The message names 
 | `port` | 161 | UDP port of the SNMP agent. |
 
 Suggested interval: 300 seconds. Credential: SNMP. Discovery adds this sensor, with the vendor set, to a Cisco device that has
-the environment monitor MIB or runs IOS, IOS XE or NX-OS, to a Dell server whose iDRAC answers, to an HPE server, to
-a NetApp filer, a Synology and a QNAP. The device templates are in `templates/devices`.
+the environment monitor MIB or runs IOS, IOS XE or NX-OS, to a Dell server whose iDRAC answers (by its system object
+identifier: a modular chassis controller is not a server), to an HPE server, to a NetApp filer (not an E-series array), a
+Synology (found by its own system status object on a net-snmp agent) and a QNAP. The device templates are in
+`templates/devices`.
 
 ## On the target
 

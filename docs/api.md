@@ -186,8 +186,10 @@ curl -fsS -H "Authorization: Bearer $TOKEN" "$PW/api/v1/sensors/$SENSOR/events?n
 ```
 
 Each event has an `id` (to page with), `at` (when the probe received it), `level` (for syslog, from the severity),
-`summary` and `detail` (the parsed message). A sensor of another kind answers with an empty list. See
-[receivers](receivers.md#what-is-kept-and-for-how-long).
+`summary` and `detail` (the parsed message). For a `netflow` or `sflow` sensor an event is a summary of who talked in
+the intervals since the last poll, and `detail` holds the totals and the top sources, destinations, conversations and
+services (see [the NetFlow sensor](sensors/netflow.md#who-talked)). A sensor of another kind answers with an empty list.
+See [receivers](receivers.md#what-is-kept-and-for-how-long).
 
 ## Pushing values in
 

@@ -83,6 +83,19 @@
 //!   ([`ConfigError::PushNotPollable`]), because nothing can ask it for its state.
 //! * **Restart.** The silence timer is not persisted: after a restart the sender gets a full window.
 //!
+//! # Derived sensors
+//!
+//! A sensor with a [`probeward_model::DerivedSpec`] (a combined sensor or a business process) is
+//! never polled and never runs on a probe. The engine computes its result from the status and the
+//! channel values of the sensors it reads ([`evaluate`], a pure function of the readings) and takes
+//! it in like a poll result, so limits, the failure count, suppression, windows and incidents are
+//! the ordinary machinery. It is evaluated on its own interval grid and straight away when the class
+//! of one of its sources changes. A source that is unreadable (deleted, paused, stale, its probe not
+//! reporting) counts as the sensor's `unknown_as` says; one that is only settling is left out; when
+//! every source is unreadable the sensor becomes `Unknown` / [`UnknownReason::SourcesUnknown`] and
+//! decides nothing. Derived sensors reading each other in a circle are refused by
+//! [`validate_config`], and a derived sensor cannot be a master check or a dependency.
+//!
 //! # Dependencies and suppression
 //!
 //! A sensor depends on its device's master check (unless it is the master check), on every
@@ -221,6 +234,7 @@
 
 pub mod calendar;
 mod config;
+mod derived;
 mod engine;
 mod inherit;
 mod schedule;
@@ -234,6 +248,7 @@ pub use config::{
     ConfigError, DependencyKind, DeviceConfig, EngineConfig, GroupConfig, GroupParent, ProbeConfig,
     PushConfig, ScheduleConfig, SensorConfig, WindowConfig, validate_config,
 };
+pub use derived::{Evaluation, Reading, SourceState, UnreadableSource, evaluate};
 pub use engine::{
     Engine, EngineError, RECENT_CHANGES_PER_DEVICE, STALE_AFTER_INTERVALS, SensorView,
 };

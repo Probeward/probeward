@@ -6,6 +6,7 @@ pub mod db;
 pub mod dhcp;
 pub mod dns;
 pub mod exec;
+pub mod flow;
 pub mod ftp;
 pub mod http;
 pub mod icmp;
@@ -64,12 +65,20 @@ pub struct Clients {
     /// The trap and syslog receivers of this process: one set, shared by every sensor that
     /// listens. See [`receiver`].
     pub receivers: Arc<dyn receiver::ReceiverClient>,
+    /// The NetFlow, IPFIX and sFlow collectors of this process. See [`flow`].
+    pub flows: Arc<dyn flow::FlowClient>,
     pub modbus: Arc<dyn modbus::ModbusClient>,
     pub mqtt: Arc<dyn mqtt::MqttClient>,
     pub opcua: Arc<dyn opcua::OpcUaClient>,
     /// WQL over native WMI (COM and DCOM). Only a Windows probe has a working one; elsewhere it
     /// answers every query with a configuration failure that says so. See [`Clients::for_windows`].
     pub wmi: Arc<dyn winrm::WinrmClient>,
+}
+
+/// The one collector set of the process, for the same reason.
+fn process_flows() -> Arc<dyn flow::FlowClient> {
+    static FLOWS: std::sync::OnceLock<flow::SystemFlows> = std::sync::OnceLock::new();
+    Arc::new(FLOWS.get_or_init(flow::SystemFlows::from_env).clone())
 }
 
 /// The one receiver set of the process: a second one would fight the first for the ports.
@@ -108,6 +117,7 @@ impl Clients {
             traceroute: Arc::new(traceroute::SystemTraceroute),
             qos: Arc::new(qos::SystemQos),
             receivers: process_receivers(),
+            flows: process_flows(),
             modbus: Arc::new(modbus::SystemModbus),
             mqtt: Arc::new(mqtt::SystemMqtt),
             opcua: Arc::new(opcua::SystemOpcUa),

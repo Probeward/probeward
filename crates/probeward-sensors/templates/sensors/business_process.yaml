@@ -1,0 +1,28 @@
+id: sensor.business_process
+version: 1
+kind: business_process
+name: Business process
+description: >-
+  The state of a service made of several sensors, from rules over theirs: for example down when
+  at least two of three are down, warning when any is in warning. It reports how many of its
+  sources are up, in warning, down and unknown. It is never polled: it is evaluated from what
+  the other sensors already show, and again at once when one of them changes state.
+failure: >-
+  The down rule holds: enough of the sources are down. A source that cannot be read (paused,
+  stale, deleted, its probe not reporting) counts as the sensor's setting says, a warning by
+  default, and is named in the message. When no source can be read the sensor is Unknown and
+  neither opens nor closes an incident.
+suggested_interval_secs: 60
+channels:
+  - key: sources_up
+    name: Sources up
+    unit: ""
+  - key: sources_warning
+    name: Sources in warning
+    unit: ""
+  - key: sources_down
+    name: Sources down
+    unit: ""
+  - key: sources_unknown
+    name: Sources unknown
+    unit: ""

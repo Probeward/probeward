@@ -63,3 +63,10 @@ health, but no temperature, fan or supply details yet. At most eight members of 
 **Not verified against a real controller.** It was checked against the DMTF Redfish mockup server, and real
 controllers differ from the mockup in their details, so run it against yours before depending on it and report
 differences.
+
+It is also checked against sushy-tools, the OpenStack Redfish emulator, in front of a running libvirt virtual
+machine: the power state, the empty fan and power supply roll-ups of a virtual machine, a wrong password (kind
+`auth_failed`) and a certificate that does not match the pinned fingerprint. sushy-tools has no session service, so
+`auth: session` is checked only against the mockup. The live tests are `crates/probeward-sensors/tests/bmc_live.rs`;
+they read `PROBEWARD_TEST_REDFISH_HOST`, `_PORT`, `_NAME` (the name in the service's certificate), `_PIN` (its
+SHA-256 fingerprint), `_USER` and `_PASSWORD`, and skip, saying so, when any is unset.

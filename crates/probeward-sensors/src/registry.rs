@@ -22,6 +22,9 @@ pub enum CredentialRequirement {
     Radius,
     /// A `vsphere` credential: the account that reads an ESXi host or vCenter.
     Vsphere,
+    /// A `tls_client` credential (client certificate and key), which a sensor needs unless a
+    /// setting of its own turns TLS off.
+    OptionalTlsClient,
     /// A generic `secret` credential (token, `user:password`) that the sensor needs.
     Secret,
     /// A `secret` credential the sensor uses when one is assigned or inherited.
@@ -214,6 +217,8 @@ impl Registry {
                 e::<sensors::win_file::WinFile>(),
                 e::<sensors::script::Script>(),
                 e::<sensors::script::NagiosPlugin>(),
+                e::<sensors::ssh_script::SshScript>(),
+                e::<sensors::docker::DockerContainer>(),
                 e::<sensors::prometheus::Prometheus>(),
                 e::<sensors::rest_json::RestJson>(),
                 e::<sensors::dns::Dns>(),
@@ -242,6 +247,8 @@ impl Registry {
                 e::<sensors::win_services::WinServices>(),
                 e::<sensors::win_perf::WinPerf>(),
                 e::<sensors::win_wql::WinWql>(),
+                e::<sensors::derived::Combined>(),
+                e::<sensors::derived::BusinessProcess>(),
                 e::<sensors::mail::Smtp>(),
                 e::<sensors::mail::Imap>(),
                 e::<sensors::mail::Pop3>(),
@@ -265,6 +272,8 @@ impl Registry {
                 e::<sensors::tcp_port_range::TcpPortRange>(),
                 e::<sensors::traceroute::Traceroute>(),
                 e::<sensors::qos::Qos>(),
+                e::<sensors::netflow::Netflow>(),
+                e::<sensors::sflow::Sflow>(),
                 e::<sensors::snmp_trap::SnmpTrap>(),
                 e::<sensors::syslog::Syslog>(),
                 e::<sensors::modbus::Modbus>(),

@@ -6,6 +6,7 @@ use crate::config::{
     ConfigError, DependencyKind, DeviceConfig, EngineConfig, GroupConfig, GroupParent, ProbeConfig,
     SensorConfig, effective_dependencies, validate_config,
 };
+use crate::derived::{self, Evaluation, Reading, SourceState, UnreadableSource};
 use crate::inherit::clamp_timeout_ms;
 use crate::schedule::{CATCH_UP_WINDOW_MS, add_ms, duration_ms, next_slot_after, poll_offset_ms};
 use crate::state::{
@@ -14,12 +15,12 @@ use crate::state::{
 };
 use crate::types::*;
 use probeward_model::{
-    ChannelValue, DestinationId, DeviceId, EventId, FailureKind, Freshness, GroupId, Health,
-    IncidentId, Limits, NotifyRule, Pause, PollOutcome, ProbeId, ScheduleId, SensorId, Timestamp,
-    UserId, evaluate_limits,
+    ChannelValue, DerivedSpec, DestinationId, DeviceId, EventId, FailureKind, Freshness, GroupId,
+    Health, IncidentId, Limits, NotifyRule, Pause, PollOutcome, ProbeId, ScheduleId, SensorId,
+    Timestamp, UserId, evaluate_limits,
 };
 use std::cmp::{Ordering, Reverse};
-use std::collections::{BTreeMap, BinaryHeap, HashMap, HashSet, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, BinaryHeap, HashMap, HashSet, VecDeque};
 use std::fmt;
 use uuid::Uuid;
 
@@ -141,6 +142,9 @@ struct SensorRt {
     /// When the engine started the last poll that completed. Not persisted: after a restart a
     /// dependency simply counts as not yet verified.
     last_poll_started: Option<Timestamp>,
+    /// Derived sensors only: the parameters and the class of every source at the last
+    /// evaluation. Not persisted: after a restart the sensor evaluates once.
+    last_eval: Option<(DerivedSpec, Vec<SourceState>)>,
     st: SensorState,
 }
 
@@ -182,6 +186,10 @@ pub struct Engine {
     recent: HashMap<DeviceId, VecDeque<StateChangeSummary>>,
     touched: Vec<(SensorId, SensorStatus)>,
     reeval: VecDeque<SensorId>,
+    /// Which derived sensors read each sensor.
+    derived_of: HashMap<SensorId, Vec<SensorId>>,
+    /// Derived sensors with a source that was touched since they were last looked at.
+    derived_dirty: BTreeSet<SensorId>,
     cal: calendars::CalendarRt,
 }
 
@@ -319,6 +327,8 @@ impl Engine {
             recent: HashMap::new(),
             touched: Vec::new(),
             reeval: VecDeque::new(),
+            derived_of: HashMap::new(),
+            derived_dirty: BTreeSet::new(),
             cal: calendars::CalendarRt::default(),
         };
         let mut restored_sensors = HashMap::new();
@@ -346,6 +356,7 @@ impl Engine {
         e.install(now, config, restored_sensors, restored_probes, &mut out);
         e.run_timers(now, &mut out);
         e.flush(now, &mut out);
+        e.evaluate_derived_sources(now, &mut out);
         Ok((e, out))
     }
 
@@ -363,6 +374,7 @@ impl Engine {
         self.install(now, config, HashMap::new(), HashMap::new(), &mut out);
         self.run_timers(now, &mut out);
         self.flush(now, &mut out);
+        self.evaluate_derived_sources(now, &mut out);
         Ok(out)
     }
 
@@ -406,6 +418,7 @@ impl Engine {
         self.flush(now, &mut out);
         self.run_timers(now, &mut out);
         self.flush(now, &mut out);
+        self.evaluate_derived_sources(now, &mut out);
         out
     }
 
@@ -568,6 +581,9 @@ impl Engine {
 
     /// Remember a sensor's status before changing it, so [`Self::flush`] can report the change.
     fn touch(&mut self, id: SensorId) {
+        if let Some(readers) = self.derived_of.get(&id) {
+            self.derived_dirty.extend(readers.iter().copied());
+        }
         if self.touched.iter().any(|(t, _)| *t == id) {
             return;
         }
@@ -638,7 +654,7 @@ impl Engine {
     /// A push sensor's reports arrive at the core whatever its probe does, so it never waits
     /// on its probe's connection.
     fn probe_ok(&self, s: &SensorRt) -> bool {
-        s.cfg.push.is_some() || self.probes.get(&s.probe).is_some_and(|p| p.connected)
+        Self::never_polled(s) || self.probes.get(&s.probe).is_some_and(|p| p.connected)
     }
 
     /// Not paused (by hand, by its monitoring schedule or by a window that stops polling) and
@@ -649,7 +665,13 @@ impl Engine {
 
     /// A push sensor is never polled: its senders report on their own schedule.
     fn can_poll(&self, s: &SensorRt) -> bool {
-        self.active(s) && s.cfg.push.is_none()
+        self.active(s) && !Self::never_polled(s)
+    }
+
+    /// A push sensor's results arrive from outside and a derived sensor's are computed here:
+    /// neither is polled, neither runs on a probe, and neither waits on its probe's connection.
+    fn never_polled(s: &SensorRt) -> bool {
+        s.cfg.push.is_some() || s.cfg.derived.is_some()
     }
 
     // ----- configuration ------------------------------------------------------------
@@ -842,6 +864,7 @@ impl Engine {
                         stale_check: None,
                         push_anchor: now,
                         last_poll_started: None,
+                        last_eval: None,
                         st,
                     };
                     if !keep_slot {
@@ -903,6 +926,20 @@ impl Engine {
                 self.dependents.entry(d).or_default().push(id);
             }
         }
+
+        self.derived_of.clear();
+        for id in self.sensor_order.clone() {
+            let Some(spec) = self.sensors.get(&id).and_then(|s| s.cfg.derived.as_ref()) else {
+                continue;
+            };
+            for src in spec.sources() {
+                self.derived_of.entry(src).or_default().push(id);
+            }
+            // A new sensor, a changed one and one restored after a restart evaluate once; an
+            // unchanged one finds nothing different and does nothing.
+            self.derived_dirty.insert(id);
+        }
+        self.derived_dirty.retain(|d| self.sensors.contains_key(d));
 
         self.index_coverage();
 
@@ -1083,6 +1120,12 @@ impl Engine {
         let Some(s) = self.sensors.get(&id) else {
             return;
         };
+        if s.cfg.derived.is_some() {
+            if self.active(s) {
+                self.evaluate_derived(now, id, out);
+            }
+            return;
+        }
         if !self.can_poll(s) {
             return;
         }
@@ -1220,6 +1263,10 @@ impl Engine {
     /// plus its timeout after its last result; a push sensor one interval plus its grace after
     /// its last report.
     fn stale_due(s: &SensorRt) -> Option<Timestamp> {
+        if s.cfg.derived.is_some() {
+            // Evaluated here on its own interval: it is never silent, only undecided.
+            return None;
+        }
         match s.cfg.push {
             Some(p) => Some(add_ms(s.push_anchor, s.interval_ms + duration_ms(p.grace))),
             None => s.st.last_result.as_ref().map(|r| {
@@ -1352,6 +1399,136 @@ impl Engine {
         self.apply_result(now, id, None, at, at, at, outcome, out);
     }
 
+    // ----- derived sensors -----------------------------------------------------------
+
+    /// How a source looks now. The class is what rules count; the channel values are only those
+    /// of a fresh sample, because the last good sample of a failing or silent source is old.
+    fn read_source(&self, id: SensorId) -> Reading {
+        let Some(s) = self.sensors.get(&id) else {
+            return Reading {
+                id,
+                name: format!("sensor {id}"),
+                state: SourceState::Unknown(UnreadableSource::Deleted),
+                channels: Vec::new(),
+            };
+        };
+        let unreadable = |why| (SourceState::Unknown(why), Vec::new());
+        let (state, channels) = if Self::halted(s) {
+            unreadable(UnreadableSource::Paused)
+        } else if !self.probe_ok(s) {
+            unreadable(UnreadableSource::ProbeNotReporting)
+        } else {
+            match s.st.freshness {
+                Freshness::Unknown => unreadable(match s.st.unknown_reason {
+                    Some(UnknownReason::NeverSampled) | None => UnreadableSource::NeverSampled,
+                    Some(UnknownReason::Stale { .. }) => UnreadableSource::Stale,
+                    Some(UnknownReason::ProbeNotReporting { .. }) => {
+                        UnreadableSource::ProbeNotReporting
+                    }
+                    Some(UnknownReason::SourcesUnknown) => UnreadableSource::NoReadings,
+                    Some(_) => UnreadableSource::Waiting,
+                }),
+                // Confirmed failing is down, the same test a dependency is held to; one lost
+                // poll is a warning, so a blip does not turn a process red.
+                Freshness::CollectionFailure => (
+                    if s.st.fail_streak >= s.cfg.failure_count {
+                        SourceState::Down
+                    } else {
+                        SourceState::Warning
+                    },
+                    Vec::new(),
+                ),
+                Freshness::Fresh => {
+                    let state = match s.st.health {
+                        Some(Health::Down) => SourceState::Down,
+                        Some(Health::Warning) => SourceState::Warning,
+                        _ => SourceState::Up,
+                    };
+                    let channels =
+                        s.st.last_good
+                            .as_ref()
+                            .map(|g| g.channels.clone())
+                            .unwrap_or_default();
+                    (state, channels)
+                }
+            }
+        };
+        Reading {
+            id,
+            name: s.cfg.name.clone(),
+            state,
+            channels,
+        }
+    }
+
+    /// Evaluate every derived sensor that has a source whose class changed since it last did.
+    /// A value that only moved waits for the sensor's next slot. A derived sensor can read
+    /// another, so the pass goes on until nothing is left; the configuration has no cycle, and
+    /// the bound is only a guard against one that slipped through.
+    fn evaluate_derived_sources(&mut self, now: Timestamp, out: &mut Vec<Effect>) {
+        let mut budget = self.sensors.len().saturating_mul(8).saturating_add(64);
+        while let Some(id) = self.derived_dirty.pop_first() {
+            if budget == 0 {
+                self.derived_dirty.clear();
+                break;
+            }
+            budget -= 1;
+            let Some(s) = self.sensors.get(&id) else {
+                continue;
+            };
+            let Some(spec) = s.cfg.derived.as_ref() else {
+                continue;
+            };
+            if !self.active(s) {
+                continue;
+            }
+            let states: Vec<SourceState> = spec
+                .sources()
+                .into_iter()
+                .map(|src| self.read_source(src).state)
+                .collect();
+            if s.last_eval
+                .as_ref()
+                .is_some_and(|(sp, st)| sp == spec && *st == states)
+            {
+                continue;
+            }
+            self.evaluate_derived(now, id, out);
+            self.flush(now, out);
+        }
+    }
+
+    /// Compute a derived sensor's result from its sources as they are now and take it in like
+    /// a poll result. When no source can be read the sensor becomes `Unknown`: nothing is
+    /// decided, no failure is counted and an open incident is left as it is.
+    fn evaluate_derived(&mut self, now: Timestamp, id: SensorId, out: &mut Vec<Effect>) {
+        let Some(spec) = self.sensors.get(&id).and_then(|s| s.cfg.derived.clone()) else {
+            return;
+        };
+        let readings: Vec<Reading> = spec
+            .sources()
+            .into_iter()
+            .map(|src| self.read_source(src))
+            .collect();
+        let states = readings.iter().map(|r| r.state).collect();
+        let result = derived::evaluate(&spec, &readings);
+        if let Some(s) = self.sensors.get_mut(&id) {
+            s.last_eval = Some((spec, states));
+        }
+        match result {
+            Evaluation::Outcome(outcome) => {
+                self.apply_result(now, id, None, now, now, now, outcome, out);
+            }
+            Evaluation::Undecided => {
+                self.touch(id);
+                if let Some(s) = self.sensors.get_mut(&id) {
+                    s.st.freshness = Freshness::Unknown;
+                    s.st.unknown_reason = Some(UnknownReason::SourcesUnknown);
+                }
+            }
+        }
+    }
+
     // ----- polling -------------------------------------------------------------------
 
     /// Start a poll now, or queue it for a device slot. Does nothing if the sensor is paused,
@@ -1366,6 +1543,13 @@ impl Engine {
         let Some(s) = self.sensors.get(&id) else {
             return;
         };
+        if s.cfg.derived.is_some() {
+            // Nothing to start: the answer is computed here, at once.
+            if self.active(s) {
+                self.evaluate_derived(now, id, out);
+            }
+            return;
+        }
         if !self.can_poll(s) || s.running.is_some() || s.queued.is_some() {
             return;
         }
@@ -1530,7 +1714,11 @@ impl Engine {
         out: &mut Vec<Effect>,
     ) {
         // A push sensor is never polled by a probe, so nothing of it can be replayed.
-        if self.sensors.get(&id).is_some_and(|s| s.cfg.push.is_none()) {
+        if self
+            .sensors
+            .get(&id)
+            .is_some_and(|s| !Self::never_polled(s))
+        {
             self.record_history(id, started, finished, outcome, out);
         }
     }
@@ -2640,7 +2828,7 @@ impl Engine {
             .filter(|id| {
                 self.sensors
                     .get(id)
-                    .is_some_and(|s| s.probe == probe && s.cfg.push.is_none())
+                    .is_some_and(|s| s.probe == probe && !Self::never_polled(s))
             })
             .collect()
     }

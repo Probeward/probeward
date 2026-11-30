@@ -1,0 +1,19 @@
+id: sensor.combined
+version: 1
+kind: combined
+name: Combined
+description: >-
+  Computes channels from chosen channels of other sensors: a sum, an average, a minimum, a
+  maximum or the difference of two. Its own state is the worst state of the sensors it reads,
+  and limits on the computed channels apply as on any sensor. It is never polled: it is
+  evaluated from what the other sensors already show. Set its interval to how often the
+  computed values should be recorded.
+failure: >-
+  A source is down, or a computed channel crossed a limit. A source that cannot be read
+  (paused, stale, deleted, its probe not reporting) leaves the channels that use it without a
+  value and is named in the message; it does not make the sensor fail. When no source can be
+  read the sensor is Unknown.
+suggested_interval_secs: 60
+channels: []
+# The parameters define the channels; each gets the key, name and unit given there.
+dynamic_channels: true

@@ -7,7 +7,7 @@
  */
 import { createSocket } from 'node:dgram'
 
-function send(port: number, data: Buffer): Promise<void> {
+export function send(port: number, data: Buffer): Promise<void> {
   return new Promise((ok, fail) => {
     const s = createSocket('udp4')
     s.send(data, port, '127.0.0.1', (e) => {

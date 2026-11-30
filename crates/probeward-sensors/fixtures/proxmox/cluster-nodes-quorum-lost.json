@@ -1,0 +1,38 @@
+{
+  "data": [
+    {
+      "cpu": 0.0255526999359589,
+      "disk": 4689231872,
+      "id": "node/node1",
+      "level": "",
+      "maxcpu": 2,
+      "maxdisk": 8940331008,
+      "maxmem": 3047415808,
+      "mem": 1811296256,
+      "node": "node1",
+      "status": "online",
+      "type": "node",
+      "uptime": 591
+    },
+    {
+      "id": "node/node3",
+      "level": "",
+      "maxcpu": 2,
+      "maxdisk": 8940331008,
+      "maxmem": 3047419904,
+      "node": "node3",
+      "status": "offline",
+      "type": "node"
+    },
+    {
+      "id": "node/node2",
+      "level": "",
+      "maxcpu": 2,
+      "maxdisk": 8940331008,
+      "maxmem": 3047424000,
+      "node": "node2",
+      "status": "offline",
+      "type": "node"
+    }
+  ]
+}

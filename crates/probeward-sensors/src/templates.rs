@@ -106,7 +106,7 @@ pub enum Condition {
     /// `sysDescr` matches this regular expression.
     SysDescrRegex(String),
     /// The SNMP agent offers one of: `uptime`, `cpu`, `memory`, `interfaces`, `storage`, `ups`,
-    /// `printer`, `environment`.
+    /// `printer`, `environment`, `synology`.
     SnmpSupports(String),
     TcpPortOpen(u16),
     /// The banner read from this port matches the regular expression.
@@ -129,6 +129,11 @@ pub enum Condition {
     VmwareWeb(bool),
     /// A `vsphere` credential offered to discovery logged in and could read the inventory.
     VmwareApi(bool),
+    /// Port 2376 accepted a TLS connection: a Docker daemon.
+    DockerWeb(bool),
+    /// A `tls_client` credential offered to discovery was accepted by the Docker daemon, which
+    /// listed its containers.
+    DockerApi(bool),
     /// The Windows caption and version read over WinRM (`Microsoft Windows Server 2022
     /// Standard 10.0.20348`) match the regular expression.
     WindowsRegex(String),
@@ -367,6 +372,8 @@ pub enum Expansion {
     /// One per virtual machine. Machines that are off and templates are proposed but not
     /// selected.
     VmwareVms,
+    /// One per container of the Docker host. Stopped containers are proposed but not selected.
+    DockerContainers,
     /// One per row of an SNMP table column the template names.
     SnmpTable(Box<SnmpTable>),
 }
@@ -941,6 +948,9 @@ fn validate_device(d: &DeviceTemplate, registry: &Registry) -> Result<(), String
             Some(Expansion::VmwareVms) => {
                 params.insert("vm".into(), "vm1".into());
             }
+            Some(Expansion::DockerContainers) => {
+                params.insert("container".into(), "app".into());
+            }
             Some(Expansion::SnmpTable(t)) => {
                 check_snmp_table(t)?;
                 let vars = sample_row_vars(t);
@@ -1037,11 +1047,12 @@ fn check_condition_at(c: &Condition, depth: usize) -> Result<(), String> {
                     | "ups"
                     | "printer"
                     | "environment"
+                    | "synology"
             ) {
                 Ok(())
             } else {
                 Err(format!(
-                    "snmp_supports {s:?} is not one of uptime, cpu, memory, interfaces, storage, ups, printer, environment"
+                    "snmp_supports {s:?} is not one of uptime, cpu, memory, interfaces, storage, ups, printer, environment, synology"
                 ))
             }
         }
@@ -1064,8 +1075,9 @@ mod tests {
     fn every_sensor_kind_has_channel_metadata() {
         let t = Templates::load_embedded().expect("load");
         for kind in Registry::new().kinds() {
-            // A push sensor's channels are whatever its sender names.
-            if kind == "http_push" {
+            // A push sensor's channels are whatever its sender names, and a combined sensor's
+            // are the ones its parameters define.
+            if kind == "http_push" || kind == "combined" {
                 assert!(t.channels(kind).is_empty());
                 continue;
             }

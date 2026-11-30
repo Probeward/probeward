@@ -12,8 +12,11 @@ fn every_kind_with_its_credential_requirement() {
     assert_eq!(
         kinds,
         [
+            "business_process",
+            "combined",
             "dhcp",
             "dns",
+            "docker_container",
             "ftp",
             "http_content",
             "http_page_load",
@@ -29,6 +32,7 @@ fn every_kind_with_its_credential_requirement() {
             "mssql_query",
             "mysql_query",
             "nagios_plugin",
+            "netflow",
             "ntp",
             "opcua",
             "ping",
@@ -45,6 +49,7 @@ fn every_kind_with_its_credential_requirement() {
             "redfish",
             "rest_json",
             "script",
+            "sflow",
             "sftp",
             "sip",
             "smtp",
@@ -66,6 +71,7 @@ fn every_kind_with_its_credential_requirement() {
             "ssh_load",
             "ssh_memory",
             "ssh_process",
+            "ssh_script",
             "ssh_systemd",
             "syslog",
             "tcp_port",
@@ -101,6 +107,8 @@ fn every_kind_with_its_credential_requirement() {
         "tls_cert",
         "dns",
         "http_push",
+        "combined",
+        "business_process",
         "ntp",
         "dhcp",
         "sip",
@@ -109,6 +117,8 @@ fn every_kind_with_its_credential_requirement() {
         "qos",
         "modbus",
         "opcua",
+        "netflow",
+        "sflow",
     ] {
         assert_eq!(r.required_credential(k), Some(Cred::None), "{k}");
     }
@@ -136,10 +146,15 @@ fn every_kind_with_its_credential_requirement() {
         "ssh_inodes",
         "ssh_systemd",
         "ssh_process",
+        "ssh_script",
         "sftp",
     ] {
         assert_eq!(r.required_credential(k), Some(Cred::Ssh), "{k}");
     }
+    assert_eq!(
+        r.required_credential("docker_container"),
+        Some(Cred::OptionalTlsClient)
+    );
     for k in [
         "win_ad_replication",
         "win_cpu",
@@ -234,6 +249,12 @@ fn defaults_apply_when_parameters_are_omitted() {
             json!({"ports": "1-1024", "expected_open": "22,80-81", "expected_closed": "23", "others_closed": true, "concurrency": 100, "connect_timeout_ms": 50}),
         ),
         ("qos", json!({})),
+        ("netflow", json!({})),
+        (
+            "netflow",
+            json!({"window_secs": 900, "interface": 3, "direction": "out", "extra_sources": ["192.0.2.9"], "sampling_rate": 100, "top_n": 10}),
+        ),
+        ("sflow", json!({})),
         (
             "qos",
             json!({"port": 862, "count": 500, "interval_ms": 1, "packet_size": 1400, "reply_wait_ms": 10000, "one_way": true}),
@@ -297,6 +318,20 @@ fn defaults_apply_when_parameters_are_omitted() {
         ("snmp_interface", json!({"if_index": 2, "if_name": "eth0"})),
         ("ssh_disk", json!({})),
         ("ssh_load", json!({})),
+        (
+            "ssh_script",
+            json!({"command": "/opt/probe", "output": "native_json", "trust_on_first_use": true}),
+        ),
+        (
+            "ssh_script",
+            json!({"command": "/opt/probe", "args": ["-n", "{address}"], "output": "incumbent_xml",
+                   "port": 2222, "host_key": "SHA256:uNiVztksCsDhcc0u9e8BujQXVUpKZIDTMczCvj3tD2s"}),
+        ),
+        ("docker_container", json!({"container": "web"})),
+        (
+            "docker_container",
+            json!({"container": "web", "port": 2376, "verify_tls": false, "stats": false}),
+        ),
         ("postgres_query", json!({"query": "SELECT 1"})),
         (
             "mysql_query",

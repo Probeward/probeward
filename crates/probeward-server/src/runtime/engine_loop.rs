@@ -532,6 +532,7 @@ fn unknown_text(r: &UnknownReason) -> String {
             "polling now that the monitoring schedule is open".into()
         }
         UnknownReason::AwaitingPollAfterMaintenance => "polling after a maintenance window".into(),
+        UnknownReason::SourcesUnknown => "none of its sources can be read".into(),
     }
 }
 

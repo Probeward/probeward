@@ -110,6 +110,9 @@ async function waitForPolls(page: Page, sensorId: string) {
     .toBe(true)
 }
 
+/** The sources already made in this run, by target and key. */
+const madeSources = new Map<string, string>()
+
 let kinds: KindInfo[] = []
 
 test.beforeAll(async ({ browser, baseURL }) => {
@@ -148,11 +151,34 @@ for (const shot of SENSOR_SHOTS) {
 async function run(page: Page, shot: SensorShot, info: KindInfo) {
   const target = TARGETS[shot.target]
   const name = shot.name ?? info.display_name
-  const params = { ...target.sensorParams(), ...shot.params(localTargets()) }
   const hide = target.hide()
 
   await login(page, ADMIN_USER, ADMIN_PASSWORD)
   const deviceId = await ensureTarget(page.request, shot.target)
+  // The sensors a derived sensor reads are ordinary ones, made first and left to poll.
+  const sources: Record<string, string> = {}
+  for (const src of shot.sources ?? []) {
+    // Cases share their sources: made again, they would be listed twice in every picker.
+    const known = madeSources.get(`${shot.target}/${src.key}`)
+    if (known) {
+      sources[src.key] = known
+      continue
+    }
+    const r = await page.request.post('/api/v1/sensors', {
+      headers: CSRF,
+      data: {
+        device_id: deviceId,
+        kind: src.kind,
+        name: src.name,
+        params: { ...target.sensorParams(), ...src.params(localTargets()) },
+      },
+    })
+    expect(r.ok(), await r.text()).toBe(true)
+    sources[src.key] = ((await r.json()) as { id: string }).id
+    madeSources.set(`${shot.target}/${src.key}`, sources[src.key]!)
+  }
+  for (const src of shot.sources ?? []) if (!src.down) await waitForPolls(page, sources[src.key]!)
+  const params = { ...target.sensorParams(), ...shot.params(localTargets(), sources) }
 
   // The form scrolls inside the dialog; a tall window shows all of its fields in the picture.
   await page.setViewportSize({ width: 1440, height: 1800 })
@@ -166,7 +192,8 @@ async function run(page: Page, shot: SensorShot, info: KindInfo) {
     const dialog = page.getByRole('dialog')
     await dialog.getByLabel('Kind').selectOption({ label: info.display_name })
     await dialog.getByLabel(/^Name/).first().fill(name)
-    await fillParams(page, shot.params(localTargets()))
+    if (shot.fill) await shot.fill(page, sources)
+    else await fillParams(page, shot.params(localTargets(), sources))
     // The form scrolls to the last field typed in; the picture starts at the top, with the kind.
     await dialog.evaluate((d) => {
       for (const el of [d, ...d.querySelectorAll('*')]) el.scrollTop = 0
@@ -205,10 +232,17 @@ async function run(page: Page, shot: SensorShot, info: KindInfo) {
     await expect(page.getByTestId('channels')).toBeVisible()
     // A receiver sensor keeps what it matched, and the page lists it.
     if (shot.feed) await expect(page.getByTestId('sensor-event').first()).toBeVisible()
+    // A sensor whose entries have tables behind a disclosure (the flow sensors) shows the first open.
+    if (shot.openEvent) await page.getByTestId('sensor-event').first().locator('summary').click()
     // The default range reads hourly rollups, which a sensor made a minute ago does not have yet;
     // the last hour is drawn from the polls themselves.
     await page.getByRole('button', { name: '1 h', exact: true }).click()
     await expect(page.getByTestId('chart').first().locator('canvas')).toBeVisible()
+    // Clicking the range scrolled the page; a sensor with many channels is taller than the
+    // picture, and the picture starts at the top.
+    await page.evaluate(() => {
+      for (const el of document.querySelectorAll('*')) el.scrollTop = 0
+    })
     await hideIdentity(page, hide)
     await shoot(page, join(OUT, `${shot.kind}-sensor-${theme}.png`))
   }

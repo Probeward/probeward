@@ -19,7 +19,7 @@ use std::time::Duration;
 /// Ports probed when the caller gives none: the services the shipped templates know.
 pub const DEFAULT_TCP_PORTS: &[u16] = &[
     21, 22, 25, 53, 80, 110, 143, 389, 443, 445, 465, 587, 993, 995, 1433, 3306, 3389, 5432, 5985,
-    5986, 6379, 8006,
+    5986, 6379, 8006, 2376,
 ];
 
 /// A credential offered to discovery, with the id the server will store on the device.
@@ -42,11 +42,15 @@ pub struct DiscoveryRequest {
     pub secret_credentials: Vec<DiscoveryCredential>,
     /// `vsphere` credentials tried against an ESXi host or vCenter on port 443.
     pub vsphere_credentials: Vec<DiscoveryCredential>,
+    /// `tls_client` credentials tried against a Docker daemon on its TLS port.
+    pub tls_client_credentials: Vec<DiscoveryCredential>,
     pub tcp_ports: Vec<u16>,
     pub snmp_port: u16,
     pub ssh_port: u16,
     /// Where the vSphere API is looked for.
     pub vsphere_port: u16,
+    /// Where the Docker Engine API is looked for.
+    pub docker_port: u16,
     /// WinRM over HTTP with message encryption.
     pub winrm_http_port: u16,
     /// WinRM over HTTPS.
@@ -67,10 +71,12 @@ impl DiscoveryRequest {
             windows_credentials: Vec::new(),
             secret_credentials: Vec::new(),
             vsphere_credentials: Vec::new(),
+            tls_client_credentials: Vec::new(),
             tcp_ports: DEFAULT_TCP_PORTS.to_vec(),
             snmp_port: 161,
             ssh_port: 22,
             vsphere_port: super::vmware::VSPHERE_PORT,
+            docker_port: super::docker::DOCKER_PORT,
             winrm_http_port: crate::proto::winrm::DEFAULT_HTTP_PORT,
             winrm_https_port: crate::proto::winrm::DEFAULT_HTTPS_PORT,
             check_timeout: Duration::from_secs(3),
@@ -157,7 +163,7 @@ pub struct SnmpFinding {
     pub sys_descr: Option<String>,
     pub sys_name: Option<String>,
     /// Which sensor families the agent can serve: `uptime`, `cpu`, `memory`, `interfaces`,
-    /// `storage`, `ups`, `printer` and `environment`.
+    /// `storage`, `ups`, `printer`, `environment` and `synology`.
     pub supports: BTreeSet<String>,
     pub interfaces: Vec<InterfaceInfo>,
     /// Fixed disks from the host resources storage table, worth a disk sensor each.
@@ -278,6 +284,9 @@ pub struct Fingerprint {
     /// An ESXi host or vCenter on port 443.
     #[serde(default)]
     pub vmware: Option<super::vmware::VmwareFinding>,
+    /// A Docker daemon on its TLS port.
+    #[serde(default)]
+    pub docker: Option<super::docker::DockerFinding>,
     pub checks: Vec<CheckResult>,
 }
 
@@ -325,6 +334,13 @@ pub async fn fingerprint(clients: &Clients, req: &DiscoveryRequest) -> Fingerpri
     )
     .await;
     checks.extend(vmware_checks);
+    let (docker, docker_checks) = super::docker::probe_docker(
+        clients,
+        req,
+        tcp.0.iter().any(|t| t.port == req.docker_port && t.open),
+    )
+    .await;
+    checks.extend(docker_checks);
     Fingerprint {
         address: req.address,
         hostname: req.hostname.clone(),
@@ -336,6 +352,7 @@ pub async fn fingerprint(clients: &Clients, req: &DiscoveryRequest) -> Fingerpri
         winrm: winrm.1,
         proxmox,
         vmware,
+        docker,
         checks,
     }
 }
@@ -592,7 +609,23 @@ async fn read_snmp(
     if has_rows(&printers) {
         supports.insert("printer".to_owned());
     }
-    // Temperature or humidity probes that answer: those of APC devices, and the net-snmp sensors.
+    // A Synology answers as a net-snmp agent, and is told from one by its own system status
+    // object. Only a net-snmp agent is asked.
+    let net_snmp = sys_object_id.as_deref().is_some_and(|o| {
+        o.trim_start_matches('.')
+            .starts_with("1.3.6.1.4.1.8072.3.2")
+    });
+    if net_snmp
+        && snmp_common::get_present(
+            session,
+            &[crate::proto::snmp::oid("1.3.6.1.4.1.6574.1.1.0")],
+        )
+        .await
+        .is_ok_and(|m| !m.is_empty())
+    {
+        supports.insert("synology".to_owned());
+    }
+    // Temperature or humidity probes that answer: those of APC devices.
     if crate::sensors::snmp_environment::has_probes(session).await {
         supports.insert("environment".to_owned());
     }

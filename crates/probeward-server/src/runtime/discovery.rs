@@ -40,6 +40,7 @@ struct Found {
     ssh: Vec<DiscoveryCredential>,
     windows: Vec<DiscoveryCredential>,
     vsphere: Vec<DiscoveryCredential>,
+    tls_client: Vec<DiscoveryCredential>,
     secret: Vec<DiscoveryCredential>,
 }
 
@@ -230,6 +231,7 @@ impl Discoverer {
                         }
                         Credential::Windows { .. } => found.windows.push(entry),
                         Credential::Vsphere { .. } => found.vsphere.push(entry),
+                        Credential::TlsClient { .. } => found.tls_client.push(entry),
                         Credential::Secret { .. } => found.secret.push(entry),
                         _ => {}
                     }
@@ -287,6 +289,7 @@ impl Discoverer {
         base.ssh_credentials = found.ssh;
         base.windows_credentials = found.windows;
         base.vsphere_credentials = found.vsphere;
+        base.tls_client_credentials = found.tls_client;
         base.secret_credentials = found.secret;
         if let Some(p) = &options.tcp_ports {
             base.tcp_ports = p.clone();
@@ -450,6 +453,11 @@ pub fn convert(r: &ScanResult) -> DiscoveryProposal {
                 .vmware
                 .as_ref()
                 .and_then(|v| v.credential_id)
+                .map(|c| c.0),
+            tls_client_credential_id: fp
+                .docker
+                .as_ref()
+                .and_then(|d| d.credential_id)
                 .map(|c| c.0),
             secret_credential_id: fp
                 .proxmox

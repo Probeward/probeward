@@ -1,8 +1,9 @@
 //! Proxmox VE and Redfish sensors against scripted answers.
 //!
 //! The Proxmox fixtures are recordings of a Proxmox VE 9.1 host, scrubbed (see
-//! `fixtures/proxmox/README.md`); the few answers that host could not give (an offline node, an
-//! inactive and a disabled storage) are written in the tests and say so. `pve_live.rs` runs the
+//! `fixtures/proxmox/README.md`), and of a three-node cluster for the answers of a node that is
+//! down; the few answers neither could give (an inactive and a disabled storage) are written in
+//! the tests and say so. `pve_live.rs` runs the
 //! same sensors against a real host when one is configured. The Redfish sensor is also tested
 //! against a real mockup server in `live.rs`.
 
@@ -107,15 +108,12 @@ async fn proxmox_node_online_and_offline() {
     );
     assert_channels_declared("proxmox_node", &out);
 
-    // A node of the cluster that is down lists nothing but its name and status. The recorded
-    // host is a single node that is up, so this one is written by hand.
-    let offline = pve(&[(
-        "/nodes",
-        r#"{"data":[{"node":"pve2","status":"offline","type":"node","id":"node/pve2","level":""}]}"#,
-    )]);
+    // A node of the cluster that is down, as the cluster lists it: its name, status and the
+    // sizes it had when it was last seen, but nothing it measures.
+    let offline = pve(&[("/nodes", &fixture("proxmox/cluster-nodes-one-offline.json"))]);
     let off = run(
         "proxmox_node",
-        json!({"node": "pve2"}),
+        json!({"node": "node2"}),
         &offline,
         Some(secret(TOKEN)),
         0,
@@ -124,8 +122,22 @@ async fn proxmox_node_online_and_offline() {
     .await;
     assert_eq!(verdict(&off), Some(Health::Down));
     assert_eq!(value(&off, "online"), 0.0);
-    assert!(is_unknown(&off, "cpu_pct"));
-    assert!(message(&off).contains("offline"));
+    assert!(is_unknown(&off, "cpu_pct") && is_unknown(&off, "mem_used_pct"));
+    assert!(is_unknown(&off, "uptime_s") && is_unknown(&off, "disk_used_pct"));
+    assert_eq!(value(&off, "mem_total_bytes"), 3_047_424_000.0);
+    assert_eq!(message(&off), "node2 is offline");
+    assert_channels_declared("proxmox_node", &off);
+    // The same cluster answer, read for a node that is up.
+    let up = run(
+        "proxmox_node",
+        json!({"node": "node1"}),
+        &offline,
+        Some(secret(TOKEN)),
+        0,
+        None,
+    )
+    .await;
+    assert_eq!(verdict(&up), None, "{}", message(&up));
 
     let none = run(
         "proxmox_node",
@@ -362,6 +374,61 @@ async fn proxmox_virtual_machine_has_no_disk_use() {
     assert_eq!(value(&out, "disk_total_bytes"), 34_359_738_368.0);
     assert!(is_unknown(&out, "disk_used_bytes"));
     assert!(value(&out, "mem_used_pct") > 0.0);
+}
+
+#[tokio::test]
+async fn a_guest_on_a_crashed_node_is_unknown_not_running() {
+    // Recorded after a node was powered off without warning: the cluster still lists its
+    // container as running, with the figures it had, and says only in the node list that the
+    // node is offline.
+    let f = pve(&[
+        (
+            "/cluster/resources?type=vm",
+            &fixture("proxmox/cluster-resources-vm-crashed-node.json"),
+        ),
+        (
+            "/cluster/resources?type=node",
+            &fixture("proxmox/cluster-resources-node-crashed-node.json"),
+        ),
+    ]);
+    let listed = recorded_guest(
+        &recorded("proxmox/cluster-resources-vm-crashed-node.json"),
+        101,
+    );
+    assert_eq!(listed["status"], "running");
+    let out = run(
+        "proxmox_guest",
+        json!({"vmid": 101}),
+        &f,
+        Some(secret(TOKEN)),
+        0,
+        None,
+    )
+    .await;
+    assert_eq!(verdict(&out), Some(Health::Down));
+    assert_eq!(value(&out, "status"), 3.0);
+    for key in ["cpu_pct", "mem_used_pct", "mem_used_bytes", "uptime_s"] {
+        assert!(is_unknown(&out, key), "{key}");
+    }
+    assert!(is_unknown(&out, "net_in_bps") && is_unknown(&out, "disk_read_bps"));
+    assert_eq!(
+        message(&out),
+        "lxc ct-two (101) on node2 cannot be read: node2 is offline"
+    );
+    assert_channels_declared("proxmox_guest", &out);
+    // A guest on a node that is up is read as before.
+    let fine = run(
+        "proxmox_guest",
+        json!({"vmid": 100}),
+        &f,
+        Some(secret(TOKEN)),
+        0,
+        None,
+    )
+    .await;
+    assert_eq!(verdict(&fine), None);
+    assert_eq!(value(&fine, "status"), 1.0);
+    assert_eq!(message(&fine), "lxc ct-one (100) on node1 is running");
 }
 
 #[tokio::test]
