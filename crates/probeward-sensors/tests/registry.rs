@@ -12,6 +12,8 @@ fn every_kind_with_its_credential_requirement() {
     assert_eq!(
         kinds,
         [
+            "business_process",
+            "combined",
             "dhcp",
             "dns",
             "docker_container",
@@ -99,6 +101,8 @@ fn every_kind_with_its_credential_requirement() {
         "tls_cert",
         "dns",
         "http_push",
+        "combined",
+        "business_process",
         "ntp",
         "dhcp",
         "sip",

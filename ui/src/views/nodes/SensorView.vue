@@ -4,6 +4,7 @@ import { RouterLink, useRoute } from 'vue-router'
 import { TabsContent, TabsList, TabsRoot, TabsTrigger } from 'reka-ui'
 import { api, ApiError } from '@/api/client'
 import { type Limits, type NodeSettingsResult, type Scan } from '@/api/types'
+import DerivedParamsForm from '@/components/forms/DerivedParamsForm.vue'
 import ParamsForm from '@/components/forms/ParamsForm.vue'
 import PushTokenCard from '@/components/forms/PushTokenCard.vue'
 import DependenciesCard from '@/components/forms/DependenciesCard.vue'
@@ -24,6 +25,7 @@ import FormField from '@/components/ui/FormField.vue'
 import StateBlock from '@/components/ui/StateBlock.vue'
 import { formatChannelValue, metaOfDetail } from '@/lib/channelNames'
 import { ageOf, formatDateTime, formatDuration } from '@/lib/format'
+import { isDerivedKind } from '@/lib/derivedParams'
 import { buildParams, fieldsFromSchema, type FormValues } from '@/lib/schemaForm'
 import { freshnessView, healthLevel } from '@/lib/sensorView'
 import { handlingOf } from '@/lib/status'
@@ -169,6 +171,15 @@ const values = ref<FormValues>({})
 const paramErrors = ref<Record<string, string>>({})
 const params = computed(() => (data.value?.sensor.params ?? {}) as Record<string, unknown>)
 const fields = computed(() => fieldsFromSchema(kind.value?.params_schema))
+const derived = computed(() => isDerivedKind(data.value?.sensor.kind))
+const derivedForm = ref<InstanceType<typeof DerivedParamsForm> | null>(null)
+const serverFieldErrors = computed(() =>
+  Object.fromEntries(
+    (form.error.value?.fields ?? [])
+      .filter((f) => f.field.startsWith('params.'))
+      .map((f) => [f.field.slice('params.'.length), f.message]),
+  ),
+)
 
 watch(
   () => data.value?.sensor.version,
@@ -182,7 +193,9 @@ watch(
 
 async function saveSettings() {
   if (!data.value) return
-  const built = buildParams(fields.value, values.value)
+  const built = derived.value
+    ? (derivedForm.value?.build() ?? { params: {}, errors: { sources: 'Not ready.' } })
+    : buildParams(fields.value, values.value)
   paramErrors.value = built.errors
   if (Object.keys(built.errors).length) return
   const r = await form.run(() =>
@@ -487,8 +500,17 @@ async function forgetState() {
               />
               <label for="sensor-enabled">Enabled. A disabled sensor is not polled.</label>
             </div>
+            <DerivedParamsForm
+              v-if="derived"
+              ref="derivedForm"
+              :kind="data.sensor.kind"
+              :params="params"
+              :self-id="id"
+              :server-errors="serverFieldErrors"
+              :disabled="settingsDisabled"
+            />
             <ParamsForm
-              v-if="kind"
+              v-else-if="kind"
               v-model="values"
               :schema="kind.params_schema"
               :params="params"

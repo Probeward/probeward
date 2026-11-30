@@ -453,9 +453,10 @@ mod tests {
             assert!(names.iter().any(|n| n == k), "{k}");
         }
         for k in c.kinds() {
-            // A push sensor's channels are whatever its sender names.
+            // A push sensor's channels are whatever its sender names, and a combined sensor's
+            // are the ones its parameters define.
             assert!(
-                !k.channels.is_empty() || k.kind == "http_push",
+                !k.channels.is_empty() || k.kind == "http_push" || k.kind == "combined",
                 "{}",
                 k.kind
             );
@@ -524,7 +525,7 @@ mod tests {
             resolve_channel_names(None, &[], &[d("a", "A", "")]).len(),
             1
         );
-        assert_eq!(c.kinds_declaring_channels().len(), 13);
+        assert_eq!(c.kinds_declaring_channels().len(), 14);
     }
 
     #[test]

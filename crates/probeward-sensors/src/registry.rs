@@ -243,6 +243,8 @@ impl Registry {
                 e::<sensors::win_services::WinServices>(),
                 e::<sensors::win_perf::WinPerf>(),
                 e::<sensors::win_wql::WinWql>(),
+                e::<sensors::derived::Combined>(),
+                e::<sensors::derived::BusinessProcess>(),
                 e::<sensors::mail::Smtp>(),
                 e::<sensors::mail::Imap>(),
                 e::<sensors::mail::Pop3>(),

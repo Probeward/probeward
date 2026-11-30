@@ -23,6 +23,15 @@ Milestones M2 (first public release) and M3 (broader site support). The version 
   (certificate, key and optionally the authority of the daemon's certificate) is inherited as the TLS client
   credential setting. Plain HTTP needs `allow_insecure` on the sensor, is discouraged on its page and is flagged in
   every message. See [`docs/sensors/docker-container.md`](docs/sensors/docker-container.md).
+- Two derived sensors that are computed from other sensors instead of being polled. `combined` computes
+  channels from chosen channels of other sensors (sum, average, minimum, maximum, or the difference of two) and
+  takes its state from its sources and its own limits. `business_process` takes its state from rules over a set
+  of sensors ("down when at least two of three are down", "warning when any is") and reports how many of them are
+  up, in warning, down and unknown. Both are evaluated by the engine on a simulated-clock-tested path, with
+  unknown, paused, stale and deleted sources handled by a setting, circles refused at save time, and pickers in
+  the form for the sources and their channels. See [`docs/sensors/combined.md`](docs/sensors/combined.md),
+  [`docs/sensors/business-process.md`](docs/sensors/business-process.md) and "Derived sensors" in
+  [`docs/architecture.md`](docs/architecture.md).
 - Network quality sensors. `ping` gains a `jitter_ms` channel (the mean difference between consecutive round-trip
   times, with a warning-only default limit of 30 ms, so existing ping sensors gain it without a new page).
   `traceroute` finds the path with probes of growing time to live over unprivileged ICMP or UDP sockets on a Linux

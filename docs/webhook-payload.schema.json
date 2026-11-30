@@ -180,7 +180,8 @@
             "awaiting_poll_after_pause",
             "awaiting_poll_after_reconnect",
             "awaiting_poll_after_schedule",
-            "awaiting_poll_after_maintenance"
+            "awaiting_poll_after_maintenance",
+            "sources_unknown"
           ]
         },
         "last_result": { "anyOf": [{ "$ref": "#/$defs/timestamp" }, { "type": "null" }] },

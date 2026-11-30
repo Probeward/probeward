@@ -10,7 +10,9 @@ import AppInput from '@/components/ui/AppInput.vue'
 import AppSelect from '@/components/ui/AppSelect.vue'
 import FormError from '@/components/ui/FormError.vue'
 import FormField from '@/components/ui/FormField.vue'
+import DerivedParamsForm from '@/components/forms/DerivedParamsForm.vue'
 import ParamsForm from '@/components/forms/ParamsForm.vue'
+import { isDerivedKind } from '@/lib/derivedParams'
 import { credentialNote as credentialNoteFor } from '@/lib/inherit'
 import { buildParams, fieldsFromSchema, type FormValues } from '@/lib/schemaForm'
 import { useSubmit } from '@/lib/useSubmit'
@@ -41,6 +43,16 @@ const issued = ref<{ sensorId: string; token: PushTokenIssued } | null>(null)
 const options = computed(() => catalog.kinds.map((k) => ({ value: k.kind, label: k.display_name })))
 const info = computed(() => catalog.kindByName.get(kind.value))
 const fields = computed(() => fieldsFromSchema(info.value?.params_schema))
+// A combined sensor and a business process choose their sources from the tree.
+const derived = computed(() => isDerivedKind(kind.value))
+const derivedForm = ref<InstanceType<typeof DerivedParamsForm> | null>(null)
+const serverFieldErrors = computed(() =>
+  Object.fromEntries(
+    (form.error.value?.fields ?? [])
+      .filter((f) => f.field.startsWith('params.'))
+      .map((f) => [f.field.slice('params.'.length), f.message]),
+  ),
+)
 
 watch(kind, (k) => {
   const i = catalog.kindByName.get(k)
@@ -62,7 +74,9 @@ const credentialNote = computed(() => {
 })
 
 async function submit() {
-  const built = buildParams(fields.value, values.value)
+  const built = derived.value
+    ? (derivedForm.value?.build() ?? { params: {}, errors: { sources: 'Not ready.' } })
+    : buildParams(fields.value, values.value)
   localErrors.value = built.errors
   if (Object.keys(built.errors).length) return
   const r = await form.run(() =>
@@ -105,7 +119,7 @@ function done() {
   <AppDialog
     v-model:open="open"
     :title="issued ? 'Push URL' : `Add sensor to ${deviceName}`"
-    :width="issued ? 'lg' : 'md'"
+    :width="issued || derived ? 'lg' : 'md'"
   >
     <PushUrlPanel v-if="issued" :url="issued.token.url" />
     <form v-else id="sensor-form" class="flex flex-col gap-3" @submit.prevent="submit">
@@ -123,8 +137,15 @@ function done() {
       >
         {{ credentialNote }}
       </p>
+      <DerivedParamsForm
+        v-if="info && derived"
+        ref="derivedForm"
+        :key="kind"
+        :kind="kind"
+        :server-errors="serverFieldErrors"
+      />
       <ParamsForm
-        v-if="info"
+        v-else-if="info"
         v-model="values"
         :schema="info.params_schema"
         :errors="{

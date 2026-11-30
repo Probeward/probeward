@@ -128,7 +128,7 @@ successful poll.
 - `freshness`: `fresh` after a successful poll, `collection_failure` after a failed one,
   `unknown` with `unknown_reason` (`never_sampled`, `stale`, `probe_not_reporting`,
   `awaiting_poll_after_pause`, `awaiting_poll_after_reconnect`,
-  `awaiting_poll_after_schedule`, `awaiting_poll_after_maintenance`).
+  `awaiting_poll_after_schedule`, `awaiting_poll_after_maintenance`, `sources_unknown`).
 - `failing`: the last poll failed or health is `down`.
 - `handling`: `acknowledged`, `paused`, `simulated`, `suppressed_by_sensor_id`,
   `awaiting_dependency_sensor_id`, and when they apply `maintenance` (`window_id`, `name`,

@@ -1066,8 +1066,9 @@ mod tests {
     fn every_sensor_kind_has_channel_metadata() {
         let t = Templates::load_embedded().expect("load");
         for kind in Registry::new().kinds() {
-            // A push sensor's channels are whatever its sender names.
-            if kind == "http_push" {
+            // A push sensor's channels are whatever its sender names, and a combined sensor's
+            // are the ones its parameters define.
+            if kind == "http_push" || kind == "combined" {
                 assert!(t.channels(kind).is_empty());
                 continue;
             }

@@ -139,6 +139,11 @@ template could match costs no extra request.
 | `expand` | Proposes one sensor per row of something found on the device, see [below](#expansions). |
 | `channel_limits` | Limits by channel key, for example `value: {warn_max: 40, error_max: 45}`, replacing the kind's defaults. The operator can still change them. |
 
+A device template cannot propose a [combined](sensors/combined.md) sensor or a
+[business process](sensors/business-process.md): they read other sensors by id, and a template is written before
+those sensors exist. Each has a sensor template of its own (name, what failure means, suggested interval 60 s and,
+for the business process, its four channels) that the "Add sensor" form uses.
+
 ### Expansions
 
 | `expand` | One sensor per | Name placeholders |

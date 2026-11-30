@@ -605,8 +605,12 @@ impl ProbeHub {
             if dev.probe != probe {
                 continue;
             }
-            // A push sensor's reports go to the core, never through a probe.
-            let Some(cfg) = configs.get(id).filter(|c| c.push.is_none()) else {
+            // A push sensor's reports go to the core, never through a probe, and a derived
+            // sensor is computed there from the other sensors' state.
+            let Some(cfg) = configs
+                .get(id)
+                .filter(|c| c.push.is_none() && c.derived.is_none())
+            else {
                 continue;
             };
             // The core answers its polls with the refusal; the probe must not poll it on its own

@@ -23,7 +23,7 @@ use crate::dto::{
     LimitsDto, NodeKind, NodeRefDto, NodeSettingsDto, ParentDto, PauseDto, SensorStatusDto,
     WindowsTransportDto,
 };
-use crate::engine_config::build_engine_config;
+use crate::engine_config::{build_engine_config, derived_spec};
 use crate::error::{ApiError, ApiResult, ErrorBody, FieldError};
 use crate::extract::{Json, Path, Query};
 use crate::state::AppState;
@@ -1244,6 +1244,21 @@ pub(crate) fn validate_tree(state: &AppState, tree: &Tree) -> ApiResult<()> {
             .map(|s| s.name.clone())
             .unwrap_or_else(|| id.to_string())
     };
+    if let Some(ConfigError::DerivedCycle { path }) = errors
+        .iter()
+        .find(|e| matches!(e, ConfigError::DerivedCycle { .. }))
+    {
+        let names: Vec<String> = path.iter().map(|s| name(*s)).collect();
+        let mut e = ApiError::unprocessable(
+            "source_cycle",
+            format!(
+                "these sensors would read each other in a circle: {}",
+                names.join(" -> ")
+            ),
+        );
+        e.detail.cycle = Some(path.iter().map(|s| s.0).collect());
+        return Err(e);
+    }
     if let Some(ConfigError::DependencyCycle { path }) = errors
         .iter()
         .find(|e| matches!(e, ConfigError::DependencyCycle { .. }))
@@ -1395,6 +1410,70 @@ pub(crate) fn check_params_with(
     e
 }
 
+/// The sources of a combined sensor or a business process: each must be a sensor the caller can
+/// see (so a branch operator cannot read what is outside the branch through a sensor of their
+/// own), and the change must not make derived sensors read each other in a circle. A source that
+/// does not exist is refused here; one that is deleted later is read as unknown.
+async fn check_derived_sources(
+    state: &AppState,
+    ctx: &Ctx,
+    kind: &str,
+    params: &Value,
+    existing: Option<SensorId>,
+    device: DeviceId,
+    name: &str,
+) -> ApiResult<()> {
+    let Some(spec) = derived_spec(kind, params) else {
+        return Ok(());
+    };
+    let az = ctx.authz()?;
+    let mut tree = state.store.tree().load().await?;
+    let field = if kind == probeward_model::COMBINED_KIND {
+        "params.channels"
+    } else {
+        "params.sources"
+    };
+    let mut errors = Vec::new();
+    for src in spec.sources() {
+        let there = tree.sensors.iter().any(|s| s.id == src);
+        if !there || !az.sees(Node::Sensor(src)) {
+            errors.push(FieldError::new(
+                field,
+                format!("names the sensor {src}, which does not exist or is not one you can see"),
+            ));
+        }
+    }
+    fail(errors)?;
+    match existing {
+        Some(id) => {
+            if let Some(s) = tree.sensors.iter_mut().find(|s| s.id == id) {
+                s.params = params.clone();
+            }
+        }
+        None => {
+            let now = state.now();
+            tree.sensors.push(probeward_store::Sensor {
+                id: SensorId::new(),
+                device_id: device,
+                kind: kind.to_owned(),
+                name: name.to_owned(),
+                params: params.clone(),
+                template_id: None,
+                template_version: None,
+                discovery_key: None,
+                channel_limits: BTreeMap::new(),
+                enabled: true,
+                settings: NodeSettings::default(),
+                position: 0,
+                created_at: now,
+                updated_at: now,
+                version: 1,
+            });
+        }
+    }
+    validate_tree(state, &tree)
+}
+
 /// Sensors that run programs on the probe host (script, Nagios plugin) are for global
 /// administrators only: a program runs with the probe's rights, whatever branch it sits in.
 /// So is the Windows WQL sensor, which sends a query of the administrator's own with a
@@ -1438,6 +1517,16 @@ pub async fn create_sensor(
         return Err(ApiError::validation(errors));
     };
     fail(errors)?;
+    check_derived_sources(
+        &state,
+        &ctx,
+        &body.kind,
+        &params,
+        None,
+        DeviceId(body.device_id),
+        &name,
+    )
+    .await?;
     let settings: NodeSettings = body.settings.as_ref().map(Into::into).unwrap_or_default();
     check_credential_fields(ctx.authz()?, &NodeSettings::default(), &settings)?;
     check_settings(&state, &settings).await?;
@@ -1488,6 +1577,7 @@ pub async fn update_sensor(
             Err(f) => errors.push(f),
         }
     }
+    let params_changed = body.params.is_some();
     if let Some(p) = body.params {
         errors.extend(check_params(&state, &before.kind, &p));
         u.params = p;
@@ -1497,6 +1587,18 @@ pub async fn update_sensor(
         u.channel_limits = to_limits(l);
     }
     fail(errors)?;
+    if params_changed {
+        check_derived_sources(
+            &state,
+            &ctx,
+            &before.kind,
+            &u.params,
+            Some(id),
+            before.device_id,
+            &u.name,
+        )
+        .await?;
+    }
     if let Some(e) = body.enabled {
         u.enabled = e;
     }
