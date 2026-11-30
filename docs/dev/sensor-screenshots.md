@@ -43,6 +43,36 @@ A target is defined in `ui/e2e/sensor-targets.ts`.
   `PROBEWARD_TEST_WINRM_PASSWORD`. Without them the Windows cases are skipped and say why.
   `PROBEWARD_TEST_WINRM_HIDE` is an optional comma-separated list of further names to hide, such as
   the machine's host name.
+- `vsphere` is an ESXi host or vCenter reached through its API, again described only by environment variables, the
+  same ones the live Rust tests use: `PROBEWARD_TEST_VSPHERE_HOST` (an address), `PROBEWARD_TEST_VSPHERE_USER` and
+  `PROBEWARD_TEST_VSPHERE_PASSWORD`. A case may also need names of the lab: `PROBEWARD_TEST_VSPHERE_VM` (a powered-on
+  machine, for `vmware_vm`) and `PROBEWARD_TEST_VSPHERE_DATASTORE` (default `datastore1`). A case that needs a
+  variable that is not set is skipped and says which. `PROBEWARD_TEST_VSPHERE_HIDE` is a comma-separated list of the
+  host and machine names to hide; each entry is `name` or `name=what to show instead`
+  (`lab-host=esx1,lab-vm=app-vm`), and a name also hides when DNS labels follow it. The root account of an ESXi host
+  is not hidden, as it names nobody.
+- `postgres`, `mysql` and `mssql` are database servers. Each is described by `PROBEWARD_TEST_PGQ_*`,
+  `PROBEWARD_TEST_MYSQL_*` or `PROBEWARD_TEST_MSSQL_*` with `ADDR` (`host:port`), `USER` and `PASSWORD`, the
+  same variables the live tests use, and the login is made the group's `secret` credential as `user:password`.
+  The first two are containers on the machine that takes the pictures and show their own address. The SQL Server
+  target is a lab machine and is masked like the Windows one: its address becomes `192.0.2.10`, the login
+  `monitor`, and the names in `PROBEWARD_TEST_MSSQL_HIDE` `DBSERVER`.
+
+- `netsvc` is a machine that runs the protocol services: a directory, a RADIUS server, NTP, DHCP and SIP. It is described
+  by environment variables too; the sensors of the LDAP, RADIUS, NTP, DHCP and SIP kinds look at it.
+  `PROBEWARD_TEST_NETSVC_HOST` (an address) and `PROBEWARD_TEST_NETSVC_PASSWORD` (the one password every account has) are the
+  machine; `PROBEWARD_TEST_LDAP_BASE` and `PROBEWARD_TEST_LDAP_USER` (the bind name, starting `uid=`) say where to
+  search, as in the live tests; `PROBEWARD_TEST_RADIUS_USER` is the account for RADIUS; `PROBEWARD_TEST_DHCP_VENDOR`
+  is the vendor class the DHCP server answers, with the optional `PROBEWARD_TEST_DHCP_INTERFACE` and
+  `PROBEWARD_TEST_DHCP_SERVER` as in the live tests. `PROBEWARD_TEST_NETSVC_HIDE` is a comma-separated list of names to
+  hide (host name, domain, organisation), and `PROBEWARD_TEST_NETSVC_ACCOUNTS` of account names to hide; the address and the
+  rest of its network are rewritten to the documentation range. The bind login goes in as the group's secret
+  credential and the RADIUS login as its RADIUS credential.
+  **The DHCP picture needs port 68**, which the server the runtime starts may not bind as an ordinary user. Give the
+  built binary the capability before the run, for instance from a container, and do not rebuild in between (a build
+  replaces the file and the capability with it): `docker run --rm -v "$PWD/target/debug:/t" python:3-slim python3 -c
+  "import os, struct; os.setxattr('/t/probeward', 'security.capability', struct.pack('<IIIII', 0x02000001, 1 << 10,
+  0, 0, 0))"`. Without it the DHCP sensor fails with the message that says what it needs.
 
 A new kind of lab machine is a new key in `TargetName` (in `sensor-shots.ts`) and a new entry in
 `TARGETS`: what it is called, its group and intervals, the credential to create, and the words to hide. Read

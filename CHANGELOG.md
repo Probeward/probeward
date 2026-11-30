@@ -22,6 +22,51 @@ Milestones M2 (first public release) and M3 (broader site support). The version 
   [`imap.md`](docs/sensors/imap.md), [`pop3.md`](docs/sensors/pop3.md),
   [`mail-roundtrip.md`](docs/sensors/mail-roundtrip.md), [`ftp.md`](docs/sensors/ftp.md) and
   [`sftp.md`](docs/sensors/sftp.md).
+- Five network protocol sensors. `ldap` binds anonymously or with an account over plain LDAP, StartTLS or LDAPS,
+  runs a search with a base, filter and scope, and reports the response time, the number of entries, whether an
+  attribute has an expected value and, over TLS, the days until the certificate expires, with the same pinning and
+  `verify_tls` rules as the web sensors. `radius` logs in with PAP or CHAP and reports the answer, with the healthy
+  answer configurable so that a deliberately refused login can be the check. `ntp` reports a server's offset from the
+  probe's clock, its delay, stratum and leap state. `dhcp` broadcasts a DISCOVER, never a REQUEST, and reports the
+  offer, its server and its time; it needs UDP port 68, and the page says what the probe has to be allowed.
+  `sip` sends OPTIONS over UDP, TCP or TLS and reports the status code and time. A new credential kind, `radius`
+  (shared secret, user name and password), has its own inherited setting, `radius_credential`. The LDAP sensor
+  takes its bind login from the secret credential as `bind name:password`. See
+  [`docs/sensors/ldap.md`](docs/sensors/ldap.md), [`radius.md`](docs/sensors/radius.md),
+  [`ntp.md`](docs/sensors/ntp.md), [`dhcp.md`](docs/sensors/dhcp.md) and [`sip.md`](docs/sensors/sip.md).
+- Three Windows sensors over WinRM and native WMI for server roles. `win_iis` reports the state of the web
+  service and the process activation service, the connections and the requests, bytes and not-found errors per
+  second of one site or all of them, and how many application pools are not running. `win_sqlserver` reads
+  the default SQL Server instance from its own performance counters, with no database login: service state,
+  batch requests, user connections, buffer cache hit ratio, page life expectancy, deadlocks, blocked processes
+  and whether the databases you list are online. `win_ad_replication` reads the inbound replication links of
+  a domain controller (`MSAD_ReplNeighbor`): failing links, the count of failures in a row, the error code and
+  how long ago the oldest link last succeeded, for every partner or one. The Windows device template adds
+  the first two when the role's service is installed and one replication sensor for each partner, through a new
+  `windows_service` condition and a `windows_replication_partners` expansion. See
+  [`docs/sensors/win-iis.md`](docs/sensors/win-iis.md), [`docs/sensors/win-sqlserver.md`](docs/sensors/win-sqlserver.md)
+  and [`docs/sensors/win-ad-replication.md`](docs/sensors/win-ad-replication.md).
+- Kerberos is now tested against the key distribution centre and WinRM service of a Windows Server 2022
+  domain controller, not only against MIT Kerberos.
+- VMware vSphere sensors, over the vSphere Web Services API with a read-only account, from an ESXi host (the free
+  edition included) or from vCenter. `vmware_host` reports whether a host is connected, the health vSphere gives it,
+  CPU, memory, uptime and maintenance mode; `vmware_vm` reports a machine's power state, health, CPU, memory, disk
+  space and the disk and network rates; `vmware_datastore` reports whether a datastore is accessible, how full it is
+  and how much of it the thin disks could still claim. They need a new credential kind, `vsphere` (user name and
+  password), inherited through a new `vsphere_credential` setting. Discovery recognises the API on port 443 and,
+  given a `vsphere` credential, proposes a sensor for each connected host, each datastore and each powered-on
+  machine, pinned to the certificate it saw. The tests start the vSphere simulator `vcsim` in a container. See
+  [`docs/sensors/vmware.md`](docs/sensors/vmware.md).
+- Three database query sensors: `postgres_query`, `mysql_query` (MySQL and MariaDB) and `mssql_query` (SQL Server, with
+  a SQL login or a Windows account over NTLM). Each connects, runs one read-only query of your own and reports the
+  response time, the number of rows and one value from the first row, which can be held to limits or required to
+  equal an expected value. The query runs in a read-only transaction where the engine has one, is checked to be a
+  single read-only statement, and is bounded by the poll's timeout and a row limit. TLS follows the web sensors'
+  rules: the system trust store, `verify_tls`, or a pinned `tls_fingerprint`. The login is a `secret` credential
+  holding `user:password`, and only administrators can attach the sensors. See
+  [`docs/sensors/postgres-query.md`](docs/sensors/postgres-query.md),
+  [`docs/sensors/mysql-query.md`](docs/sensors/mysql-query.md) and
+  [`docs/sensors/mssql-query.md`](docs/sensors/mssql-query.md).
 - Two Windows sensors, over WinRM and native WMI. `win_perf` reads named properties of one performance counter
   instance from a `Win32_PerfFormattedData_*` or `Win32_PerfRawData_*` class, with the channel name and unit
   you choose, and turns cumulative raw counters into a rate per second or a percentage between two polls

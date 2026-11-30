@@ -37,6 +37,8 @@ const ALL: { value: Kind; label: string }[] = [
   { value: 'login', label: 'Mail or FTP login' },
   { value: 'secret', label: 'Secret URL or token' },
   { value: 'windows', label: 'Windows (WinRM)' },
+  { value: 'radius', label: 'RADIUS login' },
+  { value: 'vsphere', label: 'VMware vSphere' },
 ]
 const kindOptions = computed(() => ALL.filter((k) => !props.kinds || props.kinds.includes(k.value)))
 
@@ -63,6 +65,7 @@ const v = reactive({
   domain: '',
   realm: '',
   kdc: '',
+  shared_secret: '',
   auth: 'negotiate' as WindowsAuth,
   tls_accept_self_signed: false,
 })
@@ -104,6 +107,8 @@ function build(): CredentialValue {
       return { kind: 'smtp', username: v.username, password: v.password }
     case 'login':
       return { kind: 'login', username: v.username, password: v.password }
+    case 'vsphere':
+      return { kind: 'vsphere', username: v.username, password: v.password }
     case 'windows':
       if (v.auth === 'service_account')
         return { kind: 'windows', auth: 'service_account', username: '', password: '' }
@@ -116,6 +121,13 @@ function build(): CredentialValue {
         kdc: v.kdc.trim() || null,
         auth: v.auth,
         tls_accept_self_signed: v.tls_accept_self_signed,
+      }
+    case 'radius':
+      return {
+        kind: 'radius',
+        shared_secret: v.shared_secret,
+        username: v.username,
+        password: v.password,
       }
     default:
       return { kind: 'secret', value: v.value }
@@ -298,11 +310,20 @@ async function submit() {
           </template>
         </template>
 
-        <template v-if="kind === 'ssh_password' || kind === 'smtp' || kind === 'login'">
+        <template
+          v-if="
+            kind === 'ssh_password' || kind === 'smtp' || kind === 'vsphere' || kind === 'login'
+          "
+        >
           <FormField
             v-slot="{ id, invalid }"
             label="User name"
             :error="form.field('username')"
+            :hint="
+              kind === 'vsphere'
+                ? 'A local ESXi user, or user@domain in vCenter. A read-only role is enough.'
+                : undefined
+            "
             required
           >
             <AppInput :id="id" v-model="v.username" :invalid="invalid" autocomplete="off" />
@@ -311,6 +332,49 @@ async function submit() {
             v-slot="{ id, invalid }"
             label="Password"
             :error="form.field('password')"
+            required
+          >
+            <AppInput
+              :id="id"
+              v-model="v.password"
+              type="password"
+              autocomplete="new-password"
+              :invalid="invalid"
+            />
+          </FormField>
+        </template>
+
+        <template v-if="kind === 'radius'">
+          <FormField
+            v-slot="{ id, invalid }"
+            label="Shared secret"
+            :error="form.field('shared_secret')"
+            hint="The secret the RADIUS server has configured for this probe's address."
+            required
+          >
+            <AppInput
+              :id="id"
+              v-model="v.shared_secret"
+              type="password"
+              autocomplete="new-password"
+              mono
+              :invalid="invalid"
+            />
+          </FormField>
+          <FormField
+            v-slot="{ id, invalid }"
+            label="User name"
+            :error="form.field('username')"
+            hint="The account the sensor tries to log in as."
+            required
+          >
+            <AppInput :id="id" v-model="v.username" :invalid="invalid" autocomplete="off" />
+          </FormField>
+          <FormField
+            v-slot="{ id, invalid }"
+            label="Password"
+            :error="form.field('password')"
+            hint="For a check that a login is refused, enter a wrong password here and set the sensor to expect a reject."
             required
           >
             <AppInput
@@ -460,7 +524,7 @@ async function submit() {
           v-slot="{ id, invalid }"
           :label="SECRET_LABEL"
           :error="form.field('value')"
-          hint="A webhook URL, a Discord webhook URL, a Telegram bot token or a bearer token."
+          hint="A webhook URL, a Discord webhook URL, a Telegram bot token, a bearer token, or a login written as user:password (Redfish, HTTP basic, LDAP bind name and password)."
           required
         >
           <AppInput

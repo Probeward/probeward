@@ -4,6 +4,7 @@ pub mod containers;
 pub mod daemons;
 pub mod mockssh;
 pub mod servers;
+pub mod vmware;
 pub mod webmock;
 
 use chrono::{TimeZone, Utc};

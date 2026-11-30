@@ -191,6 +191,32 @@ pub(crate) async fn with_presented_fingerprint(
     }
 }
 
+/// What [`with_presented_fingerprint`] does for an error of a connection made straight to an
+/// address, as LDAP and SIP do: when the certificate was refused and no pin was set, say which
+/// fingerprint the server presented and that it can be pinned.
+pub(crate) async fn explain_refused_certificate(
+    mut err: crate::ProtoError,
+    pinned: bool,
+    addr: SocketAddr,
+    server_name: Option<&str>,
+    timeout: Duration,
+) -> crate::ProtoError {
+    if !pinned
+        && err.kind == probeward_model::FailureKind::Protocol
+        && (err.message.contains("is not trusted")
+            || err.message.contains("is not valid for the address"))
+        && let Some(fp) = presented_fingerprint(addr, server_name, timeout).await
+    {
+        err.message = format!(
+            "{}. The server presented a certificate with the SHA-256 fingerprint {}; to trust \
+             exactly that certificate, set tls_fingerprint to it",
+            err.message,
+            display_fingerprint(&fp)
+        );
+    }
+    err
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

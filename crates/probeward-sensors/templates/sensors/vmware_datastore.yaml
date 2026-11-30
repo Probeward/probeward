@@ -1,0 +1,47 @@
+id: sensor.vmware_datastore
+version: 1
+kind: vmware_datastore
+name: VMware datastore
+description: >-
+  Reads one datastore through the vSphere API with a read-only account, from an ESXi host or
+  vCenter: whether it is accessible, how full it is, and how much of its space the thin-provisioned
+  disks on it could still claim.
+failure: >-
+  The API did not answer, refused the account, or does not list the datastore. A datastore that is
+  not accessible makes the sensor Down, and so does a health of red; maintenance mode and a health
+  of yellow or gray are warnings.
+suggested_interval_secs: 300
+channels:
+  - key: accessible
+    name: Accessible
+    unit: ""
+    value_map:
+      - { value: 1, label: Accessible, health: up }
+      - { value: 0, label: Not accessible, health: down }
+  - key: overall_status
+    name: Health
+    unit: ""
+    value_map:
+      - { value: 0, label: Green, health: up }
+      - { value: 1, label: Yellow, health: warning }
+      - { value: 2, label: Red, health: down }
+      - { value: 3, label: Gray, health: warning }
+  - key: used_pct
+    name: Space used
+    unit: "%"
+    limits: { warn_max: 85, error_max: 95 }
+  - key: used_bytes
+    name: Used
+    unit: B
+  - key: free_bytes
+    name: Free
+    unit: B
+  - key: total_bytes
+    name: Total
+    unit: B
+  - key: provisioned_pct
+    name: Space provisioned
+    unit: "%"
+  - key: api_ms
+    name: API response time
+    unit: ms

@@ -131,8 +131,9 @@ Other refusal codes: `revoked` (the probe was revoked or deleted), `unknown` (no
 An assigned sensor carries `id`, `device`, `kind`, `params`, `address`, `hostname`, `interval_ms`,
 `timeout_ms`, `offset_ms` (its fixed place within the interval, the same the core uses), `paused`, and the
 ids of its inherited credentials: `snmp_credential`, `ssh_credential`, `windows_credential`,
-`secret_credential` and `login_credential` (the last three added within version 1 as optional fields, so a
-probe that predates them reads them as absent). `credentials` holds the values of those the sensor's kind uses. The values are sent
+`radius_credential`, `vsphere_credential`, `secret_credential` and `login_credential` (the last five added within
+version 1 as optional fields, so a probe that predates them reads them as absent). `credentials` holds the values of
+those the sensor's kind uses. The values are sent
 only on this mutually authenticated session, are never written to disk by the probe, and are not included
 in logs (their debug form is redacted). Push sensors are never assigned: their reports go to the core.
 

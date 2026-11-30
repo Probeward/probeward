@@ -94,6 +94,17 @@ export default defineConfig({
             ],
           },
           {
+            text: 'Network services',
+            collapsed: true,
+            items: [
+              sensor('LDAP', 'ldap'),
+              sensor('RADIUS', 'radius'),
+              sensor('NTP', 'ntp'),
+              sensor('DHCP', 'dhcp'),
+              sensor('SIP', 'sip'),
+            ],
+          },
+          {
             text: 'SNMP',
             collapsed: true,
             items: [
@@ -137,6 +148,18 @@ export default defineConfig({
               sensor('WQL query', 'win-wql'),
               sensor('Processes', 'win-process'),
               sensor('File or folder', 'win-file'),
+              sensor('IIS', 'win-iis'),
+              sensor('SQL Server', 'win-sqlserver'),
+              sensor('AD replication', 'win-ad-replication'),
+            ],
+          },
+          {
+            text: 'Databases',
+            collapsed: true,
+            items: [
+              sensor('PostgreSQL query', 'postgres-query'),
+              sensor('MySQL and MariaDB query', 'mysql-query'),
+              sensor('SQL Server query', 'mssql-query'),
             ],
           },
           {
@@ -146,6 +169,16 @@ export default defineConfig({
               sensor('Node, guest and storage', 'proxmox'),
               sensor('Backups', 'proxmox-backup'),
               sensor('Cluster', 'proxmox-cluster'),
+            ],
+          },
+          {
+            text: 'VMware vSphere',
+            collapsed: true,
+            items: [
+              sensor('Overview and account', 'vmware'),
+              sensor('Host', 'vmware-host'),
+              sensor('Virtual machine', 'vmware-vm'),
+              sensor('Datastore', 'vmware-datastore'),
             ],
           },
           {

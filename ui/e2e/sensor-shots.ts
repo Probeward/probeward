@@ -13,9 +13,10 @@
  * by environment variables; a case whose target is not configured is skipped with the reason.
  * Targets are defined in sensor-targets.ts; a new kind of lab machine is one more entry there.
  */
-import type { LocalTargets } from './sensor-targets'
+import { netsvcParams, type LocalTargets } from './sensor-targets'
 
-export type TargetName = 'none' | 'winrm' | 'mailsvc'
+export type TargetName =
+  'none' | 'winrm' | 'vsphere' | 'postgres' | 'mysql' | 'mssql' | 'netsvc' | 'mailsvc'
 
 export interface SensorShot {
   /** The sensor kind key, as `GET /api/v1/sensor-kinds` lists it. */
@@ -25,6 +26,8 @@ export interface SensorShot {
   name?: string
   /** The parameters, built from the ports the runtime picked for the local targets. */
   params: (local: LocalTargets) => Record<string, unknown>
+  /** Environment variables the case needs besides its target's; it is skipped without them. */
+  needs?: string[]
 }
 
 const noParams = () => ({})
@@ -110,6 +113,66 @@ export const SENSOR_SHOTS: SensorShot[] = [
     // A folder the lab server keeps with a week of nightly backups.
     params: () => ({ item: 'folder', path: 'C:\\Backups', filter: '*.bak' }),
   },
+  // The roles the lab server plays: IIS, a default SQL Server instance and a domain controller.
+  { kind: 'win_iis', target: 'winrm', params: noParams },
+  {
+    kind: 'win_sqlserver',
+    target: 'winrm',
+    params: () => ({ databases: ['master', 'msdb', 'tempdb'] }),
+  },
+  { kind: 'win_ad_replication', target: 'winrm', params: noParams },
+
+  // An ESXi host, reached through the vSphere API. The machine and the datastore are named by
+  // the environment, so nothing of the lab is written here.
+  { kind: 'vmware_host', target: 'vsphere', params: noParams },
+  {
+    kind: 'vmware_vm',
+    target: 'vsphere',
+    params: () => ({ vm: process.env.PROBEWARD_TEST_VSPHERE_VM }),
+    needs: ['PROBEWARD_TEST_VSPHERE_VM'],
+  },
+  {
+    kind: 'vmware_datastore',
+    target: 'vsphere',
+    params: () => ({ datastore: process.env.PROBEWARD_TEST_VSPHERE_DATASTORE ?? 'datastore1' }),
+  },
+
+  // Database servers. The queries read a count that does not name the machine.
+  {
+    kind: 'postgres_query',
+    target: 'postgres',
+    params: () => ({
+      query:
+        "SELECT count(*) AS connections FROM pg_stat_activity WHERE backend_type = 'client backend'",
+      value_name: 'Client connections',
+      max_rows: 10,
+    }),
+  },
+  {
+    kind: 'mysql_query',
+    target: 'mysql',
+    params: () => ({
+      query: 'SELECT COUNT(*) AS connections FROM information_schema.processlist',
+      value_name: 'Connections',
+      max_rows: 10,
+    }),
+  },
+  {
+    kind: 'mssql_query',
+    target: 'mssql',
+    params: () => ({
+      query: 'SELECT COUNT(*) AS sessions FROM sys.dm_exec_sessions WHERE is_user_process = 1',
+      value_name: 'User sessions',
+      max_rows: 10,
+    }),
+  },
+
+  // The lab's protocol services: a directory, RADIUS, NTP, DHCP and SIP on one machine.
+  { kind: 'ldap', target: 'netsvc', params: () => netsvcParams('ldap') },
+  { kind: 'radius', target: 'netsvc', params: () => netsvcParams('radius') },
+  { kind: 'ntp', target: 'netsvc', params: () => netsvcParams('ntp') },
+  { kind: 'dhcp', target: 'netsvc', params: () => netsvcParams('dhcp') },
+  { kind: 'sip', target: 'netsvc', params: () => netsvcParams('sip') },
 
   // The lab's mail and file transfer server. Its certificate comes from a lab authority the
   // system does not trust, so the checks that use TLS turn verification off for the picture.

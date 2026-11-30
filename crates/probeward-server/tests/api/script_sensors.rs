@@ -166,6 +166,11 @@ async fn the_catalogue_marks_the_admin_only_kinds_and_the_secret_slot() -> R {
     assert_eq!(find("script")["admin_only"], true);
     assert_eq!(find("nagios_plugin")["admin_only"], true);
     assert_eq!(find("win_wql")["admin_only"], true);
+    for k in ["postgres_query", "mysql_query", "mssql_query"] {
+        assert_eq!(find(k)["admin_only"], true, "{k}");
+        assert_eq!(find(k)["credential"]["source"], "secret_credential", "{k}");
+        assert_eq!(find(k)["credential"]["required"], true, "{k}");
+    }
     assert_eq!(find("win_perf")["admin_only"], false);
     assert_eq!(find("dns")["admin_only"], false);
     assert_eq!(
@@ -311,6 +316,46 @@ async fn a_query_that_is_not_one_select_is_refused_at_the_api() -> R {
             StatusCode::BAD_REQUEST
         );
         assert!(r.text.contains("query"), "{query}: {}", r.text);
+    }
+    Ok(())
+}
+
+#[tokio::test]
+async fn only_administrators_attach_a_database_query_and_it_must_read_only() -> R {
+    let app = App::new().await;
+    let mut admin = app.admin().await;
+    let f = fixture(&app, &mut admin).await;
+    let mut operator = app.user(&mut admin, "olga", "operator").await;
+    for (kind, query) in [
+        ("postgres_query", "SELECT count(*) FROM jobs"),
+        ("mysql_query", "SELECT count(*) FROM jobs"),
+        ("mssql_query", "SELECT COUNT(*) FROM sys.dm_exec_sessions"),
+    ] {
+        let body = |query: &str| json!({"device_id": f.device, "kind": kind, "name": "Jobs", "params": {"query": query}});
+        let denied = expect!(
+            operator.post("/api/v1/sensors", body(query)).await,
+            StatusCode::FORBIDDEN
+        );
+        assert!(
+            denied.text.contains("administrators"),
+            "{kind}: {}",
+            denied.text
+        );
+        expect!(
+            admin.post("/api/v1/sensors", body(query)).await,
+            StatusCode::CREATED
+        );
+        for bad in [
+            "DELETE FROM jobs",
+            "SELECT 1; SELECT 2",
+            "SELECT * INTO x FROM jobs",
+        ] {
+            let r = expect!(
+                admin.post("/api/v1/sensors", body(bad)).await,
+                StatusCode::BAD_REQUEST
+            );
+            assert!(r.text.contains("query"), "{kind} {bad}: {}", r.text);
+        }
     }
     Ok(())
 }

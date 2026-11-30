@@ -137,6 +137,8 @@ for (const shot of SENSOR_SHOTS) {
     test.setTimeout(240_000)
     const target = TARGETS[shot.target]
     test.skip(target.unavailable() !== null, target.unavailable() ?? '')
+    const lacking = (shot.needs ?? []).filter((v) => !process.env[v])
+    test.skip(lacking.length > 0, `${lacking.join(', ')} not set`)
     const info = kinds.find((k) => k.kind === shot.kind)
     expect(info, `${shot.kind} is not a sensor kind this build has`).toBeDefined()
     await run(page, shot, info!)

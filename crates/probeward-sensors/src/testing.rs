@@ -4,17 +4,23 @@
 
 use crate::error::ProtoError;
 use crate::proto::Clients;
+use crate::proto::db::{DbClient, DbRequest, DbResult};
+use crate::proto::dhcp::{DhcpClient, DhcpDiscover, DhcpOffer};
 use crate::proto::dns::{DnsAnswer, DnsClient, DnsQuery};
 use crate::proto::exec::{ExecClient, ExecRequest, ExecResult};
 use crate::proto::ftp::{FtpClient, FtpOutcome, FtpRequest};
 use crate::proto::http::{HttpClient, HttpRequest, HttpResponse};
 use crate::proto::icmp::{IcmpClient, PingRequest};
+use crate::proto::ldap::{LdapClient, LdapRequest, LdapResponse};
 use crate::proto::mail::{
     FoundMessage, MailCheck, MailCheckRequest, MailClient, MailSession, MailboxRequest, Receipt,
     SubmitRequest,
 };
+use crate::proto::ntp::{NtpClient, NtpQuery, NtpReply};
+use crate::proto::radius::{RadiusClient, RadiusReply, RadiusRequest};
 use crate::proto::remote::RemoteItem;
 use crate::proto::sftp::{SftpClient, SftpOutcome, SftpRequest};
+use crate::proto::sip::{SipClient, SipReply, SipRequest};
 use crate::proto::snmp::{Oid, SnmpClient, SnmpSession, SnmpValue, SnmpVarbind, SnmpVersion};
 use crate::proto::ssh::{HOST_KEY_CHANGED, SshClient, SshExecRequest, SshExecResult};
 use crate::proto::tcp::{BannerRead, TcpClient, TcpConnection};
@@ -648,6 +654,95 @@ pub fn web_response(status: u16, body: &str) -> WebResponse {
     }
 }
 
+/// The needles a request must contain, and the answers, in order.
+type SoapRoute = (Vec<String>, VecDeque<Result<WebResponse, ProtoError>>);
+
+/// A vSphere API on one URL, scripted by what each request asks for: the first route whose
+/// needles all occur in the SOAP body answers. Every request is recorded, with its body.
+#[derive(Default)]
+pub struct FakeSoap {
+    routes: Mutex<Vec<SoapRoute>>,
+    pub seen: Mutex<Vec<WebRequest>>,
+}
+
+impl FakeSoap {
+    /// Answer requests whose body contains every needle with HTTP 200 and this body.
+    pub fn on(self, needles: &[&str], body: &str) -> Self {
+        self.on_status(needles, 200, body)
+    }
+    /// The same with another status: a SOAP fault comes with 500.
+    pub fn on_status(self, needles: &[&str], status: u16, body: &str) -> Self {
+        self.on_result(needles, Ok(web_response(status, body)))
+    }
+    /// The login, which hands out the session cookie.
+    pub fn on_login(self, body: &str) -> Self {
+        let mut r = web_response(200, body);
+        r.headers.push((
+            "set-cookie".into(),
+            "vmware_soap_session=\"52000000-0000-4000-8000-000000000004\"; Path=/; HttpOnly; Secure"
+                .into(),
+        ));
+        self.on_result(&["<Login "], Ok(r))
+    }
+    pub fn on_result(self, needles: &[&str], answer: Result<WebResponse, ProtoError>) -> Self {
+        let needles: Vec<String> = needles.iter().map(|n| (*n).to_owned()).collect();
+        let mut routes = lock(&self.routes);
+        if let Some((_, q)) = routes.iter_mut().find(|(n, _)| *n == needles) {
+            q.push_back(answer);
+        } else {
+            routes.push((needles, VecDeque::from([answer])));
+        }
+        drop(routes);
+        self
+    }
+    /// Answer these requests with this body instead of what was scripted before: the route goes
+    /// first. For a test that needs one answer of a recording changed by hand.
+    pub fn over(self, needles: &[&str], body: &str) -> Self {
+        self.over_status(needles, 200, body)
+    }
+    pub fn over_status(self, needles: &[&str], status: u16, body: &str) -> Self {
+        let needles: Vec<String> = needles.iter().map(|n| (*n).to_owned()).collect();
+        lock(&self.routes).insert(
+            0,
+            (needles, VecDeque::from([Ok(web_response(status, body))])),
+        );
+        self
+    }
+    pub fn requests(&self) -> Vec<WebRequest> {
+        lock(&self.seen).clone()
+    }
+    /// The SOAP bodies sent, in order.
+    pub fn bodies(&self) -> Vec<String> {
+        self.requests()
+            .into_iter()
+            .map(|r| r.xml_body.unwrap_or_default())
+            .collect()
+    }
+}
+
+#[async_trait]
+impl WebClient for FakeSoap {
+    async fn request(&self, req: &WebRequest) -> Result<WebResponse, ProtoError> {
+        lock(&self.seen).push(req.clone());
+        let body = req.xml_body.clone().unwrap_or_default();
+        let mut routes = lock(&self.routes);
+        let found = routes
+            .iter_mut()
+            .find(|(needles, _)| needles.iter().all(|n| body.contains(n.as_str())));
+        match found {
+            Some((_, q)) if q.len() > 1 => q.pop_front(),
+            Some((_, q)) => q.front().cloned(),
+            None => None,
+        }
+        .unwrap_or_else(|| {
+            Err(ProtoError::unreachable(format!(
+                "no scripted answer for {}",
+                body.chars().take(120).collect::<String>()
+            )))
+        })
+    }
+}
+
 #[async_trait]
 impl WebClient for FakeWeb {
     async fn request(&self, req: &WebRequest) -> Result<WebResponse, ProtoError> {
@@ -672,6 +767,47 @@ impl WebClient for FakeWeb {
             r.truncated = true;
         }
         answer
+    }
+}
+
+/// Database answers in order (the last one repeats); records every request.
+pub struct FakeDb {
+    pub answers: Script<Result<DbResult, ProtoError>>,
+    pub seen: Mutex<Vec<DbRequest>>,
+}
+
+impl FakeDb {
+    pub fn new(answers: impl IntoIterator<Item = Result<DbResult, ProtoError>>) -> Self {
+        Self {
+            answers: Script::new(answers),
+            seen: Mutex::new(Vec::new()),
+        }
+    }
+    pub fn requests(&self) -> Vec<DbRequest> {
+        lock(&self.seen).clone()
+    }
+}
+
+#[async_trait]
+impl DbClient for FakeDb {
+    async fn run(&self, req: &DbRequest) -> Result<DbResult, ProtoError> {
+        lock(&self.seen).push(req.clone());
+        self.answers
+            .next()
+            .unwrap_or_else(|| Err(ProtoError::unreachable("no scripted database answer")))
+    }
+}
+
+/// A result of one row, for scripting a [`FakeDb`].
+pub fn db_result(columns: &[&str], row: &[Option<&str>], rows: usize) -> DbResult {
+    DbResult {
+        connect: Duration::from_millis(30),
+        query: Duration::from_millis(12),
+        rows,
+        columns: columns.iter().map(|c| (*c).to_owned()).collect(),
+        first_row: (rows > 0).then(|| row.iter().map(|v| v.map(str::to_owned)).collect()),
+        server: Some("Fake 1.0".to_owned()),
+        encrypted: true,
     }
 }
 
@@ -904,6 +1040,72 @@ impl DnsClient for FakeDns {
     }
     fn system_resolvers(&self) -> Vec<SocketAddr> {
         lock(&self.resolvers).clone()
+    }
+}
+
+/// One scripted answer that repeats, and a record of every request it was asked.
+pub struct Scripted<Req: Clone, Rep: Clone> {
+    pub answer: Mutex<Result<Rep, ProtoError>>,
+    pub seen: Mutex<Vec<Req>>,
+}
+
+impl<Req: Clone, Rep: Clone> Scripted<Req, Rep> {
+    pub fn new(answer: Result<Rep, ProtoError>) -> Self {
+        Self {
+            answer: Mutex::new(answer),
+            seen: Mutex::default(),
+        }
+    }
+    pub fn set(&self, answer: Result<Rep, ProtoError>) {
+        *lock(&self.answer) = answer;
+    }
+    pub fn requests(&self) -> Vec<Req> {
+        lock(&self.seen).clone()
+    }
+    fn ask(&self, req: &Req) -> Result<Rep, ProtoError> {
+        lock(&self.seen).push(req.clone());
+        lock(&self.answer).clone()
+    }
+}
+
+pub type FakeLdap = Scripted<LdapRequest, LdapResponse>;
+pub type FakeRadius = Scripted<RadiusRequest, RadiusReply>;
+pub type FakeNtp = Scripted<NtpQuery, NtpReply>;
+pub type FakeSip = Scripted<SipRequest, SipReply>;
+pub type FakeDhcp = Scripted<DhcpDiscover, Vec<DhcpOffer>>;
+
+#[async_trait]
+impl LdapClient for FakeLdap {
+    async fn search(&self, req: &LdapRequest) -> Result<LdapResponse, ProtoError> {
+        self.ask(req)
+    }
+}
+
+#[async_trait]
+impl RadiusClient for FakeRadius {
+    async fn authenticate(&self, req: &RadiusRequest) -> Result<RadiusReply, ProtoError> {
+        self.ask(req)
+    }
+}
+
+#[async_trait]
+impl NtpClient for FakeNtp {
+    async fn query(&self, q: &NtpQuery) -> Result<NtpReply, ProtoError> {
+        self.ask(q)
+    }
+}
+
+#[async_trait]
+impl SipClient for FakeSip {
+    async fn options(&self, req: &SipRequest) -> Result<SipReply, ProtoError> {
+        self.ask(req)
+    }
+}
+
+#[async_trait]
+impl DhcpClient for FakeDhcp {
+    async fn discover(&self, d: &DhcpDiscover) -> Result<Vec<DhcpOffer>, ProtoError> {
+        self.ask(d)
     }
 }
 
@@ -1142,11 +1344,17 @@ pub struct Fakes {
     pub ssh: Arc<FakeSsh>,
     pub winrm: Arc<FakeWinrm>,
     pub dns: Arc<FakeDns>,
+    pub db: Arc<FakeDb>,
     pub exec: Arc<FakeExec>,
     pub web: Arc<FakeWeb>,
     pub mail: Arc<FakeMail>,
     pub ftp: Arc<FakeFtp>,
     pub sftp: Arc<FakeSftp>,
+    pub ldap: Arc<FakeLdap>,
+    pub radius: Arc<FakeRadius>,
+    pub ntp: Arc<FakeNtp>,
+    pub sip: Arc<FakeSip>,
+    pub dhcp: Arc<FakeDhcp>,
     /// Native WMI, scripted the same way as WinRM.
     pub wmi: Arc<FakeWinrm>,
 }
@@ -1166,6 +1374,7 @@ impl Fakes {
             ssh: Arc::new(FakeSsh::new("SHA256:fake")),
             winrm: Arc::new(FakeWinrm::default()),
             dns: Arc::new(FakeDns::new(Vec::new())),
+            db: Arc::new(FakeDb::new([])),
             exec: Arc::new(FakeExec::default()),
             web: Arc::new(FakeWeb::default()),
             mail: Arc::new(FakeMail::new(Err(ProtoError::unreachable(
@@ -1178,6 +1387,21 @@ impl Fakes {
                 "SHA256:fake",
                 Err(ProtoError::unreachable("no scripted SFTP server")),
             )),
+            ldap: Arc::new(FakeLdap::new(Err(ProtoError::unreachable(
+                "no scripted LDAP answer",
+            )))),
+            radius: Arc::new(FakeRadius::new(Err(ProtoError::timeout(
+                "no scripted RADIUS answer",
+            )))),
+            ntp: Arc::new(FakeNtp::new(Err(ProtoError::timeout(
+                "no scripted NTP answer",
+            )))),
+            sip: Arc::new(FakeSip::new(Err(ProtoError::timeout(
+                "no scripted SIP answer",
+            )))),
+            dhcp: Arc::new(FakeDhcp::new(Err(ProtoError::config(
+                "no scripted DHCP answer",
+            )))),
             wmi: Arc::new(FakeWinrm::default()),
         }
     }
@@ -1192,11 +1416,17 @@ impl Fakes {
             ssh: self.ssh.clone(),
             winrm: self.winrm.clone(),
             dns: self.dns.clone(),
+            db: self.db.clone(),
             exec: self.exec.clone(),
             web: self.web.clone(),
             mail: self.mail.clone(),
             ftp: self.ftp.clone(),
             sftp: self.sftp.clone(),
+            ldap: self.ldap.clone(),
+            radius: self.radius.clone(),
+            ntp: self.ntp.clone(),
+            dhcp: self.dhcp.clone(),
+            sip: self.sip.clone(),
             wmi: self.wmi.clone(),
         }
     }

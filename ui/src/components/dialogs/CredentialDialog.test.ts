@@ -116,4 +116,46 @@ describe('CredentialDialog', () => {
     })
     w.unmount()
   })
+
+  it('sends a RADIUS credential with the shared secret, the user name and the password', async () => {
+    const fetch = vi.fn(async (url: string) =>
+      url.endsWith('/api/v1/credentials') && fetch.mock.calls.length === 1
+        ? new Response(
+            JSON.stringify({
+              id: 'c3',
+              name: 'RADIUS login',
+              kind: 'radius',
+              in_use: 0,
+              created_at: '',
+              updated_at: '',
+            }),
+            { status: 201 },
+          )
+        : new Response('[]', { status: 200 }),
+    )
+    vi.stubGlobal('fetch', fetch)
+    setActivePinia(createPinia())
+    const w = mount(CredentialDialog, { props: { kinds: ['radius'] }, attachTo: document.body })
+    await flushPromises()
+    await type('Name', 'RADIUS login')
+    await type('Shared secret', 'the-secret')
+    await type('User name', 'alice')
+    await type('Password', 'alice-pw')
+    document.getElementById('credential-form')!.dispatchEvent(new Event('submit'))
+    await flushPromises()
+    const [url, init] = fetch.mock.calls[0] as unknown as [string, RequestInit]
+    expect(url).toBe('/api/v1/credentials')
+    expect(JSON.parse(init.body as string)).toEqual({
+      name: 'RADIUS login',
+      credential: {
+        kind: 'radius',
+        shared_secret: 'the-secret',
+        username: 'alice',
+        password: 'alice-pw',
+      },
+      allowed_ranges: null,
+    })
+    expect(w.emitted('saved')).toHaveLength(1)
+    w.unmount()
+  })
 })

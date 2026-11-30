@@ -790,6 +790,12 @@ async fn discovery_over_localhost_finds_the_daemons_and_is_idempotent() {
                     s.kind
                 )
             }
+            probeward_sensors::CredentialRequirement::Radius => {
+                panic!(
+                    "no RADIUS server in the Linux discovery test, yet {} wants one",
+                    s.kind
+                )
+            }
             probeward_sensors::CredentialRequirement::Snmp => Some(v3(V3_AUTH_PASS)),
             probeward_sensors::CredentialRequirement::Ssh => {
                 Some(key_cred(&sshd.user, &sshd.good_key))
@@ -797,6 +803,12 @@ async fn discovery_over_localhost_finds_the_daemons_and_is_idempotent() {
             probeward_sensors::CredentialRequirement::Windows => {
                 panic!(
                     "no WinRM target in the Linux discovery test, yet {} wants one",
+                    s.kind
+                )
+            }
+            probeward_sensors::CredentialRequirement::Vsphere => {
+                panic!(
+                    "no vSphere target in the Linux discovery test, yet {} wants one",
                     s.kind
                 )
             }

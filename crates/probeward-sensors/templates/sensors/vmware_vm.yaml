@@ -1,0 +1,81 @@
+id: sensor.vmware_vm
+version: 1
+kind: vmware_vm
+name: VMware virtual machine
+description: >-
+  Reads one virtual machine through the vSphere API with a read-only account, from an ESXi host
+  or vCenter: power state, the health vSphere gives it, CPU, memory, disk space, uptime and the
+  disk and network rates. The machine is found by name wherever it runs, so a migration does not
+  break the sensor.
+failure: >-
+  The API did not answer, refused the account, or does not list a machine of that name. A machine
+  that is not powered on makes the sensor Down unless it is set to expect it off; a machine the
+  host cannot reach, and a health of red, make it Down too.
+suggested_interval_secs: 60
+channels:
+  - key: power_state
+    name: Power state
+    unit: ""
+    value_map:
+      - { value: 1, label: Powered on, health: up }
+      - { value: 0, label: Powered off }
+      - { value: 2, label: Suspended, health: warning }
+      - { value: 3, label: Other, health: warning }
+  - key: connected
+    name: Connected
+    unit: ""
+    value_map:
+      - { value: 1, label: Connected, health: up }
+      - { value: 0, label: Not connected, health: down }
+  - key: overall_status
+    name: Health
+    unit: ""
+    value_map:
+      - { value: 0, label: Green, health: up }
+      - { value: 1, label: Yellow, health: warning }
+      - { value: 2, label: Red, health: down }
+      - { value: 3, label: Gray, health: warning }
+  - key: cpu_pct
+    name: CPU
+    unit: "%"
+    limits: { warn_max: 90 }
+  - key: cpu_used_mhz
+    name: CPU used
+    unit: MHz
+  - key: mem_used_pct
+    name: Memory used
+    unit: "%"
+    limits: { warn_max: 90, error_max: 97 }
+  - key: mem_used_bytes
+    name: Memory used
+    unit: B
+  - key: mem_host_bytes
+    name: Memory held on the host
+    unit: B
+  - key: mem_total_bytes
+    name: Memory configured
+    unit: B
+  - key: disk_used_bytes
+    name: Disk space used
+    unit: B
+  - key: disk_provisioned_bytes
+    name: Disk space provisioned
+    unit: B
+  - key: uptime_s
+    name: Uptime
+    unit: s
+  - key: disk_read_bps
+    name: Disk read
+    unit: B/s
+  - key: disk_write_bps
+    name: Disk write
+    unit: B/s
+  - key: net_in_bps
+    name: Network in
+    unit: bit/s
+  - key: net_out_bps
+    name: Network out
+    unit: bit/s
+  - key: api_ms
+    name: API response time
+    unit: ms

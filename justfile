@@ -5,6 +5,16 @@ db_url := "postgres://probeward:probeward@127.0.0.1:54329/probeward"
 # Database tests use this server; CI sets the variable to its own service container.
 export PROBEWARD_TEST_DATABASE_URL := env_var_or_default("PROBEWARD_TEST_DATABASE_URL", db_url)
 
+# The MySQL and MariaDB servers of `just dev-up`, for the database query sensors' live tests. The
+# PostgreSQL sensor is tested against the database above.
+export PROBEWARD_TEST_MYSQL_ADDR := env_var_or_default("PROBEWARD_TEST_MYSQL_ADDR", "127.0.0.1:54330")
+export PROBEWARD_TEST_MYSQL_USER := env_var_or_default("PROBEWARD_TEST_MYSQL_USER", "root")
+export PROBEWARD_TEST_MYSQL_PASSWORD := env_var_or_default("PROBEWARD_TEST_MYSQL_PASSWORD", "probeward")
+export PROBEWARD_TEST_MYSQL_TLS := env_var_or_default("PROBEWARD_TEST_MYSQL_TLS", "1")
+export PROBEWARD_TEST_MARIADB_ADDR := env_var_or_default("PROBEWARD_TEST_MARIADB_ADDR", "127.0.0.1:54331")
+export PROBEWARD_TEST_MARIADB_USER := env_var_or_default("PROBEWARD_TEST_MARIADB_USER", "root")
+export PROBEWARD_TEST_MARIADB_PASSWORD := env_var_or_default("PROBEWARD_TEST_MARIADB_PASSWORD", "probeward")
+
 default:
     @just --list
 

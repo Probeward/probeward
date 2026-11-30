@@ -55,6 +55,8 @@ pub struct EffectiveSettings {
     pub snmp_credential: Sourced<Option<CredentialId>>,
     pub ssh_credential: Sourced<Option<CredentialId>>,
     pub windows_credential: Sourced<Option<CredentialId>>,
+    pub radius_credential: Sourced<Option<CredentialId>>,
+    pub vsphere_credential: Sourced<Option<CredentialId>>,
     pub secret_credential: Sourced<Option<CredentialId>>,
     pub login_credential: Sourced<Option<CredentialId>>,
     /// Replaced wholesale by the nearest node that sets it.
@@ -186,6 +188,8 @@ pub fn resolve_settings(path: &[(NodeRef, &NodeSettings)], now: Timestamp) -> Ef
         snmp_credential: pick(path, |s| s.snmp_credential.map(Some), None),
         ssh_credential: pick(path, |s| s.ssh_credential.map(Some), None),
         windows_credential: pick(path, |s| s.windows_credential.map(Some), None),
+        radius_credential: pick(path, |s| s.radius_credential.map(Some), None),
+        vsphere_credential: pick(path, |s| s.vsphere_credential.map(Some), None),
         secret_credential: pick(path, |s| s.secret_credential.map(Some), None),
         login_credential: pick(path, |s| s.login_credential.map(Some), None),
         notify: pick(path, |s| s.notify.clone(), Vec::new()),

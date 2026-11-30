@@ -12,26 +12,34 @@ fn every_kind_with_its_credential_requirement() {
     assert_eq!(
         kinds,
         [
+            "dhcp",
             "dns",
             "ftp",
             "http_content",
             "http_push",
             "http_status",
             "imap",
+            "ldap",
             "mail_roundtrip",
+            "mssql_query",
+            "mysql_query",
             "nagios_plugin",
+            "ntp",
             "ping",
             "pop3",
+            "postgres_query",
             "prometheus",
             "proxmox_backup",
             "proxmox_cluster",
             "proxmox_guest",
             "proxmox_node",
             "proxmox_storage",
+            "radius",
             "redfish",
             "rest_json",
             "script",
             "sftp",
+            "sip",
             "smtp",
             "snmp_cpu",
             "snmp_custom_oid",
@@ -49,17 +57,23 @@ fn every_kind_with_its_credential_requirement() {
             "ssh_systemd",
             "tcp_port",
             "tls_cert",
+            "vmware_datastore",
+            "vmware_host",
+            "vmware_vm",
+            "win_ad_replication",
             "win_cpu",
             "win_disk",
             "win_disk_io",
             "win_eventlog",
             "win_file",
+            "win_iis",
             "win_memory",
             "win_net",
             "win_perf",
             "win_process",
             "win_service",
             "win_services",
+            "win_sqlserver",
             "win_update_age",
             "win_uptime",
             "win_wql"
@@ -72,9 +86,13 @@ fn every_kind_with_its_credential_requirement() {
         "tls_cert",
         "dns",
         "http_push",
+        "ntp",
+        "dhcp",
+        "sip",
     ] {
         assert_eq!(r.required_credential(k), Some(Cred::None), "{k}");
     }
+    assert_eq!(r.required_credential("radius"), Some(Cred::Radius));
     for k in [
         "snmp_interface",
         "snmp_cpu",
@@ -99,22 +117,28 @@ fn every_kind_with_its_credential_requirement() {
         assert_eq!(r.required_credential(k), Some(Cred::Ssh), "{k}");
     }
     for k in [
+        "win_ad_replication",
         "win_cpu",
         "win_disk",
         "win_disk_io",
         "win_eventlog",
         "win_file",
+        "win_iis",
         "win_memory",
         "win_net",
         "win_perf",
         "win_process",
         "win_service",
         "win_services",
+        "win_sqlserver",
         "win_update_age",
         "win_uptime",
         "win_wql",
     ] {
         assert_eq!(r.required_credential(k), Some(Cred::Windows), "{k}");
+    }
+    for k in ["vmware_host", "vmware_vm", "vmware_datastore"] {
+        assert_eq!(r.required_credential(k), Some(Cred::Vsphere), "{k}");
     }
     for k in [
         "proxmox_node",
@@ -123,6 +147,9 @@ fn every_kind_with_its_credential_requirement() {
         "proxmox_backup",
         "proxmox_cluster",
         "redfish",
+        "postgres_query",
+        "mysql_query",
+        "mssql_query",
     ] {
         assert_eq!(r.required_credential(k), Some(Cred::Secret), "{k}");
     }
@@ -132,6 +159,7 @@ fn every_kind_with_its_credential_requirement() {
         "rest_json",
         "script",
         "nagios_plugin",
+        "ldap",
     ] {
         assert_eq!(r.required_credential(k), Some(Cred::OptionalSecret), "{k}");
     }
@@ -156,12 +184,43 @@ fn defaults_apply_when_parameters_are_omitted() {
             json!({"grace_secs": 300, "stale_is_failure": true}),
         ),
         ("tls_cert", json!({})),
+        ("ntp", json!({})),
+        ("dhcp", json!({})),
+        (
+            "dhcp",
+            json!({"vendor_class": "probeward-test", "expected_server": "192.0.2.1", "interface": "eth0"}),
+        ),
+        ("sip", json!({})),
+        (
+            "sip",
+            json!({"transport": "tls", "expected_status": ["2xx", "486"]}),
+        ),
+        ("radius", json!({})),
+        ("radius", json!({"method": "chap", "expected": "reject"})),
+        ("ldap", json!({"base": "dc=example,dc=org"})),
+        (
+            "ldap",
+            json!({"base": "", "scope": "base", "security": "starttls", "filter": "(objectClass=*)"}),
+        ),
+        (
+            "ldap",
+            json!({"base": "dc=example,dc=org", "attribute": "mail", "expected_value": "a@example.org"}),
+        ),
         ("snmp_cpu", json!({})),
         ("snmp_memory", json!({})),
         ("snmp_uptime", json!({})),
         ("snmp_interface", json!({"if_index": 2, "if_name": "eth0"})),
         ("ssh_disk", json!({})),
         ("ssh_load", json!({})),
+        ("postgres_query", json!({"query": "SELECT 1"})),
+        (
+            "mysql_query",
+            json!({"query": "SELECT COUNT(*) FROM t", "tls": "optional", "expected": 0}),
+        ),
+        (
+            "mssql_query",
+            json!({"query": "SELECT 1", "auth": "windows", "database": "master"}),
+        ),
         ("win_cpu", json!({})),
         ("win_memory", json!({})),
         ("win_disk", json!({"volume": "C:"})),
@@ -215,6 +274,18 @@ fn defaults_apply_when_parameters_are_omitted() {
         ),
         ("ftp", json!({"anonymous": true})),
         ("sftp", json!({"item": "file", "path": "files/nightly.bak"})),
+        ("win_iis", json!({})),
+        (
+            "win_iis",
+            json!({"site": "Default Web Site", "app_pool": "DefaultAppPool"}),
+        ),
+        ("win_sqlserver", json!({})),
+        ("win_sqlserver", json!({"databases": ["master", "Sales"]})),
+        ("win_ad_replication", json!({})),
+        (
+            "win_ad_replication",
+            json!({"partner": "DC2", "naming_context": "DC=corp,DC=example"}),
+        ),
     ] {
         r.validate(kind, &params)
             .unwrap_or_else(|e| panic!("{kind}: {e}"));
@@ -225,6 +296,58 @@ fn defaults_apply_when_parameters_are_omitted() {
 fn rejections_name_the_offending_field() {
     let r = Registry::new();
     let cases = [
+        ("ntp", json!({"port": 0}), "port"),
+        ("dhcp", json!({"wait_ms": 10}), "wait_ms"),
+        ("dhcp", json!({"vendor_class": ""}), "vendor_class"),
+        ("dhcp", json!({"interface": "a/b"}), "interface"),
+        (
+            "dhcp",
+            json!({"expected_server": "not an address"}),
+            "expected_server",
+        ),
+        (
+            "sip",
+            json!({"expected_status": ["700"]}),
+            "expected_status",
+        ),
+        ("sip", json!({"domain": "a b"}), "domain"),
+        ("sip", json!({"transport": "sctp"}), "transport"),
+        ("radius", json!({"method": "mschap"}), "method"),
+        ("radius", json!({"expected": "maybe"}), "expected"),
+        ("radius", json!({"nas_identifier": ""}), "nas_identifier"),
+        ("ldap", json!({}), "base"),
+        ("ldap", json!({"base": ""}), "base"),
+        ("ldap", json!({"base": "dc=x", "filter": "uid=a"}), "filter"),
+        (
+            "ldap",
+            json!({"base": "dc=x", "filter": "(uid=a"}),
+            "filter",
+        ),
+        (
+            "ldap",
+            json!({"base": "dc=x", "size_limit": 0}),
+            "size_limit",
+        ),
+        (
+            "ldap",
+            json!({"base": "dc=x", "attribute": "mail"}),
+            "expected_value",
+        ),
+        (
+            "ldap",
+            json!({"base": "dc=x", "expected_value": "a"}),
+            "attribute",
+        ),
+        (
+            "ldap",
+            json!({"base": "dc=x", "tls_fingerprint": "abc"}),
+            "tls_fingerprint",
+        ),
+        (
+            "ldap",
+            json!({"base": "dc=x", "security": "ssl"}),
+            "security",
+        ),
         ("ping", json!({"count": 0}), "count"),
         ("ping", json!({"count": 500}), "count"),
         ("ping", json!({"cnt": 3}), "cnt"),
@@ -293,6 +416,28 @@ fn rejections_name_the_offending_field() {
         ("win_net", json!({"adapter": "eth\u{0}0"}), "adapter"),
         ("win_net", json!({"adapter": "x".repeat(257)}), "adapter"),
         ("win_net", json!({"adapter": "Ethernet", "port": 0}), "port"),
+        ("win_iis", json!({"site": ""}), "site"),
+        ("win_iis", json!({"site": "a\nb"}), "site"),
+        ("win_iis", json!({"app_pool": " "}), "app_pool"),
+        ("win_iis", json!({"port": 0}), "port"),
+        ("win_sqlserver", json!({"databases": [""]}), "databases"),
+        (
+            "win_sqlserver",
+            json!({"databases": ["a\u{0}b"]}),
+            "databases",
+        ),
+        (
+            "win_sqlserver",
+            json!({"databases": vec!["db"; 101]}),
+            "databases",
+        ),
+        ("win_sqlserver", json!({"instance": "SQL2"}), "instance"),
+        ("win_ad_replication", json!({"partner": ""}), "partner"),
+        (
+            "win_ad_replication",
+            json!({"naming_context": "x".repeat(257)}),
+            "naming_context",
+        ),
         ("win_service", json!({"name": ""}), "name"),
         ("win_service", json!({"name": "a\nb"}), "name"),
         ("win_eventlog", json!({"log": " "}), "log"),
@@ -335,6 +480,60 @@ fn rejections_name_the_offending_field() {
             "pattern",
         ),
         ("win_file", json!({"item": "file"}), "path"),
+        ("postgres_query", json!({}), "query"),
+        ("postgres_query", json!({"query": ""}), "query"),
+        ("postgres_query", json!({"query": "DELETE FROM t"}), "query"),
+        (
+            "postgres_query",
+            json!({"query": "SELECT 1; SELECT 2"}),
+            "query",
+        ),
+        (
+            "postgres_query",
+            json!({"query": "SELECT 1", "port": 0}),
+            "port",
+        ),
+        (
+            "postgres_query",
+            json!({"query": "SELECT 1", "max_rows": 0}),
+            "max_rows",
+        ),
+        (
+            "postgres_query",
+            json!({"query": "SELECT 1", "expected": [1]}),
+            "expected",
+        ),
+        (
+            "postgres_query",
+            json!({"query": "SELECT 1", "tls_fingerprint": "abc"}),
+            "tls_fingerprint",
+        ),
+        (
+            "postgres_query",
+            json!({"query": "SELECT 1", "tls": "maybe"}),
+            "tls",
+        ),
+        (
+            "mysql_query",
+            json!({"query": "SHOW STATUS", "sort": 1}),
+            "sort",
+        ),
+        (
+            "mysql_query",
+            json!({"query": "SELECT 1 INTO OUTFILE '/x'"}),
+            "query",
+        ),
+        (
+            "mssql_query",
+            json!({"query": "SELECT 1 DELETE FROM t"}),
+            "query",
+        ),
+        (
+            "mssql_query",
+            json!({"query": "SELECT 1", "auth": "kerberos"}),
+            "auth",
+        ),
+        ("mssql_query", json!({"query": "EXEC sp_who"}), "query"),
         (
             "win_file",
             json!({"item": "file", "path": "C:\\a\\..\\b"}),
@@ -447,6 +646,27 @@ fn identity_keys_are_stable_and_discriminating() {
     assert_ne!(
         key("win_disk_io", json!({"disk": "0 C:"})),
         key("win_disk_io", json!({"disk": "0 C:", "class": "physical"}))
+    );
+    // The IIS sensor reads every site unless told otherwise, whichever way that is said.
+    assert_eq!(
+        key("win_iis", json!({})),
+        key("win_iis", json!({"site": "_total", "port": 5986}))
+    );
+    assert_ne!(
+        key("win_iis", json!({})),
+        key("win_iis", json!({"site": "Intranet"}))
+    );
+    assert_eq!(
+        key("win_sqlserver", json!({"databases": ["B", "a", "A"]})),
+        key("win_sqlserver", json!({"databases": ["a", "b"]}))
+    );
+    assert_ne!(
+        key("win_ad_replication", json!({})),
+        key("win_ad_replication", json!({"partner": "DC2"}))
+    );
+    assert_eq!(
+        key("win_ad_replication", json!({"partner": "dc2"})),
+        key("win_ad_replication", json!({"partner": " DC2 "}))
     );
     // An adapter is the same sensor under either spelling of its name.
     assert_eq!(

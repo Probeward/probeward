@@ -155,6 +155,19 @@ pub enum Credential {
         #[serde(default)]
         tls_accept_self_signed: bool,
     },
+    /// What a RADIUS server needs to be asked: the secret it shares with the probe, and the
+    /// account and password of the login to try.
+    Radius {
+        shared_secret: String,
+        username: String,
+        password: String,
+    },
+    /// A VMware vSphere account for ESXi or vCenter: a local ESXi user or `user@domain` in
+    /// vCenter. A read-only role is enough.
+    Vsphere {
+        username: String,
+        password: String,
+    },
 }
 
 impl Credential {
@@ -169,6 +182,8 @@ impl Credential {
             Credential::Login { .. } => "login",
             Credential::Secret { .. } => "secret",
             Credential::Windows { .. } => "windows",
+            Credential::Radius { .. } => "radius",
+            Credential::Vsphere { .. } => "vsphere",
         }
     }
 }
@@ -212,6 +227,22 @@ mod tests {
         };
         assert_eq!(auth, WindowsAuth::Negotiate);
         assert!(realm.is_none() && !tls_accept_self_signed);
+    }
+
+    #[test]
+    fn radius_debug_is_redacted_and_the_tag_matches() {
+        let c = Credential::Radius {
+            shared_secret: "s3cret-value".into(),
+            username: "alice".into(),
+            password: "hunter2".into(),
+        };
+        let s = format!("{c:?}");
+        for hidden in ["s3cret-value", "alice", "hunter2"] {
+            assert!(!s.contains(hidden), "{s}");
+        }
+        let v = serde_json::to_value(&c).unwrap();
+        assert_eq!(v["kind"], "radius");
+        assert_eq!(c.kind(), "radius");
     }
 
     #[test]

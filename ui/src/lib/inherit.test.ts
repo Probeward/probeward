@@ -25,6 +25,8 @@ function effective(over: Partial<EffectiveSettings> = {}): EffectiveSettings {
     snmp_credential: { ...defaults },
     ssh_credential: { ...defaults },
     windows_credential: { ...defaults },
+    radius_credential: { ...defaults },
+    vsphere_credential: { ...defaults },
     secret_credential: { ...defaults },
     login_credential: { ...defaults },
     monitoring_schedule: { ...defaults },
@@ -182,11 +184,13 @@ describe('settingRows', () => {
         'max_concurrent_polls',
         'monitoring_schedule',
         'notify',
+        'radius_credential',
         'repeat_interval_secs',
         'secret_credential',
         'snmp_credential',
         'ssh_credential',
         'timeout_secs',
+        'vsphere_credential',
         'windows_credential',
       ].sort(),
     )
@@ -219,6 +223,10 @@ describe('credentialNote', () => {
   it('names the credential setting the kind reads', () => {
     expect(credentialNote('windows_credential')).toMatch(
       /^This sensor needs a Windows credential\./,
+    )
+    expect(credentialNote('radius_credential')).toMatch(/^This sensor needs a RADIUS credential\./)
+    expect(credentialNote('vsphere_credential')).toMatch(
+      /^This sensor needs a vSphere credential\./,
     )
     expect(credentialNote('ssh_credential')).toMatch(/^This sensor needs an SSH credential\./)
     expect(credentialNote('snmp_credential')).toMatch(/^This sensor needs an SNMP credential\./)

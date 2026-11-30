@@ -49,7 +49,7 @@ pub struct SystemHttp;
 
 const MAX_COUNTED_BODY: u64 = 64 * 1024 * 1024;
 
-fn error_chain(e: &dyn std::error::Error) -> String {
+pub(crate) fn error_chain(e: &dyn std::error::Error) -> String {
     let mut s = e.to_string();
     let mut cur = e.source();
     while let Some(inner) = cur {

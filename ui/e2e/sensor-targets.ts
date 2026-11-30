@@ -6,6 +6,14 @@
  * (`PROBEWARD_TEST_WINRM_HOST`, `_USER`, `_PASSWORD`). Their values are used in memory and
  * never written anywhere. `PROBEWARD_TEST_WINRM_HIDE` is an optional comma-separated list of
  * further names that would give the machine away, such as its host name.
+ *
+ * The vSphere lab is the same: `PROBEWARD_TEST_VSPHERE_HOST`, `_USER` and `_PASSWORD`, and a
+ * `PROBEWARD_TEST_VSPHERE_HIDE` list whose entries are `name` or `name=shown instead`, for the
+ * host name and the machines' names. `PROBEWARD_TEST_VSPHERE_VM` names the powered-on machine
+ * to photograph and `PROBEWARD_TEST_VSPHERE_DATASTORE` the datastore.
+ * The database servers are described the same way: `PROBEWARD_TEST_PGQ_*`, `_MYSQL_*` and
+ * `_MSSQL_*` with `ADDR` (`host:port`), `USER` and `PASSWORD`, and `_HIDE` for names to mask.
+ * A server on this machine (a container) is shown as it is; the SQL Server lab is masked.
  */
 import type { APIRequestContext } from '@playwright/test'
 import { readState } from './harness'
@@ -35,10 +43,10 @@ export interface Target {
   sensorParams(): Record<string, unknown>
   /** A credential to create and set on the group, if the target needs one. */
   credential(): Record<string, unknown> | null
-  /** The group setting that holds `credential`. The Windows credential when left out. */
-  credentialSetting?: string
-  /** Further credentials for a target several kinds of sensor use: a name, the setting and the value. */
-  moreCredentials?(): { name: string; setting: string; credential: Record<string, unknown> }[]
+  /** The node setting that holds the credential, and what the credential is called. */
+  credentialSetting?: { key: string; name: string }
+  /** More credentials, each set on the group under the setting that kind of sensor reads. */
+  extraCredentials?(): { setting: string; name: string; credential: Record<string, unknown> }[]
   hide(): Hide[]
 }
 
@@ -63,6 +71,129 @@ function winrmAccount(): { user: string; domain: string | null } {
   return { user: raw, domain: null }
 }
 
+/** Accounts every ESXi host has. */
+const VSPHERE_BUILT_IN = new Set(['root', 'administrator'])
+
+/** The `name` and `name=shown instead` entries of PROBEWARD_TEST_VSPHERE_HIDE. */
+function vsphereHidden(): { name: string; shown: string }[] {
+  return (process.env.PROBEWARD_TEST_VSPHERE_HIDE ?? '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean)
+    .map((entry) => {
+      const eq = entry.indexOf('=')
+      return eq > 0
+        ? { name: entry.slice(0, eq).trim(), shown: entry.slice(eq + 1).trim() }
+        : { name: entry, shown: 'vsphere-host' }
+    })
+}
+
+/** `host:port` from a variable, with the port defaulting to the engine's own. */
+function hostPort(raw: string, fallback: number): { host: string; port: number } {
+  const m = /^(.*):(\d+)$/.exec(raw)
+  return m ? { host: m[1]!, port: Number(m[2]) } : { host: raw, port: fallback }
+}
+
+/**
+ * A database server, from `PROBEWARD_TEST_<prefix>_ADDR`, `_USER` and `_PASSWORD`. The sensor's
+ * login is the `user:password` secret of the group. `maskLab` turns the address and the names in
+ * `_HIDE` into neutral ones, for a server that is part of the lab and not a container here.
+ */
+function databaseTarget(
+  prefix: string,
+  label: string,
+  fallbackPort: number,
+  maskLab: boolean,
+  extra: Record<string, unknown> = {},
+): Target {
+  const get = (k: string) => process.env[`PROBEWARD_TEST_${prefix}_${k}`] ?? ''
+  return {
+    unavailable() {
+      const missing = ['ADDR', 'USER', 'PASSWORD'].filter((k) => !get(k))
+      return missing.length
+        ? `the ${label} server is not configured (PROBEWARD_TEST_${prefix}_${missing.join(', _')} not set)`
+        : null
+    },
+    group: `${label} servers`,
+    intervalSecs: 5,
+    timeoutSecs: 4,
+    device: () => ({ name: `${label} server`, address: hostPort(get('ADDR'), fallbackPort).host }),
+    sensorParams: () => {
+      const { port } = hostPort(get('ADDR'), fallbackPort)
+      return { ...(port !== fallbackPort ? { port } : {}), ...extra }
+    },
+    credential: () => ({ kind: 'secret', value: `${get('USER')}:${get('PASSWORD')}` }),
+    credentialSetting: { key: 'secret_credential', name: `${label} monitoring login` },
+    hide() {
+      if (!maskLab) return []
+      const { host } = hostPort(get('ADDR'), fallbackPort)
+      const word = (w: string) => `(?<![\\w-])${escape(w)}(?![\\w-])`
+      const dns = (w: string) => `(?<![\\w-])${escape(w)}(?:\\.[a-z0-9-]+)*(?![\\w-])`
+      const names = (process.env[`PROBEWARD_TEST_${prefix}_HIDE`] ?? '')
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean)
+      return [
+        ...names.map((n) => ({ pattern: dns(n), replacement: 'DBSERVER' })),
+        { pattern: `${escape(host)}(?!\\d)`, replacement: '192.0.2.10' },
+        { pattern: word(get('USER')), replacement: 'monitor' },
+      ]
+    },
+  }
+}
+
+/** The lab's protocol services machine, from the variables the live Rust tests use. */
+function netsvcHost(): string {
+  return process.env.PROBEWARD_TEST_NETSVC_HOST ?? ''
+}
+
+function listVar(name: string): string[] {
+  return (process.env[name] ?? '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean)
+}
+
+/**
+ * The parameters of each kind on the protocol services target. Everything that names the lab
+ * comes from the environment: `PROBEWARD_TEST_LDAP_BASE` and `_USER` (the same ones the live
+ * tests read), `PROBEWARD_TEST_RADIUS_USER`, and for DHCP `PROBEWARD_TEST_DHCP_VENDOR` with the
+ * optional `_INTERFACE` and `_SERVER`.
+ */
+export function netsvcParams(
+  kind: 'ldap' | 'radius' | 'ntp' | 'dhcp' | 'sip',
+): Record<string, unknown> {
+  const env = (n: string) => process.env[n] ?? ''
+  switch (kind) {
+    case 'ldap':
+      return {
+        security: 'starttls',
+        base: `ou=people,${env('PROBEWARD_TEST_LDAP_BASE')}`,
+        scope: 'one',
+        filter: '(objectClass=inetOrgPerson)',
+        attribute: 'uid',
+        // The account the sensor binds as is among the people it finds.
+        expected_value: /^uid=([^,]+)/.exec(env('PROBEWARD_TEST_LDAP_USER'))?.[1] ?? '',
+        // The lab's certificate comes from its own authority, which the probe host does not trust.
+        verify_tls: false,
+      }
+    case 'radius':
+      return { method: 'pap', expected: 'accept' }
+    case 'ntp':
+      return {}
+    case 'sip':
+      return { transport: 'udp' }
+    case 'dhcp': {
+      const params: Record<string, unknown> = { vendor_class: env('PROBEWARD_TEST_DHCP_VENDOR') }
+      if (env('PROBEWARD_TEST_DHCP_INTERFACE'))
+        params.interface = env('PROBEWARD_TEST_DHCP_INTERFACE')
+      if (env('PROBEWARD_TEST_DHCP_SERVER'))
+        params.expected_server = env('PROBEWARD_TEST_DHCP_SERVER')
+      return params
+    }
+  }
+}
+
 export const TARGETS: Record<TargetName, Target> = {
   none: {
     unavailable: () => null,
@@ -73,6 +204,70 @@ export const TARGETS: Record<TargetName, Target> = {
     sensorParams: () => ({}),
     credential: () => null,
     hide: () => [],
+  },
+  netsvc: {
+    unavailable() {
+      const missing = [
+        'NETSVC_HOST',
+        'NETSVC_PASSWORD',
+        'LDAP_BASE',
+        'LDAP_USER',
+        'RADIUS_USER',
+        'DHCP_VENDOR',
+      ].filter((k) => !process.env[`PROBEWARD_TEST_${k}`])
+      return missing.length
+        ? `the protocol services lab is not configured (PROBEWARD_TEST_${missing.join(', _')} not set)`
+        : null
+    },
+    group: 'Network services',
+    intervalSecs: 5,
+    timeoutSecs: 4,
+    device: () => ({ name: 'Service host', address: netsvcHost() }),
+    sensorParams: () => ({}),
+    // The secret credential is what the LDAP sensor binds with: `bind name:password`.
+    credentialSetting: { key: 'secret_credential', name: 'Directory bind login' },
+    credential: () => ({
+      kind: 'secret',
+      value: `${process.env.PROBEWARD_TEST_LDAP_USER}:${process.env.PROBEWARD_TEST_NETSVC_PASSWORD}`,
+    }),
+    extraCredentials: () => [
+      {
+        setting: 'radius_credential',
+        name: 'RADIUS test login',
+        credential: {
+          kind: 'radius',
+          shared_secret: process.env.PROBEWARD_TEST_NETSVC_PASSWORD!,
+          username: process.env.PROBEWARD_TEST_RADIUS_USER!,
+          password: process.env.PROBEWARD_TEST_NETSVC_PASSWORD!,
+        },
+      },
+    ],
+    hide() {
+      const host = netsvcHost()
+      const octets = host.split('.')
+      const net = octets.slice(0, 3).map(escape).join('\\.')
+      const names = listVar('PROBEWARD_TEST_NETSVC_HIDE')
+      const accounts = listVar('PROBEWARD_TEST_NETSVC_ACCOUNTS')
+      const interfaceName = process.env.PROBEWARD_TEST_DHCP_INTERFACE
+      const dns = (w: string) => `(?<![\\w-])${escape(w)}(?:\\.[a-z0-9-]+)*(?![\\w-])`
+      const word = (w: string) => `(?<![\\w-])${escape(w)}(?![\\w-])`
+      return [
+        // The network interface's name carries the lab's name.
+        ...(interfaceName ? [{ pattern: escape(interfaceName), replacement: 'eth0' }] : []),
+        // The machine's own address becomes the documentation address, and every other address
+        // of its network the same network under it.
+        { pattern: `${escape(host)}(?!\\d)`, replacement: '192.0.2.10' },
+        ...(octets.length === 4 ? [{ pattern: `${net}\\.(\\d+)`, replacement: '192.0.2.$1' }] : []),
+        // Longest names first, so `lab.test` goes before `lab`.
+        ...[...names]
+          .sort((a, b) => b.length - a.length)
+          .map((n) => ({ pattern: dns(n), replacement: 'example' })),
+        ...accounts.map((a, i) => ({
+          pattern: word(a),
+          replacement: ['mailuser', 'svc-reader', 'user3'][i] ?? `user${i + 1}`,
+        })),
+      ]
+    },
   },
   winrm: {
     unavailable() {
@@ -97,6 +292,7 @@ export const TARGETS: Record<TargetName, Target> = {
       username: process.env.PROBEWARD_TEST_WINRM_USER!,
       password: process.env.PROBEWARD_TEST_WINRM_PASSWORD!,
     }),
+    credentialSetting: { key: 'windows_credential', name: 'Windows monitoring account' },
     hide() {
       const { host } = winrmHost()
       const { user, domain } = winrmAccount()
@@ -122,6 +318,50 @@ export const TARGETS: Record<TargetName, Target> = {
       ]
     },
   },
+  vsphere: {
+    unavailable() {
+      const missing = ['HOST', 'USER', 'PASSWORD'].filter(
+        (k) => !process.env[`PROBEWARD_TEST_VSPHERE_${k}`],
+      )
+      return missing.length
+        ? `the vSphere lab is not configured (PROBEWARD_TEST_VSPHERE_${missing.join(', _')} not set)`
+        : null
+    },
+    group: 'VMware hosts',
+    intervalSecs: 10,
+    timeoutSecs: 8,
+    device: () => ({ name: 'VMware host', address: process.env.PROBEWARD_TEST_VSPHERE_HOST! }),
+    // ESXi installs a self-signed certificate.
+    sensorParams: () => ({ verify_tls: false }),
+    credential: () => ({
+      kind: 'vsphere',
+      username: process.env.PROBEWARD_TEST_VSPHERE_USER!,
+      password: process.env.PROBEWARD_TEST_VSPHERE_PASSWORD!,
+    }),
+    credentialSetting: { key: 'vsphere_credential', name: 'vSphere monitoring account' },
+    hide() {
+      const host = process.env.PROBEWARD_TEST_VSPHERE_HOST ?? ''
+      const user = process.env.PROBEWARD_TEST_VSPHERE_USER ?? ''
+      const dns = (w: string) => `(?<![\\w-])${escape(w)}(?:\\.[a-z0-9-]+)*(?![\\w-])`
+      const word = (w: string) => `(?<![\\w-])${escape(w)}(?![\\w-])`
+      return [
+        // Longest first, so `host.lab.example` goes before `host`.
+        ...vsphereHidden()
+          .sort((a, b) => b.name.length - a.name.length)
+          .map((h) => ({ pattern: dns(h.name), replacement: h.shown })),
+        { pattern: `${escape(host)}(?!\\d)`, replacement: '192.0.2.20' },
+        ...(VSPHERE_BUILT_IN.has(user.toLowerCase())
+          ? []
+          : [{ pattern: word(user), replacement: 'monitor' }]),
+      ]
+    },
+  },
+  // Containers on this machine: their certificates are self-signed, so the sensors look at them
+  // encrypted without verifying, which is what the docs say to do until a certificate is installed.
+  postgres: databaseTarget('PGQ', 'PostgreSQL', 5432, false, { verify_tls: false }),
+  mysql: databaseTarget('MYSQL', 'MySQL', 3306, false, { verify_tls: false }),
+  // The SQL Server lab: masked.
+  mssql: databaseTarget('MSSQL', 'SQL Server', 1433, true, { verify_tls: false }),
   // The lab's protocol server: mail, FTP and SFTP. Everything comes from the environment the Rust
   // live tests use (`PROBEWARD_TEST_MAIL_*`, `PROBEWARD_TEST_SFTP_*`).
   mailsvc: {
@@ -152,8 +392,8 @@ export const TARGETS: Record<TargetName, Target> = {
       username: process.env.PROBEWARD_TEST_MAIL_USER!,
       password: process.env.PROBEWARD_TEST_MAIL_PASSWORD!,
     }),
-    credentialSetting: 'login_credential',
-    moreCredentials: () => [
+    credentialSetting: { key: 'login_credential', name: 'Login account' },
+    extraCredentials: () => [
       {
         name: 'SFTP account',
         setting: 'ssh_credential',
@@ -218,21 +458,21 @@ export async function ensureTarget(req: APIRequestContext, name: TargetName): Pr
     repeat_interval_secs: 0,
   }
   const credential = t.credential()
-  if (credential) {
+  if (credential && t.credentialSetting) {
     const c = await post(
       '/api/v1/credentials',
-      { name: t.credentialSetting ? 'Login account' : 'Windows monitoring account', credential },
+      { name: t.credentialSetting.name, credential },
       'credential',
     )
-    settings[t.credentialSetting ?? 'windows_credential'] = c.id
+    settings[t.credentialSetting.key] = c.id
   }
-  for (const more of t.moreCredentials?.() ?? []) {
+  for (const extra of t.extraCredentials?.() ?? []) {
     const c = await post(
       '/api/v1/credentials',
-      { name: more.name, credential: more.credential },
+      { name: extra.name, credential: extra.credential },
       'credential',
     )
-    settings[more.setting] = c.id
+    settings[extra.setting] = c.id
   }
   const created = (await treeOf(req)).groups.find((g) => g.id === group.id)!
   const patch = await req.patch(`/api/v1/nodes/group/${group.id}/settings`, {

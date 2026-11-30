@@ -250,6 +250,7 @@ async fn run(req: &FtpRequest) -> Result<FtpOutcome, ProtoError> {
         req.tls.pin.as_deref(),
         slot.clone(),
         &req.tls.roots,
+        None,
         Vec::new(),
     )
     .map_err(ProtoError::internal)?;

@@ -57,6 +57,8 @@ pub const SETTINGS_FIELDS: &[(&str, Treatment)] = &[
     ("snmp_credential", Treatment::CredentialName),
     ("ssh_credential", Treatment::CredentialName),
     ("windows_credential", Treatment::CredentialName),
+    ("radius_credential", Treatment::CredentialName),
+    ("vsphere_credential", Treatment::CredentialName),
     ("notify", Treatment::NotifyRules),
     (
         "pause",
@@ -263,6 +265,10 @@ pub fn credential_details(c: &Credential) -> Map<String, Value> {
             password: _,
         } => {}
         Credential::Secret { value: _ } => {}
+        Credential::Vsphere {
+            username: _,
+            password: _,
+        } => {}
         Credential::Windows {
             username: _,
             password: _,
@@ -286,6 +292,11 @@ pub fn credential_details(c: &Credential) -> Map<String, Value> {
                 put("tls_accept_self_signed", Value::Bool(true));
             }
         }
+        Credential::Radius {
+            shared_secret: _,
+            username: _,
+            password: _,
+        } => {}
     }
     m
 }
