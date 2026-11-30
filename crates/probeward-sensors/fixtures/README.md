@@ -11,6 +11,7 @@ numbers, real host names, user names or addresses.
 | `ssh/` | Output of the commands the SSH sensors run | [SSH command output](#ssh-command-output) |
 | `winrm/` | Decrypted WS-Management responses | [WinRM responses](#winrm-responses) |
 | `proxmox/` | Proxmox VE API answers | [its own README](proxmox/README.md) |
+| `vmware/` | VMware vSphere API answers | [its own README](vmware/README.md) |
 
 ## SNMP walks
 

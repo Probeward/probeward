@@ -15,6 +15,8 @@ pub enum CredentialRequirement {
     Snmp,
     Ssh,
     Windows,
+    /// A `vsphere` credential: the account that reads an ESXi host or vCenter.
+    Vsphere,
     /// A generic `secret` credential (token, `user:password`) that the sensor needs.
     Secret,
     /// A `secret` credential the sensor uses when one is assigned or inherited.
@@ -224,6 +226,9 @@ impl Registry {
                 e::<sensors::win_services::WinServices>(),
                 e::<sensors::win_perf::WinPerf>(),
                 e::<sensors::win_wql::WinWql>(),
+                e::<sensors::vmware::VmwareHost>(),
+                e::<sensors::vmware::VmwareVm>(),
+                e::<sensors::vmware::VmwareDatastore>(),
             ],
         }
     }
