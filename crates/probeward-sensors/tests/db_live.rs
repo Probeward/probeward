@@ -86,23 +86,33 @@ fn from_env(engine: Engine, prefix: &str, test: &str) -> Option<Server> {
 }
 
 fn postgres(test: &str) -> Option<Server> {
-    if let Some(s) = from_env(Engine::Postgres, "PGQ", test) {
-        return Some(s);
+    if std::env::var("PROBEWARD_TEST_PGQ_ADDR").is_ok() {
+        return from_env(Engine::Postgres, "PGQ", test);
     }
     // The database every test of the workspace already needs.
-    let url = std::env::var("PROBEWARD_TEST_DATABASE_URL").ok()?;
-    let rest = url.strip_prefix("postgres://")?;
-    let (login, host) = rest.split_once('@')?;
-    let (user, password) = login.split_once(':')?;
-    let host = host.split('/').next()?;
-    Some(Server {
-        engine: Engine::Postgres,
-        addr: addr_of(host),
-        user: user.to_owned(),
-        password: password.to_owned(),
-        tls: false,
-        tls_for_all: false,
-    })
+    let server = std::env::var("PROBEWARD_TEST_DATABASE_URL")
+        .ok()
+        .and_then(|url| {
+            let rest = url.strip_prefix("postgres://")?.to_owned();
+            let (login, host) = rest.split_once('@')?;
+            let (user, password) = login.split_once(':')?;
+            let host = host.split('/').next()?;
+            Some(Server {
+                engine: Engine::Postgres,
+                addr: addr_of(host),
+                user: user.to_owned(),
+                password: password.to_owned(),
+                tls: false,
+                tls_for_all: false,
+            })
+        });
+    if server.is_none() {
+        println!(
+            "{test}: PROBEWARD_TEST_PGQ_ADDR/USER/PASSWORD, or a PROBEWARD_TEST_DATABASE_URL of the \
+             form postgres://user:password@host:port/name, not set, live test not run"
+        );
+    }
+    server
 }
 
 fn text(r: &DbResult, i: usize) -> Option<&str> {

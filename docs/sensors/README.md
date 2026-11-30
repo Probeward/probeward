@@ -115,6 +115,7 @@ administrator's own with a login the operator cannot see; see [who can attach th
 A sensor ships when it is verified (principle 7 of the product requirements). This is what each one was
 checked against. "Real" means a real daemon or server started by the test; "scripted" means canned
 answers; "written fixture" means a response written from documentation, not recorded from a device.
+The variables that point the live tests at a lab are listed in [live tests](../dev/live-tests.md).
 
 | Sensors | Checked against |
 | :--- | :--- |

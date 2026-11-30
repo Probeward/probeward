@@ -268,6 +268,7 @@ export default defineConfig({
           { text: 'Contributing', link: `${repo}/blob/main/CONTRIBUTING.md` },
           { text: 'VS Code', link: '/dev/vscode' },
           { text: 'Building the Windows probe', link: '/dev/windows-build' },
+          { text: 'Live tests', link: '/dev/live-tests' },
           { text: 'Declaring access on a route', link: '/dev/route-access' },
           { text: 'Releasing', link: '/releasing' },
           { text: 'The LibreNMS licence', link: '/dev/librenms-licence' },
