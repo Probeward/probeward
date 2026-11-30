@@ -79,6 +79,25 @@ A target is defined in `ui/e2e/sensor-targets.ts`.
   function sends them messages from the loopback address, which is the device's address, once the sensor has polled
   (a receiver sensor watches a device from its first poll on). `receiver-feed.ts` has the senders. The addresses inside
   the messages are in the documentation ranges. Nothing about a lab is needed.
+- `iot` is a machine that runs an MQTT broker, a Modbus TCP device and an OPC UA server; the sensors of the `mqtt_broker`,
+  `mqtt_topic`, `modbus` and `opcua` kinds look at it. It is described by the variables the live Rust tests read:
+  `PROBEWARD_TEST_MQTT_HOST` (the machine's address, which the Modbus and OPC UA cases use too),
+  `PROBEWARD_TEST_MQTT_USER` and `PROBEWARD_TEST_MQTT_PASSWORD` (the broker login, made the group's `login` credential),
+  `PROBEWARD_TEST_MQTT_TOPIC` (a topic holding a number) and the optional `PROBEWARD_TEST_MQTT_ROUNDTRIP_TOPIC` and
+  `PROBEWARD_TEST_MQTT_NAME`; `PROBEWARD_TEST_MODBUS_HOST` and `_PORT`; `PROBEWARD_TEST_OPCUA_HOST`, `_PORT` and
+  `_NODE`. The broker is reached over TLS without verifying its certificate, which comes from the lab's own authority.
+  `PROBEWARD_TEST_IOT_HIDE` is a comma-separated list of names to hide (the lab's name, the machine's name), which
+  topics and the broker's name may carry; the address becomes `192.0.2.40` and the login `monitor`. A case whose
+  `PROBEWARD_TEST_MODBUS_HOST` or `PROBEWARD_TEST_OPCUA_HOST` is not set is skipped.
+
+- `websvc` is a web server with an identity server on it: the page load sensor looks at its HTTPS site, and the
+  transaction sensor signs in to the identity server through the authorisation code flow. It is described by
+  `PROBEWARD_TEST_WEB_HOST` (an address), `PROBEWARD_TEST_WEB_USER` and `PROBEWARD_TEST_WEB_PASSWORD` (an account of the
+  identity server, made the group's login credential), `PROBEWARD_TEST_WEB_REALM` and `PROBEWARD_TEST_WEB_CLIENT`
+  (the realm and a public client that allows the redirect address `http://localhost/cb`), and optionally
+  `PROBEWARD_TEST_WEB_KEYCLOAK_PORT` (default 8080). `PROBEWARD_TEST_WEB_HIDE` is a comma-separated list of host and
+  domain names to hide. The address becomes `192.0.2.10`, the account `monitor`, the client `web-app` and the realm and
+  the listed names `example`. The page load picture does not check the lab's certificate.
 
 A new kind of lab machine is a new key in `TargetName` (in `sensor-shots.ts`) and a new entry in
 `TARGETS`: what it is called, its group and intervals, the credential to create, and the words to hide. Read

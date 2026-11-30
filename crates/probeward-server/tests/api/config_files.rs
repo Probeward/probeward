@@ -79,6 +79,10 @@ fn params_for(kind: &str) -> Value {
             json!({"name": "example.org", "record_type": "A", "expected": ["192.0.2.1"], "resolver": "192.0.2.53"})
         }
         "http_content" => json!({"must_contain": "ok", "path": "/status"}),
+        "http_page_load" => json!({"path": "/shop/", "max_assets": 20, "include_external": true}),
+        "http_transaction" => {
+            json!({"scheme": "http", "steps": [{"path": "/login"}, {"submit_form": {"fields": [{"name": "user", "value": "{{username}}"}, {"name": "pass", "value": "{{password}}"}]}, "expected_status": ["302"], "max_redirects": 0, "extract": [{"name": "code", "from": "location_query", "key": "code"}]}]})
+        }
         "snmp_disk" => json!({"storage_index": 1, "storage_descr": "/"}),
         "snmp_custom_oid" => json!({"oid": "1.3.6.1.2.1.1.3.0", "scale": 0.01, "unit": "s"}),
         "snmp_custom_table" => {
@@ -121,6 +125,18 @@ fn params_for(kind: &str) -> Value {
         }
         "sip" => {
             json!({"transport": "tls", "port": 5071, "domain": "pbx.example.org", "expected_status": ["200", "4xx"], "tls_fingerprint": "AB:CD:EF:01:23:45:67:89:AB:CD:EF:01:23:45:67:89:AB:CD:EF:01:23:45:67:89:AB:CD:EF:01:23:45:67:89"})
+        }
+        "modbus" => {
+            json!({"port": 5020, "unit_id": 2, "reads": [{"key": "temp", "table": "input", "address": 5, "data_type": "f32", "word_order": "little", "scale": 0.1, "unit": "degC"}]})
+        }
+        "mqtt_topic" => {
+            json!({"topic": "plant/+/temp", "security": "tls", "authenticate": true, "value_path": "sensor.temp", "age_path": "/ts", "skip_retained": true})
+        }
+        "mqtt_broker" => {
+            json!({"security": "tls", "round_trip": true, "round_trip_topic": "probeward/rt", "tls_fingerprint": "AB:CD:EF:01:23:45:67:89:AB:CD:EF:01:23:45:67:89:AB:CD:EF:01:23:45:67:89:AB:CD:EF:01:23:45:67:89"})
+        }
+        "opcua" => {
+            json!({"port": 50000, "server_name": "plc.example.org", "nodes": [{"key": "level", "node_id": "ns=3;s=Tank.Level", "scale": 0.5}]})
         }
         "postgres_query" => {
             json!({"query": "SELECT count(*) AS failed FROM jobs WHERE state = 'failed'", "database": "app", "expected": 0, "tls": "optional", "value_name": "Failed jobs"})

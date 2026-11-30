@@ -12,6 +12,8 @@ the target, and what its failures mean. The pages follow the sensor's code and i
 | [`dns`](dns.md) | DNS lookup: response time, answers, expected values | none | 60 s |
 | [`http_status`](http-status.md) | HTTP status code and response time; certificate expiry over HTTPS | none | 60 s |
 | [`http_content`](http-content.md) | HTTP(S) status and body content check; certificate expiry over HTTPS | optional secret | 60 s |
+| [`http_transaction`](http-transaction.md) | A sequence of HTTP requests with cookies kept and values carried between steps, such as a sign-in; time per step and in total, and the step that failed (administrators only) | optional login | 300 s |
+| [`http_page_load`](http-page-load.md) | A page and the stylesheets, scripts, images and frames it references: total time, size, slowest asset and failed assets. Does not run JavaScript | optional secret | 300 s |
 | [`tls_cert`](tls-cert.md) | Days until a TLS certificate expires, on any TLS port | none | 3600 s |
 | [`ldap`](ldap.md) | Directory search: response time, entry count, an attribute value; certificate expiry over TLS | optional secret (`user:password`) | 60 s |
 | [`radius`](radius.md) | RADIUS login with PAP or CHAP: response time, accepted or rejected | RADIUS | 60 s |
@@ -23,7 +25,7 @@ the target, and what its failures mean. The pages follow the sensor's code and i
 | [`snmp_memory`](snmp-memory.md) | Physical memory use | SNMP | 60 s |
 | [`snmp_disk`](snmp-disk.md) | Fullness of one storage entry (hrStorage) | SNMP | 300 s |
 | [`snmp_uptime`](snmp-uptime.md) | Uptime, and whether the device restarted | SNMP | 300 s |
-| [`snmp_ups`](snmp-ups.md) | UPS-MIB: battery, charge, runtime, voltages, load | SNMP | 60 s |
+| [`snmp_ups`](snmp-ups.md) | UPS-MIB, or APC PowerNet: battery, charge, runtime, voltages, load | SNMP | 60 s |
 | [`snmp_custom_oid`](snmp-custom-oid.md) | Any one SNMP object, with scale, value map or expected text | SNMP | 60 s |
 | [`snmp_custom_table`](snmp-custom-table.md) | Numeric columns of one row of any SNMP table | SNMP | 60 s |
 | [`ssh_load`](ssh-load.md) | Load averages and load per core | SSH | 60 s |
@@ -69,6 +71,10 @@ the target, and what its failures mean. The pages follow the sensor's code and i
 | [`mail_roundtrip`](mail-roundtrip.md) | A tagged message sent over SMTP submission and found over IMAP or POP3, then deleted; the time it took | login | 300 s |
 | [`ftp`](ftp.md) | FTP and FTPS sign-in time, a file's existence, size and age, files in a folder | optional login | 300 s |
 | [`sftp`](sftp.md) | SFTP sign-in time, a file's existence, size and age, files in a folder | SSH | 300 s |
+| [`mqtt_broker`](mqtt-broker.md) | MQTT broker: connect time, optional round trip of a message through the broker; certificate expiry over TLS | optional login | 60 s |
+| [`mqtt_topic`](mqtt-topic.md) | An MQTT topic: whether a message arrived, its age, a number in it (plain or JSON), whether it was retained | optional login | 60 s |
+| [`modbus`](modbus.md) | Modbus TCP registers, coils and discrete inputs by unit id and address, decoded with a scale (read only) | none | 30 s |
+| [`opcua`](opcua.md) | OPC UA server state and node values, security None and anonymous | none | 30 s |
 | [`http_push`](http-push.md) | A value a job, script or agent reports to the sensor's URL | none | 3600 s |
 | [`snmp_trap`](snmp-trap.md) | SNMP traps and informs (v1, v2c, v3) a device sent in a window, filtered by trap OID and variable bindings; the matches are kept | optional SNMP (v3) | 60 s |
 | [`syslog`](syslog.md) | Syslog messages (RFC 3164 and 5424, UDP and TCP) a device sent in a window, filtered by facility, severity, program and text; the matches are kept | none | 60 s |
@@ -98,6 +104,8 @@ set up for them first; see [scripts, plugins and the security model](../scripts.
 which sends a query of the administrator's own to a target; see [who can attach it](win-wql.md#who-can-attach-it). So do
 the database query sensors (`postgres_query`, `mysql_query`, `mssql_query`), which send a query of the
 administrator's own with a login the operator cannot see; see [who can attach them](postgres-query.md#who-can-attach-it).
+`http_transaction` is the same: its steps can write as the account of a login credential; see
+[who can attach it](http-transaction.md#who-can-attach-it).
 
 ## How each one was verified
 
@@ -118,7 +126,8 @@ answers; "written fixture" means a response written from documentation, not reco
 | `sip` | Kamailio in a container on a test network over UDP and TCP; local servers for lost datagrams, provisional answers, TLS with a pin and without. **Not seen:** SIP over TLS against a real server |
 | `http_content` | Real local HTTP and HTTPS servers, scripted answers for the content rules |
 | `snmp_disk`, `snmp_custom_oid`, `snmp_custom_table` | The net-snmp recording and a real `snmpd`; net-snmp in Debian 13, Alpine 3.24 and Rocky Linux 10 containers, over v2c and v3, recorded and run live |
-| `snmp_ups` | **Scripted only**, built from RFC 1628. No UPS was available. |
+| `snmp_ups` | Scripted answers built from RFC 1628 and from the PowerNet object definitions, and recordings of real devices replayed by an SNMP simulator: Eaton, Dell, Liebert, CyberPower and a NetVision card over the UPS-MIB, six APC cards over PowerNet. Not seen: a UPS on battery, in bypass or with a battery that needs replacing (the recordings are all healthy), SNMPv3, and the vendor-only MIBs (see the [verification table](snmp-ups.md#verification)) |
+| Discovery and the SNMP device templates | The same simulator: what the templates attach to about thirty recordings of UPSes, switches, firewalls, a router, a hypervisor, a NAS, a printer and Linux hosts. See [the table](snmp-ups.md#discovery-against-recordings) |
 | `ssh_memory`, `ssh_inodes`, `ssh_systemd`, `ssh_process` | Output recorded on a real Linux host (`/proc/meminfo`, `df -i` including btrfs, `systemctl show`, `ps`) and a real `sshd` running the commands, with hostile parameter values |
 | `proxmox_node`, `proxmox_guest`, `proxmox_storage` | Recordings of a real Proxmox VE 9.1 host, and live tests against it. Not seen: a cluster of several nodes, shared storage, an offline node. |
 | `proxmox_backup`, `proxmox_cluster` | Run against a real Proxmox VE 9.1 host: real `vzdump` runs (one alone, two in a job, one failing) recorded with their task logs. A single node's cluster status is recorded too; **a clustered status is written by hand**, and the tests say so. See each page's Verification section. |
@@ -128,6 +137,8 @@ answers; "written fixture" means a response written from documentation, not reco
 | `nagios_plugin` | Representative plugin output, and the real Monitoring Plugins 2.3.3 (Debian) run unchanged |
 | `prometheus` | A local exporter started by the test, and scripted bodies |
 | `rest_json` | A local server, and scripted answers |
+| `http_transaction` | A real Keycloak identity server: the whole authorisation code flow (page, login form, code from the redirect, token, user record) with a good and with a wrong password, and a real go-httpbin for cookies set by a redirect and values carried into a bearer token; scripted web servers for the rest (form reader, cookie rules, same-host rule, encodings, no secret in any message). Not seen: sign-in built by JavaScript, one-time codes, multipart bodies, client certificates. See its Verification section |
+| `http_page_load` | A real nginx site over HTTPS (pinned lab certificate) with a page, a stylesheet, a script, two images and a one-second iframe, and scripted web servers for failed assets, the asset and byte limits and other hosts. Not seen: very large pages, HTTP/2 specifics. See its Verification section |
 | `win_process`, `win_file` | WS-Man responses recorded from a real Windows Server 2022 domain controller (lab files of known ages, an empty folder, the running processes with two counter readings), and that machine live over NTLM with message encryption. Not seen: a read-only account, native WMI over DCOM, a folder of thousands of files, a target whose clock disagrees with the probe's other than the lab's own |
 | `win_cpu`, `win_memory`, `win_disk`, `win_service`, `win_services`, `win_eventlog`, `win_uptime`, `win_update_age` | WS-Man responses recorded from a real Windows 11 machine, and that machine live over NTLM with message encryption. Kerberos against an MIT KDC and an MIT GSSAPI endpoint, and against the key distribution centre and WinRM service of a real Windows Server 2022 domain controller (login, sealed messages in both directions, the kept session and ticket, a wrong password, an unregistered service principal) |
 | `win_perf`, `win_wql` | WS-Man responses recorded from a real Windows Server 2022 domain controller, and that server live over NTLM with message encryption. Native WMI only through the shared client interface, not against a Windows probe |
@@ -136,6 +147,9 @@ answers; "written fixture" means a response written from documentation, not reco
 | `mysql_query` | A real MySQL 8.4 and a real MariaDB 11.4 server in containers, with TLS. Not seen: MySQL 5.7 and 9, MariaDB 10, the first login with `caching_sha2_password` over plain text (refused on purpose) |
 | `mssql_query` | A real SQL Server 2022 Developer instance on Windows Server 2022, with a SQL login that only reads and with a domain account over NTLM, with and without encryption. Not seen: SQL Server 2016 to 2019, Azure SQL, Force Encryption, Kerberos (not spoken) |
 | `smtp`, `imap`, `pop3`, `mail_roundtrip` | Scripted servers on the loopback interface for the protocol steps (STARTTLS, the downgrade and injection cases, AUTH PLAIN and LOGIN, IMAP literals, POP3 deletion on sign-out, certificate and pin failures), and a real Postfix and Dovecot in a lab (SMTP on 25, 465 and 587, IMAP on 143 and 993, POP3 on 110 and 995, with a lab authority): every way of connecting, wrong passwords, a wrong name, an untrusted authority, a pin, round trips over IMAP and POP3 that left the mailbox as it was, and leftovers of failed runs cleaned up. Not seen: a server that throttles or greylists, a mailbox of thousands of messages, Exchange or a hosted mail service |
+| `mqtt_broker`, `mqtt_topic` | Mosquitto in a container on a lab network, on a plain and a TLS port with a certificate from the lab's own authority: login, refusal of anonymous clients and of a wrong password, a retained number, wildcards, retained messages skipped, the round trip, the certificate checked, refused and pinned; a broker written for the tests for the packets and the refusal codes. Not seen: a broker other than Mosquitto, MQTT 5 features, a bridge or cluster |
+| `modbus` | A Modbus TCP simulator on a lab machine (holding and input registers of known values, a float) in both word orders, an address it does not have, and a server written for the tests for coils, discrete inputs, exceptions, garbage and silence. Not seen: a real device, a gateway, coils and discrete inputs on a real device |
+| `opcua` | The open source OPC PLC simulator with security None: server state, ServiceLevel, its own nodes, a node that does not exist; a server written for the tests for the chunked session answer, an opaque session token, refusals and silence. **Secured policies and user name login are not implemented**, and no server other than the simulator was seen. See [why](opcua.md#why-only-security-none-and-what-that-means) |
 | `ftp`, `sftp` | A small scripted FTP server (MLSD, LIST with MDTM, missing items, logins), and a real vsftpd with explicit FTPS and an OpenSSH SFTP-only chrooted account in a lab, with files 0, 1, 7 and 30 days old. Not seen: implicit FTPS against a real server, active mode, a server that requires TLS session reuse, a folder of thousands of files, an SFTP server other than OpenSSH |
 | `snmp_trap`, `syslog` | A MikroTik RouterOS Cloud Hosted Router and a VyOS router in a lab, sending v2c traps and syslog to a probe on ports 162 and 514 (link up and down of an interface that was added, switched and removed, a restart of the SNMP service, SSH logins and failed logins), read live. On loopback: the SNMP library's own sender for v2c traps, informs (acknowledged) and v3 traps at authPriv and authNoPriv; hand-built v1 traps; real UDP and TCP syslog in both formats with both framings; a flood cut by the rate limit; ports held by another program. The store, retention and limits with a scripted clock; the filters and events against a scripted receiver; the whole path through the runtime on PostgreSQL. **Not seen:** v1 or v3 traps from a real device, informs from a real device, RFC 5424 or TCP syslog from a real device, TLS (not implemented), IPv6 senders |
 | `win_net`, `win_disk_io` | WS-Man responses recorded from a real Windows Server 2022 domain controller (one virtual Intel adapter, one disk), and that machine live over NTLM with message encryption, polled twice for the rates. **Byte counts of the adapter are written by hand** in the tests: that virtual adapter reports none. Not seen: several adapters, a teamed or Hyper-V virtual adapter, a disk array with several physical disks, and native WMI over DCOM (the sensors use the same client interface as the other Windows sensors, which is tested on Linux only) |
@@ -172,8 +186,8 @@ devices it finds.
   login to try. It is inherited through the RADIUS credential setting.
 - **vSphere** sensors need a `vsphere` credential (user name and password of a read-only account on the ESXi host
   or vCenter), inherited through the vSphere credential setting. See [VMware vSphere](vmware.md#the-account).
-- **Login** sensors (mail, round trip and FTP) take a `login` credential: a user name and password, inherited as the
-  **login credential** of the sensor, its device or a group above it. The SMTP, IMAP, POP3 and FTP sensors use it only
+- **Login** sensors (mail, round trip, FTP and MQTT) take a `login` credential: a user name and password, inherited as the
+  **login credential** of the sensor, its device or a group above it. The SMTP, IMAP, POP3, FTP and MQTT sensors use it only
   when told to sign in (`authenticate`, or not `anonymous`); the mail round trip always does. SFTP uses the SSH
   credential. A login is never sent over an unprotected connection unless the sensor says so explicitly.
 - **Secret** sensors (Proxmox, Redfish, and optionally HTTP content, REST, Prometheus, LDAP and scripts) take a
@@ -200,6 +214,9 @@ Credential values are stored encrypted and are never shown by the API; see [secu
 | Proxmox VE | TCP 8006 | an API token with the `PVEAuditor` role |
 | VMware vSphere | TCP 443 of the ESXi host or vCenter | a read-only account; see [VMware vSphere](vmware.md#the-account) |
 | Redfish | TCP 443 of the management controller | a read-only account |
+| MQTT | TCP 1883, or 8883 for TLS | the client, and the topic it subscribes to or publishes the round trip to |
+| Modbus TCP | TCP 502 (or the port you set) | connections from the probe host; nothing else, the sensor only reads |
+| OPC UA | TCP 4840 (or the port you set) | an endpoint with security None that allows anonymous users |
 | Script, Nagios plugin | nothing on the target | the program and its runtime on the probe host, in `PROBEWARD_SCRIPT_DIR` |
 
 How to set the targets up: [SNMP](../setup/snmp.md), [Linux over SSH](../setup/linux-ssh.md),

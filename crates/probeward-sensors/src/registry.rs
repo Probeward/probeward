@@ -218,6 +218,8 @@ impl Registry {
                 e::<sensors::rest_json::RestJson>(),
                 e::<sensors::dns::Dns>(),
                 e::<sensors::http_content::HttpContent>(),
+                e::<sensors::http_transaction::HttpTransaction>(),
+                e::<sensors::http_page::HttpPageLoad>(),
                 e::<sensors::snmp_disk::SnmpDisk>(),
                 e::<sensors::snmp_custom::SnmpCustomOid>(),
                 e::<sensors::snmp_custom::SnmpCustomTable>(),
@@ -258,6 +260,10 @@ impl Registry {
                 e::<sensors::db_query::MsSqlQuery>(),
                 e::<sensors::snmp_trap::SnmpTrap>(),
                 e::<sensors::syslog::Syslog>(),
+                e::<sensors::modbus::Modbus>(),
+                e::<sensors::mqtt::MqttBroker>(),
+                e::<sensors::mqtt::MqttTopic>(),
+                e::<sensors::opcua::OpcUa>(),
             ],
         }
     }

@@ -1,0 +1,26 @@
+id: sensor.http_transaction
+version: 1
+kind: http_transaction
+name: HTTP transaction
+description: >-
+  Runs a sequence of HTTP requests as one test: cookies are kept between the steps, values taken
+  from one answer (a token, a code, a hidden form field) are used in the next, a form on a page
+  can be submitted, and each step is checked for its status and content. Reports the time of
+  every step and in total, and which step failed. A step can sign in with the login credential,
+  for example through an authorisation code flow, without the password ever being a parameter.
+failure: >-
+  A step got no answer, or could not be sent because a value it needs was not set or a form it
+  needs was missing. A step whose status is not the expected one, whose content does not match,
+  or whose value cannot be found makes the sensor Down, with the step named in the message and
+  in the failed step channel; the steps after it are not run.
+suggested_interval_secs: 300
+channels:
+  - key: total_ms
+    name: Total time
+    unit: ms
+    limits: { warn_max: 5000, error_max: 20000 }
+  - key: failed_step
+    name: Failed step
+    unit: ""
+    value_map:
+      - { value: 0, label: No step failed, health: up }

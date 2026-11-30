@@ -1340,3 +1340,34 @@ async fn a_windows_host_without_the_counters_still_gets_the_rest() {
     assert!(!kinds(&p).contains(&"win_net"));
     assert!(kinds(&p).contains(&"win_cpu"));
 }
+
+#[tokio::test]
+async fn an_apc_card_with_only_powernet_gets_the_ups_addon() {
+    use probeward_sensors::proto::snmp::{Oid, SnmpValue};
+    // An APC management card with no UPS-MIB: sysObjectID under the vendor's arc and the
+    // PowerNet output status. Both facts written by hand; the card answers nothing else.
+    let rows = [
+        (
+            "1.3.6.1.2.1.1.2.0",
+            SnmpValue::ObjectId(Oid::parse("1.3.6.1.4.1.318.1.3.27").expect("oid")),
+        ),
+        ("1.3.6.1.4.1.318.1.1.1.4.1.1.0", SnmpValue::Integer(2)),
+    ];
+    let snmp = FakeSnmp::new(
+        rows.into_iter()
+            .map(|(o, v)| (Oid::parse(o).expect("oid"), v)),
+    );
+    let (templates, registry) = setup();
+    let c = clients(reachable(), FakeTcp::default(), snmp, FakeSsh::new("k"));
+    let mut r = request();
+    r.snmp_credentials = vec![snmp_cred(1, "public")];
+    let fp = fingerprint(&c, &r).await;
+    assert!(fp.snmp.as_ref().expect("snmp").supports.contains("ups"));
+    let p = propose(&templates, &registry, &fp);
+    assert!(
+        p.addons.iter().any(|t| t.id == "device.snmp-ups"),
+        "{:?}",
+        p.addons
+    );
+    assert!(kinds(&p).contains(&"snmp_ups"), "{:?}", kinds(&p));
+}

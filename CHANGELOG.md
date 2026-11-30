@@ -25,6 +25,29 @@ Milestones M2 (first public release) and M3 (broader site support). The version 
   the trap sensor read v3 traps with the inherited SNMPv3 credential. Syslog over TLS is not implemented. See
   [`docs/receivers.md`](docs/receivers.md), [`snmp-trap.md`](docs/sensors/snmp-trap.md) and
   [`syslog.md`](docs/sensors/syslog.md).
+- Four industrial protocol sensors. `mqtt_broker` connects to an MQTT broker (plain or TLS, with the `login`
+  credential if told to) and reports the connect time and, optionally, the round trip of a message published to the
+  broker and received back. `mqtt_topic` subscribes to a topic and reports whether a message arrived, how long it
+  took, whether it was retained, the number in it (the payload, or a value at a JSON path, with a scale) and its age
+  when the payload carries a time. `modbus` reads holding or input registers, coils or discrete inputs of a Modbus TCP
+  device by unit id and address, decoded as 16-bit or 32-bit integers or floats in either word order with a scale and
+  an offset, and never writes. `opcua` reads the server state and the values of the nodes you name from an OPC UA
+  server with security None and an anonymous user; secured policies are not implemented, and the page says why. The
+  MQTT and OPC UA clients and the Modbus client are written in the sensors crate with no new dependency, and MQTT over
+  TLS follows the web sensors' pinning rules. See [`docs/sensors/mqtt-broker.md`](docs/sensors/mqtt-broker.md),
+  [`mqtt-topic.md`](docs/sensors/mqtt-topic.md), [`modbus.md`](docs/sensors/modbus.md) and
+  [`opcua.md`](docs/sensors/opcua.md).
+- Two web sensors. `http_transaction` runs a sequence of HTTP steps as one test: cookies are kept between them,
+  values taken from one answer (a header, a JSON value, a regular expression match, a form input or a parameter of
+  the `Location` header) are used in later steps, a form on the previous page can be submitted, and every step is
+  checked for its status and content. It reports the time of each step and in total and which step failed, and
+  can sign in with the inherited `login` credential, for example through an authorisation code flow, without the
+  password ever being a parameter. It sends only to the device it is on, and only administrators can attach it.
+  `http_page_load` fetches a page and the stylesheets, scripts, images and frames it references, with bounded
+  concurrency and limits on the number and total size of assets, and reports the total time, the slowest asset,
+  the asset count, the bytes and the failed assets. It does not run JavaScript. The web client gained a generic
+  request body and the `PUT` and `PATCH` methods. See [`docs/sensors/http-transaction.md`](docs/sensors/http-transaction.md)
+  and [`docs/sensors/http-page-load.md`](docs/sensors/http-page-load.md).
 - Six mail and file transfer sensors. `smtp`, `imap` and `pop3` connect (plain, STARTTLS or STLS, or TLS from the
   first byte), check the greeting, optionally sign in, report the response time and the days the certificate
   lasts, and for IMAP and POP3 count the messages. `mail_roundtrip` sends a tagged message over submission, finds
@@ -214,6 +237,12 @@ Milestones M2 (first public release) and M3 (broader site support). The version 
 
 ### Fixed
 
+- `snmp_ups` and discovery, checked against recordings of real UPSes: APC management cards that serve only the
+  PowerNet MIB are read (they were refused, and discovery did not offer the sensor for them); the load of a
+  three-phase UPS whose agent does not count its output lines is the busiest phase's, not the first's; a battery
+  temperature of 0, which several agents answer for a missing probe, is unknown. The verification table is in
+  [`docs/sensors/snmp-ups.md`](docs/sensors/snmp-ups.md). A design note records why there is no Oracle query
+  sensor yet: [`docs/sensors/oracle-query.md`](docs/sensors/oracle-query.md).
 - The reference installation can be opened by IP address: the TLS handshake failed because clients send no
   server name for an address. On an existing installation, update the files and run
   `docker compose up -d --force-recreate caddy`.
