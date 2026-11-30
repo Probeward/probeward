@@ -208,6 +208,127 @@ async fn every_windows_sensor_polls_through_the_registry() {
     assert!(message(&upd).contains("cannot be seen through WQL"));
 }
 
+/// The instance names a counter class lists on the target, without the totals.
+async fn instances(l: &Live, class: &str) -> Vec<String> {
+    let r = winrm::SystemWinrm::default()
+        .query(
+            &target(l),
+            &[WqlQuery::cimv2(format!("SELECT Name FROM {class}"))],
+        )
+        .await
+        .expect("login works");
+    r[0].as_ref()
+        .expect("the class exists")
+        .iter()
+        .filter_map(|o| o.text("Name"))
+        .filter(|n| *n != "_Total")
+        .map(str::to_owned)
+        .collect()
+}
+
+#[tokio::test]
+async fn adapter_traffic_rates_over_two_live_polls() {
+    let Some(l) = live("adapter_traffic_rates_over_two_live_polls") else {
+        return;
+    };
+    let names = instances(&l, "Win32_PerfRawData_Tcpip_NetworkInterface").await;
+    assert!(!names.is_empty());
+    println!("adapter instances: {names:?}");
+    // Discovery's choice, which is what a sensor from the template would watch.
+    let mut req = DiscoveryRequest::new(l.addr.ip());
+    req.winrm_http_port = l.addr.port();
+    req.tcp_ports = vec![l.addr.port()];
+    req.windows_credentials = vec![DiscoveryCredential {
+        id: id(2),
+        credential: credential(&l, &l.password),
+    }];
+    let fp = fingerprint(&Clients::system(), &req).await;
+    let adapters = fp.winrm.expect("WinRM finding").adapters;
+    assert!(!adapters.is_empty());
+    for adapter in &adapters {
+        assert!(
+            names.contains(adapter),
+            "{adapter} is not a counter instance"
+        );
+        let params = json!({ "adapter": adapter });
+        let first = poll(&l, "win_net", params.clone(), None).await;
+        ok("win_net", &first);
+        assert!(common::is_unknown(&first, "in_bps"));
+        tokio::time::sleep(Duration::from_secs(3)).await;
+        let second = poll(&l, "win_net", params, first.state.clone()).await;
+        ok("win_net", &second);
+        for key in [
+            "in_bps",
+            "out_bps",
+            "in_errors_ps",
+            "out_errors_ps",
+            "in_discards_ps",
+            "out_discards_ps",
+            "in_packets_ps",
+            "out_packets_ps",
+        ] {
+            let v = value(&second, key);
+            assert!(v >= 0.0 && v.is_finite(), "{key}: {v}");
+        }
+        // The polls themselves cross the adapter, so packets must have moved.
+        assert!(value(&second, "in_packets_ps") > 0.0);
+        let speed = value(&second, "speed_bps");
+        assert!(speed >= 1e6, "{speed}");
+        let used = value(&second, "utilisation_pct");
+        assert!((0.0..=100.0).contains(&used), "{used}");
+    }
+    // The name Windows shows in its adapter list reaches the same counters.
+    let listed = adapters[0]
+        .replace('[', "(")
+        .replace(']', ")")
+        .replace('_', "/");
+    let by_list_name = poll(&l, "win_net", json!({ "adapter": listed }), None).await;
+    ok("win_net", &by_list_name);
+    let missing = poll(&l, "win_net", json!({"adapter": "No such adapter"}), None).await;
+    let (kind, msg) = failure(&missing);
+    println!("missing adapter: {msg}");
+    assert_eq!(kind, FailureKind::Config);
+    assert!(msg.contains(&adapters[0]), "{msg}");
+}
+
+#[tokio::test]
+async fn disk_activity_rates_over_two_live_polls() {
+    let Some(l) = live("disk_activity_rates_over_two_live_polls") else {
+        return;
+    };
+    let mut disks = vec![("C:".to_owned(), "logical")];
+    let physical = instances(&l, "Win32_PerfRawData_PerfDisk_PhysicalDisk").await;
+    println!("physical disks: {physical:?}");
+    disks.extend(physical.into_iter().map(|n| (n, "physical")));
+    disks.push(("_Total".to_owned(), "logical"));
+    for (disk, class) in disks {
+        let params = json!({ "disk": disk, "class": class });
+        let first = poll(&l, "win_disk_io", params.clone(), None).await;
+        ok("win_disk_io", &first);
+        assert!(common::is_unknown(&first, "busy_pct"));
+        tokio::time::sleep(Duration::from_secs(3)).await;
+        let second = poll(&l, "win_disk_io", params, first.state.clone()).await;
+        ok("win_disk_io", &second);
+        for key in [
+            "read_bytes_ps",
+            "write_bytes_ps",
+            "reads_ps",
+            "writes_ps",
+            "queue_length",
+        ] {
+            let v = value(&second, key);
+            assert!(v >= 0.0 && v.is_finite(), "{disk} {key}: {v}");
+        }
+        let busy = value(&second, "busy_pct");
+        assert!((0.0..=100.0).contains(&busy), "{disk}: {busy}");
+    }
+    let missing = poll(&l, "win_disk_io", json!({"disk": "Q:"}), None).await;
+    let (kind, msg) = failure(&missing);
+    println!("missing disk: {msg}");
+    assert_eq!(kind, FailureKind::Config);
+    assert!(msg.contains("C:"), "{msg}");
+}
+
 #[tokio::test]
 async fn a_wrong_password_is_an_authentication_failure() {
     let Some(l) = live("a_wrong_password_is_an_authentication_failure") else {
@@ -334,6 +455,11 @@ async fn discovery_with_the_credential_proposes_the_windows_template() {
     assert_eq!(w.credential_id, id(2));
     assert!(w.caption.contains("Windows"), "{}", w.caption);
     assert!(w.volumes.iter().any(|v| v == "C:"), "{:?}", w.volumes);
+    assert!(
+        !w.adapters.is_empty(),
+        "no connected physical adapter found"
+    );
+    println!("adapters: {:?}", w.adapters);
     println!("role services: {:?}", w.services);
 
     let templates = Templates::load_embedded().expect("templates");
@@ -350,6 +476,7 @@ async fn discovery_with_the_credential_proposes_the_windows_template() {
         "win_memory",
         "win_uptime",
         "win_disk",
+        "win_net",
         "win_services",
         "win_eventlog",
         "win_update_age",

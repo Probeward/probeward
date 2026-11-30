@@ -192,6 +192,8 @@ impl Registry {
                 e::<sensors::win_cpu::WinCpu>(),
                 e::<sensors::win_memory::WinMemory>(),
                 e::<sensors::win_disk::WinDisk>(),
+                e::<sensors::win_disk_io::WinDiskIo>(),
+                e::<sensors::win_net::WinNet>(),
                 e::<sensors::win_service::WinService>(),
                 e::<sensors::win_eventlog::WinEventLog>(),
                 e::<sensors::win_uptime::WinUptime>(),
