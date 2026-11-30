@@ -47,6 +47,9 @@ the target, and what its failures mean. The pages follow the sensor's code and i
 | [`proxmox_node`, `proxmox_guest`, `proxmox_storage`](proxmox.md) | Proxmox VE node, VM or container, and storage | secret (API token) | 60 s, 60 s, 300 s |
 | [`proxmox_backup`](proxmox-backup.md) | Age and size of the newest Proxmox VE backup, and failed backup jobs | secret (API token) | 1 h |
 | [`proxmox_cluster`](proxmox-cluster.md) | Proxmox VE quorum and nodes online | secret (API token) | 60 s |
+| [`vmware_host`](vmware-host.md) | ESXi host (directly or through vCenter): connection, health, CPU, memory, uptime | vSphere | 60 s |
+| [`vmware_vm`](vmware-vm.md) | Virtual machine: power state, health, CPU, memory, disk space, disk and network rates | vSphere | 60 s |
+| [`vmware_datastore`](vmware-datastore.md) | Datastore: accessibility, capacity, free space, provisioned share | vSphere | 300 s |
 | [`redfish`](redfish.md) | Server hardware health from the management controller | secret (`user:password`) | 300 s |
 | [`script`](script.md) | A program from the script directory, in the native or the incumbent's result format | optional secret | 300 s |
 | [`nagios_plugin`](nagios-plugin.md) | A Nagios-compatible plugin, unchanged | optional secret | 300 s |
@@ -93,6 +96,7 @@ answers; "written fixture" means a response written from documentation, not reco
 | `ssh_memory`, `ssh_inodes`, `ssh_systemd`, `ssh_process` | Output recorded on a real Linux host (`/proc/meminfo`, `df -i` including btrfs, `systemctl show`, `ps`) and a real `sshd` running the commands, with hostile parameter values |
 | `proxmox_node`, `proxmox_guest`, `proxmox_storage` | Recordings of a real Proxmox VE 9.1 host, and live tests against it. Not seen: a cluster of several nodes, shared storage, an offline node. |
 | `proxmox_backup`, `proxmox_cluster` | Run against a real Proxmox VE 9.1 host: real `vzdump` runs (one alone, two in a job, one failing) recorded with their task logs. A single node's cluster status is recorded too; **a clustered status is written by hand**, and the tests say so. See each page's Verification section. |
+| `vmware_host`, `vmware_vm`, `vmware_datastore` | Recordings of a real ESXi 8.0 Update 3 host (free edition, one datastore, one machine on and one off), and that host live, with the root account and with a read-only user; the vSphere simulator `vcsim` 0.56.2 in a container, as vCenter and as a single host, and discovery against it. Not seen: a real vCenter, a cluster, NFS or vSAN datastores, maintenance mode, a host vCenter lost. See [VMware vSphere](vmware.md#verification) |
 | `redfish` | The DMTF Redfish mockup server (a mockup, not a real controller, in a container), and scripted controllers for the failure cases and session login |
 | `script`, incumbent result formats | Representative JSON and XML documents, and real programs in a script directory |
 | `nagios_plugin` | Representative plugin output, and the real Monitoring Plugins 2.3.3 (Debian) run unchanged |
@@ -132,6 +136,8 @@ devices it finds.
 - **Windows** sensors need a `windows` credential (user name, password, and a domain for NTLM or a realm
   for Kerberos), inherited through the Windows credential setting. The account's rights are in the set-up
   guides for [WinRM](../setup/windows-winrm.md) and [native WMI](../setup/windows-wmi.md).
+- **vSphere** sensors need a `vsphere` credential (user name and password of a read-only account on the ESXi host
+  or vCenter), inherited through the vSphere credential setting. See [VMware vSphere](vmware.md#the-account).
 - **Secret** sensors (Proxmox, Redfish, and optionally HTTP content, REST, Prometheus and scripts) take a
   credential of kind `secret`: a token or a `user:password`, depending on the sensor. It is assigned the same
   way, as the **secret credential** of the sensor, its device or a group above it. The value is sent in a
@@ -154,11 +160,12 @@ Credential values are stored encrypted and are never shown by the API; see [secu
 | DNS | UDP and TCP 53 of the resolver | answering the probe host |
 | HTTP content, REST, Prometheus | the port | a path that answers; for a secret, the token or login the sensor sends |
 | Proxmox VE | TCP 8006 | an API token with the `PVEAuditor` role |
+| VMware vSphere | TCP 443 of the ESXi host or vCenter | a read-only account; see [VMware vSphere](vmware.md#the-account) |
 | Redfish | TCP 443 of the management controller | a read-only account |
 | Script, Nagios plugin | nothing on the target | the program and its runtime on the probe host, in `PROBEWARD_SCRIPT_DIR` |
 
 How to set the targets up: [SNMP](../setup/snmp.md), [Linux over SSH](../setup/linux-ssh.md),
-[Windows over WinRM](../setup/windows-winrm.md) or [native WMI](../setup/windows-wmi.md), [Proxmox](proxmox.md#the-token), [Redfish](redfish.md),
+[Windows over WinRM](../setup/windows-winrm.md) or [native WMI](../setup/windows-wmi.md), [Proxmox](proxmox.md#the-token), [VMware vSphere](vmware.md#the-account), [Redfish](redfish.md),
 [scripts and plugins](../scripts.md).
 
 Ping needs one kernel setting on the Probeward host; the Compose file and the package both make it. See
@@ -179,6 +186,7 @@ Discovery decides which sensors to attach with these templates (`crates/probewar
 | UPS (SNMP) | add-on to a device that answers the UPS-MIB battery status | one UPS sensor |
 | Web server | port 80 or 443 open | an HTTP sensor for each, and a TLS certificate sensor when 443 is open |
 | Proxmox VE | 8006 open | a TCP check and a certificate check for the web interface; with an API token offered as a secret credential, also the cluster, each node, each enabled storage, each node's backups and each running guest (stopped guests and templates are listed, not selected), pinned to the certificate seen. See [Proxmox VE](proxmox.md#discovery) |
+| VMware vSphere | 443 answers the vSphere API | a TCP check and a certificate check; with a `vsphere` credential offered, also each connected host, each datastore and each powered-on virtual machine (machines that are off and templates are listed, not selected), pinned to the certificate seen. See [VMware vSphere](vmware.md#discovery) |
 | Well-known TCP services | any of 21, 22, 25, 53, 110, 143, 389, 445, 465, 587, 993, 995, 1433, 3306, 3389, 5432, 6379 open | one TCP port sensor per open port |
 | Reachability only | the address answers ping and nothing else is known | ping; the device is labelled "reachability only" |
 

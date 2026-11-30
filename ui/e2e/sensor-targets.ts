@@ -6,6 +6,11 @@
  * (`PROBEWARD_TEST_WINRM_HOST`, `_USER`, `_PASSWORD`). Their values are used in memory and
  * never written anywhere. `PROBEWARD_TEST_WINRM_HIDE` is an optional comma-separated list of
  * further names that would give the machine away, such as its host name.
+ *
+ * The vSphere lab is the same: `PROBEWARD_TEST_VSPHERE_HOST`, `_USER` and `_PASSWORD`, and a
+ * `PROBEWARD_TEST_VSPHERE_HIDE` list whose entries are `name` or `name=shown instead`, for the
+ * host name and the machines' names. `PROBEWARD_TEST_VSPHERE_VM` names the powered-on machine
+ * to photograph and `PROBEWARD_TEST_VSPHERE_DATASTORE` the datastore.
  */
 import type { APIRequestContext } from '@playwright/test'
 import { readState } from './harness'
@@ -35,6 +40,8 @@ export interface Target {
   sensorParams(): Record<string, unknown>
   /** A credential to create and set on the group, if the target needs one. */
   credential(): Record<string, unknown> | null
+  /** The node setting that holds the credential, and what the credential is called. */
+  credentialSetting?: { key: string; name: string }
   hide(): Hide[]
 }
 
@@ -57,6 +64,23 @@ function winrmAccount(): { user: string; domain: string | null } {
   const at = raw.indexOf('@')
   if (at >= 0) return { user: raw.slice(0, at), domain: raw.slice(at + 1).split('.')[0]! }
   return { user: raw, domain: null }
+}
+
+/** Accounts every ESXi host has. */
+const VSPHERE_BUILT_IN = new Set(['root', 'administrator'])
+
+/** The `name` and `name=shown instead` entries of PROBEWARD_TEST_VSPHERE_HIDE. */
+function vsphereHidden(): { name: string; shown: string }[] {
+  return (process.env.PROBEWARD_TEST_VSPHERE_HIDE ?? '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean)
+    .map((entry) => {
+      const eq = entry.indexOf('=')
+      return eq > 0
+        ? { name: entry.slice(0, eq).trim(), shown: entry.slice(eq + 1).trim() }
+        : { name: entry, shown: 'vsphere-host' }
+    })
 }
 
 export const TARGETS: Record<TargetName, Target> = {
@@ -93,6 +117,7 @@ export const TARGETS: Record<TargetName, Target> = {
       username: process.env.PROBEWARD_TEST_WINRM_USER!,
       password: process.env.PROBEWARD_TEST_WINRM_PASSWORD!,
     }),
+    credentialSetting: { key: 'windows_credential', name: 'Windows monitoring account' },
     hide() {
       const { host } = winrmHost()
       const { user, domain } = winrmAccount()
@@ -115,6 +140,44 @@ export const TARGETS: Record<TargetName, Target> = {
         ...(domain ? [{ pattern: dns(domain), replacement: 'EXAMPLE' }] : []),
         { pattern: `${escape(host)}(?!\\d)`, replacement: '192.0.2.10' },
         ...(builtIn ? [] : [{ pattern: word(user), replacement: 'monitor' }]),
+      ]
+    },
+  },
+  vsphere: {
+    unavailable() {
+      const missing = ['HOST', 'USER', 'PASSWORD'].filter(
+        (k) => !process.env[`PROBEWARD_TEST_VSPHERE_${k}`],
+      )
+      return missing.length
+        ? `the vSphere lab is not configured (PROBEWARD_TEST_VSPHERE_${missing.join(', _')} not set)`
+        : null
+    },
+    group: 'VMware hosts',
+    intervalSecs: 10,
+    timeoutSecs: 8,
+    device: () => ({ name: 'VMware host', address: process.env.PROBEWARD_TEST_VSPHERE_HOST! }),
+    // ESXi installs a self-signed certificate.
+    sensorParams: () => ({ verify_tls: false }),
+    credential: () => ({
+      kind: 'vsphere',
+      username: process.env.PROBEWARD_TEST_VSPHERE_USER!,
+      password: process.env.PROBEWARD_TEST_VSPHERE_PASSWORD!,
+    }),
+    credentialSetting: { key: 'vsphere_credential', name: 'vSphere monitoring account' },
+    hide() {
+      const host = process.env.PROBEWARD_TEST_VSPHERE_HOST ?? ''
+      const user = process.env.PROBEWARD_TEST_VSPHERE_USER ?? ''
+      const dns = (w: string) => `(?<![\\w-])${escape(w)}(?:\\.[a-z0-9-]+)*(?![\\w-])`
+      const word = (w: string) => `(?<![\\w-])${escape(w)}(?![\\w-])`
+      return [
+        // Longest first, so `host.lab.example` goes before `host`.
+        ...vsphereHidden()
+          .sort((a, b) => b.name.length - a.name.length)
+          .map((h) => ({ pattern: dns(h.name), replacement: h.shown })),
+        { pattern: `${escape(host)}(?!\\d)`, replacement: '192.0.2.20' },
+        ...(VSPHERE_BUILT_IN.has(user.toLowerCase())
+          ? []
+          : [{ pattern: word(user), replacement: 'monitor' }]),
       ]
     },
   },
@@ -149,13 +212,13 @@ export async function ensureTarget(req: APIRequestContext, name: TargetName): Pr
     repeat_interval_secs: 0,
   }
   const credential = t.credential()
-  if (credential) {
+  if (credential && t.credentialSetting) {
     const c = await post(
       '/api/v1/credentials',
-      { name: 'Windows monitoring account', credential },
+      { name: t.credentialSetting.name, credential },
       'credential',
     )
-    settings.windows_credential = c.id
+    settings[t.credentialSetting.key] = c.id
   }
   const created = (await treeOf(req)).groups.find((g) => g.id === group.id)!
   const patch = await req.patch(`/api/v1/nodes/group/${group.id}/settings`, {

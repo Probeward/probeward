@@ -1,0 +1,41 @@
+id: device.vmware-vsphere
+version: 1
+name: VMware vSphere
+description: >-
+  Port 443 answers the vSphere API: an ESXi host or vCenter. Checks that the port answers and how
+  long its certificate is valid. When a vsphere credential is offered to discovery and the server
+  accepts it, the hosts, datastores and virtual machines are read and proposed as sensors: one per
+  connected host, one per accessible datastore, and one per powered-on virtual machine. Machines
+  that are off and templates are listed but not selected, so that a parked machine does not page.
+  The sensors pin the certificate discovery saw. Without a credential only the port and
+  certificate checks are proposed. Added on top of the device's main template.
+role: addon
+priority: 30
+match:
+  any:
+    - vmware_web: true
+protocol_chain: [http]
+sensors:
+  - kind: tcp_port
+    name: vSphere API (TCP 443)
+    params:
+      port: 443
+  - kind: tls_cert
+    name: vSphere certificate
+    params:
+      port: 443
+  - kind: vmware_host
+    name: "Host {host}"
+    when:
+      - vmware_api: true
+    expand: vmware_hosts
+  - kind: vmware_datastore
+    name: "Datastore {datastore}"
+    when:
+      - vmware_api: true
+    expand: vmware_datastores
+  - kind: vmware_vm
+    name: "VM {vm}"
+    when:
+      - vmware_api: true
+    expand: vmware_vms

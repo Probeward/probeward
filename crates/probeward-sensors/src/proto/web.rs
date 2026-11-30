@@ -25,6 +25,8 @@ pub struct WebRequest {
     pub headers: Vec<(String, String)>,
     /// Sent as is with `POST`, with `Content-Type: application/json`.
     pub json_body: Option<String>,
+    /// Sent as is with `POST`, with `Content-Type: text/xml; charset=utf-8`: a SOAP envelope.
+    pub xml_body: Option<String>,
     /// Connect here instead of resolving the URL's host.
     pub connect_addr: Option<SocketAddr>,
     pub verify_tls: bool,
@@ -47,6 +49,7 @@ impl WebRequest {
             method: WebMethod::Get,
             headers: Vec::new(),
             json_body: None,
+            xml_body: None,
             connect_addr: None,
             verify_tls: true,
             tls_fingerprint: None,
@@ -164,6 +167,11 @@ impl WebClient for SystemWeb {
         if let Some(body) = &req.json_body {
             builder = builder
                 .header(reqwest::header::CONTENT_TYPE, "application/json")
+                .body(body.clone());
+        }
+        if let Some(body) = &req.xml_body {
+            builder = builder
+                .header(reqwest::header::CONTENT_TYPE, "text/xml; charset=utf-8")
                 .body(body.clone());
         }
         let started = Instant::now();

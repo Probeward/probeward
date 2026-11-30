@@ -43,6 +43,7 @@ pub mod snmp_custom;
 pub mod snmp_disk;
 pub mod snmp_ups;
 pub mod ssh_linux;
+pub mod vmware;
 
 pub mod script_result;
 pub(crate) mod snmp_common;

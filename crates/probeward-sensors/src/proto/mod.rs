@@ -11,6 +11,7 @@ pub mod snmp;
 pub mod ssh;
 pub mod tcp;
 pub mod tls;
+pub mod vsphere;
 pub mod web;
 pub mod winrm;
 pub mod wmi;

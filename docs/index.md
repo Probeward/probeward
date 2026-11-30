@@ -17,7 +17,7 @@ hero:
       link: /first-alert
 features:
   - title: Nothing to install on the targets
-    details: SNMP, SSH, WinRM or native WMI, HTTP, DNS, Proxmox VE and Redfish, read over the protocols the machines already speak.
+    details: SNMP, SSH, WinRM or native WMI, HTTP, DNS, Proxmox VE, VMware vSphere and Redfish, read over the protocols the machines already speak.
     link: /sensors/README
     linkText: The sensors
   - title: Your own checks

@@ -25,6 +25,15 @@ Milestones M2 (first public release) and M3 (broader site support). The version 
   and [`docs/sensors/win-ad-replication.md`](docs/sensors/win-ad-replication.md).
 - Kerberos is now tested against the key distribution centre and WinRM service of a Windows Server 2022
   domain controller, not only against MIT Kerberos.
+- VMware vSphere sensors, over the vSphere Web Services API with a read-only account, from an ESXi host (the free
+  edition included) or from vCenter. `vmware_host` reports whether a host is connected, the health vSphere gives it,
+  CPU, memory, uptime and maintenance mode; `vmware_vm` reports a machine's power state, health, CPU, memory, disk
+  space and the disk and network rates; `vmware_datastore` reports whether a datastore is accessible, how full it is
+  and how much of it the thin disks could still claim. They need a new credential kind, `vsphere` (user name and
+  password), inherited through a new `vsphere_credential` setting. Discovery recognises the API on port 443 and,
+  given a `vsphere` credential, proposes a sensor for each connected host, each datastore and each powered-on
+  machine, pinned to the certificate it saw. The tests start the vSphere simulator `vcsim` in a container. See
+  [`docs/sensors/vmware.md`](docs/sensors/vmware.md).
 - Two Windows sensors, over WinRM and native WMI. `win_perf` reads named properties of one performance counter
   instance from a `Win32_PerfFormattedData_*` or `Win32_PerfRawData_*` class, with the channel name and unit
   you choose, and turns cumulative raw counters into a rate per second or a percentage between two polls

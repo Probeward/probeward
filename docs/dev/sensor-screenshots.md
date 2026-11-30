@@ -43,6 +43,14 @@ A target is defined in `ui/e2e/sensor-targets.ts`.
   `PROBEWARD_TEST_WINRM_PASSWORD`. Without them the Windows cases are skipped and say why.
   `PROBEWARD_TEST_WINRM_HIDE` is an optional comma-separated list of further names to hide, such as
   the machine's host name.
+- `vsphere` is an ESXi host or vCenter reached through its API, again described only by environment variables, the
+  same ones the live Rust tests use: `PROBEWARD_TEST_VSPHERE_HOST` (an address), `PROBEWARD_TEST_VSPHERE_USER` and
+  `PROBEWARD_TEST_VSPHERE_PASSWORD`. A case may also need names of the lab: `PROBEWARD_TEST_VSPHERE_VM` (a powered-on
+  machine, for `vmware_vm`) and `PROBEWARD_TEST_VSPHERE_DATASTORE` (default `datastore1`). A case that needs a
+  variable that is not set is skipped and says which. `PROBEWARD_TEST_VSPHERE_HIDE` is a comma-separated list of the
+  host and machine names to hide; each entry is `name` or `name=what to show instead`
+  (`lab-host=esx1,lab-vm=app-vm`), and a name also hides when DNS labels follow it. The root account of an ESXi host
+  is not hidden, as it names nobody.
 
 A new kind of lab machine is a new key in `TargetName` (in `sensor-shots.ts`) and a new entry in
 `TARGETS`: what it is called, its group and intervals, the credential to create, and the words to hide. Read

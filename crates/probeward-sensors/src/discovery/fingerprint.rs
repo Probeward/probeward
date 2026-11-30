@@ -40,9 +40,13 @@ pub struct DiscoveryRequest {
     pub windows_credentials: Vec<DiscoveryCredential>,
     /// `secret` credentials: API tokens tried against a Proxmox VE host on port 8006.
     pub secret_credentials: Vec<DiscoveryCredential>,
+    /// `vsphere` credentials tried against an ESXi host or vCenter on port 443.
+    pub vsphere_credentials: Vec<DiscoveryCredential>,
     pub tcp_ports: Vec<u16>,
     pub snmp_port: u16,
     pub ssh_port: u16,
+    /// Where the vSphere API is looked for.
+    pub vsphere_port: u16,
     /// WinRM over HTTP with message encryption.
     pub winrm_http_port: u16,
     /// WinRM over HTTPS.
@@ -62,9 +66,11 @@ impl DiscoveryRequest {
             ssh_credentials: Vec::new(),
             windows_credentials: Vec::new(),
             secret_credentials: Vec::new(),
+            vsphere_credentials: Vec::new(),
             tcp_ports: DEFAULT_TCP_PORTS.to_vec(),
             snmp_port: 161,
             ssh_port: 22,
+            vsphere_port: super::vmware::VSPHERE_PORT,
             winrm_http_port: crate::proto::winrm::DEFAULT_HTTP_PORT,
             winrm_https_port: crate::proto::winrm::DEFAULT_HTTPS_PORT,
             check_timeout: Duration::from_secs(3),
@@ -269,6 +275,9 @@ pub struct Fingerprint {
     /// A Proxmox VE host on port 8006.
     #[serde(default)]
     pub proxmox: Option<super::proxmox::ProxmoxFinding>,
+    /// An ESXi host or vCenter on port 443.
+    #[serde(default)]
+    pub vmware: Option<super::vmware::VmwareFinding>,
     pub checks: Vec<CheckResult>,
 }
 
@@ -309,6 +318,13 @@ pub async fn fingerprint(clients: &Clients, req: &DiscoveryRequest) -> Fingerpri
     )
     .await;
     checks.extend(proxmox_checks);
+    let (vmware, vmware_checks) = super::vmware::probe_vmware(
+        clients,
+        req,
+        tcp.0.iter().any(|t| t.port == req.vsphere_port && t.open),
+    )
+    .await;
+    checks.extend(vmware_checks);
     Fingerprint {
         address: req.address,
         hostname: req.hostname.clone(),
@@ -319,6 +335,7 @@ pub async fn fingerprint(clients: &Clients, req: &DiscoveryRequest) -> Fingerpri
         winrm_listeners: winrm.0,
         winrm: winrm.1,
         proxmox,
+        vmware,
         checks,
     }
 }

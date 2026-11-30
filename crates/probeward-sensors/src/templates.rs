@@ -124,6 +124,10 @@ pub enum Condition {
     ProxmoxWeb(bool),
     /// A `secret` credential offered to discovery is an API token that Proxmox VE accepted.
     ProxmoxApi(bool),
+    /// Port 443 answered as the vSphere API of an ESXi host or vCenter.
+    VmwareWeb(bool),
+    /// A `vsphere` credential offered to discovery logged in and could read the inventory.
+    VmwareApi(bool),
     /// The Windows caption and version read over WinRM (`Microsoft Windows Server 2022
     /// Standard 10.0.20348`) match the regular expression.
     WindowsRegex(String),
@@ -355,6 +359,13 @@ pub enum Expansion {
     ProxmoxGuests,
     /// One per enabled storage (a shared one once).
     ProxmoxStorages,
+    /// One per connected host of the vSphere server (an ESXi host has only itself).
+    VmwareHosts,
+    /// One per datastore. Inaccessible ones are proposed but not selected.
+    VmwareDatastores,
+    /// One per virtual machine. Machines that are off and templates are proposed but not
+    /// selected.
+    VmwareVms,
     /// One per row of an SNMP table column the template names.
     SnmpTable(Box<SnmpTable>),
 }
@@ -921,6 +932,13 @@ fn validate_device(d: &DeviceTemplate, registry: &Registry) -> Result<(), String
             Some(Expansion::ProxmoxStorages) => {
                 params.insert("node".into(), "pve".into());
                 params.insert("storage".into(), "local".into());
+            }
+            Some(Expansion::VmwareHosts) => {}
+            Some(Expansion::VmwareDatastores) => {
+                params.insert("datastore".into(), "datastore1".into());
+            }
+            Some(Expansion::VmwareVms) => {
+                params.insert("vm".into(), "vm1".into());
             }
             Some(Expansion::SnmpTable(t)) => {
                 check_snmp_table(t)?;

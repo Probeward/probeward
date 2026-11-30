@@ -43,6 +43,9 @@ fn every_kind_with_its_credential_requirement() {
             "ssh_systemd",
             "tcp_port",
             "tls_cert",
+            "vmware_datastore",
+            "vmware_host",
+            "vmware_vm",
             "win_ad_replication",
             "win_cpu",
             "win_disk",
@@ -114,6 +117,9 @@ fn every_kind_with_its_credential_requirement() {
         "win_wql",
     ] {
         assert_eq!(r.required_credential(k), Some(Cred::Windows), "{k}");
+    }
+    for k in ["vmware_host", "vmware_vm", "vmware_datastore"] {
+        assert_eq!(r.required_credential(k), Some(Cred::Vsphere), "{k}");
     }
     for k in [
         "proxmox_node",

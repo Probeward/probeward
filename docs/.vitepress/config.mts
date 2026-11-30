@@ -140,6 +140,16 @@ export default defineConfig({
             ],
           },
           {
+            text: 'VMware vSphere',
+            collapsed: true,
+            items: [
+              sensor('Overview and account', 'vmware'),
+              sensor('Host', 'vmware-host'),
+              sensor('Virtual machine', 'vmware-vm'),
+              sensor('Datastore', 'vmware-datastore'),
+            ],
+          },
+          {
             text: 'Hardware and your own checks',
             collapsed: true,
             items: [

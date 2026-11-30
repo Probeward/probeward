@@ -9,6 +9,7 @@ mod fingerprint;
 mod proposal;
 mod proxmox;
 mod scan;
+mod vmware;
 
 pub use enrich::{MAX_COLUMNS, MAX_GETS, enrich};
 pub use fingerprint::{
@@ -22,3 +23,4 @@ pub use proposal::{
 };
 pub use proxmox::{ProxmoxFinding, PveGuest, PveNode, PveStorage};
 pub use scan::{HARD_MAX_HOSTS, RangeError, ScanResult, expand_range, scan, scan_each};
+pub use vmware::{VmwareDatastoreEntry, VmwareFinding, VmwareHostEntry, VmwareVmEntry};

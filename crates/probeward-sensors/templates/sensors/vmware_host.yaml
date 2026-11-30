@@ -1,0 +1,57 @@
+id: sensor.vmware_host
+version: 1
+kind: vmware_host
+name: VMware host
+description: >-
+  Reads one ESXi host through the vSphere API with a read-only account, directly or through
+  vCenter: whether it is connected, the health vSphere gives it, CPU use, memory use, uptime and
+  whether it is in maintenance mode.
+failure: >-
+  The API did not answer, refused the account, or does not list the host. A host that is not
+  connected makes the sensor Down, and so does a health of red; a health of yellow or gray is a
+  warning.
+suggested_interval_secs: 60
+channels:
+  - key: connected
+    name: Connected
+    unit: ""
+    value_map:
+      - { value: 1, label: Connected, health: up }
+      - { value: 0, label: Not connected, health: down }
+  - key: overall_status
+    name: Health
+    unit: ""
+    value_map:
+      - { value: 0, label: Green, health: up }
+      - { value: 1, label: Yellow, health: warning }
+      - { value: 2, label: Red, health: down }
+      - { value: 3, label: Gray, health: warning }
+  - key: maintenance_mode
+    name: Maintenance mode
+    unit: ""
+    value_map:
+      - { value: 0, label: "No", health: up }
+      - { value: 1, label: "Yes", health: up }
+  - key: cpu_pct
+    name: CPU
+    unit: "%"
+    limits: { warn_max: 85, error_max: 95 }
+  - key: cpu_used_mhz
+    name: CPU used
+    unit: MHz
+  - key: mem_used_pct
+    name: Memory used
+    unit: "%"
+    limits: { warn_max: 90, error_max: 97 }
+  - key: mem_used_bytes
+    name: Memory used
+    unit: B
+  - key: mem_total_bytes
+    name: Memory total
+    unit: B
+  - key: uptime_s
+    name: Uptime
+    unit: s
+  - key: api_ms
+    name: API response time
+    unit: ms

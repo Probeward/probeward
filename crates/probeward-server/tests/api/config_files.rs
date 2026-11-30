@@ -82,6 +82,8 @@ fn params_for(kind: &str) -> Value {
         "ssh_process" => json!({"match_by": "name", "pattern": "nginx"}),
         "proxmox_node" => json!({"node": "pve1"}),
         "proxmox_guest" => json!({"vmid": 101}),
+        "vmware_vm" => json!({"vm": "web 01"}),
+        "vmware_datastore" => json!({"datastore": "datastore1"}),
         "proxmox_storage" => json!({"node": "pve1", "storage": "local"}),
         "proxmox_backup" => json!({"node": "pve1", "exclude_vmids": [105]}),
         "proxmox_cluster" => {
@@ -196,6 +198,13 @@ pub async fn credentials(app: &App) -> BTreeMap<&'static str, CredentialId> {
                 kdc: Some("dc1.corp.example.org".into()),
                 auth: WindowsAuth::Kerberos,
                 tls_accept_self_signed: true,
+            },
+        ),
+        (
+            "vsphere",
+            Credential::Vsphere {
+                username: format!("{MARKER}-vsuser"),
+                password: format!("{MARKER}-vspass"),
             },
         ),
     ];
@@ -337,6 +346,7 @@ pub async fn rich(app: &App) -> Rich {
         max_concurrent_polls: Some(2),
         repeat_interval_secs: Some(0),
         windows_credential: Some(creds["windows"]),
+        vsphere_credential: Some(creds["vsphere"]),
         secret_credential: Some(creds["apitoken"]),
         ..NodeSettings::default()
     };
@@ -650,6 +660,10 @@ pub async fn provide_credentials(app: &App, files: &FileSet) {
                 password: "x".into(),
             },
             "secret" => Credential::Secret { value: "x".into() },
+            "vsphere" => Credential::Vsphere {
+                username: "x".into(),
+                password: "x".into(),
+            },
             _ => Credential::Windows {
                 username: "x".into(),
                 password: "x".into(),

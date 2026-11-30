@@ -344,6 +344,7 @@ impl Shared {
                 snmp: s.snmp_credential,
                 ssh: s.ssh_credential,
                 windows: s.windows_credential,
+                vsphere: s.vsphere_credential,
                 secret: s.secret_credential,
             },
         );
@@ -1547,6 +1548,7 @@ mod tests {
             snmp_credential: None,
             ssh_credential: None,
             windows_credential: None,
+            vsphere_credential: None,
             secret_credential: None,
             windows_transport: probeward_model::WindowsTransport::Winrm,
             halted: Vec::new(),
