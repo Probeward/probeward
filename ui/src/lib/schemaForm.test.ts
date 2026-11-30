@@ -170,3 +170,51 @@ describe('initialValues and buildParams', () => {
     expect(buildParams(f, v).errors.expected_status).toMatch(/whole numbers/)
   })
 })
+
+describe('a list of objects', () => {
+  // The shape the published schema has for the counters of a performance sensor.
+  const perf = {
+    $defs: {
+      PerfCounter: {
+        type: 'object',
+        properties: { key: { type: 'string' }, property: { type: 'string' } },
+        required: ['key', 'property'],
+      },
+    },
+    type: 'object',
+    properties: {
+      class: { type: 'string' },
+      counters: { type: 'array', items: { $ref: '#/$defs/PerfCounter' } },
+      value_map: { type: 'array', items: { type: 'object' }, default: [] },
+    },
+    required: ['class', 'counters'],
+  }
+  const fields = fieldsFromSchema(perf)
+
+  it('is edited as JSON text', () => {
+    const kinds = Object.fromEntries(fields.map((f) => [f.key, f.kind]))
+    expect(kinds).toEqual({ class: 'text', counters: 'json', value_map: 'json' })
+  })
+
+  it('shows the current list as JSON and reads it back', () => {
+    const counters = [{ key: 'avail', property: 'AvailableMBytes' }]
+    const values = initialValues(fields, {
+      class: 'Win32_PerfFormattedData_PerfOS_Memory',
+      counters,
+    })
+    expect(JSON.parse(String(values.counters))).toEqual(counters)
+    expect(values.value_map).toBe('')
+    const built = buildParams(fields, values)
+    expect(built.errors).toEqual({})
+    expect(built.params).toEqual({ class: 'Win32_PerfFormattedData_PerfOS_Memory', counters })
+  })
+
+  it('requires a required list and rejects text that is not a JSON list', () => {
+    const empty = initialValues(fields)
+    expect(buildParams(fields, empty).errors.counters).toBe('This field is required.')
+    const bad = (counters: string) =>
+      buildParams(fields, { ...empty, class: 'x', counters }).errors.counters
+    expect(bad('{"key": 1}')).toMatch(/JSON list/)
+    expect(bad('[{"key": ')).toBe('This is not valid JSON.')
+  })
+})
