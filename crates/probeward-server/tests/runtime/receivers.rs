@@ -12,8 +12,14 @@ use serde_json::json;
 const MATCHES: Behave = Behave::Receiver {
     matched: 2.0,
     events: &[
-        ("0000000000000001-1", "auth.err sshd: Failed password for admin"),
-        ("0000000000000001-2", "auth.err sshd: Failed password for guest"),
+        (
+            "0000000000000001-1",
+            "auth.err sshd: Failed password for admin",
+        ),
+        (
+            "0000000000000001-2",
+            "auth.err sshd: Failed password for guest",
+        ),
     ],
     verdict: Some(Health::Down),
 };
@@ -54,7 +60,10 @@ async fn a_match_that_sets_the_state_pages_once_and_the_sensor_recovers_when_not
     assert_eq!(open[0].severity, "down");
     let status = t.status(&s).await;
     assert_eq!(status["health"], "down", "{status}");
-    assert_eq!(status["freshness"], "fresh", "a match is a reading, not a failure");
+    assert_eq!(
+        status["freshness"], "fresh",
+        "a match is a reading, not a failure"
+    );
 
     // Every poll reported the same two messages again; each is stored once, newest first.
     let polls = t.script.polls_of("192.0.2.10", "syslog");
@@ -62,7 +71,10 @@ async fn a_match_that_sets_the_state_pages_once_and_the_sensor_recovers_when_not
     let events = t.admin.get(&format!("/api/v1/sensors/{s}/events")).await;
     let list = events.json.as_array().cloned().unwrap_or_default();
     assert_eq!(list.len(), 2, "{}", events.text);
-    assert_eq!(list[0]["summary"], "auth.err sshd: Failed password for guest");
+    assert_eq!(
+        list[0]["summary"],
+        "auth.err sshd: Failed password for guest"
+    );
     assert_eq!(list[1]["detail"]["key"], "0000000000000001-1");
     assert!(list[0]["at"].is_string());
 
@@ -80,14 +92,27 @@ async fn a_match_that_sets_the_state_pages_once_and_the_sensor_recovers_when_not
     assert_eq!(t.status(&s).await["health"], "up");
 
     // The messages stay for the page, and go with the timeline's retention.
-    let after = t.admin.get(&format!("/api/v1/sensors/{s}/events?n=1")).await;
-    assert_eq!(after.json.as_array().map(Vec::len), Some(1), "{}", after.text);
+    let after = t
+        .admin
+        .get(&format!("/api/v1/sensors/{s}/events?n=1"))
+        .await;
+    assert_eq!(
+        after.json.as_array().map(Vec::len),
+        Some(1),
+        "{}",
+        after.text
+    );
     let first_id = after.json[0]["id"].as_i64().expect("an id");
     let older = t
         .admin
         .get(&format!("/api/v1/sensors/{s}/events?before={first_id}"))
         .await;
-    assert_eq!(older.json.as_array().map(Vec::len), Some(1), "{}", older.text);
+    assert_eq!(
+        older.json.as_array().map(Vec::len),
+        Some(1),
+        "{}",
+        older.text
+    );
     let state = t.app.state.clone();
     let days = state
         .store
@@ -95,11 +120,15 @@ async fn a_match_that_sets_the_state_pages_once_and_the_sensor_recovers_when_not
         .timeline_retention_days()
         .await
         .expect("retention");
-    let rep = housekeeping::run_once(&state, state.now() + TimeDelta::days(i64::from(days) + 1)).await;
+    let rep =
+        housekeeping::run_once(&state, state.now() + TimeDelta::days(i64::from(days) + 1)).await;
     assert_eq!(rep.sensor_events_pruned, 2, "{rep:?}");
     // The administrator's session has expired by then, so look in the store.
     let id = probeward_model::SensorId(s.parse().expect("a sensor id"));
-    assert_eq!(state.store.sensor_events().count(id).await.expect("count"), 0);
+    assert_eq!(
+        state.store.sensor_events().count(id).await.expect("count"),
+        0
+    );
     t.finish().await;
 }
 

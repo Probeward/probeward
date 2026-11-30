@@ -21,7 +21,7 @@ pub mod store;
 pub mod syslog;
 pub mod trap;
 
-pub use listen::{Framer, ListenConfig, SystemReceivers};
+pub use listen::{FrameError, Framer, ListenConfig, SystemReceivers};
 
 use crate::error::ProtoError;
 use async_trait::async_trait;

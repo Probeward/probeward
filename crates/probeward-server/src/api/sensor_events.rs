@@ -75,5 +75,7 @@ pub async fn list(
         .sensor_events()
         .latest(sensor.id, n, p.before)
         .await?;
-    Ok(axum::Json(rows.into_iter().map(SensorEventDto::from).collect()))
+    Ok(axum::Json(
+        rows.into_iter().map(SensorEventDto::from).collect(),
+    ))
 }

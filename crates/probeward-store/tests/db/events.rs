@@ -43,7 +43,9 @@ async fn the_list_pages_backwards_from_an_id() -> R {
     let db = db().await;
     let s = small_tree(db.store()).await;
     let ev = db.store().sensor_events();
-    let batch: Vec<_> = (0..5).map(|i| e(&format!("k{i}"), i, &format!("m{i}"))).collect();
+    let batch: Vec<_> = (0..5)
+        .map(|i| e(&format!("k{i}"), i, &format!("m{i}")))
+        .collect();
     ev.record(s.ping, &batch).await?;
     let first = ev.latest(s.ping, 2, None).await?;
     let second = ev.latest(s.ping, 2, Some(first[1].id)).await?;

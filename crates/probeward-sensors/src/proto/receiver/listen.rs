@@ -350,7 +350,7 @@ impl SystemReceivers {
                     }
                 }
                 // A frame that cannot be right: the stream is out of step, so close it.
-                Err(()) => {
+                Err(FrameError) => {
                     self.reject(ReceiverKind::Syslog, peer.ip().to_canonical(), Utc::now());
                     return;
                 }
@@ -470,6 +470,10 @@ fn bind_udp(
     UdpSocket::from_std(socket.into()).map_err(|e| fail(&e))
 }
 
+/// The stream makes no sense, or a message in it is larger than allowed: close the connection.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct FrameError;
+
 /// Cuts a TCP byte stream into syslog messages (RFC 6587): octet counting (`123 <msg>`) or
 /// one message per line, told apart by whether the stream starts with a number and a space.
 pub struct Framer {
@@ -487,7 +491,7 @@ impl Framer {
 
     /// Add bytes and take the messages now complete. `Err` means the stream makes no sense or
     /// a message is larger than allowed; the connection should be closed.
-    pub fn push(&mut self, data: &[u8]) -> Result<Vec<Vec<u8>>, ()> {
+    pub fn push(&mut self, data: &[u8]) -> Result<Vec<Vec<u8>>, FrameError> {
         self.buf.extend_from_slice(data);
         let mut out = Vec::new();
         loop {
@@ -508,9 +512,9 @@ impl Framer {
                         let len: usize = std::str::from_utf8(&self.buf[..digits])
                             .ok()
                             .and_then(|s| s.parse().ok())
-                            .ok_or(())?;
+                            .ok_or(FrameError)?;
                         if len == 0 || len > self.max {
-                            return Err(());
+                            return Err(FrameError);
                         }
                         let start = digits + 1;
                         if self.buf.len() < start + len {
@@ -532,7 +536,7 @@ impl Framer {
                     let line = line.strip_suffix(b"\r").unwrap_or(line);
                     out.push(line.to_vec());
                 }
-                None if self.buf.len() > self.max => return Err(()),
+                None if self.buf.len() > self.max => return Err(FrameError),
                 None => return Ok(out),
             }
         }

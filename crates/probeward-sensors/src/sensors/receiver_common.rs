@@ -94,6 +94,10 @@ pub fn under(prefix: &[u32], oid: &str) -> bool {
     parse_oid(oid).is_some_and(|o| o.starts_with(prefix))
 }
 
+/// Turns a match into what is kept of it: the level the sender gives, one line, the parsed
+/// message.
+pub type Describe = dyn Fn(&Received) -> (Option<Health>, String, Value) + Sync;
+
 pub struct Spec<'a> {
     pub kind: ReceiverKind,
     pub window_secs: u32,
@@ -126,7 +130,7 @@ pub async fn poll(
     ctx: &PollContext,
     previous: Option<Value>,
     is_match: &(dyn Fn(&Received) -> bool + Sync),
-    describe: &(dyn Fn(&Received) -> (Option<Health>, String, Value) + Sync),
+    describe: &Describe,
 ) -> PollOutput {
     let mut sources = vec![ctx.target.address];
     sources.extend(
@@ -167,7 +171,7 @@ fn summarise(
     cursor: &Cursor,
     batch: ReceiverBatch,
     is_match: &(dyn Fn(&Received) -> bool + Sync),
-    describe: &(dyn Fn(&Received) -> (Option<Health>, String, Value) + Sync),
+    describe: &Describe,
 ) -> PollOutput {
     let received = batch.messages.len();
     let matched: Vec<&Received> = batch.messages.iter().filter(|m| is_match(m)).collect();
