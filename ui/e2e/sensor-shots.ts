@@ -15,7 +15,7 @@
  */
 import type { LocalTargets } from './sensor-targets'
 
-export type TargetName = 'none' | 'winrm'
+export type TargetName = 'none' | 'winrm' | 'svc1'
 
 export interface SensorShot {
   /** The sensor kind key, as `GET /api/v1/sensor-kinds` lists it. */
@@ -110,4 +110,47 @@ export const SENSOR_SHOTS: SensorShot[] = [
     // A folder the lab server keeps with a week of nightly backups.
     params: () => ({ item: 'folder', path: 'C:\\Backups', filter: '*.bak' }),
   },
+
+  // The lab's mail and file transfer server. Its certificate comes from a lab authority the
+  // system does not trust, so the checks that use TLS turn verification off for the picture.
+  {
+    kind: 'smtp',
+    target: 'svc1',
+    params: () => ({ port: 587, security: 'starttls', authenticate: true, verify_tls: false }),
+  },
+  {
+    kind: 'imap',
+    target: 'svc1',
+    params: () => ({
+      security: 'tls',
+      authenticate: true,
+      mailbox: 'INBOX',
+      verify_tls: false,
+    }),
+  },
+  {
+    kind: 'pop3',
+    target: 'svc1',
+    params: () => ({
+      security: 'tls',
+      authenticate: true,
+      count_messages: true,
+      verify_tls: false,
+    }),
+  },
+  {
+    kind: 'mail_roundtrip',
+    target: 'svc1',
+    params: () => ({
+      address: process.env.PROBEWARD_TEST_MAIL_ADDRESS ?? '',
+      poll_interval_ms: 500,
+      verify_tls: false,
+    }),
+  },
+  {
+    kind: 'ftp',
+    target: 'svc1',
+    params: () => ({ security: 'starttls', verify_tls: false, item: 'folder', path: 'files' }),
+  },
+  { kind: 'sftp', target: 'svc1', params: () => ({ item: 'folder', path: 'files' }) },
 ]

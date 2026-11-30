@@ -35,6 +35,10 @@ export interface Target {
   sensorParams(): Record<string, unknown>
   /** A credential to create and set on the group, if the target needs one. */
   credential(): Record<string, unknown> | null
+  /** The group setting that holds `credential`. The Windows credential when left out. */
+  credentialSetting?: string
+  /** Further credentials for a target several kinds of sensor use: a name, the setting and the value. */
+  moreCredentials?(): { name: string; setting: string; credential: Record<string, unknown> }[]
   hide(): Hide[]
 }
 
@@ -118,6 +122,71 @@ export const TARGETS: Record<TargetName, Target> = {
       ]
     },
   },
+  // The lab's protocol server: mail, FTP and SFTP. Everything comes from the environment the Rust
+  // live tests use (`PROBEWARD_TEST_MAIL_*`, `PROBEWARD_TEST_SFTP_*`).
+  svc1: {
+    unavailable() {
+      const missing = [
+        'MAIL_HOST',
+        'MAIL_USER',
+        'MAIL_PASSWORD',
+        'MAIL_ADDRESS',
+        'SFTP_USER',
+        'SFTP_PASSWORD',
+      ].filter((k) => !process.env[`PROBEWARD_TEST_${k}`])
+      return missing.length
+        ? `the protocol lab server is not configured (PROBEWARD_TEST_${missing.join(', _')} not set)`
+        : null
+    },
+    group: 'Mail and file servers',
+    // A mail round trip takes a second or two, the rest less.
+    intervalSecs: 10,
+    timeoutSecs: 8,
+    device: () => ({
+      name: 'Mail and file server',
+      address: process.env.PROBEWARD_TEST_MAIL_HOST ?? '',
+    }),
+    sensorParams: () => ({}),
+    credential: () => ({
+      kind: 'login',
+      username: process.env.PROBEWARD_TEST_MAIL_USER!,
+      password: process.env.PROBEWARD_TEST_MAIL_PASSWORD!,
+    }),
+    credentialSetting: 'login_credential',
+    moreCredentials: () => [
+      {
+        name: 'SFTP account',
+        setting: 'ssh_credential',
+        credential: {
+          kind: 'ssh_password',
+          username: process.env.PROBEWARD_TEST_SFTP_USER!,
+          password: process.env.PROBEWARD_TEST_SFTP_PASSWORD!,
+        },
+      },
+    ],
+    hide() {
+      const word = (w: string) => `(?<![\\w-])${escape(w)}(?![\\w-])`
+      const address = process.env.PROBEWARD_TEST_MAIL_ADDRESS ?? ''
+      const host = process.env.PROBEWARD_TEST_MAIL_HOST ?? ''
+      const name = process.env.PROBEWARD_TEST_MAIL_NAME ?? ''
+      // The host name, its domain, and each label that is not an ordinary short word, so that
+      // `svc1`, `pwlab` and `pwlab.test` are gone wherever they are written; then the accounts.
+      const labels = name.split('.').filter((l) => l.length > 4 || /\d/.test(l))
+      const names = [
+        name,
+        name.split('.').slice(1).join('.'),
+        ...labels,
+        process.env.PROBEWARD_TEST_MAIL_USER ?? '',
+        process.env.PROBEWARD_TEST_SFTP_USER ?? '',
+      ].filter(Boolean)
+      const unique = [...new Set(names)].sort((a, b) => b.length - a.length)
+      return [
+        ...(address ? [{ pattern: escape(address), replacement: 'monitor@example.org' }] : []),
+        ...unique.map((n) => ({ pattern: word(n), replacement: 'mailhost' })),
+        ...(host ? [{ pattern: `${escape(host)}(?!\\d)`, replacement: '192.0.2.30' }] : []),
+      ]
+    },
+  },
 }
 
 /** The device of each target, made once per run together with its group and credential. */
@@ -152,10 +221,18 @@ export async function ensureTarget(req: APIRequestContext, name: TargetName): Pr
   if (credential) {
     const c = await post(
       '/api/v1/credentials',
-      { name: 'Windows monitoring account', credential },
+      { name: t.credentialSetting ? 'Login account' : 'Windows monitoring account', credential },
       'credential',
     )
-    settings.windows_credential = c.id
+    settings[t.credentialSetting ?? 'windows_credential'] = c.id
+  }
+  for (const more of t.moreCredentials?.() ?? []) {
+    const c = await post(
+      '/api/v1/credentials',
+      { name: more.name, credential: more.credential },
+      'credential',
+    )
+    settings[more.setting] = c.id
   }
   const created = (await treeOf(req)).groups.find((g) => g.id === group.id)!
   const patch = await req.patch(`/api/v1/nodes/group/${group.id}/settings`, {

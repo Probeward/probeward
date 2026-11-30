@@ -82,6 +82,18 @@ export default defineConfig({
             ],
           },
           {
+            text: 'Mail and file transfer',
+            collapsed: true,
+            items: [
+              sensor('SMTP', 'smtp'),
+              sensor('IMAP', 'imap'),
+              sensor('POP3', 'pop3'),
+              sensor('Mail round trip', 'mail-roundtrip'),
+              sensor('FTP and FTPS', 'ftp'),
+              sensor('SFTP', 'sftp'),
+            ],
+          },
+          {
             text: 'SNMP',
             collapsed: true,
             items: [

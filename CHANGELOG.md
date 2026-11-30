@@ -11,6 +11,17 @@ Milestones M2 (first public release) and M3 (broader site support). The version 
 
 ### Added
 
+- Six mail and file transfer sensors. `smtp`, `imap` and `pop3` connect (plain, STARTTLS or STLS, or TLS from the
+  first byte), check the greeting, optionally sign in, report the response time and the days the certificate
+  lasts, and for IMAP and POP3 count the messages. `mail_roundtrip` sends a tagged message over submission, finds
+  it over IMAP or POP3, reports the time it took and deletes it, along with the leftovers of earlier failed runs.
+  `ftp` (explicit or implicit FTPS, passive or active) and `sftp` (over the SSH session and credential of the other
+  SSH sensors) sign in and optionally check a file's existence, size and age, or count the files of a folder. A new
+  `login` credential kind (user name and password) and a `login_credential` setting, inherited like the others,
+  carry the login of the mail and FTP sensors. See [`docs/sensors/smtp.md`](docs/sensors/smtp.md),
+  [`imap.md`](docs/sensors/imap.md), [`pop3.md`](docs/sensors/pop3.md),
+  [`mail-roundtrip.md`](docs/sensors/mail-roundtrip.md), [`ftp.md`](docs/sensors/ftp.md) and
+  [`sftp.md`](docs/sensors/sftp.md).
 - Two Windows sensors, over WinRM and native WMI. `win_perf` reads named properties of one performance counter
   instance from a `Win32_PerfFormattedData_*` or `Win32_PerfRawData_*` class, with the channel name and unit
   you choose, and turns cumulative raw counters into a rate per second or a percentage between two polls
