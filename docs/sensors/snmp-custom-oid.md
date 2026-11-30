@@ -4,6 +4,9 @@ Reads any single SNMP object. A numeric value is scaled and reported as a channe
 given a name and a health with a value map; a text object is shown in the message and can be required to equal
 an expected text.
 
+You do not have to look up the object identifier, the unit and the state names by hand: [import the device's MIB](../mib-import.md)
+and pick the object, and the sensor is made with its name, unit, scale and value map filled in.
+
 ## Channels
 
 | Key | Name | Unit | Default limits |

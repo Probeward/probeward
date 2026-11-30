@@ -108,19 +108,23 @@ on the address answering).
 | Recording | Main template | Add-ons | Sensors |
 | :--- | :--- | :--- | :--- |
 | APC Smart-UPS X 750, SMX, Symmetra, SUA, PowerChute | SNMP device | UPS (SNMP) | uptime where answered, UPS |
-| APC NetBotz, APC rack PDU | SNMP device | none | uptime where answered |
+| APC UPS card with a connected temperature probe (SMX 750i, SUA 1500) | SNMP device | UPS (SNMP), Temperature and humidity probes (SNMP) | uptime, UPS, environment |
+| APC NetBotz and environment monitors | SNMP device | Temperature and humidity probes (SNMP) | uptime where answered, environment |
+| APC rack PDU | SNMP device | none | uptime where answered |
 | Eaton 5PX, 9PX, 93PS, Dell tower, CyberPower | SNMP device | UPS (SNMP) | uptime, UPS |
 | NetVision card on a Linux board | Linux host (net-snmp) | UPS (SNMP) | uptime, CPU, memory, UPS |
-| Linux host (net-snmp), Synology DS916, QNAP TS-431, UniFi | Linux host (net-snmp) | none | what the recording answers (CPU on the net-snmp host and the Synology) |
+| Linux host (net-snmp), QNAP TS-431, UniFi | Linux host (net-snmp) | none | what the recording answers (CPU on the net-snmp host) |
+| Synology DiskStations, QNAP with the NAS MIB | Linux host (net-snmp) | Synology or QNAP hardware health, SNMP storage | uptime, CPU, memory, interfaces, disks, hardware health |
+| HPE ProLiant iLO | SNMP device | HPE server hardware health (and SNMP storage where it lists disks) | uptime, interfaces, hardware health |
 | Arista EOS switch | SNMP device | none | uptime, CPU, memory, interfaces |
 | Aruba CX 8360, Dell OS10 switch | SNMP device | SNMP storage | uptime, CPU, memory |
 | pfSense | SNMP device | none | uptime, CPU, memory, interfaces |
 | MikroTik RouterOS | SNMP device | SNMP storage | uptime, CPU, memory, interfaces, disk |
 | VMware ESXi | SNMP device | SNMP storage | uptime, CPU, memory, interfaces, disks |
 | TrueNAS | SNMP device | SNMP storage | uptime, CPU, memory, interfaces, disks |
-| Brother laser printer | SNMP device | none | uptime, memory, interface |
+| Brother and Dell laser printers | SNMP device | Printer (SNMP) | uptime, memory, interface, printer |
 | FortiGate 100E | SNMP device | none | uptime, interfaces |
-| Juniper EX, Cisco small business, HP and Netgear switches, NetApp, Windows, OPNsense, VyOS | SNMP device | none | only what the recording answers: often the system group only |
+| Dell modular chassis (not a server), Juniper EX, Cisco small business, HP and Netgear switches, NetApp, Windows, OPNsense, VyOS | SNMP device | none | only what the recording answers: often the system group only |
 
 Two things stood out. The recordings are sparse (only what the recorder polled), so a switch that answers nothing
 below the system group gets a ping and nothing more, which is right for what it answers. And a host with a UPS
