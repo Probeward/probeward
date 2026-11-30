@@ -261,7 +261,7 @@ pub(crate) fn map_error(e: &reqwest::Error, timeout: Duration) -> ProtoError {
 
 /// The usual TLS failures in words that say what to do, matched on the lower-cased error text.
 /// Anything else keeps the library's own wording.
-fn tls_reason(lower: &str) -> Option<&'static str> {
+pub(crate) fn tls_reason(lower: &str) -> Option<&'static str> {
     if lower.contains("unknownissuer") || lower.contains("self signed") {
         Some(
             "the certificate is not trusted (self-signed, or issued by an authority this host \

@@ -4,6 +4,7 @@
 
 use crate::error::ProtoError;
 use crate::proto::Clients;
+use crate::proto::db::{DbClient, DbRequest, DbResult};
 use crate::proto::dns::{DnsAnswer, DnsClient, DnsQuery};
 use crate::proto::exec::{ExecClient, ExecRequest, ExecResult};
 use crate::proto::http::{HttpClient, HttpRequest, HttpResponse};
@@ -757,6 +758,47 @@ impl WebClient for FakeWeb {
     }
 }
 
+/// Database answers in order (the last one repeats); records every request.
+pub struct FakeDb {
+    pub answers: Script<Result<DbResult, ProtoError>>,
+    pub seen: Mutex<Vec<DbRequest>>,
+}
+
+impl FakeDb {
+    pub fn new(answers: impl IntoIterator<Item = Result<DbResult, ProtoError>>) -> Self {
+        Self {
+            answers: Script::new(answers),
+            seen: Mutex::new(Vec::new()),
+        }
+    }
+    pub fn requests(&self) -> Vec<DbRequest> {
+        lock(&self.seen).clone()
+    }
+}
+
+#[async_trait]
+impl DbClient for FakeDb {
+    async fn run(&self, req: &DbRequest) -> Result<DbResult, ProtoError> {
+        lock(&self.seen).push(req.clone());
+        self.answers
+            .next()
+            .unwrap_or_else(|| Err(ProtoError::unreachable("no scripted database answer")))
+    }
+}
+
+/// A result of one row, for scripting a [`FakeDb`].
+pub fn db_result(columns: &[&str], row: &[Option<&str>], rows: usize) -> DbResult {
+    DbResult {
+        connect: Duration::from_millis(30),
+        query: Duration::from_millis(12),
+        rows,
+        columns: columns.iter().map(|c| (*c).to_owned()).collect(),
+        first_row: (rows > 0).then(|| row.iter().map(|v| v.map(str::to_owned)).collect()),
+        server: Some("Fake 1.0".to_owned()),
+        encrypted: true,
+    }
+}
+
 /// Scripted programs by file name; records every request.
 #[derive(Default)]
 pub struct FakeExec {
@@ -999,6 +1041,7 @@ pub struct Fakes {
     pub ssh: Arc<FakeSsh>,
     pub winrm: Arc<FakeWinrm>,
     pub dns: Arc<FakeDns>,
+    pub db: Arc<FakeDb>,
     pub exec: Arc<FakeExec>,
     pub web: Arc<FakeWeb>,
     /// Native WMI, scripted the same way as WinRM.
@@ -1020,6 +1063,7 @@ impl Fakes {
             ssh: Arc::new(FakeSsh::new("SHA256:fake")),
             winrm: Arc::new(FakeWinrm::default()),
             dns: Arc::new(FakeDns::new(Vec::new())),
+            db: Arc::new(FakeDb::new([])),
             exec: Arc::new(FakeExec::default()),
             web: Arc::new(FakeWeb::default()),
             wmi: Arc::new(FakeWinrm::default()),
@@ -1036,6 +1080,7 @@ impl Fakes {
             ssh: self.ssh.clone(),
             winrm: self.winrm.clone(),
             dns: self.dns.clone(),
+            db: self.db.clone(),
             exec: self.exec.clone(),
             web: self.web.clone(),
             wmi: self.wmi.clone(),

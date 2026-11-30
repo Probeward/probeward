@@ -2,6 +2,7 @@
 //! so tests script the responses and need no network. The `System*` types are the real
 //! implementations.
 
+pub mod db;
 pub mod dns;
 pub mod exec;
 pub mod http;
@@ -30,6 +31,8 @@ pub struct Clients {
     pub ssh: Arc<dyn ssh::SshClient>,
     pub winrm: Arc<dyn winrm::WinrmClient>,
     pub dns: Arc<dyn dns::DnsClient>,
+    /// Database queries: PostgreSQL, MySQL and MariaDB, SQL Server.
+    pub db: Arc<dyn db::DbClient>,
     pub exec: Arc<dyn exec::ExecClient>,
     pub web: Arc<dyn web::WebClient>,
     /// WQL over native WMI (COM and DCOM). Only a Windows probe has a working one; elsewhere it
@@ -49,6 +52,7 @@ impl Clients {
             ssh: Arc::new(ssh::SystemSsh),
             winrm: Arc::new(winrm::SystemWinrm::default()),
             dns: Arc::new(dns::SystemDns),
+            db: Arc::new(db::SystemDb),
             exec: Arc::new(exec::SystemExec::from_env()),
             web: Arc::new(web::SystemWeb),
             wmi: Arc::new(wmi::NativeWmi::default()),

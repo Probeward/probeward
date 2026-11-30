@@ -11,6 +11,9 @@
  * `PROBEWARD_TEST_VSPHERE_HIDE` list whose entries are `name` or `name=shown instead`, for the
  * host name and the machines' names. `PROBEWARD_TEST_VSPHERE_VM` names the powered-on machine
  * to photograph and `PROBEWARD_TEST_VSPHERE_DATASTORE` the datastore.
+ * The database servers are described the same way: `PROBEWARD_TEST_PGQ_*`, `_MYSQL_*` and
+ * `_MSSQL_*` with `ADDR` (`host:port`), `USER` and `PASSWORD`, and `_HIDE` for names to mask.
+ * A server on this machine (a container) is shown as it is; the SQL Server lab is masked.
  */
 import type { APIRequestContext } from '@playwright/test'
 import { readState } from './harness'
@@ -81,6 +84,60 @@ function vsphereHidden(): { name: string; shown: string }[] {
         ? { name: entry.slice(0, eq).trim(), shown: entry.slice(eq + 1).trim() }
         : { name: entry, shown: 'vsphere-host' }
     })
+}
+
+/** `host:port` from a variable, with the port defaulting to the engine's own. */
+function hostPort(raw: string, fallback: number): { host: string; port: number } {
+  const m = /^(.*):(\d+)$/.exec(raw)
+  return m ? { host: m[1]!, port: Number(m[2]) } : { host: raw, port: fallback }
+}
+
+/**
+ * A database server, from `PROBEWARD_TEST_<prefix>_ADDR`, `_USER` and `_PASSWORD`. The sensor's
+ * login is the `user:password` secret of the group. `maskLab` turns the address and the names in
+ * `_HIDE` into neutral ones, for a server that is part of the lab and not a container here.
+ */
+function databaseTarget(
+  prefix: string,
+  label: string,
+  fallbackPort: number,
+  maskLab: boolean,
+  extra: Record<string, unknown> = {},
+): Target {
+  const get = (k: string) => process.env[`PROBEWARD_TEST_${prefix}_${k}`] ?? ''
+  return {
+    unavailable() {
+      const missing = ['ADDR', 'USER', 'PASSWORD'].filter((k) => !get(k))
+      return missing.length
+        ? `the ${label} server is not configured (PROBEWARD_TEST_${prefix}_${missing.join(', _')} not set)`
+        : null
+    },
+    group: `${label} servers`,
+    intervalSecs: 5,
+    timeoutSecs: 4,
+    device: () => ({ name: `${label} server`, address: hostPort(get('ADDR'), fallbackPort).host }),
+    sensorParams: () => {
+      const { port } = hostPort(get('ADDR'), fallbackPort)
+      return { ...(port !== fallbackPort ? { port } : {}), ...extra }
+    },
+    credential: () => ({ kind: 'secret', value: `${get('USER')}:${get('PASSWORD')}` }),
+    credentialSetting: { key: 'secret_credential', name: `${label} monitoring login` },
+    hide() {
+      if (!maskLab) return []
+      const { host } = hostPort(get('ADDR'), fallbackPort)
+      const word = (w: string) => `(?<![\\w-])${escape(w)}(?![\\w-])`
+      const dns = (w: string) => `(?<![\\w-])${escape(w)}(?:\\.[a-z0-9-]+)*(?![\\w-])`
+      const names = (process.env[`PROBEWARD_TEST_${prefix}_HIDE`] ?? '')
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean)
+      return [
+        ...names.map((n) => ({ pattern: dns(n), replacement: 'DBSERVER' })),
+        { pattern: `${escape(host)}(?!\\d)`, replacement: '192.0.2.10' },
+        { pattern: word(get('USER')), replacement: 'monitor' },
+      ]
+    },
+  }
 }
 
 export const TARGETS: Record<TargetName, Target> = {
@@ -181,6 +238,12 @@ export const TARGETS: Record<TargetName, Target> = {
       ]
     },
   },
+  // Containers on this machine: their certificates are self-signed, so the sensors look at them
+  // encrypted without verifying, which is what the docs say to do until a certificate is installed.
+  postgres: databaseTarget('PGQ', 'PostgreSQL', 5432, false, { verify_tls: false }),
+  mysql: databaseTarget('MYSQL', 'MySQL', 3306, false, { verify_tls: false }),
+  // The SQL Server lab: masked.
+  mssql: databaseTarget('MSSQL', 'SQL Server', 1433, true, { verify_tls: false }),
 }
 
 /** The device of each target, made once per run together with its group and credential. */

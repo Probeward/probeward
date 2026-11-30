@@ -131,6 +131,15 @@ export default defineConfig({
             ],
           },
           {
+            text: 'Databases',
+            collapsed: true,
+            items: [
+              sensor('PostgreSQL query', 'postgres-query'),
+              sensor('MySQL and MariaDB query', 'mysql-query'),
+              sensor('SQL Server query', 'mssql-query'),
+            ],
+          },
+          {
             text: 'Proxmox VE',
             collapsed: true,
             items: [

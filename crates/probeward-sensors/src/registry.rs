@@ -232,6 +232,9 @@ impl Registry {
                 e::<sensors::vmware::VmwareHost>(),
                 e::<sensors::vmware::VmwareVm>(),
                 e::<sensors::vmware::VmwareDatastore>(),
+                e::<sensors::db_query::PostgresQuery>(),
+                e::<sensors::db_query::MySqlQuery>(),
+                e::<sensors::db_query::MsSqlQuery>(),
             ],
         }
     }

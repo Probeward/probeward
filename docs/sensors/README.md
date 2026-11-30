@@ -44,6 +44,9 @@ the target, and what its failures mean. The pages follow the sensor's code and i
 | [`win_iis`](win-iis.md) | IIS services, connections and request rates of a site, and application pools that are not running | Windows | 60 s |
 | [`win_sqlserver`](win-sqlserver.md) | SQL Server service, batch requests, connections, cache hit ratio, page life expectancy, deadlocks and databases online | Windows | 60 s |
 | [`win_ad_replication`](win-ad-replication.md) | Failing Active Directory replication links and the age of the oldest last success | Windows | 300 s |
+| [`postgres_query`](postgres-query.md) | Time, row count and one value of a read-only PostgreSQL query of your own (administrators only) | secret (`user:password`) | 300 s |
+| [`mysql_query`](mysql-query.md) | The same for MySQL and MariaDB (administrators only) | secret (`user:password`) | 300 s |
+| [`mssql_query`](mssql-query.md) | The same for SQL Server, with a SQL login or a Windows account over NTLM (administrators only) | secret (`user:password`) | 300 s |
 | [`proxmox_node`, `proxmox_guest`, `proxmox_storage`](proxmox.md) | Proxmox VE node, VM or container, and storage | secret (API token) | 60 s, 60 s, 300 s |
 | [`proxmox_backup`](proxmox-backup.md) | Age and size of the newest Proxmox VE backup, and failed backup jobs | secret (API token) | 1 h |
 | [`proxmox_cluster`](proxmox-cluster.md) | Proxmox VE quorum and nodes online | secret (API token) | 60 s |
@@ -76,7 +79,9 @@ destination, and the webhook's [channel names](../webhook.md#channel-names-units
 
 Only administrators can create the sensors that run programs (`script`, `nagios_plugin`), and the host has to be
 set up for them first; see [scripts, plugins and the security model](../scripts.md). The same goes for `win_wql`,
-which sends a query of the administrator's own to a target; see [who can attach it](win-wql.md#who-can-attach-it).
+which sends a query of the administrator's own to a target; see [who can attach it](win-wql.md#who-can-attach-it). So do
+the database query sensors (`postgres_query`, `mysql_query`, `mssql_query`), which send a query of the
+administrator's own with a login the operator cannot see; see [who can attach them](postgres-query.md#who-can-attach-it).
 
 ## How each one was verified
 
@@ -106,6 +111,9 @@ answers; "written fixture" means a response written from documentation, not reco
 | `win_cpu`, `win_memory`, `win_disk`, `win_service`, `win_services`, `win_eventlog`, `win_uptime`, `win_update_age` | WS-Man responses recorded from a real Windows 11 machine, and that machine live over NTLM with message encryption. Kerberos against an MIT KDC and an MIT GSSAPI endpoint, and against the key distribution centre and WinRM service of a real Windows Server 2022 domain controller (login, sealed messages in both directions, the kept session and ticket, a wrong password, an unregistered service principal) |
 | `win_perf`, `win_wql` | WS-Man responses recorded from a real Windows Server 2022 domain controller, and that server live over NTLM with message encryption. Native WMI only through the shared client interface, not against a Windows probe |
 | `win_iis`, `win_sqlserver`, `win_ad_replication` | WS-Man responses recorded from a real Windows Server 2022 domain controller that also runs IIS 10 and a default SQL Server 2022 instance (the rate counters read twice, eight seconds apart), and that machine live over NTLM with message encryption. Replication was **broken on purpose** on the lab's second controller and watched live (error 8457, the failure count growing, the age of the last success growing) and then repaired; the recorded answers are of the healthy state, and the broken, stopped-pool, stopped-service and missing-database states are **written by hand** in the tests, which say so. The IIS stopped-pool state and the offline-database behaviour were each seen live once. Not seen: a busy server, a deadlock, several sites, named SQL Server instances, a non-administrator account, more than two controllers, and native WMI over DCOM |
+| `postgres_query` | Real PostgreSQL 18 servers: one with TLS and a self-signed certificate, and the development database of the test suite. Rows, values, the read-only transaction, errors, the timeout, encryption and pinning. See its Verification section |
+| `mysql_query` | A real MySQL 8.4 and a real MariaDB 11.4 server in containers, with TLS. Not seen: MySQL 5.7 and 9, MariaDB 10, the first login with `caching_sha2_password` over plain text (refused on purpose) |
+| `mssql_query` | A real SQL Server 2022 Developer instance on Windows Server 2022, with a SQL login that only reads and with a domain account over NTLM, with and without encryption. Not seen: SQL Server 2016 to 2019, Azure SQL, Force Encryption, Kerberos (not spoken) |
 | `win_net`, `win_disk_io` | WS-Man responses recorded from a real Windows Server 2022 domain controller (one virtual Intel adapter, one disk), and that machine live over NTLM with message encryption, polled twice for the rates. **Byte counts of the adapter are written by hand** in the tests: that virtual adapter reports none. Not seen: several adapters, a teamed or Hyper-V virtual adapter, a disk array with several physical disks, and native WMI over DCOM (the sensors use the same client interface as the other Windows sensors, which is tested on Linux only) |
 
 ## How a sensor reports

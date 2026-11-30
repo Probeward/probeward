@@ -48,6 +48,12 @@ base64 = "0.22"
 roxmltree = "0.21"
 # The operating system's trust store for WinRM over HTTPS, where internal CAs live.
 rustls-platform-verifier = "0.7"
+# PostgreSQL wire protocol for the database query sensors. No runtime feature: the connection is
+# opened here, over the probe's own TCP and TLS code, so the pinning rules are the same as elsewhere.
+tokio-postgres = { version = "0.7", default-features = false }
+# MySQL's native password scramble.
+sha1 = "0.11"
+zeroize = "1.9.2"
 
 [target.'cfg(unix)'.dependencies]
 # ICMP echo over unprivileged datagram sockets, falling back to raw sockets.

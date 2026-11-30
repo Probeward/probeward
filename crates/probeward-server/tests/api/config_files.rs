@@ -103,6 +103,15 @@ fn params_for(kind: &str) -> Value {
         "win_wql" => {
             json!({"query": "SELECT FreeSpace FROM Win32_LogicalDisk WHERE DeviceID='C:'", "namespace": "root\\cimv2", "channels": [{"key": "free", "property": "FreeSpace", "unit": "B"}]})
         }
+        "postgres_query" => {
+            json!({"query": "SELECT count(*) AS failed FROM jobs WHERE state = 'failed'", "database": "app", "expected": 0, "tls": "optional", "value_name": "Failed jobs"})
+        }
+        "mysql_query" => {
+            json!({"query": "SHOW GLOBAL STATUS LIKE 'Threads_connected'", "column": "Value", "port": 3307, "max_rows": 10})
+        }
+        "mssql_query" => {
+            json!({"query": "SELECT COUNT(*) FROM sys.dm_exec_sessions", "auth": "windows", "tls_fingerprint": "AB:CD:EF:01:23:45:67:89:AB:CD:EF:01:23:45:67:89:AB:CD:EF:01:23:45:67:89:AB:CD:EF:01:23:45:67:89"})
+        }
         _ => json!({}),
     }
 }

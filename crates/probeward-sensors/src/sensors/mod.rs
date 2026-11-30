@@ -30,6 +30,7 @@ pub mod win_update_age;
 pub mod win_uptime;
 pub mod win_wql;
 
+pub mod db_query;
 pub mod dns;
 pub mod http_content;
 pub mod prometheus;

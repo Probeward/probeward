@@ -51,6 +51,12 @@ A target is defined in `ui/e2e/sensor-targets.ts`.
   host and machine names to hide; each entry is `name` or `name=what to show instead`
   (`lab-host=esx1,lab-vm=app-vm`), and a name also hides when DNS labels follow it. The root account of an ESXi host
   is not hidden, as it names nobody.
+- `postgres`, `mysql` and `mssql` are database servers. Each is described by `PROBEWARD_TEST_PGQ_*`,
+  `PROBEWARD_TEST_MYSQL_*` or `PROBEWARD_TEST_MSSQL_*` with `ADDR` (`host:port`), `USER` and `PASSWORD`, the
+  same variables the live tests use, and the login is made the group's `secret` credential as `user:password`.
+  The first two are containers on the machine that takes the pictures and show their own address. The SQL Server
+  target is a lab machine and is masked like the Windows one: its address becomes `192.0.2.10`, the login
+  `monitor`, and the names in `PROBEWARD_TEST_MSSQL_HIDE` `DBSERVER`.
 
 A new kind of lab machine is a new key in `TargetName` (in `sensor-shots.ts`) and a new entry in
 `TARGETS`: what it is called, its group and intervals, the credential to create, and the words to hide. Read
