@@ -17,6 +17,7 @@ export type DialogState =
   | { type: 'create_group'; parent: ParentRef }
   | { type: 'create_device'; parent: ParentRef }
   | { type: 'create_sensor'; deviceId: string; deviceName: string }
+  | { type: 'mib_import'; deviceId: string; deviceName: string }
   | { type: 'edit'; target: Target }
   | { type: 'move'; target: Target }
   | { type: 'export'; kind: NodeType | 'tree'; id: string | null; name: string }

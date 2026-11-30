@@ -16,6 +16,7 @@ export type ActionId =
   | 'add_group'
   | 'add_device'
   | 'add_sensor'
+  | 'import_mib'
   | 'discover'
   | 'move'
   | 'export'
@@ -80,6 +81,7 @@ export function actionsFor(
   }
   if (configure && kind === 'device') {
     out.push({ id: 'add_sensor', label: 'Add sensor', icon: 'Plus', separated: true })
+    out.push({ id: 'import_mib', label: 'Import from MIB', icon: 'FileUp' })
     if (subject.discoverable) out.push({ id: 'discover', label: 'Discover sensors', icon: 'Radar' })
   }
   if (control)

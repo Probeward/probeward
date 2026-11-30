@@ -1,0 +1,196 @@
+-- A small SMIv2 module written for the tests. It is not a real vendor's MIB.
+EXAMPLE-SENSORS-MIB DEFINITIONS ::= BEGIN
+
+IMPORTS
+    MODULE-IDENTITY, OBJECT-TYPE, Integer32, Gauge32, Counter32, TimeTicks, enterprises
+        FROM SNMPv2-SMI
+    TEXTUAL-CONVENTION, DisplayString, TruthValue
+        FROM SNMPv2-TC
+    OBJECT-GROUP, MODULE-COMPLIANCE
+        FROM SNMPv2-CONF;
+
+exampleMIB MODULE-IDENTITY
+    LAST-UPDATED "202601010000Z"
+    ORGANIZATION "Example Org"
+    CONTACT-INFO "admin@example.org"
+    DESCRIPTION "A module for tests."
+    REVISION "202601010000Z"
+    DESCRIPTION "First."
+    ::= { enterprises 99999 }
+
+exampleObjects OBJECT IDENTIFIER ::= { exampleMIB 1 }
+exampleTemperature OBJECT IDENTIFIER ::= { exampleObjects 1 }
+
+-- Tenths of a degree, given by the display hint.
+TenthsCelsius ::= TEXTUAL-CONVENTION
+    DISPLAY-HINT "d-1"
+    STATUS current
+    DESCRIPTION "A temperature."
+    SYNTAX Integer32 (-400..1500)
+
+SensorState ::= TEXTUAL-CONVENTION
+    STATUS current
+    DESCRIPTION "The state of a probe."
+    SYNTAX INTEGER {
+        ok(1),
+        warning(2),
+        critical(3),
+        notPresent(4)
+    }
+
+exTemperature OBJECT-TYPE
+    SYNTAX TenthsCelsius
+    MAX-ACCESS read-only
+    STATUS current
+    DESCRIPTION
+        "The temperature of the intake,
+         in tenths of a degree."
+    ::= { exampleTemperature 1 }
+
+exHumidity OBJECT-TYPE
+    SYNTAX Gauge32 (0..100)
+    UNITS "percent"
+    MAX-ACCESS read-only
+    STATUS current
+    DESCRIPTION "Relative humidity."
+    ::= { exampleTemperature 2 }
+
+exOverallState OBJECT-TYPE
+    SYNTAX SensorState
+    MAX-ACCESS read-only
+    STATUS current
+    DESCRIPTION "The worst state of all probes."
+    ::= { exampleObjects 2 }
+
+exModelName OBJECT-TYPE
+    SYNTAX DisplayString (SIZE (0..64))
+    MAX-ACCESS read-only
+    STATUS current
+    DESCRIPTION "The model."
+    ::= { exampleObjects 3 }
+
+exRebootCount OBJECT-TYPE
+    SYNTAX Counter32
+    MAX-ACCESS read-only
+    STATUS current
+    DESCRIPTION "How often it restarted."
+    ::= { exampleObjects 4 }
+
+exFanSpeedSetting OBJECT-TYPE
+    SYNTAX Integer32
+    MAX-ACCESS read-write
+    STATUS current
+    DESCRIPTION "The fan speed setting, which an operator may change."
+    ::= { exampleObjects 5 }
+
+exSecret OBJECT-TYPE
+    SYNTAX Integer32
+    MAX-ACCESS not-accessible
+    STATUS current
+    DESCRIPTION "Never read."
+    ::= { exampleObjects 6 }
+
+exProbeTable OBJECT-TYPE
+    SYNTAX SEQUENCE OF ExProbeEntry
+    MAX-ACCESS not-accessible
+    STATUS current
+    DESCRIPTION "The probes."
+    ::= { exampleObjects 10 }
+
+exProbeEntry OBJECT-TYPE
+    SYNTAX ExProbeEntry
+    MAX-ACCESS not-accessible
+    STATUS current
+    DESCRIPTION "One probe."
+    INDEX { exProbeIndex }
+    ::= { exProbeTable 1 }
+
+ExProbeEntry ::= SEQUENCE {
+    exProbeIndex Integer32,
+    exProbeName DisplayString,
+    exProbeValue TenthsCelsius,
+    exProbeState SensorState,
+    exProbeVoltage Integer32
+}
+
+exProbeIndex OBJECT-TYPE
+    SYNTAX Integer32 (1..64)
+    MAX-ACCESS not-accessible
+    STATUS current
+    DESCRIPTION "Index."
+    ::= { exProbeEntry 1 }
+
+exProbeName OBJECT-TYPE
+    SYNTAX DisplayString
+    MAX-ACCESS read-only
+    STATUS current
+    DESCRIPTION "Name."
+    ::= { exProbeEntry 2 }
+
+exProbeValue OBJECT-TYPE
+    SYNTAX TenthsCelsius
+    MAX-ACCESS read-only
+    STATUS current
+    DESCRIPTION "Reading."
+    ::= { exProbeEntry 3 }
+
+exProbeState OBJECT-TYPE
+    SYNTAX SensorState
+    MAX-ACCESS read-only
+    STATUS current
+    DESCRIPTION "State."
+    ::= { exProbeEntry 4 }
+
+exProbeVoltage OBJECT-TYPE
+    SYNTAX Integer32
+    UNITS "millivolts"
+    MAX-ACCESS read-only
+    STATUS current
+    DESCRIPTION "Voltage."
+    DEFVAL { 0 }
+    ::= { exProbeEntry 5 }
+
+-- A table that adds columns to the first one, by AUGMENTS.
+exProbeLimitTable OBJECT-TYPE
+    SYNTAX SEQUENCE OF ExProbeLimitEntry
+    MAX-ACCESS not-accessible
+    STATUS current
+    DESCRIPTION "Limits."
+    ::= { exampleObjects 11 }
+
+exProbeLimitEntry OBJECT-TYPE
+    SYNTAX ExProbeLimitEntry
+    MAX-ACCESS not-accessible
+    STATUS current
+    DESCRIPTION "Limits of one probe."
+    AUGMENTS { exProbeEntry }
+    ::= { exProbeLimitTable 1 }
+
+ExProbeLimitEntry ::= SEQUENCE {
+    exProbeHigh Integer32
+}
+
+exProbeHigh OBJECT-TYPE
+    SYNTAX Integer32
+    UNITS "1/100 degrees Celsius"
+    MAX-ACCESS read-only
+    STATUS current
+    DESCRIPTION "Upper limit."
+    ::= { exProbeLimitEntry 1 }
+
+exampleConformance OBJECT IDENTIFIER ::= { exampleMIB 2 }
+
+exampleGroup OBJECT-GROUP
+    OBJECTS { exTemperature, exHumidity }
+    STATUS current
+    DESCRIPTION "Group."
+    ::= { exampleConformance 1 }
+
+exampleCompliance MODULE-COMPLIANCE
+    STATUS current
+    DESCRIPTION "Compliance."
+    MODULE
+        MANDATORY-GROUPS { exampleGroup }
+    ::= { exampleConformance 2 }
+
+END

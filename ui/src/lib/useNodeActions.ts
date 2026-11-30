@@ -153,6 +153,9 @@ export function useNodeActions() {
       case 'add_sensor':
         dialogs.open({ type: 'create_sensor', deviceId: t.id, deviceName: t.name })
         return
+      case 'import_mib':
+        dialogs.open({ type: 'mib_import', deviceId: t.id, deviceName: t.name })
+        return
       case 'discover':
         await router.push({ name: 'discovery', query: { device: t.id } })
         return
