@@ -965,6 +965,7 @@ mod tests {
             snmp_credential: Some(m::CredentialId(Uuid::from_u128(5))),
             ssh_credential: None,
             windows_credential: Some(m::CredentialId(Uuid::from_u128(6))),
+            radius_credential: Some(m::CredentialId(Uuid::from_u128(10))),
             notify: Some(vec![m::NotifyRule {
                 destination: m::DestinationId(Uuid::from_u128(7)),
                 on_warning: true,

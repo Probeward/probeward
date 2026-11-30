@@ -1548,6 +1548,7 @@ mod tests {
             snmp_credential: None,
             ssh_credential: None,
             windows_credential: None,
+            radius_credential: None,
             secret_credential: None,
             windows_transport: probeward_model::WindowsTransport::Winrm,
             halted: Vec::new(),
