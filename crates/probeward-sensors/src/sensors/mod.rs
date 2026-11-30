@@ -36,6 +36,8 @@ pub mod win_wql;
 pub mod db_query;
 pub mod dns;
 pub mod http_content;
+pub mod http_page;
+pub mod http_transaction;
 pub mod prometheus;
 pub mod proxmox;
 pub mod proxmox_backup;
@@ -51,7 +53,10 @@ pub mod vmware;
 
 pub mod dhcp;
 pub mod ldap;
+pub mod modbus;
+pub mod mqtt;
 pub mod ntp;
+pub mod opcua;
 pub mod radius;
 pub mod sip;
 
@@ -66,4 +71,6 @@ pub mod script_result;
 pub(crate) mod snmp_common;
 pub(crate) mod ssh_common;
 pub(crate) mod web_common;
+pub(crate) mod web_cookies;
+pub(crate) mod web_html;
 pub mod win_common;

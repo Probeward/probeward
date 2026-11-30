@@ -16,7 +16,10 @@ use crate::proto::mail::{
     FoundMessage, MailCheck, MailCheckRequest, MailClient, MailSession, MailboxRequest, Receipt,
     SubmitRequest,
 };
+use crate::proto::modbus::{ModbusClient, ModbusReply, ModbusRequest};
+use crate::proto::mqtt::{MqttClient, MqttReply, MqttRequest};
 use crate::proto::ntp::{NtpClient, NtpQuery, NtpReply};
+use crate::proto::opcua::{OpcUaClient, OpcUaReply, OpcUaRequest};
 use crate::proto::qos::{QosClient, QosRequest, QosResult};
 use crate::proto::radius::{RadiusClient, RadiusReply, RadiusRequest};
 use crate::proto::remote::RemoteItem;
@@ -1091,6 +1094,9 @@ impl QosClient for FakeQos {
         self.ask(req)
     }
 }
+pub type FakeModbus = Scripted<ModbusRequest, ModbusReply>;
+pub type FakeMqtt = Scripted<MqttRequest, MqttReply>;
+pub type FakeOpcUa = Scripted<OpcUaRequest, OpcUaReply>;
 
 #[async_trait]
 impl LdapClient for FakeLdap {
@@ -1110,6 +1116,27 @@ impl RadiusClient for FakeRadius {
 impl NtpClient for FakeNtp {
     async fn query(&self, q: &NtpQuery) -> Result<NtpReply, ProtoError> {
         self.ask(q)
+    }
+}
+
+#[async_trait]
+impl ModbusClient for FakeModbus {
+    async fn read(&self, req: &ModbusRequest) -> Result<ModbusReply, ProtoError> {
+        self.ask(req)
+    }
+}
+
+#[async_trait]
+impl MqttClient for FakeMqtt {
+    async fn run(&self, req: &MqttRequest) -> Result<MqttReply, ProtoError> {
+        self.ask(req)
+    }
+}
+
+#[async_trait]
+impl OpcUaClient for FakeOpcUa {
+    async fn read(&self, req: &OpcUaRequest) -> Result<OpcUaReply, ProtoError> {
+        self.ask(req)
     }
 }
 
@@ -1375,6 +1402,9 @@ pub struct Fakes {
     pub dhcp: Arc<FakeDhcp>,
     pub traceroute: Arc<FakeTraceroute>,
     pub qos: Arc<FakeQos>,
+    pub modbus: Arc<FakeModbus>,
+    pub mqtt: Arc<FakeMqtt>,
+    pub opcua: Arc<FakeOpcUa>,
     /// Native WMI, scripted the same way as WinRM.
     pub wmi: Arc<FakeWinrm>,
 }
@@ -1428,6 +1458,15 @@ impl Fakes {
             qos: Arc::new(FakeQos::new(Err(ProtoError::timeout(
                 "no scripted QoS answer",
             )))),
+            modbus: Arc::new(FakeModbus::new(Err(ProtoError::unreachable(
+                "no scripted Modbus device",
+            )))),
+            mqtt: Arc::new(FakeMqtt::new(Err(ProtoError::unreachable(
+                "no scripted MQTT broker",
+            )))),
+            opcua: Arc::new(FakeOpcUa::new(Err(ProtoError::unreachable(
+                "no scripted OPC UA server",
+            )))),
             wmi: Arc::new(FakeWinrm::default()),
         }
     }
@@ -1455,6 +1494,9 @@ impl Fakes {
             sip: self.sip.clone(),
             traceroute: self.traceroute.clone(),
             qos: self.qos.clone(),
+            modbus: self.modbus.clone(),
+            mqtt: self.mqtt.clone(),
+            opcua: self.opcua.clone(),
             wmi: self.wmi.clone(),
         }
     }

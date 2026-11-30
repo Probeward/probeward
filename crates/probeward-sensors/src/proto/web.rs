@@ -14,7 +14,16 @@ pub enum WebMethod {
     Get,
     Head,
     Post,
+    Put,
+    Patch,
     Delete,
+}
+
+/// A request body of any kind, with the `Content-Type` it is sent under.
+#[derive(Clone, PartialEq, Eq)]
+pub struct WebBody {
+    pub content_type: String,
+    pub data: Vec<u8>,
 }
 
 #[derive(Clone, PartialEq, Eq)]
@@ -27,6 +36,9 @@ pub struct WebRequest {
     pub json_body: Option<String>,
     /// Sent as is with `POST`, with `Content-Type: text/xml; charset=utf-8`: a SOAP envelope.
     pub xml_body: Option<String>,
+    /// Sent as is, under its own content type, with any method that carries a body: a form post
+    /// or a text document. `Debug` never shows it, as it may hold a password.
+    pub body: Option<WebBody>,
     /// Connect here instead of resolving the URL's host.
     pub connect_addr: Option<SocketAddr>,
     pub verify_tls: bool,
@@ -50,6 +62,7 @@ impl WebRequest {
             headers: Vec::new(),
             json_body: None,
             xml_body: None,
+            body: None,
             connect_addr: None,
             verify_tls: true,
             tls_fingerprint: None,
@@ -152,6 +165,8 @@ impl WebClient for SystemWeb {
             WebMethod::Get => reqwest::Method::GET,
             WebMethod::Head => reqwest::Method::HEAD,
             WebMethod::Post => reqwest::Method::POST,
+            WebMethod::Put => reqwest::Method::PUT,
+            WebMethod::Patch => reqwest::Method::PATCH,
             WebMethod::Delete => reqwest::Method::DELETE,
         };
         let mut builder = client.request(method, url);
@@ -173,6 +188,11 @@ impl WebClient for SystemWeb {
             builder = builder
                 .header(reqwest::header::CONTENT_TYPE, "text/xml; charset=utf-8")
                 .body(body.clone());
+        }
+        if let Some(body) = &req.body {
+            builder = builder
+                .header(reqwest::header::CONTENT_TYPE, body.content_type.as_str())
+                .body(body.data.clone());
         }
         let started = Instant::now();
         let mut resp = match builder.send().await {
