@@ -152,13 +152,21 @@ impl DbClient for SystemDb {
                 Engine::MsSql => mssql::run(req, &query).await,
             }
         };
-        match tokio::time::timeout(req.timeout, work).await {
-            Ok(r) => r,
-            Err(_) => Err(ProtoError::timeout(format!(
+        let started = tokio::time::Instant::now();
+        let late = || {
+            ProtoError::timeout(format!(
                 "the {} server did not finish within {} ms",
                 req.engine.name(),
                 req.timeout.as_millis()
-            ))),
+            ))
+        };
+        match tokio::time::timeout(req.timeout, work).await {
+            // The server's own limit equals ours, so it may stop the query and answer just before
+            // our timer fires. Usually that answer is an error, but MySQL's interrupted SLEEP()
+            // returns 1 as if it had finished. An answer at or past the deadline is a timeout.
+            Ok(Ok(_)) if started.elapsed() >= req.timeout => Err(late()),
+            Ok(r) => r,
+            Err(_) => Err(late()),
         }
     }
 }
