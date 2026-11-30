@@ -35,6 +35,8 @@ the target, and what its failures mean. The pages follow the sensor's code and i
 | [`win_eventlog`](win-eventlog.md) | Matching events written since the previous poll | Windows | 300 s |
 | [`win_uptime`](win-uptime.md) | Uptime, and whether the machine restarted | Windows | 300 s |
 | [`win_update_age`](win-update-age.md) | Days since the newest installed update | Windows | 3600 s |
+| [`win_perf`](win-perf.md) | Named properties of one performance counter instance, with rates from raw counters | Windows | 60 s |
+| [`win_wql`](win-wql.md) | Numeric properties of one row of your own WQL `SELECT` (administrators only) | Windows | 300 s |
 | [`proxmox_node`, `proxmox_guest`, `proxmox_storage`](proxmox.md) | Proxmox VE node, VM or container, and storage | secret (API token) | 60 s, 60 s, 300 s |
 | [`proxmox_backup`](proxmox-backup.md) | Age and size of the newest Proxmox VE backup, and failed backup jobs | secret (API token) | 1 h |
 | [`proxmox_cluster`](proxmox-cluster.md) | Proxmox VE quorum and nodes online | secret (API token) | 60 s |
@@ -63,7 +65,8 @@ email, Discord, Telegram) use the same names, units and labels as the sensor pag
 destination, and the webhook's [channel names](../webhook.md#channel-names-units-and-labels) section says how.
 
 Only administrators can create the sensors that run programs (`script`, `nagios_plugin`), and the host has to be
-set up for them first; see [scripts, plugins and the security model](../scripts.md).
+set up for them first; see [scripts, plugins and the security model](../scripts.md). The same goes for `win_wql`,
+which sends a query of the administrator's own to a target; see [who can attach it](win-wql.md#who-can-attach-it).
 
 ## How each one was verified
 
@@ -89,6 +92,7 @@ answers; "written fixture" means a response written from documentation, not reco
 | `prometheus` | A local exporter started by the test, and scripted bodies |
 | `rest_json` | A local server, and scripted answers |
 | `win_cpu`, `win_memory`, `win_disk`, `win_service`, `win_services`, `win_eventlog`, `win_uptime`, `win_update_age` | WS-Man responses recorded from a real Windows 11 machine, and that machine live over NTLM with message encryption. Kerberos against an MIT KDC and an MIT GSSAPI endpoint, not against Active Directory |
+| `win_perf`, `win_wql` | WS-Man responses recorded from a real Windows Server 2022 domain controller, and that server live over NTLM with message encryption. Native WMI only through the shared client interface, not against a Windows probe |
 
 ## How a sensor reports
 

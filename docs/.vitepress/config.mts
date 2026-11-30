@@ -119,6 +119,8 @@ export default defineConfig({
               sensor('Event log', 'win-eventlog'),
               sensor('Uptime', 'win-uptime'),
               sensor('Update age', 'win-update-age'),
+              sensor('Performance counters', 'win-perf'),
+              sensor('WQL query', 'win-wql'),
             ],
           },
           {

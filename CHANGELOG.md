@@ -11,6 +11,16 @@ Milestones M2 (first public release) and M3 (broader site support). The version 
 
 ### Added
 
+- Two Windows sensors, over WinRM and native WMI. `win_perf` reads named properties of one performance counter
+  instance from a `Win32_PerfFormattedData_*` or `Win32_PerfRawData_*` class, with the channel name and unit
+  you choose, and turns cumulative raw counters into a rate per second or a percentage between two polls
+  (unknown for the first poll and after a counter reset). `win_wql` runs a WQL `SELECT` of your own, in any
+  namespace, and maps numeric properties of the first row, or of the row a key property picks, to channels,
+  with a value map and an expected value. It accepts one plain `SELECT` and nothing else, and only
+  administrators can attach it. See [`docs/sensors/win-perf.md`](docs/sensors/win-perf.md) and
+  [`docs/sensors/win-wql.md`](docs/sensors/win-wql.md).
+- The sensor form shows a list of objects (counters, channels, a value map) as JSON text, so the kinds that take
+  one can be created from the interface.
 - **New credential** beside the credential picker in a node's settings, for administrators: add a credential of a
   fitting kind without leaving the page, then save it on the node.
 - **Don't show again** on the warning that no heartbeat destination is set, for administrators. The choice is
