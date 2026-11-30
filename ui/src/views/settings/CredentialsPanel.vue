@@ -42,6 +42,7 @@ const KIND_LABEL: Record<string, string> = {
   smtp: 'SMTP login',
   secret: 'Secret URL or token',
   windows: 'Windows (WinRM)',
+  vsphere: 'VMware vSphere',
 }
 
 async function remove(c: Credential) {
@@ -100,8 +101,8 @@ async function remove(c: Credential) {
       <KeyRound class="text-muted-foreground size-6" aria-hidden="true" />
       <p class="font-medium">No credentials yet</p>
       <p class="text-muted-foreground max-w-prose">
-        Discovery needs a read-only SNMP community or user, an SSH login or a Windows account to
-        look inside devices. Add one here, or create it from the discovery wizard.
+        Discovery needs a read-only SNMP community or user, an SSH login, a Windows or vSphere
+        account to look inside devices. Add one here, or create it from the discovery wizard.
       </p>
     </div>
     <div v-else class="bg-card border-border overflow-x-auto rounded-lg border">

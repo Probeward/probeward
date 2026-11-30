@@ -97,6 +97,7 @@ async fn secrets_appear_nowhere_outside_the_vault() -> R {
         json!({"kind": "secret", "value": format!("https://hooks.example/{MARKER}")}),
         json!({"kind": "windows", "username": "monitor", "password": format!("{MARKER}-windows"),
                "domain": "EXAMPLE", "auth": "ntlm"}),
+        json!({"kind": "vsphere", "username": "monitor", "password": format!("{MARKER}-vsphere")}),
     ];
     let mut ids = Vec::new();
     for (i, cred) in inputs.iter().enumerate() {
@@ -140,7 +141,8 @@ async fn secrets_appear_nowhere_outside_the_vault() -> R {
             &format!("/api/v1/nodes/group/{}/settings", f.group),
             json!({"version": g.json["group"]["version"],
                    "settings": {"snmp_credential": ids[1], "ssh_credential": ids[3],
-                                "windows_credential": ids[6]}})
+                                "windows_credential": ids[6],
+                                "vsphere_credential": ids[7]}})
         )
         .await,
         StatusCode::OK

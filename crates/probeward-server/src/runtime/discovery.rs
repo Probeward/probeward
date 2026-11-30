@@ -39,6 +39,7 @@ struct Found {
     snmp: Vec<DiscoveryCredential>,
     ssh: Vec<DiscoveryCredential>,
     windows: Vec<DiscoveryCredential>,
+    vsphere: Vec<DiscoveryCredential>,
     secret: Vec<DiscoveryCredential>,
 }
 
@@ -228,6 +229,7 @@ impl Discoverer {
                             found.ssh.push(entry)
                         }
                         Credential::Windows { .. } => found.windows.push(entry),
+                        Credential::Vsphere { .. } => found.vsphere.push(entry),
                         Credential::Secret { .. } => found.secret.push(entry),
                         _ => {}
                     }
@@ -284,6 +286,7 @@ impl Discoverer {
         base.snmp_credentials = found.snmp;
         base.ssh_credentials = found.ssh;
         base.windows_credentials = found.windows;
+        base.vsphere_credentials = found.vsphere;
         base.secret_credentials = found.secret;
         if let Some(p) = &options.tcp_ports {
             base.tcp_ports = p.clone();
@@ -443,6 +446,11 @@ pub fn convert(r: &ScanResult) -> DiscoveryProposal {
             snmp_credential_id: fp.snmp.as_ref().map(|s| s.credential_id.0),
             ssh_credential_id: fp.ssh.as_ref().map(|s| s.credential_id.0),
             windows_credential_id: fp.winrm.as_ref().map(|w| w.credential_id.0),
+            vsphere_credential_id: fp
+                .vmware
+                .as_ref()
+                .and_then(|v| v.credential_id)
+                .map(|c| c.0),
             secret_credential_id: fp
                 .proxmox
                 .as_ref()

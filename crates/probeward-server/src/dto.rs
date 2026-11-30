@@ -168,6 +168,9 @@ pub struct NodeSettingsDto {
     /// A `windows` credential for the WinRM sensors.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub windows_credential: Option<Uuid>,
+    /// A `vsphere` credential for the VMware sensors.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub vsphere_credential: Option<Uuid>,
     /// Replaces the inherited list as a whole; an empty list notifies nobody below here.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub notify: Option<Vec<NotifyRuleDto>>,
@@ -285,6 +288,7 @@ impl From<&m::NodeSettings> for NodeSettingsDto {
             snmp_credential: s.snmp_credential.map(|c| c.0),
             ssh_credential: s.ssh_credential.map(|c| c.0),
             windows_credential: s.windows_credential.map(|c| c.0),
+            vsphere_credential: s.vsphere_credential.map(|c| c.0),
             notify: s
                 .notify
                 .as_ref()
@@ -307,6 +311,7 @@ impl From<&NodeSettingsDto> for m::NodeSettings {
             snmp_credential: s.snmp_credential.map(m::CredentialId),
             ssh_credential: s.ssh_credential.map(m::CredentialId),
             windows_credential: s.windows_credential.map(m::CredentialId),
+            vsphere_credential: s.vsphere_credential.map(m::CredentialId),
             notify: s
                 .notify
                 .as_ref()
@@ -741,6 +746,12 @@ pub enum CredentialInput {
         #[serde(default)]
         tls_accept_self_signed: bool,
     },
+    /// A VMware vSphere account for ESXi or vCenter: a local ESXi user, or `user@domain` in
+    /// vCenter. A read-only role is enough.
+    Vsphere {
+        username: String,
+        password: String,
+    },
 }
 
 impl fmt::Debug for CredentialInput {
@@ -759,6 +770,7 @@ impl CredentialInput {
             CredentialInput::Smtp { .. } => "smtp",
             CredentialInput::Secret { .. } => "secret",
             CredentialInput::Windows { .. } => "windows",
+            CredentialInput::Vsphere { .. } => "vsphere",
         }
     }
 
@@ -766,6 +778,14 @@ impl CredentialInput {
     /// are relative to the credential object.
     pub fn problems(&self) -> Vec<(&'static str, &'static str)> {
         let mut out = Vec::new();
+        if let CredentialInput::Vsphere { username, password } = self {
+            if username.trim().is_empty() || username.chars().any(char::is_control) {
+                out.push(("username", "give the account name"));
+            }
+            if password.is_empty() {
+                out.push(("password", "give the password"));
+            }
+        }
         if let CredentialInput::Windows {
             username,
             password,
@@ -865,6 +885,10 @@ impl CredentialInput {
                 m::Credential::Smtp { username, password }
             }
             CredentialInput::Secret { value } => m::Credential::Secret { value },
+            CredentialInput::Vsphere { username, password } => m::Credential::Vsphere {
+                username: username.trim().to_owned(),
+                password,
+            },
             CredentialInput::Windows {
                 username,
                 password,
@@ -924,6 +948,7 @@ mod tests {
             snmp_credential: Some(m::CredentialId(Uuid::from_u128(5))),
             ssh_credential: None,
             windows_credential: Some(m::CredentialId(Uuid::from_u128(6))),
+            vsphere_credential: Some(m::CredentialId(Uuid::from_u128(12))),
             notify: Some(vec![m::NotifyRule {
                 destination: m::DestinationId(Uuid::from_u128(7)),
                 on_warning: true,
@@ -992,6 +1017,32 @@ mod tests {
             let back: m::Credential = serde_json::from_value(v).unwrap();
             assert_eq!(back, model);
         }
+    }
+
+    #[test]
+    fn vsphere_credentials_are_checked_and_stored_trimmed() {
+        let parse =
+            |v: serde_json::Value| -> CredentialInput { serde_json::from_value(v).unwrap() };
+        let ok = parse(
+            serde_json::json!({"kind": "vsphere", "username": " monitor@example.test ",
+            "password": " keep spaces "}),
+        );
+        assert!(ok.problems().is_empty());
+        let m::Credential::Vsphere { username, password } = ok.into_model() else {
+            panic!("not a vsphere credential");
+        };
+        assert_eq!(username, "monitor@example.test");
+        // A password is taken as typed.
+        assert_eq!(password, " keep spaces ");
+        let bad = parse(serde_json::json!({"kind": "vsphere", "username": " ", "password": ""}));
+        let fields: Vec<_> = bad.problems().into_iter().map(|(f, _)| f).collect();
+        assert_eq!(fields, ["username", "password"]);
+        assert!(
+            serde_json::from_value::<CredentialInput>(
+                serde_json::json!({"kind": "vsphere", "username": "u", "password": "p", "x": 1})
+            )
+            .is_err()
+        );
     }
 
     #[test]

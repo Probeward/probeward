@@ -149,6 +149,12 @@ pub enum Credential {
         #[serde(default)]
         tls_accept_self_signed: bool,
     },
+    /// A VMware vSphere account for ESXi or vCenter: a local ESXi user or `user@domain` in
+    /// vCenter. A read-only role is enough.
+    Vsphere {
+        username: String,
+        password: String,
+    },
 }
 
 impl Credential {
@@ -162,6 +168,7 @@ impl Credential {
             Credential::Smtp { .. } => "smtp",
             Credential::Secret { .. } => "secret",
             Credential::Windows { .. } => "windows",
+            Credential::Vsphere { .. } => "vsphere",
         }
     }
 }
