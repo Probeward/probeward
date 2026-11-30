@@ -13,9 +13,9 @@
  * by environment variables; a case whose target is not configured is skipped with the reason.
  * Targets are defined in sensor-targets.ts; a new kind of lab machine is one more entry there.
  */
-import type { LocalTargets } from './sensor-targets'
+import { netsvcParams, type LocalTargets } from './sensor-targets'
 
-export type TargetName = 'none' | 'winrm' | 'vsphere' | 'postgres' | 'mysql' | 'mssql'
+export type TargetName = 'none' | 'winrm' | 'vsphere' | 'postgres' | 'mysql' | 'mssql' | 'netsvc'
 
 export interface SensorShot {
   /** The sensor kind key, as `GET /api/v1/sensor-kinds` lists it. */
@@ -165,4 +165,11 @@ export const SENSOR_SHOTS: SensorShot[] = [
       max_rows: 10,
     }),
   },
+
+  // The lab's protocol services: a directory, RADIUS, NTP, DHCP and SIP on one machine.
+  { kind: 'ldap', target: 'netsvc', params: () => netsvcParams('ldap') },
+  { kind: 'radius', target: 'netsvc', params: () => netsvcParams('radius') },
+  { kind: 'ntp', target: 'netsvc', params: () => netsvcParams('ntp') },
+  { kind: 'dhcp', target: 'netsvc', params: () => netsvcParams('dhcp') },
+  { kind: 'sip', target: 'netsvc', params: () => netsvcParams('sip') },
 ]

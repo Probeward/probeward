@@ -98,7 +98,7 @@ with their source:
 | `failure_count` | 2 | Consecutive failing polls before an incident opens. |
 | `repeat_interval_secs` | 3600 | Seconds between repeat notifications while an incident is unacknowledged. 0 turns repeats off. |
 | `max_concurrent_polls` | 4 | Polls running at once against one device. |
-| `snmp_credential`, `ssh_credential`, `windows_credential`, `vsphere_credential`, `secret_credential` | none | The credentials sensors below use. |
+| `snmp_credential`, `ssh_credential`, `windows_credential`, `radius_credential`, `vsphere_credential`, `secret_credential` | none | The credentials sensors below use. |
 | `windows_transport` | `winrm` | How Windows sensors connect: `winrm`, or `wmi` (native WMI, Windows probes only; see [native WMI](setup/windows-wmi.md)). |
 | `monitoring_schedule` | none | A schedule outside which nothing below is polled, or `always` to opt out of an inherited one. See [schedules](schedules-and-maintenance.md). |
 | `notify` | none | Notification rules: a destination, and whether Warning also notifies. A node that sets it replaces the inherited list. |

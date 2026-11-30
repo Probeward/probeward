@@ -131,6 +131,15 @@ pub fn wipe(c: &mut Credential) {
             realm.zeroize();
             kdc.zeroize();
         }
+        Credential::Radius {
+            shared_secret,
+            username,
+            password,
+        } => {
+            shared_secret.zeroize();
+            username.zeroize();
+            password.zeroize();
+        }
     }
 }
 
@@ -463,6 +472,7 @@ impl Poller {
                 snmp: spec.snmp_credential,
                 ssh: spec.ssh_credential,
                 windows: spec.windows_credential,
+                radius: spec.radius_credential,
                 vsphere: spec.vsphere_credential,
                 secret: spec.secret_credential,
             },
@@ -558,6 +568,7 @@ pub struct CredentialSlots {
     pub snmp: Option<CredentialId>,
     pub ssh: Option<CredentialId>,
     pub windows: Option<CredentialId>,
+    pub radius: Option<CredentialId>,
     pub vsphere: Option<CredentialId>,
     pub secret: Option<CredentialId>,
 }
@@ -571,6 +582,7 @@ pub fn credential_choice(
         CredentialRequirement::Snmp => (slots.snmp, &["snmp_v2c", "snmp_v3"], "SNMP"),
         CredentialRequirement::Ssh => (slots.ssh, &["ssh_password", "ssh_key"], "SSH"),
         CredentialRequirement::Windows => (slots.windows, &["windows"], "Windows"),
+        CredentialRequirement::Radius => (slots.radius, &["radius"], "RADIUS"),
         CredentialRequirement::Vsphere => (slots.vsphere, &["vsphere"], "vSphere"),
         CredentialRequirement::Secret | CredentialRequirement::OptionalSecret => {
             (slots.secret, &["secret"], "secret")

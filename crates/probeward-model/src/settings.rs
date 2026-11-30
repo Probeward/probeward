@@ -31,6 +31,9 @@ pub struct NodeSettings {
     /// A `windows` credential for the WinRM sensors.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub windows_credential: Option<CredentialId>,
+    /// A `radius` credential for the RADIUS sensor: the shared secret, and the account to log in as.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub radius_credential: Option<CredentialId>,
     /// A `vsphere` credential for the VMware sensors.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub vsphere_credential: Option<CredentialId>,

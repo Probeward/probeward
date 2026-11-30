@@ -168,6 +168,9 @@ pub struct NodeSettingsDto {
     /// A `windows` credential for the WinRM sensors.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub windows_credential: Option<Uuid>,
+    /// A `radius` credential for the RADIUS sensor.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub radius_credential: Option<Uuid>,
     /// A `vsphere` credential for the VMware sensors.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub vsphere_credential: Option<Uuid>,
@@ -288,6 +291,7 @@ impl From<&m::NodeSettings> for NodeSettingsDto {
             snmp_credential: s.snmp_credential.map(|c| c.0),
             ssh_credential: s.ssh_credential.map(|c| c.0),
             windows_credential: s.windows_credential.map(|c| c.0),
+            radius_credential: s.radius_credential.map(|c| c.0),
             vsphere_credential: s.vsphere_credential.map(|c| c.0),
             notify: s
                 .notify
@@ -311,6 +315,7 @@ impl From<&NodeSettingsDto> for m::NodeSettings {
             snmp_credential: s.snmp_credential.map(m::CredentialId),
             ssh_credential: s.ssh_credential.map(m::CredentialId),
             windows_credential: s.windows_credential.map(m::CredentialId),
+            radius_credential: s.radius_credential.map(m::CredentialId),
             vsphere_credential: s.vsphere_credential.map(m::CredentialId),
             notify: s
                 .notify
@@ -746,6 +751,13 @@ pub enum CredentialInput {
         #[serde(default)]
         tls_accept_self_signed: bool,
     },
+    /// A RADIUS login for the RADIUS sensor: the secret shared with the server, and the account
+    /// to try.
+    Radius {
+        shared_secret: String,
+        username: String,
+        password: String,
+    },
     /// A VMware vSphere account for ESXi or vCenter: a local ESXi user, or `user@domain` in
     /// vCenter. A read-only role is enough.
     Vsphere {
@@ -770,6 +782,7 @@ impl CredentialInput {
             CredentialInput::Smtp { .. } => "smtp",
             CredentialInput::Secret { .. } => "secret",
             CredentialInput::Windows { .. } => "windows",
+            CredentialInput::Radius { .. } => "radius",
             CredentialInput::Vsphere { .. } => "vsphere",
         }
     }
@@ -833,6 +846,25 @@ impl CredentialInput {
             }
             if kdc.as_deref().is_some_and(|k| !k.trim().is_empty()) && realm.is_none() {
                 out.push(("kdc", "a KDC needs a realm"));
+            }
+        }
+        if let CredentialInput::Radius {
+            shared_secret,
+            username,
+            password,
+        } = self
+        {
+            if shared_secret.is_empty() {
+                out.push(("shared_secret", "give the shared secret"));
+            }
+            if username.trim().is_empty() {
+                out.push(("username", "give the account name"));
+            }
+            if password.is_empty() {
+                out.push(("password", "give the password"));
+            }
+            if password.len() > 128 {
+                out.push(("password", "RADIUS passwords are at most 128 bytes"));
             }
         }
         out
@@ -916,6 +948,15 @@ impl CredentialInput {
                     tls_accept_self_signed,
                 }
             }
+            CredentialInput::Radius {
+                shared_secret,
+                username,
+                password,
+            } => m::Credential::Radius {
+                shared_secret,
+                username: username.trim().to_owned(),
+                password,
+            },
         }
     }
 }
@@ -948,6 +989,7 @@ mod tests {
             snmp_credential: Some(m::CredentialId(Uuid::from_u128(5))),
             ssh_credential: None,
             windows_credential: Some(m::CredentialId(Uuid::from_u128(6))),
+            radius_credential: Some(m::CredentialId(Uuid::from_u128(10))),
             vsphere_credential: Some(m::CredentialId(Uuid::from_u128(12))),
             notify: Some(vec![m::NotifyRule {
                 destination: m::DestinationId(Uuid::from_u128(7)),
@@ -1099,6 +1141,22 @@ mod tests {
             ["username", "password", "realm"]
         );
         assert!(problems(serde_json::json!({"kind": "windows"})).contains(&"username"));
+        // A RADIUS login needs all three of its values, and a password RADIUS can carry.
+        assert_eq!(
+            problems(serde_json::json!({"kind": "radius", "shared_secret": "",
+                "username": " ", "password": ""})),
+            ["shared_secret", "username", "password"]
+        );
+        assert_eq!(
+            problems(serde_json::json!({"kind": "radius", "shared_secret": "s",
+                "username": "u", "password": "p".repeat(129)})),
+            ["password"]
+        );
+        assert!(
+            problems(serde_json::json!({"kind": "radius", "shared_secret": "s",
+                "username": "u", "password": "p"}))
+            .is_empty()
+        );
         // Blank optional fields are stored as absent, so "negotiate" does not pick Kerberos.
         let i: CredentialInput = serde_json::from_value(serde_json::json!({"kind": "windows",
             "username": " u ", "password": "p", "domain": "", "realm": " "}))

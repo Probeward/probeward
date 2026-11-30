@@ -58,6 +58,22 @@ A target is defined in `ui/e2e/sensor-targets.ts`.
   target is a lab machine and is masked like the Windows one: its address becomes `192.0.2.10`, the login
   `monitor`, and the names in `PROBEWARD_TEST_MSSQL_HIDE` `DBSERVER`.
 
+- `netsvc` is a machine that runs the protocol services: a directory, a RADIUS server, NTP, DHCP and SIP. It is described
+  by environment variables too; the sensors of the LDAP, RADIUS, NTP, DHCP and SIP kinds look at it.
+  `PROBEWARD_TEST_NETSVC_HOST` (an address) and `PROBEWARD_TEST_NETSVC_PASSWORD` (the one password every account has) are the
+  machine; `PROBEWARD_TEST_LDAP_BASE` and `PROBEWARD_TEST_LDAP_USER` (the bind name, starting `uid=`) say where to
+  search, as in the live tests; `PROBEWARD_TEST_RADIUS_USER` is the account for RADIUS; `PROBEWARD_TEST_DHCP_VENDOR`
+  is the vendor class the DHCP server answers, with the optional `PROBEWARD_TEST_DHCP_INTERFACE` and
+  `PROBEWARD_TEST_DHCP_SERVER` as in the live tests. `PROBEWARD_TEST_NETSVC_HIDE` is a comma-separated list of names to
+  hide (host name, domain, organisation), and `PROBEWARD_TEST_NETSVC_ACCOUNTS` of account names to hide; the address and the
+  rest of its network are rewritten to the documentation range. The bind login goes in as the group's secret
+  credential and the RADIUS login as its RADIUS credential.
+  **The DHCP picture needs port 68**, which the server the runtime starts may not bind as an ordinary user. Give the
+  built binary the capability before the run, for instance from a container, and do not rebuild in between (a build
+  replaces the file and the capability with it): `docker run --rm -v "$PWD/target/debug:/t" python:3-slim python3 -c
+  "import os, struct; os.setxattr('/t/probeward', 'security.capability', struct.pack('<IIIII', 0x02000001, 1 << 10,
+  0, 0, 0))"`. Without it the DHCP sensor fails with the message that says what it needs.
+
 A new kind of lab machine is a new key in `TargetName` (in `sensor-shots.ts`) and a new entry in
 `TARGETS`: what it is called, its group and intervals, the credential to create, and the words to hide. Read
 the values from the environment and never write them into a file.

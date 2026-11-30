@@ -2030,7 +2030,8 @@ export interface components {
             required: boolean;
             /**
              * @description Where the credential is taken from: an inherited node setting (`snmp_credential`,
-             *     `ssh_credential`, `secret_credential`, `windows_credential`, `vsphere_credential`).
+             *     `ssh_credential`, `secret_credential`, `windows_credential`, `radius_credential`,
+             *     `vsphere_credential`).
              */
             source: string;
         };
@@ -2094,6 +2095,12 @@ export interface components {
             tls_accept_self_signed?: boolean;
             /** @description `user`, `DOMAIN\\user` or `user@realm`. Empty, or left out, for `service_account`. */
             username?: string;
+        } | {
+            /** @enum {string} */
+            kind: "radius";
+            password: string;
+            shared_secret: string;
+            username: string;
         } | {
             /** @enum {string} */
             kind: "vsphere";
@@ -2436,6 +2443,7 @@ export interface components {
             monitoring_schedule: components["schemas"]["SourcedSchedule"];
             notify: components["schemas"]["SourcedNotify"];
             pause?: components["schemas"]["SourcedPause"] | null;
+            radius_credential: components["schemas"]["SourcedCredential"];
             repeat_interval_secs: components["schemas"]["SourcedU32"];
             /** @description The generic `secret` credential for web API sensors. */
             secret_credential: components["schemas"]["SourcedCredential"];
@@ -2887,6 +2895,11 @@ export interface components {
             /** @description Replaces the inherited list as a whole; an empty list notifies nobody below here. */
             notify?: components["schemas"]["NotifyRule"][] | null;
             pause?: components["schemas"]["Pause"] | null;
+            /**
+             * Format: uuid
+             * @description A `radius` credential for the RADIUS sensor.
+             */
+            radius_credential?: string | null;
             /**
              * Format: int32
              * @description Seconds between repeat notifications; 0 disables repeats.

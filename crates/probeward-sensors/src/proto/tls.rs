@@ -109,6 +109,9 @@ impl ChainSlot {
 struct Capturing {
     inner: Arc<dyn ServerCertVerifier>,
     slot: ChainSlot,
+    /// The name to check the certificate against, when it is not the one the library passes in.
+    /// A client that connects to an address it was given, but means a host name, sets it.
+    name: Option<ServerName<'static>>,
 }
 
 impl ServerCertVerifier for Capturing {
@@ -126,8 +129,13 @@ impl ServerCertVerifier for Capturing {
                 .map(|c| c.as_ref().to_vec())
                 .collect(),
         );
-        self.inner
-            .verify_server_cert(end_entity, intermediates, server_name, ocsp_response, now)
+        self.inner.verify_server_cert(
+            end_entity,
+            intermediates,
+            self.name.as_ref().unwrap_or(server_name),
+            ocsp_response,
+            now,
+        )
     }
     fn verify_tls12_signature(
         &self,
@@ -218,15 +226,28 @@ pub(crate) fn capturing_config(
     pin: Option<&str>,
     slot: ChainSlot,
 ) -> Result<ClientConfig, String> {
+    capturing_config_for(verify_tls, pin, slot, None, vec![b"http/1.1".to_vec()])
+}
+
+/// [`capturing_config`] for a protocol other than HTTP: the application protocols it offers (none
+/// for most) and, when the connection is made to an address but the certificate belongs to a
+/// name, the name to check it against.
+pub(crate) fn capturing_config_for(
+    verify_tls: bool,
+    pin: Option<&str>,
+    slot: ChainSlot,
+    name: Option<ServerName<'static>>,
+    alpn: Vec<Vec<u8>>,
+) -> Result<ClientConfig, String> {
     let provider = ring_provider();
     let inner = certificate_rules(&provider, verify_tls, pin)?;
     let mut config = ClientConfig::builder_with_provider(provider)
         .with_safe_default_protocol_versions()
         .map_err(|e| format!("TLS setup: {e}"))?
         .dangerous()
-        .with_custom_certificate_verifier(Arc::new(Capturing { inner, slot }))
+        .with_custom_certificate_verifier(Arc::new(Capturing { inner, slot, name }))
         .with_no_client_auth();
-    config.alpn_protocols = vec![b"http/1.1".to_vec()];
+    config.alpn_protocols = alpn;
     Ok(config)
 }
 
@@ -259,7 +280,11 @@ pub(crate) fn database_config(
     let provider = ring_provider();
     let inner = certificate_rules(&provider, verify_tls, pin)?;
     // Keep what the server presented, so a refusal can say which certificate it was.
-    let verifier: Arc<dyn ServerCertVerifier> = Arc::new(Capturing { inner, slot });
+    let verifier: Arc<dyn ServerCertVerifier> = Arc::new(Capturing {
+        inner,
+        slot,
+        name: None,
+    });
     let builder = ClientConfig::builder_with_provider(provider);
     // SQL Server stops using the encrypted channel after the login when the server asks for
     // that, and TLS 1.3 sends session tickets after the handshake, which would still be in
@@ -327,5 +352,22 @@ impl TlsClient for SystemTls {
                 timeout.as_millis()
             ))),
         }
+    }
+}
+
+/// A failed TLS handshake of a protocol other than HTTP (LDAP, SIP), in the words the HTTP
+/// sensors use, so that a certificate problem reads the same everywhere. `text` is the error and
+/// its causes.
+pub(crate) fn handshake_error(text: &str) -> ProtoError {
+    if let Some(at) = text.find(super::pin::MISMATCH_MARK) {
+        let rest = &text[at + super::pin::MISMATCH_MARK.len()..];
+        return ProtoError::protocol(format!(
+            "TLS error: {rest}. If the certificate was renewed, compare the fingerprint with the \
+             new one and update tls_fingerprint"
+        ));
+    }
+    match super::http::tls_reason(&text.to_ascii_lowercase()) {
+        Some(reason) => ProtoError::protocol(format!("TLS error: {reason}")),
+        None => ProtoError::protocol(format!("TLS error: {text}")),
     }
 }

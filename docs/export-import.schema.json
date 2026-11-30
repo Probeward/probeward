@@ -90,6 +90,7 @@
         "snmp_credential": { "type": "string" },
         "ssh_credential": { "type": "string" },
         "windows_credential": { "type": "string" },
+        "radius_credential": { "type": "string" },
         "vsphere_credential": { "type": "string" },
         "secret_credential": { "type": "string" },
         "notify": { "type": "array", "items": { "$ref": "#/$defs/notify_rule" } },

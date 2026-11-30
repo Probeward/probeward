@@ -929,7 +929,9 @@ pub fn propose(templates: &Templates, registry: &Registry, fp: &Fingerprint) -> 
                     CredentialRequirement::Vsphere => {
                         fp.vmware.as_ref().and_then(|v| v.credential_id)
                     }
-                    CredentialRequirement::None | CredentialRequirement::OptionalSecret => None,
+                    CredentialRequirement::None
+                    | CredentialRequirement::Radius
+                    | CredentialRequirement::OptionalSecret => None,
                 };
                 proposal.sensors.push(ProposedSensor {
                     kind: ts.kind.clone(),

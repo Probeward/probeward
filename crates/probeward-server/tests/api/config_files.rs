@@ -103,6 +103,19 @@ fn params_for(kind: &str) -> Value {
         "win_wql" => {
             json!({"query": "SELECT FreeSpace FROM Win32_LogicalDisk WHERE DeviceID='C:'", "namespace": "root\\cimv2", "channels": [{"key": "free", "property": "FreeSpace", "unit": "B"}]})
         }
+        "ldap" => {
+            json!({"security": "starttls", "base": "ou=people,dc=example,dc=org", "scope": "one", "filter": "(&(objectClass=person)(uid=a*))", "size_limit": 50, "attribute": "mail", "expected_value": "a@example.org", "verify_tls": false})
+        }
+        "radius" => {
+            json!({"port": 11812, "method": "chap", "expected": "reject", "nas_identifier": "edge-probe"})
+        }
+        "ntp" => json!({"port": 1123}),
+        "dhcp" => {
+            json!({"wait_ms": 1500, "vendor_class": "probeward-test", "expected_server": "192.0.2.1", "interface": "eth0"})
+        }
+        "sip" => {
+            json!({"transport": "tls", "port": 5071, "domain": "pbx.example.org", "expected_status": ["200", "4xx"], "tls_fingerprint": "AB:CD:EF:01:23:45:67:89:AB:CD:EF:01:23:45:67:89:AB:CD:EF:01:23:45:67:89:AB:CD:EF:01:23:45:67:89"})
+        }
         "postgres_query" => {
             json!({"query": "SELECT count(*) AS failed FROM jobs WHERE state = 'failed'", "database": "app", "expected": 0, "tls": "optional", "value_name": "Failed jobs"})
         }

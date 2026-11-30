@@ -13,6 +13,11 @@ the target, and what its failures mean. The pages follow the sensor's code and i
 | [`http_status`](http-status.md) | HTTP status code and response time; certificate expiry over HTTPS | none | 60 s |
 | [`http_content`](http-content.md) | HTTP(S) status and body content check; certificate expiry over HTTPS | optional secret | 60 s |
 | [`tls_cert`](tls-cert.md) | Days until a TLS certificate expires, on any TLS port | none | 3600 s |
+| [`ldap`](ldap.md) | Directory search: response time, entry count, an attribute value; certificate expiry over TLS | optional secret (`user:password`) | 60 s |
+| [`radius`](radius.md) | RADIUS login with PAP or CHAP: response time, accepted or rejected | RADIUS | 60 s |
+| [`ntp`](ntp.md) | NTP server: offset from the probe's clock, delay, stratum, leap state | none | 300 s |
+| [`dhcp`](dhcp.md) | Whether a DHCP DISCOVER is answered, by which server, with which address | none | 300 s |
+| [`sip`](sip.md) | SIP OPTIONS over UDP, TCP or TLS: status code and response time; certificate expiry over TLS | none | 60 s |
 | [`snmp_interface`](snmp-interface.md) | Traffic, errors, discards and status of one interface | SNMP | 60 s |
 | [`snmp_cpu`](snmp-cpu.md) | Processor load | SNMP | 60 s |
 | [`snmp_memory`](snmp-memory.md) | Physical memory use | SNMP | 60 s |
@@ -95,6 +100,11 @@ answers; "written fixture" means a response written from documentation, not reco
 | `snmp_interface`, `snmp_cpu`, `snmp_memory`, `snmp_uptime` | A recording of a real net-snmp agent, and a real `snmpd` over v2c and v3 (M1) |
 | `ssh_disk`, `ssh_load` | Recordings of `df` and `/proc/loadavg` from a real host and two containers, and a real `sshd` (M1); then Debian 13, Alpine 3.24 and Rocky Linux 10 containers on a Proxmox host, recorded and run live |
 | `dns` | Real `dnsmasq` (A, AAAA, MX, TXT, CNAME, NXDOMAIN, no data, REFUSED), scripted SERVFAIL, hand-built packets |
+| `ldap` | OpenLDAP in a container on a test network, anonymous and bound, over StartTLS and LDAPS, with the certificate checked against its authority, pinned and refused; local listeners for refused certificates and servers that hang up; scripted answers for the count, value and limit rules. **Not seen:** a directory that is not OpenLDAP, such as Active Directory, and referrals |
+| `radius` | FreeRADIUS in a container on a test network: PAP and CHAP accepted, a wrong password rejected, a wrong shared secret timing out; a local server for retransmission, forged answers and damaged authenticators. **Not seen:** Access-Challenge from a real server |
+| `ntp` | chrony in a container on a test network, and a local server with a known clock error; hand-built packets for kiss-of-death and damaged answers |
+| `dhcp` | Kea and a second DHCP server on a test network, run once from a container on the host network because port 68 needs a privilege; hand-built packets for the DISCOVER and for offers. Never sends a REQUEST. **Not seen:** a relay, a failover pair, Windows |
+| `sip` | Kamailio in a container on a test network over UDP and TCP; local servers for lost datagrams, provisional answers, TLS with a pin and without. **Not seen:** SIP over TLS against a real server |
 | `http_content` | Real local HTTP and HTTPS servers, scripted answers for the content rules |
 | `snmp_disk`, `snmp_custom_oid`, `snmp_custom_table` | The net-snmp recording and a real `snmpd`; net-snmp in Debian 13, Alpine 3.24 and Rocky Linux 10 containers, over v2c and v3, recorded and run live |
 | `snmp_ups` | **Scripted only**, built from RFC 1628. No UPS was available. |
@@ -144,9 +154,11 @@ devices it finds.
 - **Windows** sensors need a `windows` credential (user name, password, and a domain for NTLM or a realm
   for Kerberos), inherited through the Windows credential setting. The account's rights are in the set-up
   guides for [WinRM](../setup/windows-winrm.md) and [native WMI](../setup/windows-wmi.md).
+- **RADIUS** sensors need a `radius` credential: the shared secret, and the user name and password of the
+  login to try. It is inherited through the RADIUS credential setting.
 - **vSphere** sensors need a `vsphere` credential (user name and password of a read-only account on the ESXi host
   or vCenter), inherited through the vSphere credential setting. See [VMware vSphere](vmware.md#the-account).
-- **Secret** sensors (Proxmox, Redfish, and optionally HTTP content, REST, Prometheus and scripts) take a
+- **Secret** sensors (Proxmox, Redfish, and optionally HTTP content, REST, Prometheus, LDAP and scripts) take a
   credential of kind `secret`: a token or a `user:password`, depending on the sensor. It is assigned the same
   way, as the **secret credential** of the sensor, its device or a group above it. The value is sent in a
   request header or an environment variable and never appears in parameters, messages or logs.

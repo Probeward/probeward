@@ -3,11 +3,16 @@
 //! implementations.
 
 pub mod db;
+pub mod dhcp;
 pub mod dns;
 pub mod exec;
 pub mod http;
 pub mod icmp;
+pub mod ldap;
+pub mod ntp;
 pub mod pin;
+pub mod radius;
+pub mod sip;
 pub mod snmp;
 pub mod ssh;
 pub mod tcp;
@@ -35,6 +40,11 @@ pub struct Clients {
     pub db: Arc<dyn db::DbClient>,
     pub exec: Arc<dyn exec::ExecClient>,
     pub web: Arc<dyn web::WebClient>,
+    pub ldap: Arc<dyn ldap::LdapClient>,
+    pub radius: Arc<dyn radius::RadiusClient>,
+    pub ntp: Arc<dyn ntp::NtpClient>,
+    pub dhcp: Arc<dyn dhcp::DhcpClient>,
+    pub sip: Arc<dyn sip::SipClient>,
     /// WQL over native WMI (COM and DCOM). Only a Windows probe has a working one; elsewhere it
     /// answers every query with a configuration failure that says so. See [`Clients::for_windows`].
     pub wmi: Arc<dyn winrm::WinrmClient>,
@@ -55,6 +65,11 @@ impl Clients {
             db: Arc::new(db::SystemDb),
             exec: Arc::new(exec::SystemExec::from_env()),
             web: Arc::new(web::SystemWeb),
+            ldap: Arc::new(ldap::SystemLdap),
+            radius: Arc::new(radius::SystemRadius),
+            ntp: Arc::new(ntp::SystemNtp),
+            dhcp: Arc::new(dhcp::SystemDhcp),
+            sip: Arc::new(sip::SystemSip),
             wmi: Arc::new(wmi::NativeWmi::default()),
         }
     }

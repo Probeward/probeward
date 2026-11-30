@@ -46,6 +46,12 @@ pub mod snmp_ups;
 pub mod ssh_linux;
 pub mod vmware;
 
+pub mod dhcp;
+pub mod ldap;
+pub mod ntp;
+pub mod radius;
+pub mod sip;
+
 pub mod script_result;
 pub(crate) mod snmp_common;
 pub(crate) mod ssh_common;

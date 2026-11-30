@@ -1,0 +1,26 @@
+id: sensor.radius
+version: 1
+kind: radius
+name: RADIUS login
+description: >-
+  Sends an Access-Request to a RADIUS server with the account and password of a RADIUS
+  credential, using PAP or CHAP, and reports how long the server took and what it answered:
+  accept, reject or challenge. The healthy answer is configurable, so a login that is meant to
+  be refused (a deliberately wrong password) can be the check that the server still says no.
+failure: >-
+  The server did not answer in time, which also happens when the probe is not one of its
+  clients or the shared secret is wrong, or the answer was not signed with the shared secret.
+  An answer other than the expected one is a successful poll that is Down.
+suggested_interval_secs: 60
+channels:
+  - key: response_ms
+    name: Response time
+    unit: ms
+    limits: { warn_max: 1000, error_max: 5000 }
+  - key: result
+    name: Answer
+    unit: ""
+    value_map:
+      - { value: 0, label: Access-Reject }
+      - { value: 1, label: Access-Accept }
+      - { value: 2, label: Access-Challenge }

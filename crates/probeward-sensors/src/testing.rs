@@ -5,10 +5,15 @@
 use crate::error::ProtoError;
 use crate::proto::Clients;
 use crate::proto::db::{DbClient, DbRequest, DbResult};
+use crate::proto::dhcp::{DhcpClient, DhcpDiscover, DhcpOffer};
 use crate::proto::dns::{DnsAnswer, DnsClient, DnsQuery};
 use crate::proto::exec::{ExecClient, ExecRequest, ExecResult};
 use crate::proto::http::{HttpClient, HttpRequest, HttpResponse};
 use crate::proto::icmp::{IcmpClient, PingRequest};
+use crate::proto::ldap::{LdapClient, LdapRequest, LdapResponse};
+use crate::proto::ntp::{NtpClient, NtpQuery, NtpReply};
+use crate::proto::radius::{RadiusClient, RadiusReply, RadiusRequest};
+use crate::proto::sip::{SipClient, SipReply, SipRequest};
 use crate::proto::snmp::{Oid, SnmpClient, SnmpSession, SnmpValue, SnmpVarbind, SnmpVersion};
 use crate::proto::ssh::{HOST_KEY_CHANGED, SshClient, SshExecRequest, SshExecResult};
 use crate::proto::tcp::{BannerRead, TcpClient, TcpConnection};
@@ -1031,6 +1036,72 @@ impl DnsClient for FakeDns {
     }
 }
 
+/// One scripted answer that repeats, and a record of every request it was asked.
+pub struct Scripted<Req: Clone, Rep: Clone> {
+    pub answer: Mutex<Result<Rep, ProtoError>>,
+    pub seen: Mutex<Vec<Req>>,
+}
+
+impl<Req: Clone, Rep: Clone> Scripted<Req, Rep> {
+    pub fn new(answer: Result<Rep, ProtoError>) -> Self {
+        Self {
+            answer: Mutex::new(answer),
+            seen: Mutex::default(),
+        }
+    }
+    pub fn set(&self, answer: Result<Rep, ProtoError>) {
+        *lock(&self.answer) = answer;
+    }
+    pub fn requests(&self) -> Vec<Req> {
+        lock(&self.seen).clone()
+    }
+    fn ask(&self, req: &Req) -> Result<Rep, ProtoError> {
+        lock(&self.seen).push(req.clone());
+        lock(&self.answer).clone()
+    }
+}
+
+pub type FakeLdap = Scripted<LdapRequest, LdapResponse>;
+pub type FakeRadius = Scripted<RadiusRequest, RadiusReply>;
+pub type FakeNtp = Scripted<NtpQuery, NtpReply>;
+pub type FakeSip = Scripted<SipRequest, SipReply>;
+pub type FakeDhcp = Scripted<DhcpDiscover, Vec<DhcpOffer>>;
+
+#[async_trait]
+impl LdapClient for FakeLdap {
+    async fn search(&self, req: &LdapRequest) -> Result<LdapResponse, ProtoError> {
+        self.ask(req)
+    }
+}
+
+#[async_trait]
+impl RadiusClient for FakeRadius {
+    async fn authenticate(&self, req: &RadiusRequest) -> Result<RadiusReply, ProtoError> {
+        self.ask(req)
+    }
+}
+
+#[async_trait]
+impl NtpClient for FakeNtp {
+    async fn query(&self, q: &NtpQuery) -> Result<NtpReply, ProtoError> {
+        self.ask(q)
+    }
+}
+
+#[async_trait]
+impl SipClient for FakeSip {
+    async fn options(&self, req: &SipRequest) -> Result<SipReply, ProtoError> {
+        self.ask(req)
+    }
+}
+
+#[async_trait]
+impl DhcpClient for FakeDhcp {
+    async fn discover(&self, d: &DhcpDiscover) -> Result<Vec<DhcpOffer>, ProtoError> {
+        self.ask(d)
+    }
+}
+
 /// Builder for a [`PollContext`] over fakes.
 pub struct Fakes {
     pub icmp: Arc<FakeIcmp>,
@@ -1044,6 +1115,11 @@ pub struct Fakes {
     pub db: Arc<FakeDb>,
     pub exec: Arc<FakeExec>,
     pub web: Arc<FakeWeb>,
+    pub ldap: Arc<FakeLdap>,
+    pub radius: Arc<FakeRadius>,
+    pub ntp: Arc<FakeNtp>,
+    pub sip: Arc<FakeSip>,
+    pub dhcp: Arc<FakeDhcp>,
     /// Native WMI, scripted the same way as WinRM.
     pub wmi: Arc<FakeWinrm>,
 }
@@ -1066,6 +1142,21 @@ impl Fakes {
             db: Arc::new(FakeDb::new([])),
             exec: Arc::new(FakeExec::default()),
             web: Arc::new(FakeWeb::default()),
+            ldap: Arc::new(FakeLdap::new(Err(ProtoError::unreachable(
+                "no scripted LDAP answer",
+            )))),
+            radius: Arc::new(FakeRadius::new(Err(ProtoError::timeout(
+                "no scripted RADIUS answer",
+            )))),
+            ntp: Arc::new(FakeNtp::new(Err(ProtoError::timeout(
+                "no scripted NTP answer",
+            )))),
+            sip: Arc::new(FakeSip::new(Err(ProtoError::timeout(
+                "no scripted SIP answer",
+            )))),
+            dhcp: Arc::new(FakeDhcp::new(Err(ProtoError::config(
+                "no scripted DHCP answer",
+            )))),
             wmi: Arc::new(FakeWinrm::default()),
         }
     }
@@ -1083,6 +1174,11 @@ impl Fakes {
             db: self.db.clone(),
             exec: self.exec.clone(),
             web: self.web.clone(),
+            ldap: self.ldap.clone(),
+            radius: self.radius.clone(),
+            ntp: self.ntp.clone(),
+            dhcp: self.dhcp.clone(),
+            sip: self.sip.clone(),
             wmi: self.wmi.clone(),
         }
     }

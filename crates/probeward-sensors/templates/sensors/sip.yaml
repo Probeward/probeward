@@ -1,0 +1,31 @@
+id: sensor.sip
+version: 1
+kind: sip
+name: SIP OPTIONS
+description: >-
+  Sends a SIP OPTIONS request over UDP, TCP or TLS and reports the status code of the final
+  answer and the response time. The codes that count as healthy are configurable. Over TLS it
+  reports how long the server's certificate remains valid.
+failure: >-
+  No final answer in time, the connection or TLS handshake failed, or the answer was not SIP.
+  A status code outside the expected set, or an expired certificate, is a successful poll that
+  is Down.
+suggested_interval_secs: 60
+channels:
+  - key: status_code
+    name: Status code
+    unit: ""
+  - key: response_ms
+    name: Response time
+    unit: ms
+    limits: { warn_max: 1000, error_max: 5000 }
+  - key: cert_days_remaining
+    name: Days until the certificate expires
+    unit: days
+    limits: { warn_min: 21, error_min: 7 }
+    optional: true
+  - key: chain_days_remaining
+    name: Days until the earliest expiry in the chain
+    unit: days
+    limits: { warn_min: 21, error_min: 7 }
+    optional: true
