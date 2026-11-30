@@ -1,4 +1,4 @@
-use crate::{ChannelDescriptor, ChannelKey, Health};
+use crate::{ChannelDescriptor, ChannelKey, Health, SensorEvent};
 use serde::{Deserialize, Serialize};
 use std::net::IpAddr;
 
@@ -73,6 +73,10 @@ pub enum PollOutcome {
         /// still read.
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         descriptors: Vec<ChannelDescriptor>,
+        /// Messages the poll wants kept for the sensor's page (see [`crate::SensorEvent`]).
+        /// Defaulted so results stored or buffered by an older build still read.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        events: Vec<SensorEvent>,
     },
     Failed {
         kind: FailureKind,

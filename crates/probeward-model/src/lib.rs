@@ -6,6 +6,7 @@
 mod calendar;
 mod channel;
 mod credential;
+mod event;
 mod hostname;
 mod ids;
 mod limits;
@@ -23,6 +24,10 @@ pub use channel::{
 };
 pub use credential::{
     Credential, SnmpAuthProtocol, SnmpPrivProtocol, SnmpV3Level, WindowsAuth, WindowsTransport,
+};
+pub use event::{
+    MAX_EVENT_KEY_CHARS, MAX_EVENT_SUMMARY_CHARS, MAX_EVENTS_PER_POLL, MAX_EVENTS_PER_SENSOR,
+    SensorEvent,
 };
 pub use hostname::{MAX_HOSTNAME_CHARS, check_hostname};
 pub use ids::{

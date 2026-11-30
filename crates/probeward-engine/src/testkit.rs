@@ -51,6 +51,7 @@ pub fn ok() -> PollOutcome {
         verdict: None,
         message: None,
         descriptors: Vec::new(),
+        events: Vec::new(),
     }
 }
 
@@ -60,6 +61,7 @@ pub fn ok_value(channel: &str, value: f64) -> PollOutcome {
         verdict: None,
         message: None,
         descriptors: Vec::new(),
+        events: Vec::new(),
     }
 }
 
@@ -73,6 +75,7 @@ pub fn down_verdict() -> PollOutcome {
         verdict: Some(Health::Down),
         message: Some("unexpected status".into()),
         descriptors: Vec::new(),
+        events: Vec::new(),
     }
 }
 

@@ -456,6 +456,7 @@ fn ok_outcome() -> PollOutcome {
         verdict: None,
         message: None,
         descriptors: Vec::new(),
+        events: Vec::new(),
     }
 }
 

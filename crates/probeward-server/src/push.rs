@@ -74,6 +74,7 @@ impl Report {
             },
             message: self.message,
             descriptors: self.descriptors,
+            events: Vec::new(),
         }
     }
 }
@@ -553,6 +554,7 @@ mod tests {
                 verdict,
                 message,
                 descriptors,
+                ..
             } => {
                 assert!(descriptors.is_empty());
                 assert_eq!(channels.len(), 2);
