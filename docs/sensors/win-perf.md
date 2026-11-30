@@ -10,6 +10,14 @@ sensors ([`win_cpu`](win-cpu.md), [`win_memory`](win-memory.md), [`win_disk`](wi
 this sensor over native WMI instead of WinRM; the query and the result are the same. The target is then
 set up as in [the WMI setup guide](../setup/windows-wmi.md) instead.
 
+## What it looks like
+
+![The page of a win_perf sensor in the light theme](../../ui/e2e/screenshots/sensors/win_perf-sensor-light.png)
+
+The sensor's page after a few polls, reading available memory and the page fault rate from `Win32_PerfRawData_PerfOS_Memory` on a Windows Server domain controller reached over WinRM. The rate is unknown for the first poll, which only takes the starting reading. In the dark theme:
+[the sensor's page](https://github.com/Probeward/probeward/blob/main/ui/e2e/screenshots/sensors/win_perf-sensor-dark.png). The form for adding it, with its parameters filled in:
+[light](https://github.com/Probeward/probeward/blob/main/ui/e2e/screenshots/sensors/win_perf-form-light.png), [dark](https://github.com/Probeward/probeward/blob/main/ui/e2e/screenshots/sensors/win_perf-form-dark.png).
+
 ## Channels
 
 | Key | Name | Unit | Default limits |

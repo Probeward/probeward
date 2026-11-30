@@ -8,6 +8,14 @@ kept in a class of its own.
 this sensor over native WMI instead of WinRM; the query and the result are the same. The target is then
 set up as in [the WMI setup guide](../setup/windows-wmi.md) instead.
 
+## What it looks like
+
+![The page of a win_wql sensor in the light theme](../../ui/e2e/screenshots/sensors/win_wql-sensor-light.png)
+
+The sensor's page after a few polls, reading the free space and size of `C:` from `Win32_LogicalDisk` on a Windows Server domain controller reached over WinRM. In the dark theme:
+[the sensor's page](https://github.com/Probeward/probeward/blob/main/ui/e2e/screenshots/sensors/win_wql-sensor-dark.png). The form for adding it, with its parameters filled in:
+[light](https://github.com/Probeward/probeward/blob/main/ui/e2e/screenshots/sensors/win_wql-form-light.png), [dark](https://github.com/Probeward/probeward/blob/main/ui/e2e/screenshots/sensors/win_wql-form-dark.png).
+
 ## Who can attach it
 
 Only administrators can create a `win_wql` sensor or change its parameters, as with the sensors that run

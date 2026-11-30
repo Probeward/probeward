@@ -9,6 +9,14 @@ program is running. It is the Windows counterpart of [`ssh_process`](ssh-process
 this sensor over native WMI instead of WinRM; the queries and the result are the same. The target is then
 set up as in [the WMI setup guide](../setup/windows-wmi.md) instead.
 
+## What it looks like
+
+![The page of a win_process sensor in the light theme](../../ui/e2e/screenshots/sensors/win_process-sensor-light.png)
+
+The sensor's page after a few polls, counting `lsass.exe` on a Windows Server domain controller reached over WinRM. CPU is unknown for the first poll, which only takes the starting reading. In the dark theme:
+[the sensor's page](https://github.com/Probeward/probeward/blob/main/ui/e2e/screenshots/sensors/win_process-sensor-dark.png). The form for adding it, with its parameters filled in:
+[light](https://github.com/Probeward/probeward/blob/main/ui/e2e/screenshots/sensors/win_process-form-light.png), [dark](https://github.com/Probeward/probeward/blob/main/ui/e2e/screenshots/sensors/win_process-form-dark.png).
+
 ## Channels
 
 | Key | Name | Unit | Default limits |
