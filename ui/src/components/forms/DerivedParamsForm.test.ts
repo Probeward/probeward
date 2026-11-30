@@ -99,6 +99,12 @@ describe('the combined form', () => {
     ])
   })
 
+  it('does not offer the sensor being edited as an input', async () => {
+    const w = setup('combined', undefined, 's2')
+    await w.get('#input-search-0').setValue('Disk')
+    expect(w.text()).toContain('No matching sensors.')
+  })
+
   it('asks for a name and inputs before it builds anything', () => {
     const w = setup('combined')
     const errors = build(w).errors

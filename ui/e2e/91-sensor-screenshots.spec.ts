@@ -110,6 +110,9 @@ async function waitForPolls(page: Page, sensorId: string) {
     .toBe(true)
 }
 
+/** The sources already made in this run, by target and key. */
+const madeSources = new Map<string, string>()
+
 let kinds: KindInfo[] = []
 
 test.beforeAll(async ({ browser, baseURL }) => {
@@ -155,6 +158,12 @@ async function run(page: Page, shot: SensorShot, info: KindInfo) {
   // The sensors a derived sensor reads are ordinary ones, made first and left to poll.
   const sources: Record<string, string> = {}
   for (const src of shot.sources ?? []) {
+    // Cases share their sources: made again, they would be listed twice in every picker.
+    const known = madeSources.get(`${shot.target}/${src.key}`)
+    if (known) {
+      sources[src.key] = known
+      continue
+    }
     const r = await page.request.post('/api/v1/sensors', {
       headers: CSRF,
       data: {
@@ -166,6 +175,7 @@ async function run(page: Page, shot: SensorShot, info: KindInfo) {
     })
     expect(r.ok(), await r.text()).toBe(true)
     sources[src.key] = ((await r.json()) as { id: string }).id
+    madeSources.set(`${shot.target}/${src.key}`, sources[src.key]!)
   }
   for (const src of shot.sources ?? []) if (!src.down) await waitForPolls(page, sources[src.key]!)
   const params = { ...target.sensorParams(), ...shot.params(localTargets(), sources) }
