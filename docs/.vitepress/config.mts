@@ -160,6 +160,7 @@ export default defineConfig({
               sensor('PostgreSQL query', 'postgres-query'),
               sensor('MySQL and MariaDB query', 'mysql-query'),
               sensor('SQL Server query', 'mssql-query'),
+              sensor('Oracle query (design note)', 'oracle-query'),
             ],
           },
           {

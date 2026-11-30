@@ -200,6 +200,12 @@ Milestones M2 (first public release) and M3 (broader site support). The version 
 
 ### Fixed
 
+- `snmp_ups` and discovery, checked against recordings of real UPSes: APC management cards that serve only the
+  PowerNet MIB are read (they were refused, and discovery did not offer the sensor for them); the load of a
+  three-phase UPS whose agent does not count its output lines is the busiest phase's, not the first's; a battery
+  temperature of 0, which several agents answer for a missing probe, is unknown. The verification table is in
+  [`docs/sensors/snmp-ups.md`](docs/sensors/snmp-ups.md). A design note records why there is no Oracle query
+  sensor yet: [`docs/sensors/oracle-query.md`](docs/sensors/oracle-query.md).
 - The reference installation can be opened by IP address: the TLS handshake failed because clients send no
   server name for an address. On an existing installation, update the files and run
   `docker compose up -d --force-recreate caddy`.
