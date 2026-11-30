@@ -287,7 +287,7 @@ pub(crate) fn tls_reason(lower: &str) -> Option<&'static str> {
         // The server's own alert, after the handshake: it asks the client for a certificate and
         // either got none or does not trust the one it got.
         Some(
-            "the server did not accept the client certificate: it asks for one that an authority              it trusts has issued, and this sensor presented none, or one from another authority",
+            "the server did not accept the client certificate: it asks for one that an authority it trusts has issued, and this sensor presented none, or one from another authority",
         )
     } else if lower.contains("invalidcontenttype") || lower.contains("corrupt message") {
         Some("the port does not speak TLS (the server answered something else)")
