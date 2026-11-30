@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { EffectiveSettings, NodeRef } from '@/api/types'
 import {
   clearPatch,
+  credentialNote,
   describeSource,
   overridePatch,
   parseWhole,
@@ -209,5 +210,21 @@ describe('parseWhole', () => {
         SETTING_DEFS.find((d) => d.key === 'repeat_interval_secs')!,
       ),
     ).toBe(0)
+  })
+})
+
+describe('credentialNote', () => {
+  it('names the credential setting the kind reads', () => {
+    expect(credentialNote('windows_credential')).toMatch(
+      /^This sensor needs a Windows credential\./,
+    )
+    expect(credentialNote('ssh_credential')).toMatch(/^This sensor needs an SSH credential\./)
+    expect(credentialNote('snmp_credential')).toMatch(/^This sensor needs an SNMP credential\./)
+    expect(credentialNote('secret_credential')).toMatch(/^This sensor needs a secret credential\./)
+  })
+
+  it('says nothing for a source that is not a credential setting', () => {
+    expect(credentialNote('interval_secs')).toBeNull()
+    expect(credentialNote('params.credential')).toBeNull()
   })
 })
