@@ -1,0 +1,42 @@
+{
+  "data": [
+    {
+      "id": "node/node2",
+      "level": "",
+      "maxcpu": 2,
+      "maxdisk": 8940331008,
+      "maxmem": 3047424000,
+      "node": "node2",
+      "status": "offline",
+      "type": "node"
+    },
+    {
+      "cpu": 0.120201912654976,
+      "disk": 4687405056,
+      "id": "node/node3",
+      "level": "",
+      "maxcpu": 2,
+      "maxdisk": 8940331008,
+      "maxmem": 3047419904,
+      "mem": 1732968448,
+      "node": "node3",
+      "status": "online",
+      "type": "node",
+      "uptime": 155
+    },
+    {
+      "cpu": 0.128923984652797,
+      "disk": 4689227776,
+      "id": "node/node1",
+      "level": "",
+      "maxcpu": 2,
+      "maxdisk": 8940331008,
+      "maxmem": 3047415808,
+      "mem": 1809866752,
+      "node": "node1",
+      "status": "online",
+      "type": "node",
+      "uptime": 531
+    }
+  ]
+}
