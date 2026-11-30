@@ -47,6 +47,14 @@ enum Command {
     /// Run as a remote probe: poll the sensors the core assigns and report to it. Needs no
     /// database; see docs/probes.md.
     Probe,
+    /// Answer the packets of `qos` sensors, stamping each with the time it arrived and the time
+    /// it went back, so that they can report one-way delay. Needs no database and no
+    /// configuration; see docs/sensors/qos.md.
+    Reflector {
+        /// The address and UDP port to listen on.
+        #[arg(long, default_value = "0.0.0.0:8620")]
+        listen: SocketAddr,
+    },
     /// Set up the Windows probe service; the installer runs this. See docs/probes-windows.md.
     #[cfg(windows)]
     Service {
@@ -225,6 +233,7 @@ fn main() -> ExitCode {
         #[cfg(not(windows))]
         Command::Serve => run_serving(serve),
         Command::Probe => run_probe(),
+        Command::Reflector { listen } => run_reflector(listen),
         #[cfg(windows)]
         Command::Service {
             command: ServiceCommand::Configure { core, token, dir },
@@ -483,6 +492,39 @@ fn run_agent(
             ProbeEnd::Failed
         }
     }
+}
+
+fn run_reflector(listen: SocketAddr) -> ExitCode {
+    let rt = match tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+    {
+        Ok(rt) => rt,
+        Err(e) => {
+            eprintln!("error: cannot start the runtime: {e}");
+            return ExitCode::FAILURE;
+        }
+    };
+    rt.block_on(async {
+        let sock = match tokio::net::UdpSocket::bind(listen).await {
+            Ok(s) => s,
+            Err(e) => {
+                eprintln!("error: cannot listen on UDP {listen}: {e}");
+                return ExitCode::FAILURE;
+            }
+        };
+        eprintln!("reflecting QoS packets on UDP {listen}");
+        tokio::select! {
+            r = probeward_sensors::proto::qos::serve_reflector(sock) => match r {
+                Ok(()) => ExitCode::SUCCESS,
+                Err(e) => {
+                    eprintln!("error: the reflector stopped: {e}");
+                    ExitCode::FAILURE
+                }
+            },
+            _ = tokio::signal::ctrl_c() => ExitCode::SUCCESS,
+        }
+    })
 }
 
 fn run_probe() -> ExitCode {

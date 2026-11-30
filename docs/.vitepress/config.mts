@@ -75,6 +75,9 @@ export default defineConfig({
             items: [
               sensor('Ping', 'ping'),
               sensor('TCP port', 'tcp-port'),
+              sensor('TCP port range', 'tcp-port-range'),
+              sensor('Traceroute', 'traceroute'),
+              sensor('QoS', 'qos'),
               sensor('DNS', 'dns'),
               sensor('HTTP status', 'http-status'),
               sensor('HTTP content', 'http-content'),

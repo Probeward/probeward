@@ -14,6 +14,7 @@ pub mod login;
 pub mod mail;
 pub mod ntp;
 pub mod pin;
+pub mod qos;
 pub mod radius;
 pub mod remote;
 pub mod sftp;
@@ -22,6 +23,7 @@ pub mod snmp;
 pub mod ssh;
 pub mod tcp;
 pub mod tls;
+pub mod traceroute;
 pub mod vsphere;
 pub mod web;
 pub mod winrm;
@@ -53,6 +55,8 @@ pub struct Clients {
     pub ntp: Arc<dyn ntp::NtpClient>,
     pub dhcp: Arc<dyn dhcp::DhcpClient>,
     pub sip: Arc<dyn sip::SipClient>,
+    pub traceroute: Arc<dyn traceroute::TracerouteClient>,
+    pub qos: Arc<dyn qos::QosClient>,
     /// WQL over native WMI (COM and DCOM). Only a Windows probe has a working one; elsewhere it
     /// answers every query with a configuration failure that says so. See [`Clients::for_windows`].
     pub wmi: Arc<dyn winrm::WinrmClient>,
@@ -81,6 +85,8 @@ impl Clients {
             ntp: Arc::new(ntp::SystemNtp),
             dhcp: Arc::new(dhcp::SystemDhcp),
             sip: Arc::new(sip::SystemSip),
+            traceroute: Arc::new(traceroute::SystemTraceroute),
+            qos: Arc::new(qos::SystemQos),
             wmi: Arc::new(wmi::NativeWmi::default()),
         }
     }

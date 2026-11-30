@@ -57,6 +57,7 @@ development server. They have no effect on a running instance.
 | `probeward version` | Print the version. |
 | `probeward openapi` | Print the OpenAPI description as JSON. |
 | `probeward probe` | Run a remote probe. Configured with `PROBEWARD_PROBE_*` variables; see [probes](probes.md). |
+| `probeward reflector [--listen ADDR]` | Answer the packets of [`qos` sensors](sensors/qos.md), stamping each with its arrival and departure time, on UDP port 8620 unless `--listen` says otherwise (`0.0.0.0:8620`). Needs no database and no other configuration. |
 | `probeward service configure` | Windows only: set up the Windows probe service. The installer runs it; see [Windows probes](probes-windows.md). |
 | `probeward admin reset-password USER` | Set a user's password, read from standard input, and end their sessions. Needs the database variables. |
 | `probeward admin rollup` | Run the rollup job to completion and print what it did. The server does this on its own every 15 minutes; use it after restoring a backup or to watch a long catch-up (see [storage](storage.md#rollups)). Safe while the server runs: only one pass runs at a time. |

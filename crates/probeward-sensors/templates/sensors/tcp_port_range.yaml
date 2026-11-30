@@ -1,0 +1,30 @@
+id: sensor.tcp_port_range
+version: 1
+kind: tcp_port_range
+name: TCP port range
+description: >-
+  Tries a list or range of TCP ports in one poll, a few at a time, and counts the ports that are
+  open, closed (the host refused) and filtered (nothing came back, or the network rejected the
+  connection). Optionally checks the result against the ports that must be open and the ports
+  that must not be.
+failure: >-
+  A port that must be open is not, or a port that must not be open is. Without expectations the
+  sensor only counts and does not fail, except when the host cannot be reached at all.
+suggested_interval_secs: 300
+channels:
+  - key: open_count
+    name: Open ports
+    unit: ""
+  - key: closed_count
+    name: Closed ports
+    unit: ""
+  - key: filtered_count
+    name: Filtered ports
+    unit: ""
+  - key: connect_avg_ms
+    name: Connect time (average of open ports)
+    unit: ms
+    limits: { warn_max: 1000, error_max: 3000 }
+  - key: unexpected_count
+    name: Ports not as expected
+    unit: ""

@@ -3064,6 +3064,7 @@ dependencies = [
  "ldap3",
  "md-5 0.10.6",
  "md4",
+ "nix 0.32.0",
  "oid",
  "picky-asn1",
  "picky-asn1-der",

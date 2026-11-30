@@ -17,6 +17,7 @@ use crate::proto::mail::{
     SubmitRequest,
 };
 use crate::proto::ntp::{NtpClient, NtpQuery, NtpReply};
+use crate::proto::qos::{QosClient, QosRequest, QosResult};
 use crate::proto::radius::{RadiusClient, RadiusReply, RadiusRequest};
 use crate::proto::remote::RemoteItem;
 use crate::proto::sftp::{SftpClient, SftpOutcome, SftpRequest};
@@ -25,6 +26,7 @@ use crate::proto::snmp::{Oid, SnmpClient, SnmpSession, SnmpValue, SnmpVarbind, S
 use crate::proto::ssh::{HOST_KEY_CHANGED, SshClient, SshExecRequest, SshExecResult};
 use crate::proto::tcp::{BannerRead, TcpClient, TcpConnection};
 use crate::proto::tls::{TlsClient, TlsPeer};
+use crate::proto::traceroute::{TraceRequest, TraceResult, TracerouteClient};
 use crate::proto::web::{WebClient, WebRequest, WebResponse};
 use crate::proto::winrm::{
     QueryResults, WinrmClient, WinrmProbe, WinrmTarget, WmiObject, WqlQuery,
@@ -1073,6 +1075,22 @@ pub type FakeRadius = Scripted<RadiusRequest, RadiusReply>;
 pub type FakeNtp = Scripted<NtpQuery, NtpReply>;
 pub type FakeSip = Scripted<SipRequest, SipReply>;
 pub type FakeDhcp = Scripted<DhcpDiscover, Vec<DhcpOffer>>;
+pub type FakeTraceroute = Scripted<TraceRequest, TraceResult>;
+pub type FakeQos = Scripted<QosRequest, QosResult>;
+
+#[async_trait]
+impl TracerouteClient for FakeTraceroute {
+    async fn trace(&self, req: &TraceRequest) -> Result<TraceResult, ProtoError> {
+        self.ask(req)
+    }
+}
+
+#[async_trait]
+impl QosClient for FakeQos {
+    async fn run(&self, req: &QosRequest) -> Result<QosResult, ProtoError> {
+        self.ask(req)
+    }
+}
 
 #[async_trait]
 impl LdapClient for FakeLdap {
@@ -1355,6 +1373,8 @@ pub struct Fakes {
     pub ntp: Arc<FakeNtp>,
     pub sip: Arc<FakeSip>,
     pub dhcp: Arc<FakeDhcp>,
+    pub traceroute: Arc<FakeTraceroute>,
+    pub qos: Arc<FakeQos>,
     /// Native WMI, scripted the same way as WinRM.
     pub wmi: Arc<FakeWinrm>,
 }
@@ -1402,6 +1422,12 @@ impl Fakes {
             dhcp: Arc::new(FakeDhcp::new(Err(ProtoError::config(
                 "no scripted DHCP answer",
             )))),
+            traceroute: Arc::new(FakeTraceroute::new(Err(ProtoError::unreachable(
+                "no scripted traceroute answer",
+            )))),
+            qos: Arc::new(FakeQos::new(Err(ProtoError::timeout(
+                "no scripted QoS answer",
+            )))),
             wmi: Arc::new(FakeWinrm::default()),
         }
     }
@@ -1427,6 +1453,8 @@ impl Fakes {
             ntp: self.ntp.clone(),
             dhcp: self.dhcp.clone(),
             sip: self.sip.clone(),
+            traceroute: self.traceroute.clone(),
+            qos: self.qos.clone(),
             wmi: self.wmi.clone(),
         }
     }

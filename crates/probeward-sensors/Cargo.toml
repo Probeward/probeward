@@ -68,6 +68,9 @@ zeroize = "1.9.2"
 [target.'cfg(unix)'.dependencies]
 # ICMP echo over unprivileged datagram sockets, falling back to raw sockets.
 surge-ping = "0.9"
+# Reads the ICMP errors the kernel queues on a socket (IP_RECVERR) for the traceroute sensor, through
+# a safe API, so the path can be traced without a raw socket (MIT).
+nix = { version = "0.32", default-features = false, features = ["socket", "poll", "uio"] }
 
 [target.'cfg(windows)'.dependencies]
 # Native WMI over COM and DCOM, with a safe API; also answers ping through Win32_PingStatus.
