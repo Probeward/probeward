@@ -2860,6 +2860,7 @@ name = "probeward-model"
 version = "0.3.0"
 dependencies = [
  "chrono",
+ "schemars",
  "serde",
  "serde_json",
  "uuid",

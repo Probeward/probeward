@@ -6,6 +6,7 @@
 mod calendar;
 mod channel;
 mod credential;
+mod derived;
 mod hostname;
 mod ids;
 mod limits;
@@ -23,6 +24,11 @@ pub use channel::{
 };
 pub use credential::{
     Credential, SnmpAuthProtocol, SnmpPrivProtocol, SnmpV3Level, WindowsAuth, WindowsTransport,
+};
+pub use derived::{
+    Aggregate, BUSINESS_PROCESS_KIND, COMBINED_KIND, CombinedChannel, CombinedSpec, DerivedSpec,
+    InputChannel, MAX_CHANNEL_INPUTS, MAX_COMBINED_CHANNELS, MAX_PROCESS_SOURCES, MissingInputs,
+    ProcessSpec, Rule, RuleState, SpecError, UnknownAs,
 };
 pub use hostname::{MAX_HOSTNAME_CHARS, check_hostname};
 pub use ids::{

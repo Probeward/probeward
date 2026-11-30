@@ -23,9 +23,9 @@ use crate::{
 };
 use chrono::{TimeDelta, TimeZone, Utc};
 use probeward_model::{
-    ChannelKey, ChannelValue, DestinationId, DeviceId, FailureKind, GroupId, Health, Limits,
-    LocalTime, MaintenanceWindowId, NodeSettings, NotifyRule, PollOutcome, ProbeId, ScheduleId,
-    ScheduleSpec, SensorId, Timestamp, Weekday, WeeklyRange, WindowTiming,
+    ChannelKey, ChannelValue, DerivedSpec, DestinationId, DeviceId, FailureKind, GroupId, Health,
+    Limits, LocalTime, MaintenanceWindowId, NodeSettings, NotifyRule, PollOutcome, ProbeId,
+    ScheduleId, ScheduleSpec, SensorId, Timestamp, Weekday, WeeklyRange, WindowTiming,
 };
 use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::time::Duration;
@@ -94,6 +94,7 @@ struct SensorSpec {
     limits: BTreeMap<ChannelKey, Limits>,
     depends_on: Vec<SensorId>,
     push: Option<PushConfig>,
+    derived: Option<DerivedSpec>,
 }
 
 /// Builds an [`EngineConfig`] from a tree with `NodeSettings` on every node, resolving
@@ -255,8 +256,38 @@ impl TreeBuilder {
             limits: BTreeMap::new(),
             depends_on: Vec::new(),
             push: None,
+            derived: None,
         });
         id
+    }
+
+    /// Give a sensor a name other than its kind, for messages that name their sources.
+    pub fn name_sensor(&mut self, sensor: SensorId, name: &str) {
+        if let Some(s) = self.sensors.iter_mut().find(|s| s.id == sensor) {
+            s.name = name.into();
+        }
+    }
+
+    /// A derived sensor (a combined sensor or a business process): never polled, computed by
+    /// the engine from the sensors its parameters name. Its kind follows the parameters.
+    pub fn derived_sensor(&mut self, device: DeviceId, name: &str, spec: DerivedSpec) -> SensorId {
+        let kind = match spec {
+            DerivedSpec::Combined(_) => probeward_model::COMBINED_KIND,
+            DerivedSpec::Process(_) => probeward_model::BUSINESS_PROCESS_KIND,
+        };
+        let id = self.sensor(device, kind);
+        self.name_sensor(id, name);
+        if let Some(s) = self.sensors.iter_mut().find(|s| s.id == id) {
+            s.derived = Some(spec);
+        }
+        id
+    }
+
+    /// Replace a derived sensor's parameters, as an operator editing it would.
+    pub fn set_derived(&mut self, sensor: SensorId, spec: DerivedSpec) {
+        if let Some(s) = self.sensors.iter_mut().find(|s| s.id == sensor) {
+            s.derived = Some(spec);
+        }
     }
 
     /// A sensor of kind `http_push` that is never polled: its sender reports on its own.
@@ -428,6 +459,7 @@ impl TreeBuilder {
                     depends_on: s.depends_on.clone(),
                     push: s.push,
                     monitoring_schedule: e.monitoring_schedule.value,
+                    derived: s.derived.clone(),
                 }
             })
             .collect();

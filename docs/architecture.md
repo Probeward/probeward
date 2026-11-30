@@ -131,6 +131,67 @@ pub struct PollOutput { pub outcome: PollOutcome, pub state: Option<serde_json::
 - Discovery fingerprinting (ICMP, TCP banners, SNMP `sysObjectID`) lives here too, behind the same
   protocol traits.
 
+## Derived sensors
+
+The `combined` and `business_process` kinds take their result from other sensors. They are never
+polled and never leave the core: no probe is involved, and nothing is sent over the network. The
+[combined](sensors/combined.md) and [business process](sensors/business-process.md) pages describe what an
+operator sees; this section says how the engine does it.
+
+**Where evaluation happens.** In the engine. A derived sensor carries a `DerivedConfig` in its
+`SensorConfig` (the way a push sensor carries a `PushConfig`): the sources it reads and the rules or
+functions to apply. The engine evaluates it and feeds the result through the same path as a finished
+poll (`apply_result`), so the sample, the limits, the failure count, suppression by dependencies,
+maintenance windows, incidents and notifications all behave as for any sensor. Evaluating in the server
+instead and injecting the result as a push would have split the alerting behaviour between two
+components, and the scenario tests could not have driven it with the simulated clock.
+
+**Inputs.** Only what the engine already holds: for each source its current status (health, freshness,
+handling, failure streak against its failure count) and the channel values of its last good sample. The
+evaluation is a pure function from those readings and the configured rules to a `PollOutcome`
+(`derived.rs`); it reads no clock and no store. A source is read as one of:
+
+- `Up`, `Warning`, `Down`: fresh and healthy, fresh with limits crossed, or fresh with a `Down` health. A source whose
+  last poll failed counts as `Down` once it has reached its own failure count (it is confirmed failing, the
+  same test dependencies use) and as `Warning` before that, so one lost poll does not turn a process red.
+- `Unknown`, with a reason: the source no longer exists, is paused, outside its monitoring schedule or in a
+  window that stops polling, has never been sampled, is stale, or its probe is not reporting. An unknown source
+  has no value either: values are taken only from a fresh sample, never from the last good sample of a failing
+  or silent source.
+
+Maintenance windows that keep polling, acknowledgements, suppression and simulation do not change how a source is read:
+they are handling, not health.
+
+**Unknown, paused, stale and deleted sources.** The sensor's `unknown_as` setting says how an unreadable source
+counts towards a rule: as `warning` (the default, so it is visible and pages nobody unless a notify rule opts
+in), as `down`, or not at all (`ignore`). A source that is only settling (not sampled yet, or being polled again after
+a pause or a reconnect) is always left out, so a new sensor or a restart cannot turn a process red while its sources
+report in. A deleted source is an unknown source with the reason "no longer
+exists"; the sensor keeps working on the rest and says so in its message. A combined channel with an
+unavailable input is an unknown value by default (`missing: unknown`) or is calculated from the inputs that
+are there (`missing: skip`). When nothing can be read (every source is unknown, whatever `unknown_as` says) the sensor becomes
+`Unknown` with the reason `SourcesUnknown`: it does not invent a failure, does not count towards its failure
+count, and neither opens nor recovers an incident. That is also what happens after a restart, when every source
+is briefly stale at once: a gap in monitoring is not a verdict. It evaluates again as soon as a source is readable.
+
+**Cycles.** A derived sensor may read another derived sensor, so the sources form a graph.
+`validate_config` rejects a cycle among derived sensors (`ConfigError::DerivedCycle`, a sensor naming itself
+included), and the API runs the same validation when a derived sensor is created or changed, before it is saved.
+A derived sensor cannot be a master check or a dependency (`ConfigError::DerivedNotPollable`): nothing can ask
+it to confirm its state. The engine evaluates in source order and a pass over the sensors is bounded by their
+number, so a configuration that somehow slipped through cannot spin.
+
+**Time.** Evaluation takes `now` like every engine entry point. A derived sensor is evaluated on its own
+interval grid, which counts as a poll towards its failure count, and once more straight away whenever the reading of one of
+its sources changes class (up, warning, down, unknown), so a business process does not wait a whole interval to learn that a
+source went down. Value-only changes of a source wait for the next slot: the sensor does not write a sample for every
+sample of every source. Scan now evaluates at once; a pause, a closed monitoring schedule or a stop-polling window halts
+it as it halts a poll. The last class of each source is kept in memory only: after a restart or a configuration change that
+alters the sources the sensor evaluates once, and otherwise nothing is recomputed that did not change.
+
+**Access.** The source ids are parameters of the sensor. The API refuses a source the caller cannot read, so a branch
+operator cannot make a sensor in their branch report the state or the values of sensors outside it.
+
 ## Storage
 
 - Plain PostgreSQL 18+, no required extensions, native range partitioning by day for scan rows.
