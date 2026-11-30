@@ -78,6 +78,8 @@ export default defineConfig({
               sensor('DNS', 'dns'),
               sensor('HTTP status', 'http-status'),
               sensor('HTTP content', 'http-content'),
+              sensor('HTTP transaction', 'http-transaction'),
+              sensor('Full page load', 'http-page-load'),
               sensor('TLS certificate', 'tls-cert'),
             ],
           },
