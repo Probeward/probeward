@@ -74,6 +74,12 @@ A target is defined in `ui/e2e/sensor-targets.ts`.
   "import os, struct; os.setxattr('/t/probeward', 'security.capability', struct.pack('<IIIII', 0x02000001, 1 << 10,
   0, 0, 0))"`. Without it the DHCP sensor fails with the message that says what it needs.
 
+- `netem_ping`, `netem_trace`, `netem_ports` and `netem_qos` are one lab machine with an address for each
+  network impairment, described by the variables the live tests of the network quality sensors use (listed in
+  `docs/sensors/qos.md`): `PROBEWARD_TEST_NETEM_DELAY80J_LOSS2` for the ping picture, `_CLEAN` for the traceroute and
+  port range pictures with `_OPEN_PORT`, and `_DELAY100J` with `_REFLECTOR_PORT` for the QoS picture. Every address of
+  the machine's network is shown as the same host of `192.0.2.0/24`.
+
 A new kind of lab machine is a new key in `TargetName` (in `sensor-shots.ts`) and a new entry in
 `TARGETS`: what it is called, its group and intervals, the credential to create, and the words to hide. Read
 the values from the environment and never write them into a file.

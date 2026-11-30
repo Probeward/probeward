@@ -194,6 +194,79 @@ export function netsvcParams(
   }
 }
 
+/**
+ * The lab's impairment target, from the variables the live Rust tests use: one address per
+ * impairment (`PROBEWARD_TEST_NETEM_CLEAN`, `_DELAY100J`, `_DELAY80J_LOSS2`), the open port of
+ * the clean one (`_OPEN_PORT`) and the port of the reflector on all of them (`_REFLECTOR_PORT`).
+ * Each kind of picture watches the address that shows it best.
+ */
+type NetemKind = 'ping' | 'traceroute' | 'tcp_port_range' | 'qos'
+
+const NETEM_ADDRESS: Record<NetemKind, string> = {
+  ping: 'PROBEWARD_TEST_NETEM_DELAY80J_LOSS2',
+  traceroute: 'PROBEWARD_TEST_NETEM_CLEAN',
+  tcp_port_range: 'PROBEWARD_TEST_NETEM_CLEAN',
+  qos: 'PROBEWARD_TEST_NETEM_DELAY100J',
+}
+
+export function netemParams(kind: NetemKind): Record<string, unknown> {
+  const env = (n: string) => process.env[n] ?? ''
+  switch (kind) {
+    case 'ping':
+      // Enough requests for a jitter, spaced so the target's delays do not overlap.
+      return { count: 10, spacing_ms: 100 }
+    case 'traceroute':
+      return { method: 'icmp', expected_hop: env(NETEM_ADDRESS.traceroute) }
+    case 'tcp_port_range': {
+      const open = Number(env('PROBEWARD_TEST_NETEM_OPEN_PORT'))
+      return {
+        ports: `${open - 2}-${open + 2}`,
+        expected_open: String(open),
+        others_closed: true,
+        connect_timeout_ms: 500,
+      }
+    }
+    case 'qos':
+      return {
+        port: Number(env('PROBEWARD_TEST_NETEM_REFLECTOR_PORT')),
+        count: 50,
+        interval_ms: 20,
+        one_way: true,
+      }
+  }
+}
+
+function netemTarget(
+  kind: NetemKind,
+  group: string,
+  device: string,
+  extraNeeds: string[] = [],
+): Target {
+  const variable = NETEM_ADDRESS[kind]
+  const address = () => process.env[variable] ?? ''
+  return {
+    unavailable() {
+      const missing = [variable, ...extraNeeds].filter((k) => !process.env[k])
+      return missing.length
+        ? `the impairment target is not configured (${missing.join(', ')} not set)`
+        : null
+    },
+    group,
+    intervalSecs: 5,
+    timeoutSecs: 4,
+    device: () => ({ name: device, address: address() }),
+    sensorParams: () => ({}),
+    credential: () => null,
+    hide() {
+      // Every address of the target's network becomes the same network of the documentation range.
+      const octets = address().split('.')
+      if (octets.length !== 4) return []
+      const net = octets.slice(0, 3).map(escape).join('\\.')
+      return [{ pattern: `${net}\\.(\\d+)`, replacement: '192.0.2.$1' }]
+    },
+  }
+}
+
 export const TARGETS: Record<TargetName, Target> = {
   none: {
     unavailable: () => null,
@@ -269,6 +342,14 @@ export const TARGETS: Record<TargetName, Target> = {
       ]
     },
   },
+  netem_ping: netemTarget('ping', 'Remote sites', 'Remote site gateway'),
+  netem_trace: netemTarget('traceroute', 'Network paths', 'Branch office router'),
+  netem_ports: netemTarget('tcp_port_range', 'Exposed services', 'Public server', [
+    'PROBEWARD_TEST_NETEM_OPEN_PORT',
+  ]),
+  netem_qos: netemTarget('qos', 'Voice links', 'Voice gateway', [
+    'PROBEWARD_TEST_NETEM_REFLECTOR_PORT',
+  ]),
   winrm: {
     unavailable() {
       const missing = ['HOST', 'USER', 'PASSWORD'].filter(
