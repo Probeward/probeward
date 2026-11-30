@@ -15,6 +15,7 @@ export type SettingKey =
   | 'ssh_credential'
   | 'windows_credential'
   | 'radius_credential'
+  | 'vsphere_credential'
   | 'notify'
   | 'secret_credential'
   | 'monitoring_schedule'
@@ -102,6 +103,13 @@ export const SETTING_DEFS: SettingDef[] = [
     credentialKinds: ['radius'],
   },
   {
+    key: 'vsphere_credential',
+    label: 'vSphere credential',
+    type: 'credential',
+    hint: 'Used by VMware sensors below this node: an ESXi host or vCenter.',
+    credentialKinds: ['vsphere'],
+  },
+  {
     key: 'notify',
     label: 'Notification rules',
     type: 'notify',
@@ -186,6 +194,8 @@ function sourced(e: EffectiveSettings, key: SettingKey): { source: Source; value
       return e.windows_credential
     case 'radius_credential':
       return e.radius_credential
+    case 'vsphere_credential':
+      return e.vsphere_credential
     case 'secret_credential':
       return e.secret_credential
     default:

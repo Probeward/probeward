@@ -82,6 +82,8 @@ fn params_for(kind: &str) -> Value {
         "ssh_process" => json!({"match_by": "name", "pattern": "nginx"}),
         "proxmox_node" => json!({"node": "pve1"}),
         "proxmox_guest" => json!({"vmid": 101}),
+        "vmware_vm" => json!({"vm": "web 01"}),
+        "vmware_datastore" => json!({"datastore": "datastore1"}),
         "proxmox_storage" => json!({"node": "pve1", "storage": "local"}),
         "proxmox_backup" => json!({"node": "pve1", "exclude_vmids": [105]}),
         "proxmox_cluster" => {
@@ -89,6 +91,11 @@ fn params_for(kind: &str) -> Value {
         }
         "redfish" => json!({"components": true}),
         "http_push" => json!({"grace_secs": 600, "stale_is_failure": true}),
+        "win_iis" => json!({"site": "Default Web Site", "app_pool": "DefaultAppPool"}),
+        "win_sqlserver" => json!({"databases": ["master", "Sales"]}),
+        "win_ad_replication" => {
+            json!({"partner": "DC2", "naming_context": "DC=corp,DC=example"})
+        }
         "win_services" => json!({"exclude": ["Foo"], "max_not_running": 1}),
         "win_perf" => {
             json!({"class": "Win32_PerfRawData_PerfDisk_PhysicalDisk", "instance": "_Total", "counters": [{"key": "read_bps", "property": "DiskReadBytesPerSec", "mode": "rate", "unit": "B/s"}]})
@@ -108,6 +115,15 @@ fn params_for(kind: &str) -> Value {
         }
         "sip" => {
             json!({"transport": "tls", "port": 5071, "domain": "pbx.example.org", "expected_status": ["200", "4xx"], "tls_fingerprint": "AB:CD:EF:01:23:45:67:89:AB:CD:EF:01:23:45:67:89:AB:CD:EF:01:23:45:67:89:AB:CD:EF:01:23:45:67:89"})
+        }
+        "postgres_query" => {
+            json!({"query": "SELECT count(*) AS failed FROM jobs WHERE state = 'failed'", "database": "app", "expected": 0, "tls": "optional", "value_name": "Failed jobs"})
+        }
+        "mysql_query" => {
+            json!({"query": "SHOW GLOBAL STATUS LIKE 'Threads_connected'", "column": "Value", "port": 3307, "max_rows": 10})
+        }
+        "mssql_query" => {
+            json!({"query": "SELECT COUNT(*) FROM sys.dm_exec_sessions", "auth": "windows", "tls_fingerprint": "AB:CD:EF:01:23:45:67:89:AB:CD:EF:01:23:45:67:89:AB:CD:EF:01:23:45:67:89:AB:CD:EF:01:23:45:67:89"})
         }
         _ => json!({}),
     }
@@ -204,6 +220,13 @@ pub async fn credentials(app: &App) -> BTreeMap<&'static str, CredentialId> {
                 kdc: Some("dc1.corp.example.org".into()),
                 auth: WindowsAuth::Kerberos,
                 tls_accept_self_signed: true,
+            },
+        ),
+        (
+            "vsphere",
+            Credential::Vsphere {
+                username: format!("{MARKER}-vsuser"),
+                password: format!("{MARKER}-vspass"),
             },
         ),
     ];
@@ -345,6 +368,7 @@ pub async fn rich(app: &App) -> Rich {
         max_concurrent_polls: Some(2),
         repeat_interval_secs: Some(0),
         windows_credential: Some(creds["windows"]),
+        vsphere_credential: Some(creds["vsphere"]),
         secret_credential: Some(creds["apitoken"]),
         ..NodeSettings::default()
     };
@@ -658,6 +682,10 @@ pub async fn provide_credentials(app: &App, files: &FileSet) {
                 password: "x".into(),
             },
             "secret" => Credential::Secret { value: "x".into() },
+            "vsphere" => Credential::Vsphere {
+                username: "x".into(),
+                password: "x".into(),
+            },
             _ => Credential::Windows {
                 username: "x".into(),
                 password: "x".into(),

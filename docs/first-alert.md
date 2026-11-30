@@ -82,7 +82,8 @@ Discovery, then give it an address range (for example `192.0.2.0/24`, `192.0.2.1
 SNMP or SSH credentials to try, and the destination from step 2. Start it.
 
 Probeward pings each address, checks the TCP ports and tries the credentials (a `secret` credential holding a Proxmox VE
-API token is used where port 8006 answers as Proxmox; see [Proxmox VE](sensors/proxmox.md#discovery)), then matches templates and proposes
+API token is used where port 8006 answers as Proxmox; see [Proxmox VE](sensors/proxmox.md#discovery); a `vsphere` credential is used where port 443
+answers as ESXi or vCenter; see [VMware vSphere](sensors/vmware.md#discovery)), then matches templates and proposes
 devices and sensors. Open the results, review what each address answered and which sensors would be added (an
 address that only answers ping is labelled "reachability only"), select the ones you want and **Apply**. A sensor that is listed but not selected (a stopped Proxmox guest, a template) is
 created only if you tick it in the address's details.

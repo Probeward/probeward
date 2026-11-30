@@ -1879,7 +1879,8 @@ export interface components {
         };
         CreateJob: {
             /**
-             * @description SNMP, SSH and Windows credentials to try, and `secret` credentials holding Proxmox VE API
+             * @description SNMP, SSH, Windows and `vsphere` credentials to try (the last against ESXi and vCenter on
+             *     port 443), and `secret` credentials holding Proxmox VE API
              *     tokens (`user@realm!tokenid=secret`), which a host answering on port 8006 as Proxmox is read
              *     with. The one that works is stored on the device.
              */
@@ -2029,7 +2030,8 @@ export interface components {
             required: boolean;
             /**
              * @description Where the credential is taken from: an inherited node setting (`snmp_credential`,
-             *     `ssh_credential`, `secret_credential`, `windows_credential`, `radius_credential`).
+             *     `ssh_credential`, `secret_credential`, `windows_credential`, `radius_credential`,
+             *     `vsphere_credential`).
              */
             source: string;
         };
@@ -2098,6 +2100,11 @@ export interface components {
             kind: "radius";
             password: string;
             shared_secret: string;
+            username: string;
+        } | {
+            /** @enum {string} */
+            kind: "vsphere";
+            password: string;
             username: string;
         };
         /** @description What a delete removes, or removed. */
@@ -2446,6 +2453,7 @@ export interface components {
             timeout_clamped: boolean;
             /** @description Milliseconds; always shorter than the interval. */
             timeout_ms: components["schemas"]["SourcedU64"];
+            vsphere_credential: components["schemas"]["SourcedCredential"];
             windows_credential: components["schemas"]["SourcedCredential"];
         };
         /** @description The engine loop, its queues and writers. */
@@ -2913,6 +2921,11 @@ export interface components {
             timeout_secs?: number | null;
             /**
              * Format: uuid
+             * @description A `vsphere` credential for the VMware sensors.
+             */
+            vsphere_credential?: string | null;
+            /**
+             * Format: uuid
              * @description A `windows` credential for the WinRM sensors.
              */
             windows_credential?: string | null;
@@ -3255,6 +3268,12 @@ export interface components {
             /** @description The matched template's name, e.g. `Linux server (SNMP)`. */
             template_name?: string | null;
             template_version?: string | null;
+            /**
+             * Format: uuid
+             * @description The `vsphere` credential that logged in to ESXi or vCenter; stored on the device when
+             *     applied.
+             */
+            vsphere_credential_id?: string | null;
             /**
              * Format: uuid
              * @description The discovery credential that logged in over WinRM; stored on the device when applied.

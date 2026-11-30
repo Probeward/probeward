@@ -2,6 +2,7 @@
 //! so tests script the responses and need no network. The `System*` types are the real
 //! implementations.
 
+pub mod db;
 pub mod dhcp;
 pub mod dns;
 pub mod exec;
@@ -16,6 +17,7 @@ pub mod snmp;
 pub mod ssh;
 pub mod tcp;
 pub mod tls;
+pub mod vsphere;
 pub mod web;
 pub mod winrm;
 pub mod wmi;
@@ -34,6 +36,8 @@ pub struct Clients {
     pub ssh: Arc<dyn ssh::SshClient>,
     pub winrm: Arc<dyn winrm::WinrmClient>,
     pub dns: Arc<dyn dns::DnsClient>,
+    /// Database queries: PostgreSQL, MySQL and MariaDB, SQL Server.
+    pub db: Arc<dyn db::DbClient>,
     pub exec: Arc<dyn exec::ExecClient>,
     pub web: Arc<dyn web::WebClient>,
     pub ldap: Arc<dyn ldap::LdapClient>,
@@ -58,6 +62,7 @@ impl Clients {
             ssh: Arc::new(ssh::SystemSsh),
             winrm: Arc::new(winrm::SystemWinrm::default()),
             dns: Arc::new(dns::SystemDns),
+            db: Arc::new(db::SystemDb),
             exec: Arc::new(exec::SystemExec::from_env()),
             web: Arc::new(web::SystemWeb),
             ldap: Arc::new(ldap::SystemLdap),

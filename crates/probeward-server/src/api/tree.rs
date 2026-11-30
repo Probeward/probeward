@@ -285,6 +285,7 @@ pub struct EffectiveSettingsDto {
     pub ssh_credential: SourcedCredential,
     pub windows_credential: SourcedCredential,
     pub radius_credential: SourcedCredential,
+    pub vsphere_credential: SourcedCredential,
     pub notify: SourcedNotify,
     /// The pause in force now, if any.
     pub pause: Option<SourcedPause>,
@@ -350,6 +351,10 @@ impl Names {
             >| v
                 .map(|c| c.0)),
             radius_credential: conv!(SourcedCredential, e.radius_credential, |v: Option<
+                probeward_model::CredentialId,
+            >| v
+                .map(|c| c.0)),
+            vsphere_credential: conv!(SourcedCredential, e.vsphere_credential, |v: Option<
                 probeward_model::CredentialId,
             >| v
                 .map(|c| c.0)),

@@ -345,6 +345,7 @@ impl Shared {
                 ssh: s.ssh_credential,
                 windows: s.windows_credential,
                 radius: s.radius_credential,
+                vsphere: s.vsphere_credential,
                 secret: s.secret_credential,
             },
         );
@@ -1549,6 +1550,7 @@ mod tests {
             ssh_credential: None,
             windows_credential: None,
             radius_credential: None,
+            vsphere_credential: None,
             secret_credential: None,
             windows_transport: probeward_model::WindowsTransport::Winrm,
             halted: Vec::new(),

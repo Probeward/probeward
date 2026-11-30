@@ -4,6 +4,7 @@
 
 use crate::error::ProtoError;
 use crate::proto::Clients;
+use crate::proto::db::{DbClient, DbRequest, DbResult};
 use crate::proto::dhcp::{DhcpClient, DhcpDiscover, DhcpOffer};
 use crate::proto::dns::{DnsAnswer, DnsClient, DnsQuery};
 use crate::proto::exec::{ExecClient, ExecRequest, ExecResult};
@@ -646,6 +647,95 @@ pub fn web_response(status: u16, body: &str) -> WebResponse {
     }
 }
 
+/// The needles a request must contain, and the answers, in order.
+type SoapRoute = (Vec<String>, VecDeque<Result<WebResponse, ProtoError>>);
+
+/// A vSphere API on one URL, scripted by what each request asks for: the first route whose
+/// needles all occur in the SOAP body answers. Every request is recorded, with its body.
+#[derive(Default)]
+pub struct FakeSoap {
+    routes: Mutex<Vec<SoapRoute>>,
+    pub seen: Mutex<Vec<WebRequest>>,
+}
+
+impl FakeSoap {
+    /// Answer requests whose body contains every needle with HTTP 200 and this body.
+    pub fn on(self, needles: &[&str], body: &str) -> Self {
+        self.on_status(needles, 200, body)
+    }
+    /// The same with another status: a SOAP fault comes with 500.
+    pub fn on_status(self, needles: &[&str], status: u16, body: &str) -> Self {
+        self.on_result(needles, Ok(web_response(status, body)))
+    }
+    /// The login, which hands out the session cookie.
+    pub fn on_login(self, body: &str) -> Self {
+        let mut r = web_response(200, body);
+        r.headers.push((
+            "set-cookie".into(),
+            "vmware_soap_session=\"52000000-0000-4000-8000-000000000004\"; Path=/; HttpOnly; Secure"
+                .into(),
+        ));
+        self.on_result(&["<Login "], Ok(r))
+    }
+    pub fn on_result(self, needles: &[&str], answer: Result<WebResponse, ProtoError>) -> Self {
+        let needles: Vec<String> = needles.iter().map(|n| (*n).to_owned()).collect();
+        let mut routes = lock(&self.routes);
+        if let Some((_, q)) = routes.iter_mut().find(|(n, _)| *n == needles) {
+            q.push_back(answer);
+        } else {
+            routes.push((needles, VecDeque::from([answer])));
+        }
+        drop(routes);
+        self
+    }
+    /// Answer these requests with this body instead of what was scripted before: the route goes
+    /// first. For a test that needs one answer of a recording changed by hand.
+    pub fn over(self, needles: &[&str], body: &str) -> Self {
+        self.over_status(needles, 200, body)
+    }
+    pub fn over_status(self, needles: &[&str], status: u16, body: &str) -> Self {
+        let needles: Vec<String> = needles.iter().map(|n| (*n).to_owned()).collect();
+        lock(&self.routes).insert(
+            0,
+            (needles, VecDeque::from([Ok(web_response(status, body))])),
+        );
+        self
+    }
+    pub fn requests(&self) -> Vec<WebRequest> {
+        lock(&self.seen).clone()
+    }
+    /// The SOAP bodies sent, in order.
+    pub fn bodies(&self) -> Vec<String> {
+        self.requests()
+            .into_iter()
+            .map(|r| r.xml_body.unwrap_or_default())
+            .collect()
+    }
+}
+
+#[async_trait]
+impl WebClient for FakeSoap {
+    async fn request(&self, req: &WebRequest) -> Result<WebResponse, ProtoError> {
+        lock(&self.seen).push(req.clone());
+        let body = req.xml_body.clone().unwrap_or_default();
+        let mut routes = lock(&self.routes);
+        let found = routes
+            .iter_mut()
+            .find(|(needles, _)| needles.iter().all(|n| body.contains(n.as_str())));
+        match found {
+            Some((_, q)) if q.len() > 1 => q.pop_front(),
+            Some((_, q)) => q.front().cloned(),
+            None => None,
+        }
+        .unwrap_or_else(|| {
+            Err(ProtoError::unreachable(format!(
+                "no scripted answer for {}",
+                body.chars().take(120).collect::<String>()
+            )))
+        })
+    }
+}
+
 #[async_trait]
 impl WebClient for FakeWeb {
     async fn request(&self, req: &WebRequest) -> Result<WebResponse, ProtoError> {
@@ -670,6 +760,47 @@ impl WebClient for FakeWeb {
             r.truncated = true;
         }
         answer
+    }
+}
+
+/// Database answers in order (the last one repeats); records every request.
+pub struct FakeDb {
+    pub answers: Script<Result<DbResult, ProtoError>>,
+    pub seen: Mutex<Vec<DbRequest>>,
+}
+
+impl FakeDb {
+    pub fn new(answers: impl IntoIterator<Item = Result<DbResult, ProtoError>>) -> Self {
+        Self {
+            answers: Script::new(answers),
+            seen: Mutex::new(Vec::new()),
+        }
+    }
+    pub fn requests(&self) -> Vec<DbRequest> {
+        lock(&self.seen).clone()
+    }
+}
+
+#[async_trait]
+impl DbClient for FakeDb {
+    async fn run(&self, req: &DbRequest) -> Result<DbResult, ProtoError> {
+        lock(&self.seen).push(req.clone());
+        self.answers
+            .next()
+            .unwrap_or_else(|| Err(ProtoError::unreachable("no scripted database answer")))
+    }
+}
+
+/// A result of one row, for scripting a [`FakeDb`].
+pub fn db_result(columns: &[&str], row: &[Option<&str>], rows: usize) -> DbResult {
+    DbResult {
+        connect: Duration::from_millis(30),
+        query: Duration::from_millis(12),
+        rows,
+        columns: columns.iter().map(|c| (*c).to_owned()).collect(),
+        first_row: (rows > 0).then(|| row.iter().map(|v| v.map(str::to_owned)).collect()),
+        server: Some("Fake 1.0".to_owned()),
+        encrypted: true,
     }
 }
 
@@ -981,6 +1112,7 @@ pub struct Fakes {
     pub ssh: Arc<FakeSsh>,
     pub winrm: Arc<FakeWinrm>,
     pub dns: Arc<FakeDns>,
+    pub db: Arc<FakeDb>,
     pub exec: Arc<FakeExec>,
     pub web: Arc<FakeWeb>,
     pub ldap: Arc<FakeLdap>,
@@ -1007,6 +1139,7 @@ impl Fakes {
             ssh: Arc::new(FakeSsh::new("SHA256:fake")),
             winrm: Arc::new(FakeWinrm::default()),
             dns: Arc::new(FakeDns::new(Vec::new())),
+            db: Arc::new(FakeDb::new([])),
             exec: Arc::new(FakeExec::default()),
             web: Arc::new(FakeWeb::default()),
             ldap: Arc::new(FakeLdap::new(Err(ProtoError::unreachable(
@@ -1038,6 +1171,7 @@ impl Fakes {
             ssh: self.ssh.clone(),
             winrm: self.winrm.clone(),
             dns: self.dns.clone(),
+            db: self.db.clone(),
             exec: self.exec.clone(),
             web: self.web.clone(),
             ldap: self.ldap.clone(),

@@ -44,7 +44,7 @@ a plain `http` loopback address. It exists for tests against a local provider; l
 The test and development variables (`PROBEWARD_TEST_DATABASE_URL`, `PROBEWARD_TEST_PG_CONTAINER`,
 `PROBEWARD_TEST_PG_USER`, `PROBEWARD_BENCH_DATABASE_URL`, `PROBEWARD_SKIP_DAEMON_TESTS`,
 `PROBEWARD_TEST_HIDE_BINARY`, `PROBEWARD_TEST_PLUGIN_DIR`, `PROBEWARD_TEST_WMI_HOST`, `_USER` and
-`_PASSWORD` and, for the UI, `PROBEWARD_DEV_BACKEND`) are only read by tests and the
+`_PASSWORD`, `PROBEWARD_TEST_VSPHERE_HOST`, `_USER` and `_PASSWORD` and, for the UI, `PROBEWARD_DEV_BACKEND`) are only read by tests and the
 development server. They have no effect on a running instance.
 
 ### Command line
@@ -98,7 +98,7 @@ with their source:
 | `failure_count` | 2 | Consecutive failing polls before an incident opens. |
 | `repeat_interval_secs` | 3600 | Seconds between repeat notifications while an incident is unacknowledged. 0 turns repeats off. |
 | `max_concurrent_polls` | 4 | Polls running at once against one device. |
-| `snmp_credential`, `ssh_credential`, `windows_credential`, `radius_credential`, `secret_credential` | none | The credentials sensors below use. |
+| `snmp_credential`, `ssh_credential`, `windows_credential`, `radius_credential`, `vsphere_credential`, `secret_credential` | none | The credentials sensors below use. |
 | `windows_transport` | `winrm` | How Windows sensors connect: `winrm`, or `wmi` (native WMI, Windows probes only; see [native WMI](setup/windows-wmi.md)). |
 | `monitoring_schedule` | none | A schedule outside which nothing below is polled, or `always` to opt out of an inherited one. See [schedules](schedules-and-maintenance.md). |
 | `notify` | none | Notification rules: a destination, and whether Warning also notifies. A node that sets it replaces the inherited list. |

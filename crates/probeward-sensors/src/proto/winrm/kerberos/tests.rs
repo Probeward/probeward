@@ -308,6 +308,12 @@ struct Lab {
 static LAB: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
 fn lab() -> Option<Lab> {
+    // The same three variables point at a Windows domain controller for the `dc_` tests,
+    // which also set the realm; the MIT lab's users and realm do not exist there.
+    if std::env::var("PROBEWARD_TEST_KRB_REALM").is_ok() {
+        println!("PROBEWARD_TEST_KRB_REALM is set, so the MIT lab tests are not run");
+        return None;
+    }
     let (Ok(kdc), Ok(wsman), Ok(password)) = (
         std::env::var("PROBEWARD_TEST_KRB_KDC"),
         std::env::var("PROBEWARD_TEST_KRB_WSMAN"),
@@ -529,4 +535,122 @@ async fn lab_the_session_and_the_service_ticket_are_kept_for_the_next_poll() {
         (1, 1),
         "the good credential's session and ticket stay"
     );
+}
+
+// A Windows domain controller. ----------------------------------------------------------------
+//
+// PROBEWARD_TEST_KRB_KDC (the controller, with or without a port), _WSMAN (its WinRM address
+// and port), _PASSWORD, and for these tests also _REALM (`CORP.EXAMPLE`), _USER (the account
+// name without the realm) and _HOST (the controller's DNS name, which the service principal
+// is made from; it need not resolve on the machine that runs the test).
+
+struct Dc {
+    lab: Lab,
+    realm: String,
+    user: String,
+    host: String,
+}
+
+fn dc() -> Option<Dc> {
+    let (Ok(realm), Ok(user), Ok(host)) = (
+        std::env::var("PROBEWARD_TEST_KRB_REALM"),
+        std::env::var("PROBEWARD_TEST_KRB_USER"),
+        std::env::var("PROBEWARD_TEST_KRB_HOST"),
+    ) else {
+        println!("PROBEWARD_TEST_KRB_REALM/USER/HOST not set, domain controller test not run");
+        return None;
+    };
+    let (Ok(kdc), Ok(wsman), Ok(password)) = (
+        std::env::var("PROBEWARD_TEST_KRB_KDC"),
+        std::env::var("PROBEWARD_TEST_KRB_WSMAN"),
+        std::env::var("PROBEWARD_TEST_KRB_PASSWORD"),
+    ) else {
+        println!("PROBEWARD_TEST_KRB_KDC/WSMAN/PASSWORD not set, domain controller test not run");
+        return None;
+    };
+    Some(Dc {
+        lab: Lab {
+            kdc,
+            wsman: wsman.parse().expect("WSMAN as address:port"),
+            password,
+        },
+        realm,
+        user,
+        host,
+    })
+}
+
+fn dc_target(dc: &Dc, password: &str, host: &str, auth: WindowsAuth) -> WinrmTarget {
+    let mut t = lab_target(&dc.lab, &dc.user, password, host, auth);
+    if let Credential::Windows { realm, .. } = &mut t.credential {
+        *realm = Some(dc.realm.clone());
+    }
+    t.timeout = Duration::from_secs(20);
+    t
+}
+
+#[tokio::test]
+async fn dc_kerberos_logs_in_to_a_domain_controller_and_seals_both_ways() {
+    let Some(dc) = dc() else { return };
+    let _one_at_a_time = LAB.lock().await;
+    for auth in [WindowsAuth::Kerberos, WindowsAuth::Negotiate] {
+        let t = dc_target(&dc, &dc.lab.password, &dc.host, auth);
+        let mut s = lab_login(&t).await.expect("login");
+        assert!(matches!(s.security, Security::Kerberos(_)));
+        let q = WqlQuery::cimv2("SELECT Caption FROM Win32_OperatingSystem");
+        for _ in 0..3 {
+            let rows = s.enumerate(&q).await.expect("a sealed query");
+            assert_eq!(rows.len(), 1);
+            assert!(
+                rows[0]
+                    .text("Caption")
+                    .is_some_and(|c| c.contains("Windows"))
+            );
+        }
+    }
+}
+
+#[tokio::test]
+async fn dc_failures_name_their_cause() {
+    let Some(dc) = dc() else { return };
+    let _one_at_a_time = LAB.lock().await;
+    let wrong = dc_target(&dc, "wrong-password", &dc.host, WindowsAuth::Kerberos);
+    let e = lab_login(&wrong).await.err().expect("fails");
+    println!("{:?}: {}", e.kind, e.message);
+    assert_eq!(e.kind, FailureKind::AuthFailed, "{}", e.message);
+    assert!(!e.message.contains("wrong-password"));
+    assert!(!e.message.contains(&dc.lab.password));
+
+    let nospn = dc_target(
+        &dc,
+        &dc.lab.password,
+        &format!("nospn.{}", dc.realm.to_lowercase()),
+        WindowsAuth::Kerberos,
+    );
+    let e = lab_login(&nospn).await.err().expect("fails");
+    println!("{:?}: {}", e.kind, e.message);
+    assert_eq!(e.kind, FailureKind::Config, "{}", e.message);
+    assert!(e.message.contains("no service principal"), "{}", e.message);
+}
+
+#[tokio::test]
+async fn dc_the_session_and_the_service_ticket_are_kept_for_the_next_poll() {
+    let Some(dc) = dc() else { return };
+    let _one_at_a_time = LAB.lock().await;
+    let client = SystemWinrm::default();
+    let pool = client.pool.as_ref().expect("a pool");
+    let t = dc_target(&dc, &dc.lab.password, &dc.host, WindowsAuth::Kerberos);
+    let q = [WqlQuery::cimv2("SELECT Caption FROM Win32_OperatingSystem")];
+    let kdc = || wire_counts().kdc_requests;
+    let start = kdc();
+    let r = client.query(&t, &q).await.expect("the exchange");
+    assert!(r.iter().all(Result::is_ok), "{r:?}");
+    // AS-REQ without pre-authentication, AS-REQ with it, TGS-REQ. Other tests in the process
+    // count too, so this is a lower bound and the second poll is measured on its own.
+    assert!(kdc() - start >= 3);
+    assert_eq!(pool.counts(), (1, 1));
+    let after_first = kdc();
+    let r = client.query(&t, &q).await.expect("the exchange");
+    assert!(r.iter().all(Result::is_ok), "{r:?}");
+    assert_eq!(kdc(), after_first, "the kept session needs no ticket");
 }

@@ -240,14 +240,7 @@ pub(crate) fn capturing_config_for(
     alpn: Vec<Vec<u8>>,
 ) -> Result<ClientConfig, String> {
     let provider = ring_provider();
-    let inner: Arc<dyn ServerCertVerifier> = match pin {
-        Some(pin) => super::pin::pinned_verifier(provider.clone(), pin),
-        None if verify_tls => Arc::new(
-            rustls_platform_verifier::Verifier::new(provider.clone())
-                .map_err(|e| format!("TLS trust store: {e}"))?,
-        ),
-        None => Arc::new(Unverified),
-    };
+    let inner = certificate_rules(&provider, verify_tls, pin)?;
     let mut config = ClientConfig::builder_with_provider(provider)
         .with_safe_default_protocol_versions()
         .map_err(|e| format!("TLS setup: {e}"))?
@@ -256,6 +249,56 @@ pub(crate) fn capturing_config_for(
         .with_no_client_auth();
     config.alpn_protocols = alpn;
     Ok(config)
+}
+
+/// The certificate rules every client shares: the pin when there is one, else the operating
+/// system's trust store, or nothing at all with `verify_tls` off.
+fn certificate_rules(
+    provider: &Arc<rustls::crypto::CryptoProvider>,
+    verify_tls: bool,
+    pin: Option<&str>,
+) -> Result<Arc<dyn ServerCertVerifier>, String> {
+    Ok(match pin {
+        Some(pin) => super::pin::pinned_verifier(provider.clone(), pin),
+        None if verify_tls => Arc::new(
+            rustls_platform_verifier::Verifier::new(provider.clone())
+                .map_err(|e| format!("TLS trust store: {e}"))?,
+        ),
+        None => Arc::new(Unverified),
+    })
+}
+
+/// A TLS configuration for a database connection: the same certificate rules as the web
+/// sensors (the pin, else the trust store, else none with `verify_tls` off), and no
+/// application protocol, because the database protocols negotiate TLS in their own way.
+pub(crate) fn database_config(
+    verify_tls: bool,
+    pin: Option<&str>,
+    tls12_only: bool,
+    slot: ChainSlot,
+) -> Result<ClientConfig, String> {
+    let provider = ring_provider();
+    let inner = certificate_rules(&provider, verify_tls, pin)?;
+    // Keep what the server presented, so a refusal can say which certificate it was.
+    let verifier: Arc<dyn ServerCertVerifier> = Arc::new(Capturing {
+        inner,
+        slot,
+        name: None,
+    });
+    let builder = ClientConfig::builder_with_provider(provider);
+    // SQL Server stops using the encrypted channel after the login when the server asks for
+    // that, and TLS 1.3 sends session tickets after the handshake, which would still be in
+    // flight then. TLS 1.2 sends nothing after the handshake.
+    let builder = if tls12_only {
+        builder.with_protocol_versions(&[&rustls::version::TLS12])
+    } else {
+        builder.with_safe_default_protocol_versions()
+    }
+    .map_err(|e| format!("TLS setup: {e}"))?;
+    Ok(builder
+        .dangerous()
+        .with_custom_certificate_verifier(verifier)
+        .with_no_client_auth())
 }
 
 #[async_trait]

@@ -37,6 +37,7 @@ const ALL: { value: Kind; label: string }[] = [
   { value: 'secret', label: 'Secret URL or token' },
   { value: 'windows', label: 'Windows (WinRM)' },
   { value: 'radius', label: 'RADIUS login' },
+  { value: 'vsphere', label: 'VMware vSphere' },
 ]
 const kindOptions = computed(() => ALL.filter((k) => !props.kinds || props.kinds.includes(k.value)))
 
@@ -103,6 +104,8 @@ function build(): CredentialValue {
       }
     case 'smtp':
       return { kind: 'smtp', username: v.username, password: v.password }
+    case 'vsphere':
+      return { kind: 'vsphere', username: v.username, password: v.password }
     case 'windows':
       if (v.auth === 'service_account')
         return { kind: 'windows', auth: 'service_account', username: '', password: '' }
@@ -304,11 +307,16 @@ async function submit() {
           </template>
         </template>
 
-        <template v-if="kind === 'ssh_password' || kind === 'smtp'">
+        <template v-if="kind === 'ssh_password' || kind === 'smtp' || kind === 'vsphere'">
           <FormField
             v-slot="{ id, invalid }"
             label="User name"
             :error="form.field('username')"
+            :hint="
+              kind === 'vsphere'
+                ? 'A local ESXi user, or user@domain in vCenter. A read-only role is enough.'
+                : undefined
+            "
             required
           >
             <AppInput :id="id" v-model="v.username" :invalid="invalid" autocomplete="off" />

@@ -46,9 +46,18 @@ the target, and what its failures mean. The pages follow the sensor's code and i
 | [`win_wql`](win-wql.md) | Numeric properties of one row of your own WQL `SELECT` (administrators only) | Windows | 300 s |
 | [`win_process`](win-process.md) | Count, CPU and memory of processes matching a name or pattern | Windows | 60 s |
 | [`win_file`](win-file.md) | Whether a file or folder exists, its size and age, and the files in a folder | Windows | 300 s |
+| [`win_iis`](win-iis.md) | IIS services, connections and request rates of a site, and application pools that are not running | Windows | 60 s |
+| [`win_sqlserver`](win-sqlserver.md) | SQL Server service, batch requests, connections, cache hit ratio, page life expectancy, deadlocks and databases online | Windows | 60 s |
+| [`win_ad_replication`](win-ad-replication.md) | Failing Active Directory replication links and the age of the oldest last success | Windows | 300 s |
+| [`postgres_query`](postgres-query.md) | Time, row count and one value of a read-only PostgreSQL query of your own (administrators only) | secret (`user:password`) | 300 s |
+| [`mysql_query`](mysql-query.md) | The same for MySQL and MariaDB (administrators only) | secret (`user:password`) | 300 s |
+| [`mssql_query`](mssql-query.md) | The same for SQL Server, with a SQL login or a Windows account over NTLM (administrators only) | secret (`user:password`) | 300 s |
 | [`proxmox_node`, `proxmox_guest`, `proxmox_storage`](proxmox.md) | Proxmox VE node, VM or container, and storage | secret (API token) | 60 s, 60 s, 300 s |
 | [`proxmox_backup`](proxmox-backup.md) | Age and size of the newest Proxmox VE backup, and failed backup jobs | secret (API token) | 1 h |
 | [`proxmox_cluster`](proxmox-cluster.md) | Proxmox VE quorum and nodes online | secret (API token) | 60 s |
+| [`vmware_host`](vmware-host.md) | ESXi host (directly or through vCenter): connection, health, CPU, memory, uptime | vSphere | 60 s |
+| [`vmware_vm`](vmware-vm.md) | Virtual machine: power state, health, CPU, memory, disk space, disk and network rates | vSphere | 60 s |
+| [`vmware_datastore`](vmware-datastore.md) | Datastore: accessibility, capacity, free space, provisioned share | vSphere | 300 s |
 | [`redfish`](redfish.md) | Server hardware health from the management controller | secret (`user:password`) | 300 s |
 | [`script`](script.md) | A program from the script directory, in the native or the incumbent's result format | optional secret | 300 s |
 | [`nagios_plugin`](nagios-plugin.md) | A Nagios-compatible plugin, unchanged | optional secret | 300 s |
@@ -75,7 +84,9 @@ destination, and the webhook's [channel names](../webhook.md#channel-names-units
 
 Only administrators can create the sensors that run programs (`script`, `nagios_plugin`), and the host has to be
 set up for them first; see [scripts, plugins and the security model](../scripts.md). The same goes for `win_wql`,
-which sends a query of the administrator's own to a target; see [who can attach it](win-wql.md#who-can-attach-it).
+which sends a query of the administrator's own to a target; see [who can attach it](win-wql.md#who-can-attach-it). So do
+the database query sensors (`postgres_query`, `mysql_query`, `mssql_query`), which send a query of the
+administrator's own with a login the operator cannot see; see [who can attach them](postgres-query.md#who-can-attach-it).
 
 ## How each one was verified
 
@@ -100,14 +111,19 @@ answers; "written fixture" means a response written from documentation, not reco
 | `ssh_memory`, `ssh_inodes`, `ssh_systemd`, `ssh_process` | Output recorded on a real Linux host (`/proc/meminfo`, `df -i` including btrfs, `systemctl show`, `ps`) and a real `sshd` running the commands, with hostile parameter values |
 | `proxmox_node`, `proxmox_guest`, `proxmox_storage` | Recordings of a real Proxmox VE 9.1 host, and live tests against it. Not seen: a cluster of several nodes, shared storage, an offline node. |
 | `proxmox_backup`, `proxmox_cluster` | Run against a real Proxmox VE 9.1 host: real `vzdump` runs (one alone, two in a job, one failing) recorded with their task logs. A single node's cluster status is recorded too; **a clustered status is written by hand**, and the tests say so. See each page's Verification section. |
+| `vmware_host`, `vmware_vm`, `vmware_datastore` | Recordings of a real ESXi 8.0 Update 3 host (free edition, one datastore, one machine on and one off), and that host live, with the root account and with a read-only user; the vSphere simulator `vcsim` 0.56.2 in a container, as vCenter and as a single host, and discovery against it. Not seen: a real vCenter, a cluster, NFS or vSAN datastores, maintenance mode, a host vCenter lost. See [VMware vSphere](vmware.md#verification) |
 | `redfish` | The DMTF Redfish mockup server (a mockup, not a real controller, in a container), and scripted controllers for the failure cases and session login |
 | `script`, incumbent result formats | Representative JSON and XML documents, and real programs in a script directory |
 | `nagios_plugin` | Representative plugin output, and the real Monitoring Plugins 2.3.3 (Debian) run unchanged |
 | `prometheus` | A local exporter started by the test, and scripted bodies |
 | `rest_json` | A local server, and scripted answers |
 | `win_process`, `win_file` | WS-Man responses recorded from a real Windows Server 2022 domain controller (lab files of known ages, an empty folder, the running processes with two counter readings), and that machine live over NTLM with message encryption. Not seen: a read-only account, native WMI over DCOM, a folder of thousands of files, a target whose clock disagrees with the probe's other than the lab's own |
-| `win_cpu`, `win_memory`, `win_disk`, `win_service`, `win_services`, `win_eventlog`, `win_uptime`, `win_update_age` | WS-Man responses recorded from a real Windows 11 machine, and that machine live over NTLM with message encryption. Kerberos against an MIT KDC and an MIT GSSAPI endpoint, not against Active Directory |
+| `win_cpu`, `win_memory`, `win_disk`, `win_service`, `win_services`, `win_eventlog`, `win_uptime`, `win_update_age` | WS-Man responses recorded from a real Windows 11 machine, and that machine live over NTLM with message encryption. Kerberos against an MIT KDC and an MIT GSSAPI endpoint, and against the key distribution centre and WinRM service of a real Windows Server 2022 domain controller (login, sealed messages in both directions, the kept session and ticket, a wrong password, an unregistered service principal) |
 | `win_perf`, `win_wql` | WS-Man responses recorded from a real Windows Server 2022 domain controller, and that server live over NTLM with message encryption. Native WMI only through the shared client interface, not against a Windows probe |
+| `win_iis`, `win_sqlserver`, `win_ad_replication` | WS-Man responses recorded from a real Windows Server 2022 domain controller that also runs IIS 10 and a default SQL Server 2022 instance (the rate counters read twice, eight seconds apart), and that machine live over NTLM with message encryption. Replication was **broken on purpose** on the lab's second controller and watched live (error 8457, the failure count growing, the age of the last success growing) and then repaired; the recorded answers are of the healthy state, and the broken, stopped-pool, stopped-service and missing-database states are **written by hand** in the tests, which say so. The IIS stopped-pool state and the offline-database behaviour were each seen live once. Not seen: a busy server, a deadlock, several sites, named SQL Server instances, a non-administrator account, more than two controllers, and native WMI over DCOM |
+| `postgres_query` | Real PostgreSQL 18 servers: one with TLS and a self-signed certificate, and the development database of the test suite. Rows, values, the read-only transaction, errors, the timeout, encryption and pinning. See its Verification section |
+| `mysql_query` | A real MySQL 8.4 and a real MariaDB 11.4 server in containers, with TLS. Not seen: MySQL 5.7 and 9, MariaDB 10, the first login with `caching_sha2_password` over plain text (refused on purpose) |
+| `mssql_query` | A real SQL Server 2022 Developer instance on Windows Server 2022, with a SQL login that only reads and with a domain account over NTLM, with and without encryption. Not seen: SQL Server 2016 to 2019, Azure SQL, Force Encryption, Kerberos (not spoken) |
 | `win_net`, `win_disk_io` | WS-Man responses recorded from a real Windows Server 2022 domain controller (one virtual Intel adapter, one disk), and that machine live over NTLM with message encryption, polled twice for the rates. **Byte counts of the adapter are written by hand** in the tests: that virtual adapter reports none. Not seen: several adapters, a teamed or Hyper-V virtual adapter, a disk array with several physical disks, and native WMI over DCOM (the sensors use the same client interface as the other Windows sensors, which is tested on Linux only) |
 
 ## How a sensor reports
@@ -140,6 +156,8 @@ devices it finds.
   guides for [WinRM](../setup/windows-winrm.md) and [native WMI](../setup/windows-wmi.md).
 - **RADIUS** sensors need a `radius` credential: the shared secret, and the user name and password of the
   login to try. It is inherited through the RADIUS credential setting.
+- **vSphere** sensors need a `vsphere` credential (user name and password of a read-only account on the ESXi host
+  or vCenter), inherited through the vSphere credential setting. See [VMware vSphere](vmware.md#the-account).
 - **Secret** sensors (Proxmox, Redfish, and optionally HTTP content, REST, Prometheus, LDAP and scripts) take a
   credential of kind `secret`: a token or a `user:password`, depending on the sensor. It is assigned the same
   way, as the **secret credential** of the sensor, its device or a group above it. The value is sent in a
@@ -162,11 +180,12 @@ Credential values are stored encrypted and are never shown by the API; see [secu
 | DNS | UDP and TCP 53 of the resolver | answering the probe host |
 | HTTP content, REST, Prometheus | the port | a path that answers; for a secret, the token or login the sensor sends |
 | Proxmox VE | TCP 8006 | an API token with the `PVEAuditor` role |
+| VMware vSphere | TCP 443 of the ESXi host or vCenter | a read-only account; see [VMware vSphere](vmware.md#the-account) |
 | Redfish | TCP 443 of the management controller | a read-only account |
 | Script, Nagios plugin | nothing on the target | the program and its runtime on the probe host, in `PROBEWARD_SCRIPT_DIR` |
 
 How to set the targets up: [SNMP](../setup/snmp.md), [Linux over SSH](../setup/linux-ssh.md),
-[Windows over WinRM](../setup/windows-winrm.md) or [native WMI](../setup/windows-wmi.md), [Proxmox](proxmox.md#the-token), [Redfish](redfish.md),
+[Windows over WinRM](../setup/windows-winrm.md) or [native WMI](../setup/windows-wmi.md), [Proxmox](proxmox.md#the-token), [VMware vSphere](vmware.md#the-account), [Redfish](redfish.md),
 [scripts and plugins](../scripts.md).
 
 Ping needs one kernel setting on the Probeward host; the Compose file and the package both make it. See
@@ -187,6 +206,7 @@ Discovery decides which sensors to attach with these templates (`crates/probewar
 | UPS (SNMP) | add-on to a device that answers the UPS-MIB battery status | one UPS sensor |
 | Web server | port 80 or 443 open | an HTTP sensor for each, and a TLS certificate sensor when 443 is open |
 | Proxmox VE | 8006 open | a TCP check and a certificate check for the web interface; with an API token offered as a secret credential, also the cluster, each node, each enabled storage, each node's backups and each running guest (stopped guests and templates are listed, not selected), pinned to the certificate seen. See [Proxmox VE](proxmox.md#discovery) |
+| VMware vSphere | 443 answers the vSphere API | a TCP check and a certificate check; with a `vsphere` credential offered, also each connected host, each datastore and each powered-on virtual machine (machines that are off and templates are listed, not selected), pinned to the certificate seen. See [VMware vSphere](vmware.md#discovery) |
 | Well-known TCP services | any of 21, 22, 25, 53, 110, 143, 389, 445, 465, 587, 993, 995, 1433, 3306, 3389, 5432, 6379 open | one TCP port sensor per open port |
 | Reachability only | the address answers ping and nothing else is known | ping; the device is labelled "reachability only" |
 

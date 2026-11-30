@@ -11,6 +11,7 @@ numbers, real host names, user names or addresses.
 | `ssh/` | Output of the commands the SSH sensors run | [SSH command output](#ssh-command-output) |
 | `winrm/` | Decrypted WS-Management responses | [WinRM responses](#winrm-responses) |
 | `proxmox/` | Proxmox VE API answers | [its own README](proxmox/README.md) |
+| `vmware/` | VMware vSphere API answers | [its own README](vmware/README.md) |
 
 ## SNMP walks
 
@@ -96,6 +97,13 @@ before, 1000 bytes each), one of them by name, the listing of an empty folder, a
 instance of the lab folder. `process-list.xml` is `Win32_Process` (without command lines, which can
 hold secrets) and `process-perf-1.xml` and `process-perf-2.xml` are `Win32_PerfRawData_PerfProc_Process`
 read five seconds apart, for the process sensor. The name of a vendor agent process was replaced.
+`iis-services.xml`, `iis-web-1.xml` and `-2.xml` (two readings eight seconds apart), `iis-pools.xml`, `sql-service.xml`,
+`sql-batch-1.xml` and `-2.xml`, `sql-locks-1.xml` and `-2.xml`, `sql-general.xml`, `sql-buffer.xml`,
+`sql-databases.xml` and `ad-replication.xml` come from a Windows Server 2022 domain controller that runs IIS 10 and a
+default SQL Server 2022 instance, for the `win_iis`, `win_sqlserver` and `win_ad_replication` tests. The server was idle, so
+the SQL Server rates are zero. `ad-replication.xml` is `MSAD_ReplNeighbor` of a healthy controller with one partner;
+the domain and the partner's name were replaced by `corp.example` and `DC2`. Its dates are the controller's wall clock
+labelled UTC, which is how the directory service writes them (see the sensor's page).
 `FakeWinrm` in `src/testing.rs` replays them by matching the WQL.
 
 Record one with the live test, which logs in, decrypts the answer and prints it:

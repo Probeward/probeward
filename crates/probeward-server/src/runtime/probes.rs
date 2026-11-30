@@ -632,6 +632,7 @@ impl ProbeHub {
                     ssh: spec.ssh_credential,
                     windows: spec.windows_credential,
                     radius: spec.radius_credential,
+                    vsphere: spec.vsphere_credential,
                     secret: spec.secret_credential,
                 },
             );
@@ -653,6 +654,7 @@ impl ProbeHub {
                 ssh_credential: spec.ssh_credential,
                 windows_credential: spec.windows_credential,
                 radius_credential: spec.radius_credential,
+                vsphere_credential: spec.vsphere_credential,
                 secret_credential: spec.secret_credential,
                 windows_transport: spec.windows_transport,
                 halted: halted

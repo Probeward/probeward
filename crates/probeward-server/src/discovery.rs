@@ -80,6 +80,10 @@ pub struct ProposedDevice {
     /// The discovery credential that logged in over WinRM; stored on the device when applied.
     #[serde(default)]
     pub windows_credential_id: Option<uuid::Uuid>,
+    /// The `vsphere` credential that logged in to ESXi or vCenter; stored on the device when
+    /// applied.
+    #[serde(default)]
+    pub vsphere_credential_id: Option<uuid::Uuid>,
     /// The `secret` credential (an API token) that Proxmox accepted; stored on the device when
     /// applied.
     #[serde(default)]

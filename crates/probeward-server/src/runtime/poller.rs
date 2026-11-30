@@ -113,6 +113,10 @@ pub fn wipe(c: &mut Credential) {
             password.zeroize();
         }
         Credential::Secret { value } => value.zeroize(),
+        Credential::Vsphere { username, password } => {
+            username.zeroize();
+            password.zeroize();
+        }
         Credential::Windows {
             username,
             password,
@@ -469,6 +473,7 @@ impl Poller {
                 ssh: spec.ssh_credential,
                 windows: spec.windows_credential,
                 radius: spec.radius_credential,
+                vsphere: spec.vsphere_credential,
                 secret: spec.secret_credential,
             },
         );
@@ -564,6 +569,7 @@ pub struct CredentialSlots {
     pub ssh: Option<CredentialId>,
     pub windows: Option<CredentialId>,
     pub radius: Option<CredentialId>,
+    pub vsphere: Option<CredentialId>,
     pub secret: Option<CredentialId>,
 }
 
@@ -577,6 +583,7 @@ pub fn credential_choice(
         CredentialRequirement::Ssh => (slots.ssh, &["ssh_password", "ssh_key"], "SSH"),
         CredentialRequirement::Windows => (slots.windows, &["windows"], "Windows"),
         CredentialRequirement::Radius => (slots.radius, &["radius"], "RADIUS"),
+        CredentialRequirement::Vsphere => (slots.vsphere, &["vsphere"], "vSphere"),
         CredentialRequirement::Secret | CredentialRequirement::OptionalSecret => {
             (slots.secret, &["secret"], "secret")
         }

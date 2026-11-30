@@ -115,6 +115,7 @@ async fn visible_credentials(
                     e.ssh_credential.value,
                     e.windows_credential.value,
                     e.radius_credential.value,
+                    e.vsphere_credential.value,
                     e.secret_credential.value,
                 ]
                 .into_iter()

@@ -156,6 +156,12 @@ pub enum Credential {
         username: String,
         password: String,
     },
+    /// A VMware vSphere account for ESXi or vCenter: a local ESXi user or `user@domain` in
+    /// vCenter. A read-only role is enough.
+    Vsphere {
+        username: String,
+        password: String,
+    },
 }
 
 impl Credential {
@@ -170,6 +176,7 @@ impl Credential {
             Credential::Secret { .. } => "secret",
             Credential::Windows { .. } => "windows",
             Credential::Radius { .. } => "radius",
+            Credential::Vsphere { .. } => "vsphere",
         }
     }
 }

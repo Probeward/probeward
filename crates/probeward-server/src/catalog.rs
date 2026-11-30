@@ -26,7 +26,8 @@ use utoipa::ToSchema;
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, ToSchema)]
 pub struct CredentialRequirement {
     /// Where the credential is taken from: an inherited node setting (`snmp_credential`,
-    /// `ssh_credential`, `secret_credential`, `windows_credential`, `radius_credential`).
+    /// `ssh_credential`, `secret_credential`, `windows_credential`, `radius_credential`,
+    /// `vsphere_credential`).
     pub source: String,
     /// Acceptable credential kinds, e.g. `snmp_v2c`, `snmp_v3`.
     pub kinds: Vec<String>,
@@ -263,6 +264,11 @@ fn credential_of(r: Option<SensorCredential>) -> Option<CredentialRequirement> {
             kinds: vec!["radius".into()],
             required: true,
         }),
+        SensorCredential::Vsphere => Some(CredentialRequirement {
+            source: "vsphere_credential".into(),
+            kinds: vec!["vsphere".into()],
+            required: true,
+        }),
         SensorCredential::Secret => Some(CredentialRequirement {
             source: "secret_credential".into(),
             kinds: vec!["secret".into()],
@@ -420,6 +426,9 @@ mod tests {
             "win_wql",
             "win_process",
             "win_file",
+            "win_iis",
+            "win_sqlserver",
+            "win_ad_replication",
         ] {
             assert!(names.iter().any(|n| n == k), "{k}");
         }
@@ -446,6 +455,11 @@ mod tests {
         assert_eq!(
             (win.source.as_str(), win.kinds.as_slice()),
             ("windows_credential", ["windows".to_owned()].as_slice())
+        );
+        let vm = c.kind("vmware_vm").unwrap().credential.unwrap();
+        assert_eq!(
+            (vm.source.as_str(), vm.kinds.as_slice()),
+            ("vsphere_credential", ["vsphere".to_owned()].as_slice())
         );
         assert_eq!(
             c.kind("ssh_disk").unwrap().credential.unwrap().kinds,
@@ -490,7 +504,7 @@ mod tests {
             resolve_channel_names(None, &[], &[d("a", "A", "")]).len(),
             1
         );
-        assert_eq!(c.kinds_declaring_channels().len(), 6);
+        assert_eq!(c.kinds_declaring_channels().len(), 9);
     }
 
     #[test]
