@@ -143,7 +143,7 @@ mod tests {
         wmi(
             "Msvm_ComputerSystem",
             &[
-                ("Name", "FF395D62-2568-4FE4-9279-E75C04585445"),
+                ("Name", "3F2A9C10-5B7D-4E21-9A4C-8D6E1F0B2C34"),
                 ("ElementName", name),
                 ("Caption", caption),
             ],
@@ -162,7 +162,7 @@ mod tests {
     fn a_machine_is_found_by_name_or_identifier_in_any_case() {
         let all = [system("HOST", HOST_CAPTION), system("Web", VM_CAPTION)];
         assert!(find_vm(&all, " web ").is_some());
-        assert!(find_vm(&all, "ff395d62-2568-4fe4-9279-e75c04585445").is_some());
+        assert!(find_vm(&all, "3f2a9c10-5b7d-4e21-9a4c-8d6e1f0b2c34").is_some());
         // The host has the same kind of row and must never be taken for a machine.
         assert!(find_vm(&all, "HOST").is_none());
     }
