@@ -5,6 +5,14 @@ expect and the body against text or regular expressions it must or must not cont
 reports how long the device's certificate remains valid. It sits beside [`http_status`](http-status.md),
 which only looks at the status and is cheaper.
 
+## What it looks like
+
+![The page of a http_content sensor in the light theme](../../ui/e2e/screenshots/sensors/http_content-sensor-light.png)
+
+The sensor's page after a few polls, watching a web target the test run starts on this machine. In the dark theme:
+[the sensor's page](https://github.com/Probeward/probeward/blob/main/ui/e2e/screenshots/sensors/http_content-sensor-dark.png). The form for adding it, with its parameters filled in:
+[light](https://github.com/Probeward/probeward/blob/main/ui/e2e/screenshots/sensors/http_content-form-light.png), [dark](https://github.com/Probeward/probeward/blob/main/ui/e2e/screenshots/sensors/http_content-form-dark.png).
+
 ## Channels
 
 | Key | Name | Unit | Default limits |
