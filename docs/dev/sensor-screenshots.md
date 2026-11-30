@@ -53,7 +53,10 @@ the values from the environment and never write them into a file.
 Addresses, host names, domain names and account names of a lab machine must not appear in a picture.
 The device is named neutrally (`Windows server`), and before each shot the spec rewrites the text of the
 page: the address becomes `192.0.2.10`, the domain `EXAMPLE`, the account `monitor` and the names in
-`PROBEWARD_TEST_WINRM_HIDE` `WINSERVER`, including any DNS suffix after them. A mutation observer keeps
+`PROBEWARD_TEST_WINRM_HIDE` `WINSERVER`, including any DNS suffix after them. Only whole words are
+rewritten, so a name that is also an ordinary word leaves the product's text alone. A built-in account
+(`administrator`, `admin`, `guest`) is hidden only together with its domain (`DOMAIN\administrator`):
+on its own it names nobody, and hiding it turned "administrators" into "monitors". A mutation observer keeps
 doing so while the live stream redraws. The spec then reads the page text back and fails the test if anything that
 should be hidden is still there. This cannot see the inside of a chart, so choose parameters whose
 output does not name the machine, and always look at every picture before committing it.

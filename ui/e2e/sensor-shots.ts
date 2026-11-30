@@ -62,4 +62,52 @@ export const SENSOR_SHOTS: SensorShot[] = [
   },
   { kind: 'win_uptime', target: 'winrm', params: noParams },
   { kind: 'win_update_age', target: 'winrm', params: noParams },
+  {
+    kind: 'win_perf',
+    target: 'winrm',
+    params: () => ({
+      class: 'Win32_PerfRawData_PerfOS_Memory',
+      counters: [
+        { key: 'available', property: 'AvailableMBytes', name: 'Available memory', unit: 'MB' },
+        {
+          key: 'page_faults',
+          property: 'PageFaultsPersec',
+          mode: 'rate',
+          name: 'Page faults',
+          unit: '/s',
+        },
+      ],
+    }),
+  },
+  {
+    kind: 'win_wql',
+    target: 'winrm',
+    params: () => ({
+      query: 'SELECT DeviceID,FreeSpace,Size FROM Win32_LogicalDisk',
+      key_property: 'DeviceID',
+      key_value: 'C:',
+      channels: [
+        { key: 'free', property: 'FreeSpace', name: 'Free space', unit: 'B' },
+        { key: 'size', property: 'Size', name: 'Size', unit: 'B' },
+      ],
+    }),
+  },
+  {
+    kind: 'win_net',
+    target: 'winrm',
+    // The lab server's one adapter; Windows lists it under this name on most virtual machines.
+    params: () => ({ adapter: 'Intel(R) PRO/1000 MT Network Connection' }),
+  },
+  { kind: 'win_disk_io', target: 'winrm', params: () => ({ disk: 'C:' }) },
+  {
+    kind: 'win_process',
+    target: 'winrm',
+    params: () => ({ match_by: 'name', pattern: 'lsass.exe' }),
+  },
+  {
+    kind: 'win_file',
+    target: 'winrm',
+    // A folder the lab server keeps with a week of nightly backups.
+    params: () => ({ item: 'folder', path: 'C:\\Backups', filter: '*.bak' }),
+  },
 ]

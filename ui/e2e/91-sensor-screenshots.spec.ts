@@ -76,7 +76,10 @@ async function fillParams(page: Page, params: Record<string, unknown>) {
     const field = dialog.getByLabel(new RegExp(`^${humanise(key)}(?: \\*)?$`)).last()
     if (typeof value === 'boolean') {
       if (value) await field.check()
-    } else if (Array.isArray(value)) await field.fill(value.join(', '))
+    } else if (Array.isArray(value) && value.some((v) => typeof v === 'object' && v !== null))
+      // A list of objects is edited as JSON text.
+      await field.fill(JSON.stringify(value, null, 2))
+    else if (Array.isArray(value)) await field.fill(value.join(', '))
     else if ((await field.evaluate((e) => e.tagName)) === 'SELECT')
       await field.selectOption(String(value))
     else await field.fill(String(value))

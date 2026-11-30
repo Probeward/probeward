@@ -40,6 +40,9 @@ export interface Target {
 
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
+/** Accounts every Windows machine has; their names are not worth hiding on their own. */
+const BUILT_IN_ACCOUNTS = new Set(['administrator', 'admin', 'guest'])
+
 function winrmHost(): { host: string; port: number | null } {
   const raw = process.env.PROBEWARD_TEST_WINRM_HOST ?? ''
   const m = /^(.*):(\d+)$/.exec(raw)
@@ -97,13 +100,21 @@ export const TARGETS: Record<TargetName, Target> = {
         .split(',')
         .map((s) => s.trim())
         .filter(Boolean)
-      // A name also hides when followed by DNS labels (`host.example.local`).
-      const dns = (w: string) => `${escape(w)}(?:\\.[a-z0-9-]+)*`
+      // Whole words only, so a name that is also an ordinary word does not rewrite the
+      // product's own text. A name also hides when followed by DNS labels (`host.example.local`).
+      const word = (w: string) => `(?<![\\w-])${escape(w)}(?![\\w-])`
+      const dns = (w: string) => `(?<![\\w-])${escape(w)}(?:\\.[a-z0-9-]+)*(?![\\w-])`
+      // A built-in account name identifies nobody and is also a word the interface uses
+      // ("only administrators can attach"), so it is hidden only where it carries the domain.
+      const builtIn = BUILT_IN_ACCOUNTS.has(user.toLowerCase())
       return [
+        ...(domain
+          ? [{ pattern: `${escape(domain)}\\\\${escape(user)}`, replacement: 'EXAMPLE\\monitor' }]
+          : []),
         ...names.map((n) => ({ pattern: dns(n), replacement: 'WINSERVER' })),
         ...(domain ? [{ pattern: dns(domain), replacement: 'EXAMPLE' }] : []),
         { pattern: `${escape(host)}(?!\\d)`, replacement: '192.0.2.10' },
-        { pattern: escape(user), replacement: 'monitor' },
+        ...(builtIn ? [] : [{ pattern: word(user), replacement: 'monitor' }]),
       ]
     },
   },
