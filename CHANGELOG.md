@@ -57,6 +57,20 @@ Milestones M2 (first public release) and M3 (broader site support). The version 
   the trap sensor read v3 traps with the inherited SNMPv3 credential. Syslog over TLS is not implemented. See
   [`docs/receivers.md`](docs/receivers.md), [`snmp-trap.md`](docs/sensors/snmp-trap.md) and
   [`syslog.md`](docs/sensors/syslog.md).
+- NetFlow, IPFIX and sFlow collectors, as two new sensor kinds. `netflow` reads NetFlow v5, NetFlow v9 and IPFIX (with
+  template caches per exporter and observation domain, template expiry and withdrawal, options templates for the sampling
+  interval, variable-length and enterprise fields); `sflow` reads sFlow v5 flow samples and counter samples, scaled by the
+  sampling rate. The decoders are written for this project and tested with hand-made, truncated, mutated and random
+  datagrams. Like the trap and syslog receivers, the probe opens UDP 2055 and 6343 (`PROBEWARD_FLOW_LISTEN`,
+  `PROBEWARD_SFLOW_LISTEN`) when the first such sensor is polled and drops what nobody watches before decoding it. A flow
+  is never kept: each exporter's traffic is summed per interval into bounded tables by host, conversation and service,
+  only the top entries of finished intervals stay in memory (`PROBEWARD_FLOW_*` limits: datagram rate, exporters, keys,
+  entries, retention, bytes), and the database receives channel values and one summary event of who talked per poll. A
+  sensor covers a device or one interface in one direction and reports traffic, packets, flows, the top source,
+  destination, conversation and service as rates and shares, the TCP, UDP, ICMP and other split, active sources, the
+  time since the last flow, and drops, losses and unreadable datagrams, all with limits. The sensor's page lists the
+  summaries as "Who talked". See [`architecture.md`](docs/architecture.md#flow-collectors),
+  [`netflow.md`](docs/sensors/netflow.md) and [`sflow.md`](docs/sensors/sflow.md).
 - Four industrial protocol sensors. `mqtt_broker` connects to an MQTT broker (plain or TLS, with the `login`
   credential if told to) and reports the connect time and, optionally, the round trip of a message published to the
   broker and received back. `mqtt_topic` subscribes to a topic and reports whether a message arrived, how long it

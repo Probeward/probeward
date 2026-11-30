@@ -1,0 +1,84 @@
+id: sensor.netflow
+version: 1
+kind: netflow
+name: NetFlow and IPFIX traffic
+description: >-
+  Sums the flows a router, switch or firewall exports as NetFlow v5, NetFlow v9 or IPFIX over a
+  sliding window: traffic in bits, packets and flows per second, the biggest source,
+  destination, conversation and service (as a rate and as a share of all traffic), the split
+  into TCP, UDP, ICMP and other, and how many hosts were active. It can be limited to one
+  interface of the device and one direction. The probe listens on UDP 2055 once such a sensor
+  exists, keeps only top lists per interval, never the flows, and a summary of the top talkers
+  of each poll is kept for the sensor's page. Limits apply to every channel.
+failure: >-
+  The probe could not open its flow port. A device that sends nothing is not a failed poll:
+  the time since its last flow is a channel, so a limit on it raises the alarm.
+suggested_interval_secs: 60
+channels:
+  - key: bits_per_s
+    name: Traffic
+    unit: bit/s
+  - key: packets_per_s
+    name: Packets
+    unit: packets/s
+  - key: flows_per_s
+    name: Flows
+    unit: flows/s
+  - key: top_source_bps
+    name: Top source
+    unit: bit/s
+  - key: top_source_share_pct
+    name: Top source share of traffic
+    unit: "%"
+  - key: top_destination_bps
+    name: Top destination
+    unit: bit/s
+  - key: top_destination_share_pct
+    name: Top destination share of traffic
+    unit: "%"
+  - key: top_conversation_bps
+    name: Top conversation
+    unit: bit/s
+  - key: top_conversation_share_pct
+    name: Top conversation share of traffic
+    unit: "%"
+  - key: top_service_bps
+    name: Top service
+    unit: bit/s
+  - key: top_service_share_pct
+    name: Top service share of traffic
+    unit: "%"
+  - key: tcp_bps
+    name: TCP traffic
+    unit: bit/s
+  - key: udp_bps
+    name: UDP traffic
+    unit: bit/s
+  - key: icmp_bps
+    name: ICMP traffic
+    unit: bit/s
+  - key: other_bps
+    name: Other protocols
+    unit: bit/s
+  - key: active_sources
+    name: Active source hosts (busiest interval)
+    unit: hosts
+  - key: since_last_flow_s
+    name: Time since the last flow
+    unit: s
+    optional: true
+  - key: dropped
+    name: Datagrams dropped by the rate limit
+    unit: ""
+    limits: { warn_max: 0 }
+  - key: lost
+    name: Missing from the exporter's sequence
+    unit: ""
+    limits: { warn_max: 0 }
+  - key: unreadable
+    name: Datagrams that could not be read
+    unit: ""
+    limits: { warn_max: 0 }
+  - key: undecoded
+    name: Data without a template
+    unit: ""

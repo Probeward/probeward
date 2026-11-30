@@ -414,6 +414,14 @@ async function forgetState() {
             :poll-stamp="status?.last_poll_at"
             :noun="data.sensor.kind === 'snmp_trap' ? 'trap' : 'message'"
           />
+          <SensorEvents
+            v-else-if="data.sensor.kind === 'netflow' || data.sensor.kind === 'sflow'"
+            :sensor-id="id"
+            :poll-stamp="status?.last_poll_at"
+            noun="traffic summary"
+            title="Who talked"
+            empty="No traffic summary yet. Each poll that finds finished intervals keeps one here: the biggest sources, destinations, conversations and services since the poll before, for as long as the timeline is."
+          />
           <ChannelsTable
             ref="channelsTable"
             :channels="data.channels"

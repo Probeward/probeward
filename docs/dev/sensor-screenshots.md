@@ -84,6 +84,11 @@ A target is defined in `ui/e2e/sensor-targets.ts`.
   function sends them messages from the loopback address, which is the device's address, once the sensor has polled
   (a receiver sensor watches a device from its first poll on). `receiver-feed.ts` has the senders. The addresses inside
   the messages are in the documentation ranges. Nothing about a lab is needed.
+- **Flow collectors.** The `netflow` and `sflow` kinds look at `none` as well: the runtime server's NetFlow and sFlow
+  collectors listen on loopback ports the harness picks (`flowPort` and `sflowPort` in the state), with 5-second
+  intervals (`PROBEWARD_FLOW_INTERVAL_SECS`), and the entry's `feed` function sends them half a minute of made-up traffic
+  (IPFIX and sFlow datagrams, `flow-feed.ts`) between hosts of the documentation ranges, from the loopback address, once
+  the sensor has polled. Nothing about a lab is needed.
 - `iot` is a machine that runs an MQTT broker, a Modbus TCP device and an OPC UA server; the sensors of the `mqtt_broker`,
   `mqtt_topic`, `modbus` and `opcua` kinds look at it. It is described by the variables the live Rust tests read:
   `PROBEWARD_TEST_MQTT_HOST` (the machine's address, which the Modbus and OPC UA cases use too),

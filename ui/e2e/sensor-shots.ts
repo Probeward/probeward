@@ -14,6 +14,7 @@
  * Targets are defined in sensor-targets.ts; a new kind of lab machine is one more entry there.
  */
 import type { Page } from '@playwright/test'
+import { sendIpfix, sendSflow } from './flow-feed'
 import {
   IF_ADMIN_STATUS,
   IF_DESCR,
@@ -84,6 +85,8 @@ export interface SensorShot {
    * chosen with pickers and cannot be typed field by field.
    */
   fill?: (page: Page, sources: Record<string, string>) => Promise<void>
+  /** Open the first entry the sensor's page lists, for entries that keep their detail behind one. */
+  openEvent?: boolean
 }
 
 const noParams = () => ({})
@@ -248,6 +251,24 @@ export const SENSOR_SHOTS: SensorShot[] = [
         '<30>Nov 30 10:16:10 gateway dhcpd[311]: DHCPACK on 192.0.2.77 to 02:00:00:00:00:01',
       ])
     },
+  },
+
+  // The flow collectors: the runtime server listens, and the spec sends it made-up traffic of the
+  // documentation address ranges from the loopback address, which is the device's address, for
+  // about half a minute (intervals are five seconds here, a minute in production).
+  {
+    kind: 'netflow',
+    target: 'none',
+    params: () => ({ window_secs: 60, top_n: 5 }),
+    feed: (t) => sendIpfix(t.flowPort, 30),
+    openEvent: true,
+  },
+  {
+    kind: 'sflow',
+    target: 'none',
+    params: () => ({ window_secs: 60, interface: 3, top_n: 5 }),
+    feed: (t) => sendSflow(t.sflowPort, 30),
+    openEvent: true,
   },
 
   // A Windows Server over WinRM.

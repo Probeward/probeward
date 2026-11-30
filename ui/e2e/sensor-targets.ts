@@ -27,6 +27,9 @@ export interface LocalTargets {
   /** The runtime server's trap and syslog receivers (UDP, and TCP for syslog), on loopback. */
   trapPort: number
   syslogPort: number
+  /** The runtime server's NetFlow/IPFIX and sFlow collectors (UDP), on loopback. */
+  flowPort: number
+  sflowPort: number
 }
 
 /** Text that must not be visible, and what to show instead. */
@@ -864,5 +867,7 @@ export function localTargets(): LocalTargets {
     tcpPort: s.tcpTargetPort,
     trapPort: s.trapPort,
     syslogPort: s.syslogPort,
+    flowPort: s.flowPort,
+    sflowPort: s.sflowPort,
   }
 }

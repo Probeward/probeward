@@ -223,7 +223,8 @@ operator cannot make a sensor in their branch report the state or the values of 
   token bucket per source. A poll counts the matches in a sliding window and hands the newest matches to the core as
   `SensorEvent`s in its result; the journal writes them to `sensor_events`, which the sensor's page reads. The engine is
   unchanged and never sees a message. The design, the limits and what a probe needs are in
-  [receivers](receivers.md).
+  [receivers](receivers.md). NetFlow, IPFIX and sFlow collectors (`proto/flow/`) follow the same life cycle and keep only
+  per-interval top lists; see [flow collectors](#flow-collectors).
 - The tree can be exported as files and imported from files (`configfiles/`). The pieces are separate on
   purpose: `yaml` (a strict reader and a deterministic writer), `doc` and `layout` (the document model and its
   two file layouts), `export` (tree to document, reading settings generically so a new setting is exported
@@ -250,6 +251,133 @@ operator cannot make a sensor in their branch report the state or the values of 
   delivery worker and the loop feed. Nothing touches the engine: it stays pure and takes no trace context,
   which is why a delivery is linked to its incident by ids and not as a child span. When it is off, no layer
   is installed, so the exported spans are disabled at their callsites. See [telemetry](telemetry.md).
+
+## Flow collectors
+
+NetFlow (v5, v9), IPFIX and sFlow (v5) exporters send a description of the traffic that crossed a router or switch.
+Probeward collects it with two more receivers (next to the trap and syslog ones: same life cycle, same idea of limits)
+and shows it as the `netflow` and `sflow` sensors. These decisions were taken before the code and the code follows
+them; the operator's side is in the [NetFlow and IPFIX sensor](sensors/netflow.md) and the [sFlow sensor](sensors/sflow.md).
+
+**Principle: store aggregates, never flows.** A flow record is read, added to a few bounded counters and forgotten. No
+flow, no packet and no raw datagram is kept, in memory or in the database. Everything below is a limit on a count.
+
+```
+exporter ──UDP 2055 (NetFlow, IPFIX), UDP 6343 (sFlow)──▶ collector (one per probe process)
+           watched exporters only, token bucket per exporter, template cache per exporter
+                                │ decode (pure functions of the bytes and the time)
+                                ▼
+             interval being filled: bounded tables by host, conversation and service
+                                │ at the end of the interval: keep the top entries, drop the tables
+                                ▼
+             finished intervals (memory, bounded, retention)  ◀── sensor poll: "the last N seconds of this exporter"
+                                                                     │ channels (limits apply), one summary event
+                                                                     ▼ core: channel history, sensor_events
+```
+
+**Listener.** One collector per probe process, like the trap and syslog receivers: the first poll of a flow sensor opens
+the port its kind needs (UDP 2055 for `netflow`, which reads NetFlow v5, v9 and IPFIX from the same port by the version
+in the header; UDP 6343 for `sflow`) and it stays open. A probe with no flow sensor listens on nothing. Both ports are
+above 1023, so the defaults need no capability. The addresses come from `PROBEWARD_FLOW_LISTEN` and
+`PROBEWARD_SFLOW_LISTEN`. The code has the receivers' shape: `ingest` is a function of (exporter address, bytes, time), the
+socket loops only read and hand over, and sensors reach the collector through a trait (`FlowClient`) that tests script. A
+remote probe collects on its own sockets and sends only the sensor's result to the core.
+
+**Who an exporter is.** The source address of the datagram, as for traps and syslog. A sensor watches its device's address
+and the `extra_sources` it names. A datagram from any other address is counted and dropped before it is decoded. The agent
+address inside an sFlow datagram is not used: it is not the source of the datagram when the router sends from another
+interface, and it can be forged.
+
+**Aggregation.** Per exporter, per interval of `PROBEWARD_FLOW_INTERVAL_SECS` (60 s, aligned to the clock, by the time
+the datagram was received and never the exporter's clock), a flow adds its bytes, packets and one flow to:
+
+- the totals and four classes (TCP, UDP, ICMP, other);
+- a table of source hosts, a table of destination hosts, a table of conversations (source, destination, IP protocol, service
+  port, one direction) and a table of services (IP protocol and service port, such as `tcp/443`).
+
+The service port is the lower of the two ports when it is at most 49151, else 0 (an ephemeral pair): the server side of a
+conversation, without knowing which side it is. A table holds at most `PROBEWARD_FLOW_KEYS` keys (1,024; 512 for services).
+When a table is full, a new key replaces the smallest of eight keys sampled from it and the replaced key's counts go to an
+"other" entry, so the totals stay exact, a scan with millions of source addresses costs a fixed amount of memory, and a
+heavy talker is not pushed out by it. The interval is marked approximate when that happened. Counts are multiplied by the
+exporter's sampling rate before they are added (below).
+
+**Interfaces.** A sensor can ask for one interface and a direction (in, out or either), which is how limits apply "per
+exporter and interface". Interfaces are not tabulated for every flow: a sensor that names one asks the collector to keep a
+second set of tables, a *scope*, for it, and the collector keeps one only for the interfaces some sensor asked for. An
+exporter has at most 16 scopes besides the whole exporter.
+
+**Storage.** At the end of an interval each table is cut to its `PROBEWARD_FLOW_TOP` biggest entries (20), with the rest
+summed, and the interval joins the scope's ring of finished intervals. The rings keep `PROBEWARD_FLOW_RETENTION_SECS`
+(1 hour, at most one day) and all together at most `PROBEWARD_FLOW_BYTES` (64 MiB); a scope that would go over gives up
+its own oldest intervals first. That memory is the whole store: the sensor reads from it, and a restart of the probe is a
+gap, not a page. What reaches the database is only what a sensor reports:
+
+- the channel values of every poll, in the ordinary history and its rollups;
+- at most one *summary event* per poll, for the intervals finished since the last poll: the totals and the top sources,
+  destinations, conversations and services with their shares. They are kept as `sensor_events` for the timeline's
+  retention, at most 1,000 per sensor, so a sensor's page can show who talked yesterday.
+
+**Sensors and channels.** The sensor's poll sums the finished intervals of the last `window_secs` and reports bits, packets
+and flows per second, the biggest source, destination and conversation (rate and share of all traffic), the rate of TCP,
+UDP, ICMP and other, the busiest service, the number of active sources, the time since the exporter last sent, and what
+was dropped, lost or unreadable. Every channel can have limits. The poll's message names the top few. A window longer than
+what the ring holds, or an interval that was approximate, is reported as a minimum in the message. Intervals that have not
+finished are not counted, and a sensor whose exporter has been watched for less than one interval reports no rates yet.
+
+**NetFlow v9 and IPFIX templates.** A data set can be read only with the template the exporter sent earlier, so each
+exporter has a template cache, keyed by observation domain and template id. A template is kept for
+`PROBEWARD_FLOW_TEMPLATE_SECS` (30 minutes) after it was last seen, replaced when it is sent again, and withdrawn when the
+exporter says so (IPFIX). Data for an unknown template is counted as *undecoded* and shown by the sensor, because that is
+what a restarted collector shows until the exporter's next refresh. Options templates are read for one thing: the
+exporter's sampling interval. A template may have at most 256 fields, an exporter at most 8 domains and 64 templates in
+all.
+
+**Sampling.** A sampled exporter reports one packet in N. The collector scales bytes, packets and flows by N: the rate in
+the NetFlow v5 header, the sampling interval of a v9 or IPFIX options record, and the rate of each sFlow sample. A sensor
+can set the rate for an exporter that samples without saying so. Scaled counts are estimates, and the sensor's message
+says that the traffic is sampled and at what rate.
+
+**Limits.** Every count has a limit; a value that does not parse or is out of range is ignored, so a typo cannot switch a
+protection off.
+
+| Limit | Default | Variable |
+| :--- | :--- | :--- |
+| Datagrams per second one exporter may send, sustained | 2,000 | `PROBEWARD_FLOW_RATE` |
+| Datagrams one exporter may send at once | 4,000 | `PROBEWARD_FLOW_BURST` |
+| Exporters watched at once on one probe | 256 | `PROBEWARD_FLOW_EXPORTERS` |
+| Interval length | 60 s | `PROBEWARD_FLOW_INTERVAL_SECS` |
+| Keys per table in the interval being filled | 1,024 | `PROBEWARD_FLOW_KEYS` |
+| Entries kept per table in a finished interval | 20 | `PROBEWARD_FLOW_TOP` |
+| How long finished intervals are kept | 3,600 s | `PROBEWARD_FLOW_RETENTION_SECS` |
+| Bytes kept in finished intervals, all exporters | 64 MiB | `PROBEWARD_FLOW_BYTES` |
+| How long an exporter stays watched after its sensor last asked | 6 h | `PROBEWARD_FLOW_WATCH_SECS` |
+| How long a template is kept without being seen | 30 min | `PROBEWARD_FLOW_TEMPLATE_SECS` |
+| Flow records read from one datagram | 4,096 | fixed |
+| Fields in a template; templates and domains per exporter | 256; 64 and 8 | fixed |
+| Interface scopes per exporter | 16 | fixed |
+| Interfaces whose sFlow counters are followed per exporter | 256 | fixed |
+| Largest sampling rate accepted | 1,000,000 | fixed |
+| Top entries a sensor's summary event carries | 10 | fixed (`top_n`, at most 10) |
+
+Capacity: the interval being filled costs at most about 300 KiB per watched scope (three tables of 1,024 keys and one of
+512, with the hash tables' spare room) and a finished interval at most about 6 KiB (counted generously), so 256 exporters
+with one scope each use at most about 80 MiB in the tables being filled, plus the ring's 64 MiB; a typical probe with a few exporters uses a few MiB. CPU is bounded by the datagram
+rate limit; the measured cost of a record is on [the sensor page](sensors/netflow.md#capacity). What a probe cannot keep
+up with is dropped by the kernel's receive buffer (4 MiB requested), which the collector cannot see; the sequence numbers
+of NetFlow v5, v9 and sFlow datagrams are read for exactly that (IPFIX counts records, which cannot be known for
+data that has no template yet), and the sensor reports datagrams missing in the
+sequence as *lost*.
+
+**Hostile input.** Every length in a datagram is checked against the bytes that are there before it is used, nothing is
+allocated from a number in the datagram, loops are bounded by the bytes left or by a fixed count, and a datagram that
+fails a check is counted as unreadable and dropped whole. The decoders are tested with hand-made packets and with
+truncated, mutated and random input, which must never panic.
+
+**Alternatives not taken.** Storing flows in PostgreSQL: the volume (thousands per second) is the very thing the design
+refuses to carry, and nothing a sensor needs requires one flow. Aggregating in the core: every datagram would have to
+cross the probe protocol, where today only a poll result does. One sensor kind for both protocols: the ports, the
+template handling and the documentation differ, and a router sends one or the other.
 
 ## Configuration
 

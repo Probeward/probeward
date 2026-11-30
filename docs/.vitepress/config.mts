@@ -224,6 +224,15 @@ export default defineConfig({
               sensor('Syslog', 'syslog'),
             ],
           },
+          {
+            text: 'Traffic flows',
+            collapsed: true,
+            items: [
+              { text: 'How flow collectors work', link: '/architecture#flow-collectors' },
+              sensor('NetFlow and IPFIX', 'netflow'),
+              sensor('sFlow', 'sflow'),
+            ],
+          },
           { text: 'Device templates', link: '/templates' },
           { text: 'Scripts and plugins', link: '/scripts' },
         ],
