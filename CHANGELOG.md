@@ -11,6 +11,15 @@ Milestones M2 (first public release) and M3 (broader site support). The version 
 
 ### Added
 
+- Two derived sensors that are computed from other sensors instead of being polled. `combined` computes
+  channels from chosen channels of other sensors (sum, average, minimum, maximum, or the difference of two) and
+  takes its state from its sources and its own limits. `business_process` takes its state from rules over a set
+  of sensors ("down when at least two of three are down", "warning when any is") and reports how many of them are
+  up, in warning, down and unknown. Both are evaluated by the engine on a simulated-clock-tested path, with
+  unknown, paused, stale and deleted sources handled by a setting, circles refused at save time, and pickers in
+  the form for the sources and their channels. See [`docs/sensors/combined.md`](docs/sensors/combined.md),
+  [`docs/sensors/business-process.md`](docs/sensors/business-process.md) and "Derived sensors" in
+  [`docs/architecture.md`](docs/architecture.md).
 - Two Windows sensors, over WinRM and native WMI. `win_perf` reads named properties of one performance counter
   instance from a `Win32_PerfFormattedData_*` or `Win32_PerfRawData_*` class, with the channel name and unit
   you choose, and turns cumulative raw counters into a rate per second or a percentage between two polls

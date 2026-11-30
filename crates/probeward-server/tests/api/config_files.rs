@@ -96,6 +96,12 @@ fn params_for(kind: &str) -> Value {
         "win_wql" => {
             json!({"query": "SELECT FreeSpace FROM Win32_LogicalDisk WHERE DeviceID='C:'", "namespace": "root\\cimv2", "channels": [{"key": "free", "property": "FreeSpace", "unit": "B"}]})
         }
+        // The sources are sensors that need not exist: a deleted source reads as unknown.
+        "combined" => json!({"channels": [{"key": "total", "name": "Total", "unit": "B/s",
+            "function": "sum", "inputs": [{"sensor": "01a220ef-5f41-7630-a620-354c6e46887e", "channel": "bps"}]}],
+            "missing": "skip"}),
+        "business_process" => json!({"sources": ["01a220ef-5f41-7630-a620-354c6e46887e"],
+            "down_when": {"states": ["down"], "all": true}, "unknown_as": "ignore"}),
         _ => json!({}),
     }
 }

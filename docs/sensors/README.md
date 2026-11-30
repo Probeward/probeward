@@ -50,6 +50,8 @@ the target, and what its failures mean. The pages follow the sensor's code and i
 | [`prometheus`](prometheus.md) | Series selected from a Prometheus exporter | optional secret | 60 s |
 | [`rest_json`](rest-json.md) | Values from a JSON document | optional secret | 60 s |
 | [`http_push`](http-push.md) | A value a job, script or agent reports to the sensor's URL | none | 3600 s |
+| [`combined`](combined.md) | Sum, average, minimum, maximum or difference of channels of other sensors; state from theirs and its own limits | none (never polled) | 60 s |
+| [`business_process`](business-process.md) | The state of a service from rules over other sensors ("down when two of three are down"), and how many are up, in warning and down | none (never polled) | 60 s |
 
 ## Channel names and units
 
@@ -98,6 +100,7 @@ answers; "written fixture" means a response written from documentation, not reco
 | `win_process`, `win_file` | WS-Man responses recorded from a real Windows Server 2022 domain controller (lab files of known ages, an empty folder, the running processes with two counter readings), and that machine live over NTLM with message encryption. Not seen: a read-only account, native WMI over DCOM, a folder of thousands of files, a target whose clock disagrees with the probe's other than the lab's own |
 | `win_cpu`, `win_memory`, `win_disk`, `win_service`, `win_services`, `win_eventlog`, `win_uptime`, `win_update_age` | WS-Man responses recorded from a real Windows 11 machine, and that machine live over NTLM with message encryption. Kerberos against an MIT KDC and an MIT GSSAPI endpoint, not against Active Directory |
 | `win_perf`, `win_wql` | WS-Man responses recorded from a real Windows Server 2022 domain controller, and that server live over NTLM with message encryption. Native WMI only through the shared client interface, not against a Windows probe |
+| `combined`, `business_process` | The engine on a simulated clock (rules, functions, failure count, incident and recovery, unknown, paused, stale and deleted sources, circles, restart, pause), and a real server on PostgreSQL with scripted sources, a webhook and a manual clock; the API on PostgreSQL for the sources' existence, their visibility to a branch operator and circles. Pictures: ordinary HTTP and TCP sensors on the e2e runtime's own targets, one of them down. Not seen: sources on a remote probe in a test (the engine reads them the same way), thousands of derived sensors |
 | `win_net`, `win_disk_io` | WS-Man responses recorded from a real Windows Server 2022 domain controller (one virtual Intel adapter, one disk), and that machine live over NTLM with message encryption, polled twice for the rates. **Byte counts of the adapter are written by hand** in the tests: that virtual adapter reports none. Not seen: several adapters, a teamed or Hyper-V virtual adapter, a disk array with several physical disks, and native WMI over DCOM (the sensors use the same client interface as the other Windows sensors, which is tested on Linux only) |
 
 ## How a sensor reports
