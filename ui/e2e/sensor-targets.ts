@@ -1,0 +1,167 @@
+/**
+ * What a screenshot case needs around its sensor: a group with short intervals, a device, a
+ * credential, and the words that must not appear in the pictures.
+ *
+ * The WinRM lab is described only by the environment variables the Rust live tests use
+ * (`PROBEWARD_TEST_WINRM_HOST`, `_USER`, `_PASSWORD`). Their values are used in memory and
+ * never written anywhere. `PROBEWARD_TEST_WINRM_HIDE` is an optional comma-separated list of
+ * further names that would give the machine away, such as its host name.
+ */
+import type { APIRequestContext } from '@playwright/test'
+import { readState } from './harness'
+import type { TargetName } from './sensor-shots'
+import { CSRF, treeOf } from './runtime'
+
+export interface LocalTargets {
+  httpPort: number
+  tcpPort: number
+}
+
+/** Text that must not be visible, and what to show instead. */
+export interface Hide {
+  /** Source of a case-insensitive regular expression. */
+  pattern: string
+  replacement: string
+}
+
+export interface Target {
+  /** Why the target cannot be used here, or null when it can. */
+  unavailable(): string | null
+  group: string
+  intervalSecs: number
+  timeoutSecs: number
+  device(): { name: string; address: string }
+  /** Parameters every sensor on this target gets. */
+  sensorParams(): Record<string, unknown>
+  /** A credential to create and set on the group, if the target needs one. */
+  credential(): Record<string, unknown> | null
+  hide(): Hide[]
+}
+
+const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+
+function winrmHost(): { host: string; port: number | null } {
+  const raw = process.env.PROBEWARD_TEST_WINRM_HOST ?? ''
+  const m = /^(.*):(\d+)$/.exec(raw)
+  return m ? { host: m[1]!, port: Number(m[2]) } : { host: raw, port: null }
+}
+
+/** `DOMAIN\user`, `user@realm` or `user`, split into the words to hide. */
+function winrmAccount(): { user: string; domain: string | null } {
+  const raw = process.env.PROBEWARD_TEST_WINRM_USER ?? ''
+  const slash = raw.indexOf('\\')
+  if (slash >= 0) return { user: raw.slice(slash + 1), domain: raw.slice(0, slash) }
+  const at = raw.indexOf('@')
+  if (at >= 0) return { user: raw.slice(0, at), domain: raw.slice(at + 1).split('.')[0]! }
+  return { user: raw, domain: null }
+}
+
+export const TARGETS: Record<TargetName, Target> = {
+  none: {
+    unavailable: () => null,
+    group: 'Sensor examples',
+    intervalSecs: 3,
+    timeoutSecs: 2,
+    device: () => ({ name: 'Web server', address: '127.0.0.1' }),
+    sensorParams: () => ({}),
+    credential: () => null,
+    hide: () => [],
+  },
+  winrm: {
+    unavailable() {
+      const missing = ['HOST', 'USER', 'PASSWORD'].filter(
+        (k) => !process.env[`PROBEWARD_TEST_WINRM_${k}`],
+      )
+      return missing.length
+        ? `the WinRM lab is not configured (PROBEWARD_TEST_WINRM_${missing.join(', _')} not set)`
+        : null
+    },
+    group: 'Windows servers',
+    // Long enough for a WinRM poll of the slower kinds, short enough to keep the run quick.
+    intervalSecs: 10,
+    timeoutSecs: 8,
+    device: () => ({ name: 'Windows server', address: winrmHost().host }),
+    sensorParams: () => {
+      const { port } = winrmHost()
+      return port && port !== 5985 ? { port } : {}
+    },
+    credential: () => ({
+      kind: 'windows',
+      username: process.env.PROBEWARD_TEST_WINRM_USER!,
+      password: process.env.PROBEWARD_TEST_WINRM_PASSWORD!,
+    }),
+    hide() {
+      const { host } = winrmHost()
+      const { user, domain } = winrmAccount()
+      const names = (process.env.PROBEWARD_TEST_WINRM_HIDE ?? '')
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean)
+      // A name also hides when followed by DNS labels (`host.example.local`).
+      const dns = (w: string) => `${escape(w)}(?:\\.[a-z0-9-]+)*`
+      return [
+        ...names.map((n) => ({ pattern: dns(n), replacement: 'WINSERVER' })),
+        ...(domain ? [{ pattern: dns(domain), replacement: 'EXAMPLE' }] : []),
+        { pattern: `${escape(host)}(?!\\d)`, replacement: '192.0.2.10' },
+        { pattern: escape(user), replacement: 'monitor' },
+      ]
+    },
+  },
+}
+
+/** The device of each target, made once per run together with its group and credential. */
+const made = new Map<TargetName, string>()
+
+export async function ensureTarget(req: APIRequestContext, name: TargetName): Promise<string> {
+  const known = made.get(name)
+  if (known) return known
+  const t = TARGETS[name]
+  const probe = (await treeOf(req)).probes[0]!
+  const post = async (path: string, data: unknown, what: string) => {
+    const r = await req.post(path, { headers: CSRF, data })
+    // The credential call is the one that carries a secret, so its answer is left out of the error.
+    if (!r.ok())
+      throw new Error(
+        `${what}: HTTP ${r.status()}${what === 'credential' ? '' : ` ${await r.text()}`}`,
+      )
+    return (await r.json()) as { id: string }
+  }
+  const group = await post(
+    '/api/v1/groups',
+    { parent: { type: 'probe', id: probe.id }, name: t.group },
+    'group',
+  )
+  const settings: Record<string, unknown> = {
+    interval_secs: t.intervalSecs,
+    timeout_secs: t.timeoutSecs,
+    failure_count: 2,
+    repeat_interval_secs: 0,
+  }
+  const credential = t.credential()
+  if (credential) {
+    const c = await post(
+      '/api/v1/credentials',
+      { name: 'Windows monitoring account', credential },
+      'credential',
+    )
+    settings.windows_credential = c.id
+  }
+  const created = (await treeOf(req)).groups.find((g) => g.id === group.id)!
+  const patch = await req.patch(`/api/v1/nodes/group/${group.id}/settings`, {
+    headers: CSRF,
+    data: { settings, version: created.version },
+  })
+  if (!patch.ok()) throw new Error(`group settings: HTTP ${patch.status()}`)
+  const device = await post(
+    '/api/v1/devices',
+    { parent: { type: 'group', id: group.id }, ...t.device() },
+    'device',
+  )
+  made.set(name, device.id)
+  return device.id
+}
+
+export function localTargets(): LocalTargets {
+  const s = readState()
+  return { httpPort: s.httpTargetPort, tcpPort: s.tcpTargetPort }
+}

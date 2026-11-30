@@ -1,0 +1,71 @@
+# Screenshots of the sensors
+
+Every sensor kind has pictures of the real product watching a real target, in the light and the dark
+theme, embedded in its page under `docs/sensors/`. A person does not take them: a Playwright spec does,
+so they can be made again whenever the interface changes.
+
+## What is photographed
+
+For each entry in `ui/e2e/sensor-shots.ts` the spec `ui/e2e/91-sensor-screenshots.spec.ts` writes four
+pictures into `ui/e2e/screenshots/sensors/`:
+
+| File | Shows |
+| :--- | :--- |
+| `<kind>-form-light.png`, `<kind>-form-dark.png` | The "Add sensor" form with the kind's parameters filled in, so a reader sees what there is to set. |
+| `<kind>-sensor-light.png`, `<kind>-sensor-dark.png` | The sensor's own page after at least three successful polls: health, channels, the charts and the last scans. |
+
+The spec makes the group, device and sensor through the API, so every case gets exactly the
+parameters it lists, and waits until the sensor has polled. The poll interval is a few seconds for
+local targets and ten seconds for Windows, so the whole run takes a few minutes.
+
+## Adding a sensor kind
+
+Add one entry to `SENSOR_SHOTS`:
+
+```ts
+{ kind: 'win_disk', target: 'winrm', params: () => ({ volume: 'C:' }) },
+```
+
+`kind` is the key from `GET /api/v1/sensor-kinds`; the display name for the form is read from there.
+`target` says where the sensor looks (below). `params` gives the parameters, and receives the ports of
+the web and TCP targets that the e2e runtime starts. `name` is optional and defaults to the kind's
+display name. Then embed the light picture in the kind's page under a "What it looks like" heading,
+as the existing pages do, and link the other three.
+
+## Targets
+
+A target is defined in `ui/e2e/sensor-targets.ts`.
+
+- `none` is the e2e runtime's own web and TCP targets (`ui/e2e/harness.ts`). Cases for it always run.
+- `winrm` is a Windows Server reached over WinRM. It is described only by environment variables, the same ones the
+  live Rust tests use: `PROBEWARD_TEST_WINRM_HOST` (an address, optionally with `:port`),
+  `PROBEWARD_TEST_WINRM_USER` (`user`, `DOMAIN\user` or `user@realm`) and
+  `PROBEWARD_TEST_WINRM_PASSWORD`. Without them the Windows cases are skipped and say why.
+  `PROBEWARD_TEST_WINRM_HIDE` is an optional comma-separated list of further names to hide, such as
+  the machine's host name.
+
+A new kind of lab machine is a new key in `TargetName` (in `sensor-shots.ts`) and a new entry in
+`TARGETS`: what it is called, its group and intervals, the credential to create, and the words to hide. Read
+the values from the environment and never write them into a file.
+
+## Keeping the lab out of the pictures
+
+Addresses, host names, domain names and account names of a lab machine must not appear in a picture.
+The device is named neutrally (`Windows server`), and before each shot the spec rewrites the text of the
+page: the address becomes `192.0.2.10`, the domain `EXAMPLE`, the account `monitor` and the names in
+`PROBEWARD_TEST_WINRM_HIDE` `WINSERVER`, including any DNS suffix after them. A mutation observer keeps
+doing so while the live stream redraws. The spec then reads the page text back and fails the test if anything that
+should be hidden is still there. This cannot see the inside of a chart, so choose parameters whose
+output does not name the machine, and always look at every picture before committing it.
+
+## Regenerating
+
+```sh
+just dev-up
+cd ui
+PROBEWARD_TEST_WINRM_HOST=... PROBEWARD_TEST_WINRM_USER=... PROBEWARD_TEST_WINRM_PASSWORD=... \
+  pnpm e2e --project=runtime -g "sensor screenshots"
+```
+
+Run on its own like this, the spec creates the administrator itself. The whole suite (`pnpm e2e`)
+produces the same pictures at its end.

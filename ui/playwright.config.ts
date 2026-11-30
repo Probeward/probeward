@@ -20,8 +20,9 @@ export default defineConfig({
   projects: [
     // The UI without the monitoring runtime: forms, navigation, and what it says when nothing polls.
     { name: 'static', testMatch: /0\d-.*\.spec\.ts$/ },
-    // The whole product against local targets, a webhook receiver and the mail catcher.
-    { name: 'runtime', testMatch: /(1\d|90)-.*\.spec\.ts$/ },
+    // The whole product against local targets, a webhook receiver and the mail catcher; the
+    // screenshots (90, 91) come last. Sensor kinds that need a lab machine skip without one.
+    { name: 'runtime', testMatch: /(1\d|9[01])-.*\.spec\.ts$/ },
   ],
   outputDir: 'test-results',
 })

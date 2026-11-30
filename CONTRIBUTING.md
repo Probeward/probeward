@@ -136,6 +136,30 @@ its shape.
    what a failure means. State how it was verified, honestly: a recording of a real device, a real
    daemon in a container, or a response written from the documentation.
 
+### Screenshots of a sensor
+
+Every sensor kind has pictures of the real product monitoring a real target, in both themes, on its
+documentation page: the "Add sensor" form filled in, and the sensor's page with its channels and chart.
+They are made by the Playwright specs, not by hand, so they can be made again when the interface changes.
+
+To add the pictures for a new kind, add one entry to the list in `ui/e2e/sensor-shots.ts`: the kind, the
+target it needs and its parameters. Then run the command below and embed the light picture in
+`docs/sensors/<kind>.md` under "What it looks like", linking the others as the existing pages do.
+`docs/dev/sensor-screenshots.md` explains the targets, how the pictures are anonymised and what to
+do for a target the e2e runtime does not have yet.
+
+```sh
+just dev-up
+cd ui
+pnpm e2e --project=runtime -g "sensor screenshots"
+```
+
+Kinds whose target is a local one (the web and TCP targets that the e2e runtime starts) are always
+photographed. Kinds that need a lab machine are skipped, with the reason, unless it is described by
+environment variables: for the Windows kinds, `PROBEWARD_TEST_WINRM_HOST`, `PROBEWARD_TEST_WINRM_USER` and
+`PROBEWARD_TEST_WINRM_PASSWORD`, the same ones the live Rust tests use.
+Look at every picture before committing it: none may show a real address, host name, domain or account.
+
 A sensor that cannot be verified against something real may still be merged if its page says so in
 those words, as the UPS sensor's page does.
 

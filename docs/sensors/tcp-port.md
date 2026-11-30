@@ -3,6 +3,14 @@
 Opens a TCP connection to a port and measures how long the connection takes. It can also read the
 server's greeting and check it.
 
+## What it looks like
+
+![The page of a tcp_port sensor in the light theme](../../ui/e2e/screenshots/sensors/tcp_port-sensor-light.png)
+
+The sensor's page after a few polls, watching a TCP listener the test run starts on this machine. In the dark theme:
+[the sensor's page](https://github.com/Probeward/probeward/blob/main/ui/e2e/screenshots/sensors/tcp_port-sensor-dark.png). The form for adding it, with its parameters filled in:
+[light](https://github.com/Probeward/probeward/blob/main/ui/e2e/screenshots/sensors/tcp_port-form-light.png), [dark](https://github.com/Probeward/probeward/blob/main/ui/e2e/screenshots/sensors/tcp_port-form-dark.png).
+
 ## Channels
 
 | Key | Name | Unit | Default limits |

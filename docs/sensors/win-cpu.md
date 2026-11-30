@@ -7,6 +7,14 @@ average load across all processors between the previous poll and this one.
 this sensor over native WMI instead of WinRM; the query and the result are the same. The target is then
 set up as in [the WMI setup guide](../setup/windows-wmi.md) instead.
 
+## What it looks like
+
+![The page of a win_cpu sensor in the light theme](../../ui/e2e/screenshots/sensors/win_cpu-sensor-light.png)
+
+The sensor's page after a few polls, watching a Windows Server domain controller reached over WinRM. In the dark theme:
+[the sensor's page](https://github.com/Probeward/probeward/blob/main/ui/e2e/screenshots/sensors/win_cpu-sensor-dark.png). The form for adding it, with its parameters filled in:
+[light](https://github.com/Probeward/probeward/blob/main/ui/e2e/screenshots/sensors/win_cpu-form-light.png), [dark](https://github.com/Probeward/probeward/blob/main/ui/e2e/screenshots/sensors/win_cpu-form-dark.png).
+
 ## Channels
 
 | Key | Name | Unit | Default limits |
