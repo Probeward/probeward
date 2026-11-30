@@ -13,7 +13,13 @@
  * by environment variables; a case whose target is not configured is skipped with the reason.
  * Targets are defined in sensor-targets.ts; a new kind of lab machine is one more entry there.
  */
-import { iotParams, netsvcParams, webParams, type LocalTargets } from './sensor-targets'
+import {
+  iotParams,
+  netemParams,
+  netsvcParams,
+  webParams,
+  type LocalTargets,
+} from './sensor-targets'
 
 export type TargetName =
   | 'none'
@@ -26,6 +32,10 @@ export type TargetName =
   | 'mailsvc'
   | 'websvc'
   | 'iot'
+  | 'netem_ping'
+  | 'netem_trace'
+  | 'netem_ports'
+  | 'netem_qos'
 
 export interface SensorShot {
   /** The sensor kind key, as `GET /api/v1/sensor-kinds` lists it. */
@@ -260,4 +270,11 @@ export const SENSOR_SHOTS: SensorShot[] = [
     target: 'websvc',
     params: () => webParams('http_transaction'),
   },
+
+  // The lab's impairment target: one machine with an address per impairment. Each kind looks at
+  // the address that shows it best.
+  { kind: 'ping', target: 'netem_ping', params: () => netemParams('ping') },
+  { kind: 'traceroute', target: 'netem_trace', params: () => netemParams('traceroute') },
+  { kind: 'tcp_port_range', target: 'netem_ports', params: () => netemParams('tcp_port_range') },
+  { kind: 'qos', target: 'netem_qos', params: () => netemParams('qos') },
 ]

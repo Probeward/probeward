@@ -120,6 +120,15 @@ fn params_for(kind: &str) -> Value {
             json!({"port": 11812, "method": "chap", "expected": "reject", "nas_identifier": "edge-probe"})
         }
         "ntp" => json!({"port": 1123}),
+        "traceroute" => {
+            json!({"method": "udp", "max_hops": 20, "hop_timeout_ms": 500, "max_silent_hops": 4, "udp_port": 33500, "expected_hop": "192.0.2.254"})
+        }
+        "tcp_port_range" => {
+            json!({"ports": "22,80,8000-8010", "expected_open": "22,80", "expected_closed": "8000-8001", "others_closed": true, "concurrency": 10, "connect_timeout_ms": 300})
+        }
+        "qos" => {
+            json!({"port": 8621, "count": 30, "interval_ms": 30, "packet_size": 200, "reply_wait_ms": 700, "one_way": true})
+        }
         "dhcp" => {
             json!({"wait_ms": 1500, "vendor_class": "probeward-test", "expected_server": "192.0.2.1", "interface": "eth0"})
         }

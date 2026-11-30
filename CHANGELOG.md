@@ -11,6 +11,17 @@ Milestones M2 (first public release) and M3 (broader site support). The version 
 
 ### Added
 
+- Network quality sensors. `ping` gains a `jitter_ms` channel (the mean difference between consecutive round-trip
+  times, with a warning-only default limit of 30 ms, so existing ping sensors gain it without a new page).
+  `traceroute` finds the path with probes of growing time to live over unprivileged ICMP or UDP sockets on a Linux
+  probe, and reports the hop count, whether the target was reached, whether the path changed since the last poll and
+  optionally that a named router is on it. `tcp_port_range` tries a list or range of up to 1024 ports with bounded
+  concurrency and reports open, closed and filtered counts, checked against the ports that must be open or closed.
+  `qos` sends a stream of numbered UDP packets and reports round-trip time, jitter, loss and out-of-order packets,
+  and with the new `probeward reflector` command at the other end the delay, jitter and loss of each direction
+  (the absolute one-way delays need synchronised clocks, and the page says so). See
+  [`docs/sensors/ping.md`](docs/sensors/ping.md), [`traceroute.md`](docs/sensors/traceroute.md),
+  [`tcp-port-range.md`](docs/sensors/tcp-port-range.md) and [`qos.md`](docs/sensors/qos.md).
 - Four industrial protocol sensors. `mqtt_broker` connects to an MQTT broker (plain or TLS, with the `login`
   credential if told to) and reports the connect time and, optionally, the round trip of a message published to the
   broker and received back. `mqtt_topic` subscribes to a topic and reports whether a message arrived, how long it

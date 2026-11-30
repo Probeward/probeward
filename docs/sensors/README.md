@@ -7,8 +7,11 @@ the target, and what its failures mean. The pages follow the sensor's code and i
 
 | Kind | Measures | Credential | Suggested interval |
 | :--- | :--- | :--- | :--- |
-| [`ping`](ping.md) | ICMP round-trip time and packet loss | none | 60 s |
+| [`ping`](ping.md) | ICMP round-trip time, jitter and packet loss | none | 60 s |
 | [`tcp_port`](tcp-port.md) | TCP connect time, optional greeting check | none | 60 s |
+| [`tcp_port_range`](tcp-port-range.md) | A list or range of TCP ports: open, closed and filtered counts, checked against the ports that must be open or closed | none | 300 s |
+| [`traceroute`](traceroute.md) | Hops to the target, whether it was reached, whether the path changed, optionally that a router is on it | none | 300 s |
+| [`qos`](qos.md) | A UDP stream to a responder: round trip, jitter, loss, out-of-order packets, and with a Probeward reflector the delay, jitter and loss of each direction | none | 60 s |
 | [`dns`](dns.md) | DNS lookup: response time, answers, expected values | none | 60 s |
 | [`http_status`](http-status.md) | HTTP status code and response time; certificate expiry over HTTPS | none | 60 s |
 | [`http_content`](http-content.md) | HTTP(S) status and body content check; certificate expiry over HTTPS | optional secret | 60 s |
@@ -111,6 +114,7 @@ answers; "written fixture" means a response written from documentation, not reco
 | Sensors | Checked against |
 | :--- | :--- |
 | `ping`, `tcp_port`, `http_status`, `tls_cert` | Real sockets and servers (M1) |
+| `ping` jitter, `traceroute`, `tcp_port_range`, `qos` | Real sockets on the loopback interface (the Probeward reflector, a lossy UDP echo, listeners and closed ports, ICMP and UDP traces), scripted answers for the arithmetic and the expectations, and a lab target whose network is impaired on purpose with `tc netem` (a fixed delay, a delay with jitter, packet loss, both, and everything dropped), where the measured jitter and loss matched the impairment within the tolerances the tests state. **Not seen:** two Probeward probes on separate clocks (so the absolute one-way delays were not checked against a true value), a path of several routers that changes, load-balanced paths, IPv6, and a Windows probe. See each page's Verification section |
 | `snmp_interface`, `snmp_cpu`, `snmp_memory`, `snmp_uptime` | A recording of a real net-snmp agent, and a real `snmpd` over v2c and v3 (M1) |
 | `ssh_disk`, `ssh_load` | Recordings of `df` and `/proc/loadavg` from a real host and two containers, and a real `sshd` (M1); then Debian 13, Alpine 3.24 and Rocky Linux 10 containers on a Proxmox host, recorded and run live |
 | `dns` | Real `dnsmasq` (A, AAAA, MX, TXT, CNAME, NXDOMAIN, no data, REFUSED), scripted SERVFAIL, hand-built packets |

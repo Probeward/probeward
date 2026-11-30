@@ -3,6 +3,7 @@
 pub mod http_push;
 pub mod http_status;
 pub mod ping;
+pub mod qos;
 pub mod snmp_cpu;
 pub mod snmp_interface;
 pub mod snmp_memory;
@@ -10,7 +11,9 @@ pub mod snmp_uptime;
 pub mod ssh_disk;
 pub mod ssh_load;
 pub mod tcp_port;
+pub mod tcp_port_range;
 pub mod tls_cert;
+pub mod traceroute;
 pub mod win_ad_replication;
 pub mod win_cpu;
 pub mod win_disk;

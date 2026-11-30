@@ -121,3 +121,14 @@ pub(crate) fn step_timeout(ctx: &PollContext) -> Duration {
 pub(crate) fn ms(d: Duration) -> f64 {
     d.as_secs_f64() * 1000.0
 }
+
+/// The mean absolute difference between consecutive values, which is how RFC 3550 defines
+/// interarrival jitter once the smoothing is left out. `None` when there are fewer than two
+/// values, because one measurement has no neighbour to differ from.
+pub(crate) fn mean_abs_diff(values: &[f64]) -> Option<f64> {
+    if values.len() < 2 {
+        return None;
+    }
+    let sum: f64 = values.windows(2).map(|w| (w[1] - w[0]).abs()).sum();
+    Some(sum / (values.len() - 1) as f64)
+}

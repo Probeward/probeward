@@ -17,6 +17,7 @@ pub mod mqtt;
 pub mod ntp;
 pub mod opcua;
 pub mod pin;
+pub mod qos;
 pub mod radius;
 pub mod remote;
 pub mod sftp;
@@ -25,6 +26,7 @@ pub mod snmp;
 pub mod ssh;
 pub mod tcp;
 pub mod tls;
+pub mod traceroute;
 pub mod vsphere;
 pub mod web;
 pub mod winrm;
@@ -56,6 +58,8 @@ pub struct Clients {
     pub ntp: Arc<dyn ntp::NtpClient>,
     pub dhcp: Arc<dyn dhcp::DhcpClient>,
     pub sip: Arc<dyn sip::SipClient>,
+    pub traceroute: Arc<dyn traceroute::TracerouteClient>,
+    pub qos: Arc<dyn qos::QosClient>,
     pub modbus: Arc<dyn modbus::ModbusClient>,
     pub mqtt: Arc<dyn mqtt::MqttClient>,
     pub opcua: Arc<dyn opcua::OpcUaClient>,
@@ -87,6 +91,8 @@ impl Clients {
             ntp: Arc::new(ntp::SystemNtp),
             dhcp: Arc::new(dhcp::SystemDhcp),
             sip: Arc::new(sip::SystemSip),
+            traceroute: Arc::new(traceroute::SystemTraceroute),
+            qos: Arc::new(qos::SystemQos),
             modbus: Arc::new(modbus::SystemModbus),
             mqtt: Arc::new(mqtt::SystemMqtt),
             opcua: Arc::new(opcua::SystemOpcUa),

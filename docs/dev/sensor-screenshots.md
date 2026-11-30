@@ -74,6 +74,11 @@ A target is defined in `ui/e2e/sensor-targets.ts`.
   "import os, struct; os.setxattr('/t/probeward', 'security.capability', struct.pack('<IIIII', 0x02000001, 1 << 10,
   0, 0, 0))"`. Without it the DHCP sensor fails with the message that says what it needs.
 
+- `netem_ping`, `netem_trace`, `netem_ports` and `netem_qos` are one lab machine with an address for each
+  network impairment, described by the variables the live tests of the network quality sensors use (listed in
+  `docs/sensors/qos.md`): `PROBEWARD_TEST_NETEM_DELAY80J_LOSS2` for the ping picture, `_CLEAN` for the traceroute and
+  port range pictures with `_OPEN_PORT`, and `_DELAY100J` with `_REFLECTOR_PORT` for the QoS picture. Every address of
+  the machine's network is shown as the same host of `192.0.2.0/24`.
 - `iot` is a machine that runs an MQTT broker, a Modbus TCP device and an OPC UA server; the sensors of the `mqtt_broker`,
   `mqtt_topic`, `modbus` and `opcua` kinds look at it. It is described by the variables the live Rust tests read:
   `PROBEWARD_TEST_MQTT_HOST` (the machine's address, which the Modbus and OPC UA cases use too),
