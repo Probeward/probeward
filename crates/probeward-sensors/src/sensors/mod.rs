@@ -41,6 +41,13 @@ pub mod snmp_disk;
 pub mod snmp_ups;
 pub mod ssh_linux;
 
+pub mod ftp;
+pub mod mail;
+pub mod mail_roundtrip;
+pub mod sftp;
+
+pub(crate) mod file_common;
+pub(crate) mod mail_common;
 pub mod script_result;
 pub(crate) mod snmp_common;
 pub(crate) mod ssh_common;

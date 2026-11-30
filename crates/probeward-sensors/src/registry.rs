@@ -229,6 +229,12 @@ impl Registry {
                 e::<sensors::win_services::WinServices>(),
                 e::<sensors::win_perf::WinPerf>(),
                 e::<sensors::win_wql::WinWql>(),
+                e::<sensors::mail::Smtp>(),
+                e::<sensors::mail::Imap>(),
+                e::<sensors::mail::Pop3>(),
+                e::<sensors::mail_roundtrip::MailRoundTrip>(),
+                e::<sensors::ftp::Ftp>(),
+                e::<sensors::sftp::Sftp>(),
             ],
         }
     }

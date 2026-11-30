@@ -4,9 +4,14 @@
 
 pub mod dns;
 pub mod exec;
+pub mod ftp;
 pub mod http;
 pub mod icmp;
+pub mod login;
+pub mod mail;
 pub mod pin;
+pub mod remote;
+pub mod sftp;
 pub mod snmp;
 pub mod ssh;
 pub mod tcp;
@@ -31,6 +36,9 @@ pub struct Clients {
     pub dns: Arc<dyn dns::DnsClient>,
     pub exec: Arc<dyn exec::ExecClient>,
     pub web: Arc<dyn web::WebClient>,
+    pub mail: Arc<dyn mail::MailClient>,
+    pub ftp: Arc<dyn ftp::FtpClient>,
+    pub sftp: Arc<dyn sftp::SftpClient>,
     /// WQL over native WMI (COM and DCOM). Only a Windows probe has a working one; elsewhere it
     /// answers every query with a configuration failure that says so. See [`Clients::for_windows`].
     pub wmi: Arc<dyn winrm::WinrmClient>,
@@ -50,6 +58,9 @@ impl Clients {
             dns: Arc::new(dns::SystemDns),
             exec: Arc::new(exec::SystemExec::from_env()),
             web: Arc::new(web::SystemWeb),
+            mail: Arc::new(mail::SystemMail::default()),
+            ftp: Arc::new(ftp::SystemFtp::default()),
+            sftp: Arc::new(sftp::SystemSftp),
             wmi: Arc::new(wmi::NativeWmi::default()),
         }
     }

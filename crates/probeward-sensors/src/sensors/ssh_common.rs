@@ -55,6 +55,30 @@ pub(crate) fn recorded_host_key(state: Option<&Value>) -> Option<String> {
     state?["host_key"].as_str().map(str::to_owned)
 }
 
+/// The SSH credential of the poll, or the failure to report when there is none or it is of
+/// another kind.
+pub(crate) fn ssh_credential(
+    ctx: &PollContext,
+    previous: &Option<Value>,
+) -> Result<Credential, PollOutput> {
+    match &ctx.credential {
+        Some(c @ (Credential::SshPassword { .. } | Credential::SshKey { .. })) => Ok(c.clone()),
+        Some(other) => Err(PollOutput::failed(
+            FailureKind::Config,
+            format!(
+                "this sensor needs an SSH credential but the one assigned is {}",
+                other.kind()
+            ),
+            previous.clone(),
+        )),
+        None => Err(PollOutput::failed(
+            FailureKind::Config,
+            "this sensor needs an SSH credential and none is assigned to it or inherited",
+            previous.clone(),
+        )),
+    }
+}
+
 /// Run `command` and return its output plus the state to store. The first successful
 /// connection records the server's host key; later ones must present the same key, and a
 /// different key fails the poll before any credential is sent.
@@ -64,26 +88,7 @@ pub(crate) async fn run(
     command: &str,
     previous: &Option<Value>,
 ) -> Result<(SshExecResult, Value), PollOutput> {
-    let credential = match &ctx.credential {
-        Some(c @ (Credential::SshPassword { .. } | Credential::SshKey { .. })) => c.clone(),
-        Some(other) => {
-            return Err(PollOutput::failed(
-                FailureKind::Config,
-                format!(
-                    "this sensor needs an SSH credential but the one assigned is {}",
-                    other.kind()
-                ),
-                previous.clone(),
-            ));
-        }
-        None => {
-            return Err(PollOutput::failed(
-                FailureKind::Config,
-                "this sensor needs an SSH credential and none is assigned to it or inherited",
-                previous.clone(),
-            ));
-        }
-    };
+    let credential = ssh_credential(ctx, previous)?;
     let expected = recorded_host_key(previous.as_ref());
     let req = SshExecRequest {
         addr: ctx.socket(port),

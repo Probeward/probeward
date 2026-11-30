@@ -159,7 +159,7 @@ impl WinPath {
 
 const MAX_FILTER: usize = 128;
 
-fn validate_filter(f: &str) -> Result<(), String> {
+pub(crate) fn validate_filter(f: &str) -> Result<(), String> {
     if f.trim().is_empty() || f.chars().count() > MAX_FILTER || f.chars().any(char::is_control) {
         return Err(format!(
             "must be 1 to {MAX_FILTER} characters with no control characters"
@@ -182,7 +182,7 @@ fn fold(c: char) -> char {
 
 /// `*` and `?` matching without regard to case. Linear in the product of the lengths at worst,
 /// with no recursion, so a hostile pattern costs nothing.
-fn glob(pattern: &str, name: &str) -> bool {
+pub(crate) fn glob(pattern: &str, name: &str) -> bool {
     let p: Vec<char> = pattern.chars().map(fold).collect();
     let n: Vec<char> = name.chars().map(fold).collect();
     let (mut pi, mut ni) = (0, 0);
@@ -258,7 +258,7 @@ impl KindSpec for WinFile {
 
 struct FileSensor(WinFileParams);
 
-fn bytes_text(b: f64) -> String {
+pub(crate) fn bytes_text(b: f64) -> String {
     const UNITS: [&str; 5] = ["B", "KiB", "MiB", "GiB", "TiB"];
     let mut v = b;
     let mut i = 0;

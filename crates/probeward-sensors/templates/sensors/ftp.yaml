@@ -1,0 +1,62 @@
+id: sensor.ftp
+version: 1
+kind: ftp
+name: FTP and FTPS server
+description: >-
+  Connects to an FTP server, optionally protected with AUTH TLS or implicit TLS, signs in, and
+  measures how long that takes. It can also look at one file (does it exist, how big, how old)
+  or one folder (how many files, how big, how old is the newest), in passive or active mode.
+  With TLS it also reports how long the server's certificate remains valid. By default a missing
+  item, an empty folder, and a newest file older than 26 hours (warning) or 48 hours (error) are
+  flagged, which suits a daily backup; the limits can be changed on the sensor.
+failure: >-
+  The connection was refused or timed out, STARTTLS was asked for and not offered, the
+  certificate was refused, the login was rejected, or the data connection for a folder
+  listing could not be made. A missing file or folder is not a failed poll: it is reported as
+  not existing.
+suggested_interval_secs: 300
+channels:
+  - key: connect_ms
+    name: Connect time
+    unit: ms
+    limits: { warn_max: 1000, error_max: 3000 }
+  - key: login_ms
+    name: Time until signed in
+    unit: ms
+    limits: { warn_max: 3000, error_max: 8000 }
+  - key: response_ms
+    name: Response time (signing in and looking at the item)
+    unit: ms
+    limits: { warn_max: 5000, error_max: 15000 }
+  - key: exists
+    name: Exists
+    unit: ""
+    optional: true
+    limits: { error_min: 1 }
+    value_map:
+      - { value: 0, label: Missing, health: down }
+      - { value: 1, label: Present, health: up }
+  - key: age_s
+    name: Age (the file, or the newest file in a folder)
+    unit: s
+    optional: true
+    limits: { warn_max: 93600, error_max: 172800 }
+  - key: size_bytes
+    name: Size (the file, or all counted files in a folder)
+    unit: B
+    optional: true
+  - key: file_count
+    name: Files (folders only)
+    unit: ""
+    optional: true
+    limits: { error_min: 1 }
+  - key: cert_days_remaining
+    name: Days until the certificate expires
+    unit: days
+    limits: { warn_min: 21, error_min: 7 }
+    optional: true
+  - key: chain_days_remaining
+    name: Days until the earliest expiry in the chain
+    unit: days
+    limits: { warn_min: 21, error_min: 7 }
+    optional: true

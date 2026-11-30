@@ -13,11 +13,15 @@ fn every_kind_with_its_credential_requirement() {
         kinds,
         [
             "dns",
+            "ftp",
             "http_content",
             "http_push",
             "http_status",
+            "imap",
+            "mail_roundtrip",
             "nagios_plugin",
             "ping",
+            "pop3",
             "prometheus",
             "proxmox_backup",
             "proxmox_cluster",
@@ -27,6 +31,8 @@ fn every_kind_with_its_credential_requirement() {
             "redfish",
             "rest_json",
             "script",
+            "sftp",
+            "smtp",
             "snmp_cpu",
             "snmp_custom_oid",
             "snmp_custom_table",
@@ -88,6 +94,7 @@ fn every_kind_with_its_credential_requirement() {
         "ssh_inodes",
         "ssh_systemd",
         "ssh_process",
+        "sftp",
     ] {
         assert_eq!(r.required_credential(k), Some(Cred::Ssh), "{k}");
     }
@@ -128,6 +135,10 @@ fn every_kind_with_its_credential_requirement() {
     ] {
         assert_eq!(r.required_credential(k), Some(Cred::OptionalSecret), "{k}");
     }
+    for k in ["smtp", "imap", "pop3", "ftp"] {
+        assert_eq!(r.required_credential(k), Some(Cred::OptionalLogin), "{k}");
+    }
+    assert_eq!(r.required_credential("mail_roundtrip"), Some(Cred::Login));
     assert_eq!(r.required_credential("nope"), None);
 }
 
@@ -184,6 +195,26 @@ fn defaults_apply_when_parameters_are_omitted() {
             "win_file",
             json!({"item": "folder", "path": "D:\\Backups", "filter": "*.bak"}),
         ),
+        ("smtp", json!({})),
+        (
+            "smtp",
+            json!({"security": "starttls", "port": 587, "authenticate": true}),
+        ),
+        (
+            "imap",
+            json!({"security": "tls", "authenticate": true, "mailbox": "INBOX"}),
+        ),
+        (
+            "pop3",
+            json!({"security": "tls", "authenticate": true, "count_messages": true}),
+        ),
+        ("mail_roundtrip", json!({"address": "monitor@example.org"})),
+        (
+            "ftp",
+            json!({"security": "starttls", "item": "folder", "path": "files"}),
+        ),
+        ("ftp", json!({"anonymous": true})),
+        ("sftp", json!({"item": "file", "path": "files/nightly.bak"})),
     ] {
         r.validate(kind, &params)
             .unwrap_or_else(|e| panic!("{kind}: {e}"));

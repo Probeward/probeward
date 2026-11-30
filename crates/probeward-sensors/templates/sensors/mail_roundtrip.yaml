@@ -1,0 +1,29 @@
+id: sensor.mail_roundtrip
+version: 1
+kind: mail_roundtrip
+name: Mail round trip
+description: >-
+  Sends a message with a unique tag in its subject over SMTP submission, waits for it to appear
+  in the mailbox read over IMAP or POP3, and reports how long that took. The message is deleted
+  as soon as it is found, and so are any older messages with the sensor's subject prefix that a
+  failed run left behind, so nothing piles up.
+failure: >-
+  Submission or the mailbox could not be reached or refused the login, or the message was
+  accepted but did not appear in the mailbox before the poll timed out. Set the poll timeout
+  well above the delivery time you expect, since the sensor waits for the message.
+suggested_interval_secs: 300
+channels:
+  - key: roundtrip_ms
+    name: Round trip (sending until found)
+    unit: ms
+    limits: { warn_max: 15000, error_max: 45000 }
+  - key: send_ms
+    name: Time to send
+    unit: ms
+    limits: { warn_max: 5000, error_max: 15000 }
+  - key: delivery_ms
+    name: Delivery (accepted until found)
+    unit: ms
+  - key: removed
+    name: Old messages removed
+    unit: ""
