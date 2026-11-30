@@ -1,0 +1,71 @@
+id: sensor.docker_container
+version: 1
+kind: docker_container
+name: Docker container
+description: >-
+  Reads one container from the Docker Engine API: whether it is running, its health check, how
+  often it was restarted, and its CPU and memory use. The API is reached over TLS on port 2376
+  with the client certificate of a tls_client credential; plain HTTP needs allow_insecure and is
+  strongly discouraged. A container that is not running, is restarting, or reports unhealthy is
+  Down; a paused one is a Warning; a container that does not exist is Down. Memory use is judged
+  against the container's own memory limit, or the host's memory when it has none.
+failure: >-
+  The Docker API could not be reached, the daemon refused the client certificate, or its
+  certificate is not trusted. A container that is stopped or missing is not a failed poll: it is
+  reported as the state it is in.
+suggested_interval_secs: 60
+channels:
+  - key: state
+    name: State
+    unit: ""
+    value_map:
+      - { value: 0, label: Missing, health: down }
+      - { value: 1, label: Created, health: down }
+      - { value: 2, label: Running, health: up }
+      - { value: 3, label: Paused, health: warning }
+      - { value: 4, label: Restarting, health: down }
+      - { value: 5, label: Removing, health: warning }
+      - { value: 6, label: Exited, health: down }
+      - { value: 7, label: Dead, health: down }
+      - { value: 8, label: Unknown, health: warning }
+  - key: health
+    name: Health check
+    unit: ""
+    value_map:
+      - { value: 0, label: No health check, health: up }
+      - { value: 1, label: Starting, health: up }
+      - { value: 2, label: Healthy, health: up }
+      - { value: 3, label: Unhealthy, health: down }
+  - key: restart_count
+    name: Restarts since the container was created
+    unit: ""
+  - key: restarts_new
+    name: Restarts since the previous poll
+    unit: ""
+    optional: true
+    limits: { warn_max: 0 }
+  - key: uptime_s
+    name: Time since the container started
+    unit: s
+    optional: true
+  - key: exit_code
+    name: Exit code of the last run (when stopped)
+    unit: ""
+    optional: true
+  - key: cpu_pct
+    name: CPU (100 is one core)
+    unit: "%"
+    optional: true
+  - key: memory_bytes
+    name: Memory in use
+    unit: B
+    optional: true
+  - key: memory_pct
+    name: Memory of the limit
+    unit: "%"
+    optional: true
+    limits: { warn_max: 90, error_max: 98 }
+  - key: response_ms
+    name: Response time
+    unit: ms
+    limits: { warn_max: 3000, error_max: 10000 }

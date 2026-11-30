@@ -181,7 +181,7 @@ polls its sensors, and the matches reach the core with the poll's result.
 
 ## Sensors on a probe
 
-- **Credentials.** Assignments carry every inherited credential slot the sensor uses: SNMP, SSH, Windows, RADIUS, vSphere and
+- **Credentials.** Assignments carry every inherited credential slot the sensor uses: SNMP, SSH, Windows, RADIUS, vSphere, TLS client and
   the secret slot of the web API sensors (Prometheus, REST JSON, Redfish, Proxmox, HTTP content with a secret
   header). They are held in the probe's memory only, as described [below](#held-samples-and-the-buffer).
 - **Script and Nagios plugin sensors** run on the probe, from the probe host's own directory: set

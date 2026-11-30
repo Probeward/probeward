@@ -52,6 +52,122 @@ pub struct WebRequest {
     pub max_body: usize,
     /// Keep the certificates an HTTPS server presents, in [`WebResponse::peer_certificates`].
     pub read_certificates: bool,
+    /// The certificate to present when the server asks the client for one (mutual TLS).
+    pub client_identity: Option<ClientIdentity>,
+    /// Trust anchors for the server's certificate, DER encoded, used instead of the system
+    /// store when `verify_tls` is on and there is no pin.
+    pub extra_roots: Vec<Vec<u8>>,
+}
+
+/// A client certificate chain and its private key, DER encoded. `Debug` shows nothing of it.
+#[derive(Clone, PartialEq, Eq)]
+pub struct ClientIdentity {
+    pub chain: Vec<Vec<u8>>,
+    pub key: Vec<u8>,
+    pub key_format: KeyFormat,
+}
+
+/// Which PEM section a private key came from.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum KeyFormat {
+    /// `PRIVATE KEY`.
+    Pkcs8,
+    /// `RSA PRIVATE KEY`.
+    Pkcs1,
+    /// `EC PRIVATE KEY`.
+    Sec1,
+}
+
+impl std::fmt::Debug for ClientIdentity {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "ClientIdentity(<redacted>)")
+    }
+}
+
+impl ClientIdentity {
+    /// Read a certificate chain and an unencrypted private key from PEM text. The messages do
+    /// not repeat any of the text.
+    pub fn from_pem(certificate: &str, private_key: &str) -> Result<Self, String> {
+        let chain = certificates_from_pem(certificate);
+        if chain.is_empty() {
+            return Err("the client certificate holds no PEM certificate".into());
+        }
+        let keys = pem_blocks(
+            private_key,
+            &["PRIVATE KEY", "RSA PRIVATE KEY", "EC PRIVATE KEY"],
+        );
+        let Some((label, key)) = keys.into_iter().next() else {
+            return Err(
+                "the private key holds no unencrypted PEM key (PKCS #8, PKCS #1 or SEC1)".into(),
+            );
+        };
+        let key_format = match label.as_str() {
+            "RSA PRIVATE KEY" => KeyFormat::Pkcs1,
+            "EC PRIVATE KEY" => KeyFormat::Sec1,
+            _ => KeyFormat::Pkcs8,
+        };
+        Ok(Self {
+            chain,
+            key,
+            key_format,
+        })
+    }
+
+    pub(crate) fn rustls_parts(
+        &self,
+    ) -> (
+        Vec<rustls::pki_types::CertificateDer<'static>>,
+        rustls::pki_types::PrivateKeyDer<'static>,
+    ) {
+        use rustls::pki_types::{
+            CertificateDer, PrivatePkcs1KeyDer, PrivatePkcs8KeyDer, PrivateSec1KeyDer,
+        };
+        let chain = self
+            .chain
+            .iter()
+            .map(|d| CertificateDer::from(d.clone()))
+            .collect();
+        let key = match self.key_format {
+            KeyFormat::Pkcs8 => PrivatePkcs8KeyDer::from(self.key.clone()).into(),
+            KeyFormat::Pkcs1 => PrivatePkcs1KeyDer::from(self.key.clone()).into(),
+            KeyFormat::Sec1 => PrivateSec1KeyDer::from(self.key.clone()).into(),
+        };
+        (chain, key)
+    }
+}
+
+/// The DER of every certificate in PEM text.
+pub fn certificates_from_pem(text: &str) -> Vec<Vec<u8>> {
+    pem_blocks(text, &["CERTIFICATE"])
+        .into_iter()
+        .map(|(_, der)| der)
+        .collect()
+}
+
+/// The blocks of PEM text whose label is one of `labels`, as `(label, DER)`. Text outside the
+/// blocks, and blocks that are not base64, are skipped.
+fn pem_blocks(text: &str, labels: &[&str]) -> Vec<(String, Vec<u8>)> {
+    use base64::Engine as _;
+    let mut out = Vec::new();
+    let mut current: Option<(String, String)> = None;
+    for line in text.lines().map(str::trim) {
+        if let Some(label) = line
+            .strip_prefix("-----BEGIN ")
+            .and_then(|l| l.strip_suffix("-----"))
+        {
+            current = Some((label.to_owned(), String::new()));
+        } else if line.starts_with("-----END ") {
+            if let Some((label, body)) = current.take()
+                && labels.contains(&label.as_str())
+                && let Ok(der) = base64::engine::general_purpose::STANDARD.decode(&body)
+            {
+                out.push((label, der));
+            }
+        } else if let Some((_, body)) = current.as_mut() {
+            body.push_str(line);
+        }
+    }
+    out
 }
 
 impl WebRequest {
@@ -69,6 +185,8 @@ impl WebRequest {
             timeout,
             max_body,
             read_certificates: false,
+            client_identity: None,
+            extra_roots: Vec::new(),
         }
     }
 }
@@ -90,6 +208,8 @@ impl std::fmt::Debug for WebRequest {
             .field("verify_tls", &self.verify_tls)
             .field("pinned", &self.tls_fingerprint.is_some())
             .field("read_certificates", &self.read_certificates)
+            .field("client_identity", &self.client_identity.is_some())
+            .field("extra_roots", &self.extra_roots.len())
             .finish()
     }
 }
@@ -146,13 +266,32 @@ impl WebClient for SystemWeb {
             .connect_timeout(req.timeout)
             .user_agent("Probeward")
             .danger_accept_invalid_certs(!req.verify_tls);
-        let (mut builder, certificates) = super::http::with_tls(
-            builder,
-            &url,
-            req.verify_tls,
-            req.tls_fingerprint.as_deref(),
-            req.read_certificates,
-        )?;
+        let (mut builder, certificates) = if url.scheme() == "https"
+            && (req.client_identity.is_some() || !req.extra_roots.is_empty())
+        {
+            // The same certificate rules as without them, plus the client's certificate and the
+            // authority to trust, which the plain helper has no way to carry.
+            let slot = super::tls::ChainSlot::default();
+            let config = super::tls::capturing_config_with(
+                req.verify_tls,
+                req.tls_fingerprint.as_deref(),
+                slot.clone(),
+                &req.extra_roots,
+                None,
+                vec![b"http/1.1".to_vec()],
+                req.client_identity.as_ref(),
+            )
+            .map_err(ProtoError::config)?;
+            (builder.use_preconfigured_tls(config), Some(slot))
+        } else {
+            super::http::with_tls(
+                builder,
+                &url,
+                req.verify_tls,
+                req.tls_fingerprint.as_deref(),
+                req.read_certificates,
+            )?
+        };
         if let Some(addr) = req.connect_addr
             && let Some(name) = super::http::pinned_name(&url, addr)?
         {

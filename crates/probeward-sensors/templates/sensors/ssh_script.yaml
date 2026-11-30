@@ -1,0 +1,22 @@
+id: sensor.ssh_script
+version: 1
+kind: ssh_script
+name: SSH script
+description: >-
+  Runs one program on the target over SSH and reads its result in Probeward's JSON format, or in
+  the JSON or XML format that the incumbent's custom sensors use. The program is named by its
+  absolute path and its arguments are sent as separate quoted words, so nothing in a parameter
+  can become more than one argument. The server's host key must be pinned by its fingerprint, or
+  trusted on first use, which every poll then reports as a warning. Every channel the program
+  reports becomes a channel of the sensor; the run time is added. The program may also say
+  Warning or Down itself. Only administrators can create this sensor.
+failure: >-
+  The connection was refused or timed out, the host key is not the pinned (or the recorded) one,
+  the login was rejected, the program is missing or not executable, exited with a failure status,
+  wrote output that cannot be read, or said it had an error.
+suggested_interval_secs: 300
+channels:
+  - key: run_ms
+    name: Run time
+    unit: ms
+    limits: { warn_max: 10000 }

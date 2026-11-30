@@ -1,0 +1,27 @@
+{
+  "Name": "/batch",
+  "RestartCount": 2,
+  "State": {
+    "Status": "exited",
+    "Running": false,
+    "Paused": false,
+    "Restarting": false,
+    "OOMKilled": false,
+    "Dead": false,
+    "ExitCode": 1,
+    "Error": "",
+    "StartedAt": "2026-11-30T13:29:22.97871718Z",
+    "FinishedAt": "2026-11-30T13:29:32.98243926Z"
+  },
+  "Config": {
+    "Image": "example/app:1"
+  },
+  "HostConfig": {
+    "RestartPolicy": {
+      "Name": "on-failure",
+      "MaximumRetryCount": 2
+    },
+    "Memory": 0,
+    "NanoCpus": 0
+  }
+}

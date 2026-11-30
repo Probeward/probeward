@@ -23,7 +23,7 @@ should do around it. Report a vulnerability privately, as [`SECURITY.md`](https:
 - **Roles.** A user holds a role (viewer, operator or admin) on a node of the tree, and it applies to
   everything below that node. What each role may do, and what stays global, is in
   [access control](access-control.md). Sensors that run programs on the probe host (`script`,
-  `nagios_plugin`), the WQL query sensor (`win_wql`) and the database query sensors (`postgres_query`, `mysql_query`,
+  `nagios_plugin`), the one that runs a program on the target over SSH (`ssh_script`), the WQL query sensor (`win_wql`) and the database query sensors (`postgres_query`, `mysql_query`,
   `mssql_query`) can be created and have their parameters changed by an admin only; see
   [scripts](scripts.md#what-a-run-looks-like). Give every user the lowest role that fits.
 - **Two-factor login (TOTP).** Any user can enrol an authenticator app (6 digits, 30-second step, one step of

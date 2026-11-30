@@ -93,6 +93,8 @@ sensors:
 | `proxmox_api: true` | A `secret` credential offered to discovery is an API token that Proxmox accepted, and could read the nodes, guests and storages. |
 | `vmware_web: true` | Port 443 answered the vSphere API: an ESXi host or vCenter. |
 | `vmware_api: true` | A `vsphere` credential offered to discovery logged in and could read the hosts, datastores and machines. |
+| `docker_web: true` | Port 2376, the Docker daemon's TLS port, accepted a TLS connection. |
+| `docker_api: true` | A `tls_client` credential offered to discovery was accepted by the daemon, which listed its containers. |
 | `windows_regex: "Server 2022"` | The Windows caption and version match. |
 | `windows_service: W3SVC` | A server-role service (one of `DNS`, `DHCPServer`, `NTDS`, `Netlogon`, `DFSR`, `W32Time`, `W3SVC`, `MSSQLSERVER`, `SQLSERVERAGENT`, `Spooler`, `vmms`, `MSExchangeTransport`, `MSExchangeIS`) is installed and set to start automatically, as found over WinRM. Case does not matter. |
 | `not: <condition>` | The condition does not hold. |
@@ -155,6 +157,7 @@ template could match costs no extra request.
 | `vmware_hosts` | connected host of the vSphere server (an ESXi host has only itself) | `{host}` |
 | `vmware_datastores` | datastore (inaccessible ones are proposed but not selected) | `{datastore}` |
 | `vmware_vms` | virtual machine (machines that are off and templates are proposed but not selected) | the machine's name is in the sensor's name |
+| `docker_containers` | container of the Docker host (stopped ones are proposed but not selected) | `{container}` |
 | `windows_services` | service that starts automatically and was running | `{service}` |
 | `snmp_table: {...}` | row of an SNMP table column | see below |
 

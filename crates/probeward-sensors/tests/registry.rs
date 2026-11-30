@@ -14,6 +14,7 @@ fn every_kind_with_its_credential_requirement() {
         [
             "dhcp",
             "dns",
+            "docker_container",
             "ftp",
             "http_content",
             "http_page_load",
@@ -62,6 +63,7 @@ fn every_kind_with_its_credential_requirement() {
             "ssh_load",
             "ssh_memory",
             "ssh_process",
+            "ssh_script",
             "ssh_systemd",
             "syslog",
             "tcp_port",
@@ -128,10 +130,15 @@ fn every_kind_with_its_credential_requirement() {
         "ssh_inodes",
         "ssh_systemd",
         "ssh_process",
+        "ssh_script",
         "sftp",
     ] {
         assert_eq!(r.required_credential(k), Some(Cred::Ssh), "{k}");
     }
+    assert_eq!(
+        r.required_credential("docker_container"),
+        Some(Cred::OptionalTlsClient)
+    );
     for k in [
         "win_ad_replication",
         "win_cpu",
@@ -289,6 +296,20 @@ fn defaults_apply_when_parameters_are_omitted() {
         ("snmp_interface", json!({"if_index": 2, "if_name": "eth0"})),
         ("ssh_disk", json!({})),
         ("ssh_load", json!({})),
+        (
+            "ssh_script",
+            json!({"command": "/opt/probe", "output": "native_json", "trust_on_first_use": true}),
+        ),
+        (
+            "ssh_script",
+            json!({"command": "/opt/probe", "args": ["-n", "{address}"], "output": "incumbent_xml",
+                   "port": 2222, "host_key": "SHA256:uNiVztksCsDhcc0u9e8BujQXVUpKZIDTMczCvj3tD2s"}),
+        ),
+        ("docker_container", json!({"container": "web"})),
+        (
+            "docker_container",
+            json!({"container": "web", "port": 2376, "verify_tls": false, "stats": false}),
+        ),
         ("postgres_query", json!({"query": "SELECT 1"})),
         (
             "mysql_query",

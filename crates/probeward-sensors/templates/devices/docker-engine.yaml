@@ -1,0 +1,26 @@
+id: device.docker-engine
+version: 1
+name: Docker host
+description: >-
+  Port 2376, the Docker daemon's TLS port, accepts connections. Checks that the port answers.
+  When a tls_client credential is offered to discovery and the daemon accepts it, the containers
+  are read and one sensor is proposed for each: running containers are selected, and stopped ones
+  are listed but not selected, so that a container someone stopped on purpose does not page. The
+  sensors pin the certificate discovery saw. Without a credential only the port check is
+  proposed. Added on top of the device's main template.
+role: addon
+priority: 30
+match:
+  any:
+    - docker_web: true
+protocol_chain: [http]
+sensors:
+  - kind: tcp_port
+    name: Docker API (TCP 2376)
+    params:
+      port: 2376
+  - kind: docker_container
+    name: "Container {container}"
+    when:
+      - docker_api: true
+    expand: docker_containers

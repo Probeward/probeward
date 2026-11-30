@@ -63,8 +63,10 @@ the target, and what its failures mean. The pages follow the sensor's code and i
 | [`vmware_host`](vmware-host.md) | ESXi host (directly or through vCenter): connection, health, CPU, memory, uptime | vSphere | 60 s |
 | [`vmware_vm`](vmware-vm.md) | Virtual machine: power state, health, CPU, memory, disk space, disk and network rates | vSphere | 60 s |
 | [`vmware_datastore`](vmware-datastore.md) | Datastore: accessibility, capacity, free space, provisioned share | vSphere | 300 s |
+| [`docker_container`](docker-container.md) | State, health check, restarts, CPU and memory of one Docker container, over TLS with a client certificate | optional TLS client | 60 s |
 | [`redfish`](redfish.md) | Server hardware health from the management controller | secret (`user:password`) | 300 s |
 | [`script`](script.md) | A program from the script directory, in the native or the incumbent's result format | optional secret | 300 s |
+| [`ssh_script`](ssh-script.md) | A program on the target, run over SSH, in the native or the incumbent's result format (administrators only) | SSH | 300 s |
 | [`nagios_plugin`](nagios-plugin.md) | A Nagios-compatible plugin, unchanged | optional secret | 300 s |
 | [`prometheus`](prometheus.md) | Series selected from a Prometheus exporter | optional secret | 60 s |
 | [`rest_json`](rest-json.md) | Values from a JSON document | optional secret | 60 s |
@@ -102,8 +104,8 @@ sensor page, the tree, incident pages and notifications show `Running` instead o
 email, Discord, Telegram) use the same names, units and labels as the sensor page; the text is escaped for each
 destination, and the webhook's [channel names](../webhook.md#channel-names-units-and-labels) section says how.
 
-Only administrators can create the sensors that run programs (`script`, `nagios_plugin`), and the host has to be
-set up for them first; see [scripts, plugins and the security model](../scripts.md). The same goes for `win_wql`,
+Only administrators can create the sensors that run programs (`script`, `nagios_plugin`, and `ssh_script` on the
+target), and the host has to be set up for `script` and `nagios_plugin` first; see [scripts, plugins and the security model](../scripts.md). The same goes for `win_wql`,
 which sends a query of the administrator's own to a target; see [who can attach it](win-wql.md#who-can-attach-it). So do
 the database query sensors (`postgres_query`, `mysql_query`, `mssql_query`), which send a query of the
 administrator's own with a login the operator cannot see; see [who can attach them](postgres-query.md#who-can-attach-it).
@@ -140,6 +142,8 @@ The variables that point the live tests at a lab are listed in [live tests](../d
 | `redfish` | The DMTF Redfish mockup server (a mockup, not a real controller, in a container), scripted controllers for the failure cases and session login, and sushy-tools in front of a running libvirt virtual machine |
 | `script`, incumbent result formats | Representative JSON and XML documents, and real programs in a script directory |
 | `nagios_plugin` | Representative plugin output, and the real Monitoring Plugins 2.3.3 (Debian) run unchanged |
+| `ssh_script` | Scripted SSH servers for the formats, the command line, the host key rules and the parameter checks, and a real OpenSSH server (Debian 13) running a test program in each format with hostile arguments, wrong pins and a wrong password. See its Verification section |
+| `docker_container` | Answers recorded from a real Docker Engine 26.1 daemon (running, healthy, unhealthy and exited containers, CPU and memory under limits), and that daemon live over TLS with client certificates from a lab authority, with refused certificates, a wrong pin and plain HTTP sent to the TLS port. Not seen: Windows hosts, cgroup v1, authorisation plugins. See its Verification section |
 | `prometheus` | A local exporter started by the test, and scripted bodies |
 | `rest_json` | A local server, and scripted answers |
 | `http_transaction` | A real Keycloak identity server: the whole authorisation code flow (page, login form, code from the redirect, token, user record) with a good and with a wrong password, and a real go-httpbin for cookies set by a redirect and values carried into a bearer token; scripted web servers for the rest (form reader, cookie rules, same-host rule, encodings, no secret in any message). Not seen: sign-in built by JavaScript, one-time codes, multipart bodies, client certificates. See its Verification section |
@@ -189,6 +193,7 @@ devices it finds.
   guides for [WinRM](../setup/windows-winrm.md) and [native WMI](../setup/windows-wmi.md).
 - **RADIUS** sensors need a `radius` credential: the shared secret, and the user name and password of the
   login to try. It is inherited through the RADIUS credential setting.
+- **Docker** sensors need a `tls_client` credential (client certificate, its key and optionally the authority of the daemon's certificate), inherited through the TLS client credential setting. It is not needed when the sensor is set to plain HTTP. See [Docker container](docker-container.md#the-credential-a-client-certificate).
 - **vSphere** sensors need a `vsphere` credential (user name and password of a read-only account on the ESXi host
   or vCenter), inherited through the vSphere credential setting. See [VMware vSphere](vmware.md#the-account).
 - **Login** sensors (mail, round trip, FTP and MQTT) take a `login` credential: a user name and password, inherited as the
@@ -218,11 +223,13 @@ Credential values are stored encrypted and are never shown by the API; see [secu
 | HTTP content, REST, Prometheus | the port | a path that answers; for a secret, the token or login the sensor sends |
 | Proxmox VE | TCP 8006 | an API token with the `PVEAuditor` role |
 | VMware vSphere | TCP 443 of the ESXi host or vCenter | a read-only account; see [VMware vSphere](vmware.md#the-account) |
+| Docker | TCP 2376 of the Docker host | the daemon started with `--tlsverify`, and a client certificate its authority issued; see [Docker container](docker-container.md#on-the-target) |
 | Redfish | TCP 443 of the management controller | a read-only account |
 | MQTT | TCP 1883, or 8883 for TLS | the client, and the topic it subscribes to or publishes the round trip to |
 | Modbus TCP | TCP 502 (or the port you set) | connections from the probe host; nothing else, the sensor only reads |
 | OPC UA | TCP 4840 (or the port you set) | an endpoint with security None that allows anonymous users |
 | Script, Nagios plugin | nothing on the target | the program and its runtime on the probe host, in `PROBEWARD_SCRIPT_DIR` |
+| SSH script | TCP 22 (or the port you set) | the program on the target and an account with a POSIX-like or fish login shell; see [SSH script](ssh-script.md#on-the-target) |
 
 How to set the targets up: [SNMP](../setup/snmp.md), [Linux over SSH](../setup/linux-ssh.md),
 [Windows over WinRM](../setup/windows-winrm.md) or [native WMI](../setup/windows-wmi.md), [Proxmox](proxmox.md#the-token), [VMware vSphere](vmware.md#the-account), [Redfish](redfish.md),
@@ -247,6 +254,7 @@ Discovery decides which sensors to attach with these templates (`crates/probewar
 | Web server | port 80 or 443 open | an HTTP sensor for each, and a TLS certificate sensor when 443 is open |
 | Proxmox VE | 8006 open | a TCP check and a certificate check for the web interface; with an API token offered as a secret credential, also the cluster, each node, each enabled storage, each node's backups and each running guest (stopped guests and templates are listed, not selected), pinned to the certificate seen. See [Proxmox VE](proxmox.md#discovery) |
 | VMware vSphere | 443 answers the vSphere API | a TCP check and a certificate check; with a `vsphere` credential offered, also each connected host, each datastore and each powered-on virtual machine (machines that are off and templates are listed, not selected), pinned to the certificate seen. See [VMware vSphere](vmware.md#discovery) |
+| Docker host | 2376 accepts a TLS connection | a TCP check; with a `tls_client` credential offered, also one sensor per container (stopped containers are listed, not selected), pinned to the certificate seen. See [Docker container](docker-container.md#discovery-one-sensor-per-container) |
 | Well-known TCP services | any of 21, 22, 25, 53, 110, 143, 389, 445, 465, 587, 993, 995, 1433, 3306, 3389, 5432, 6379 open | one TCP port sensor per open port |
 | Reachability only | the address answers ping and nothing else is known | ping; the device is labelled "reachability only" |
 
