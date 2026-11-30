@@ -1230,7 +1230,7 @@ pub fn ssh_password() -> Credential {
 
 pub fn login() -> Credential {
     Credential::Login {
-        username: "pwtest".into(),
+        username: "monitor".into(),
         password: "test-password".into(),
     }
 }

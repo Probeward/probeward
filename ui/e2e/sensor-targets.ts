@@ -124,7 +124,7 @@ export const TARGETS: Record<TargetName, Target> = {
   },
   // The lab's protocol server: mail, FTP and SFTP. Everything comes from the environment the Rust
   // live tests use (`PROBEWARD_TEST_MAIL_*`, `PROBEWARD_TEST_SFTP_*`).
-  svc1: {
+  mailsvc: {
     unavailable() {
       const missing = [
         'MAIL_HOST',
@@ -169,8 +169,8 @@ export const TARGETS: Record<TargetName, Target> = {
       const address = process.env.PROBEWARD_TEST_MAIL_ADDRESS ?? ''
       const host = process.env.PROBEWARD_TEST_MAIL_HOST ?? ''
       const name = process.env.PROBEWARD_TEST_MAIL_NAME ?? ''
-      // The host name, its domain, and each label that is not an ordinary short word, so that
-      // `svc1`, `pwlab` and `pwlab.test` are gone wherever they are written; then the accounts.
+      // The host name, its domain and each distinctive label of it, so that none is left
+      // wherever it is written; then the accounts.
       const labels = name.split('.').filter((l) => l.length > 4 || /\d/.test(l))
       const names = [
         name,
