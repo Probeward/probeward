@@ -140,7 +140,7 @@ memory limit, one with a passing and one with a failing health check, one that e
 its policy), scripted answers for the failures, and that daemon live over TLS with a client certificate from a lab
 authority: a container of each state, the CPU figure of a container held to half a core (about 50 %), the memory figure
 and its limit, a container that does not exist, a client certificate from another authority, a server whose authority
-the credential does not name, a wrong pin, and plain HTTP sent to the TLS port. The Unix socket and every container
+the credential does not name, a wrong pin, and plain HTTP sent to the TLS port. Discovery recognised the daemon, read its container list with the certificate, proposed one sensor for each container, and one of those sensors polled as proposed. The Unix socket and every container
 that ran before the daemon was restarted for TLS were checked afterwards. **Not seen:** a Windows container host,
 cgroup v1, Docker Desktop, a daemon behind an authorisation plugin, Podman's Docker-compatible API, a host with
 hundreds of containers (one sensor reads one container).

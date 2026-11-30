@@ -224,3 +224,61 @@ async fn the_server_certificate_is_checked() {
     let (kind, _) = failure(&poll_with(&d, None, plain).await);
     assert_eq!(kind, FailureKind::Protocol);
 }
+
+#[tokio::test]
+async fn discovery_proposes_one_sensor_per_container() {
+    use probeward_model::CredentialId;
+    use probeward_sensors::discovery::{
+        DiscoveryCredential, DiscoveryRequest, fingerprint, propose,
+    };
+    use probeward_sensors::templates::Templates;
+    let Some(d) = daemon("discovery_proposes_one_sensor_per_container") else {
+        return;
+    };
+    let mut req = DiscoveryRequest::new(d.ip);
+    if let Some(port) = d.port {
+        req.docker_port = port;
+        req.tcp_ports.push(port);
+    }
+    req.tls_client_credentials = vec![DiscoveryCredential {
+        id: CredentialId::new(),
+        credential: credential(&d),
+    }];
+    let clients = Clients::system();
+    let fp = fingerprint(&clients, &req).await;
+    let found = fp.docker.as_ref().expect("the daemon was recognised");
+    assert!(found.api, "{:?}", found.login_error);
+    assert!(found.containers.iter().any(|c| c.name == d.container));
+    let proposal = propose(
+        &Templates::load_embedded().expect("templates"),
+        &Registry::new(),
+        &fp,
+    );
+    let sensors: Vec<_> = proposal
+        .sensors
+        .iter()
+        .filter(|s| s.kind == "docker_container")
+        .collect();
+    assert_eq!(sensors.len(), found.containers.len());
+    let ours = sensors
+        .iter()
+        .find(|s| s.params["container"] == d.container.as_str())
+        .expect("a sensor for the container");
+    assert!(ours.selected);
+    // The proposed sensor works as proposed, with the credential discovery used.
+    let sensor = Registry::new()
+        .build("docker_container", &ours.params)
+        .expect("params");
+    let ctx = PollContext {
+        target: PollTarget {
+            address: d.ip,
+            hostname: None,
+        },
+        credential: Some(credential(&d)),
+        timeout: Duration::from_secs(20),
+        now: Utc::now(),
+        clients,
+    };
+    let out = sensor.poll(&ctx, None).await;
+    assert_eq!(value(&out, "state"), 2.0, "{}", message(&out));
+}
