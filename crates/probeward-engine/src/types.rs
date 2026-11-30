@@ -307,7 +307,8 @@ pub struct Incident {
     pub trigger: Trigger,
     /// Opened by Simulate Error. Every notification about it is marked simulated.
     pub simulated: bool,
-    /// Who was paged on opening. Repeats and the recovery go to the same destinations.
+    /// Who was paged on opening. Repeats and the recovery go to the same destinations, less any
+    /// that the notify rules have stopped naming since.
     pub destinations: Vec<DestinationId>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub acknowledged: Option<Acknowledgement>,

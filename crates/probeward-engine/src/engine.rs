@@ -269,6 +269,24 @@ fn dedup_destinations<'a>(rules: impl Iterator<Item = &'a NotifyRule>) -> Vec<De
     out
 }
 
+/// Drop from an open incident the destinations that its owner's current notify rules no longer
+/// name, so a rule changed while the incident is open stops the repeats and the recovery there.
+/// A destination added meanwhile is not told; it hears about the next incident.
+fn prune_destinations(
+    inc: &mut Incident,
+    scheduled: &mut Vec<ScheduledDelivery>,
+    rules: &[NotifyRule],
+) {
+    let severity = inc.severity;
+    inc.destinations.retain(|d| {
+        rules
+            .iter()
+            .any(|r| r.destination == *d && (severity == Severity::Down || r.on_warning))
+    });
+    let (id, kept) = (inc.id, &inc.destinations);
+    scheduled.retain(|sd| sd.incident != id || kept.contains(&sd.destination));
+}
+
 fn pause_active(p: &Pause, now: Timestamp) -> bool {
     p.until.is_none_or(|u| u > now)
 }
@@ -887,6 +905,17 @@ impl Engine {
         }
 
         self.index_coverage();
+
+        for s in self.sensors.values_mut() {
+            if let Some(inc) = s.st.incident.as_mut() {
+                prune_destinations(inc, &mut s.st.scheduled, &s.cfg.notify);
+            }
+        }
+        for p in self.probes.values_mut() {
+            if let Some(inc) = p.incident.as_mut() {
+                prune_destinations(inc, &mut p.scheduled, &p.cfg.notify);
+            }
+        }
 
         // Timers.
         for id in self.sensor_order.clone() {
