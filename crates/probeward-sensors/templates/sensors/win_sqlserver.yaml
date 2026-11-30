@@ -1,0 +1,59 @@
+id: sensor.win_sqlserver
+version: 1
+kind: win_sqlserver
+name: Windows SQL Server
+description: >-
+  Reads the default instance of Microsoft SQL Server over WinRM, from the engine's own
+  performance counters and without a database login: the state of the MSSQLSERVER service,
+  batch requests per second, user connections, the buffer cache hit ratio, the page life
+  expectancy, deadlocks per second, blocked processes and how many databases are online. A
+  list of databases that must be online turns a missing one into an error. The rates are
+  averages between the previous poll and this one and are unknown for the first poll, after
+  the machine restarts and when a counter went backwards. While the service is stopped the
+  counters do not exist, so only its state is reported. A named instance is not read.
+failure: >-
+  WinRM did not answer or refused the credential, there is no default instance of SQL Server,
+  or WMI lists no SQL Server counters (restart the Windows Management Instrumentation service
+  on the target).
+suggested_interval_secs: 60
+channels:
+  - key: service_state
+    name: Service (MSSQLSERVER)
+    unit: ""
+    value_map:
+      - { value: 0, label: Unknown, health: warning }
+      - { value: 1, label: Stopped, health: down }
+      - { value: 2, label: Starting, health: warning }
+      - { value: 3, label: Stopping, health: warning }
+      - { value: 4, label: Running, health: up }
+      - { value: 5, label: Continuing, health: warning }
+      - { value: 6, label: Pausing, health: warning }
+      - { value: 7, label: Paused, health: warning }
+  - key: batch_requests_ps
+    name: Batch requests
+    unit: req/s
+  - key: connections
+    name: User connections
+    unit: ""
+  - key: buffer_cache_hit_pct
+    name: Buffer cache hit ratio
+    unit: "%"
+    limits: { warn_min: 90, error_min: 80 }
+  - key: page_life_expectancy_s
+    name: Page life expectancy
+    unit: s
+    limits: { warn_min: 300 }
+  - key: deadlocks_ps
+    name: Deadlocks
+    unit: /s
+    limits: { warn_max: 0 }
+  - key: blocked_processes
+    name: Blocked processes
+    unit: ""
+  - key: databases
+    name: Databases online
+    unit: ""
+  - key: databases_missing
+    name: Expected databases not online
+    unit: ""
+    limits: { error_max: 0 }

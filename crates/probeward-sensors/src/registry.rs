@@ -224,6 +224,9 @@ impl Registry {
                 e::<sensors::win_services::WinServices>(),
                 e::<sensors::win_perf::WinPerf>(),
                 e::<sensors::win_wql::WinWql>(),
+                e::<sensors::win_iis::WinIis>(),
+                e::<sensors::win_sqlserver::WinSqlServer>(),
+                e::<sensors::win_ad_replication::WinAdReplication>(),
             ],
         }
     }

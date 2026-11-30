@@ -89,6 +89,11 @@ fn params_for(kind: &str) -> Value {
         }
         "redfish" => json!({"components": true}),
         "http_push" => json!({"grace_secs": 600, "stale_is_failure": true}),
+        "win_iis" => json!({"site": "Default Web Site", "app_pool": "DefaultAppPool"}),
+        "win_sqlserver" => json!({"databases": ["master", "Sales"]}),
+        "win_ad_replication" => {
+            json!({"partner": "DC2", "naming_context": "DC=corp,DC=example"})
+        }
         "win_services" => json!({"exclude": ["Foo"], "max_not_running": 1}),
         "win_perf" => {
             json!({"class": "Win32_PerfRawData_PerfDisk_PhysicalDisk", "instance": "_Total", "counters": [{"key": "read_bps", "property": "DiskReadBytesPerSec", "mode": "rate", "unit": "B/s"}]})

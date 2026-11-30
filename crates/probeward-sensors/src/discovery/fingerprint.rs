@@ -9,7 +9,7 @@ use crate::proto::tcp::BannerRead;
 use crate::proto::winrm::{WinrmTarget, WqlQuery};
 use crate::sensors::snmp_common::{self, oids};
 use crate::sensors::ssh_common;
-use crate::sensors::{win_disk, win_net, win_service};
+use crate::sensors::{win_ad_replication, win_disk, win_net, win_service};
 use probeward_model::{Credential, CredentialId, FailureKind};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -237,6 +237,10 @@ pub struct WinrmFinding {
     /// `Intel[R] PRO_1000 MT Network Connection`.
     #[serde(default)]
     pub adapters: Vec<String>,
+    /// Host names of the domain controllers this machine receives replication from. Empty
+    /// on a machine that is not a domain controller, which answers the query with a fault.
+    #[serde(default)]
+    pub replication_partners: Vec<String>,
     /// Server-role services (`win_service::ROLE_SERVICES`) set to start automatically.
     pub services: Vec<WindowsService>,
 }
@@ -831,6 +835,11 @@ async fn probe_winrm(
         WqlQuery::cimv2(win_service::SHARED_PRINTERS_WQL),
         WqlQuery::cimv2(win_net::ADAPTERS_WQL),
         WqlQuery::cimv2(win_net::INSTANCES_WQL),
+        WqlQuery {
+            namespace: win_ad_replication::NAMESPACE.to_owned(),
+            wql: win_ad_replication::PARTNERS_WQL.to_owned(),
+            limit: None,
+        },
     ];
     // HTTP with message encryption first: it needs no certificate set-up, so it is what
     // most machines have. A credential that is rejected is not retried on the other port.
@@ -883,6 +892,10 @@ async fn probe_winrm(
                 (Some(Ok(a)), Some(Ok(i))) => win_net::connected_adapters(&a, &i),
                 _ => Vec::new(),
             };
+            let replication_partners = match results.next() {
+                Some(Ok(v)) => win_ad_replication::partners(&v),
+                _ => Vec::new(),
+            };
             let services = match role {
                 Some(Ok(v)) => win_service::role_services(&v, product_type, shares_printers)
                     .into_iter()
@@ -900,6 +913,7 @@ async fn probe_winrm(
                 computer_name: os.text("CSName").map(str::to_owned),
                 volumes,
                 adapters,
+                replication_partners,
                 services,
             };
             checks.push(CheckResult::ok(

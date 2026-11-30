@@ -329,6 +329,134 @@ async fn disk_activity_rates_over_two_live_polls() {
     assert!(msg.contains("C:"), "{msg}");
 }
 
+/// Whether the machine under test has a server role the test is about, from
+/// `PROBEWARD_TEST_WINRM_ROLES` (a comma-separated list of `iis`, `sql` and `ad`). A machine
+/// without the role would fail these tests for the right reason, so they run only when told
+/// the role is there.
+fn has_role(role: &str) -> bool {
+    std::env::var("PROBEWARD_TEST_WINRM_ROLES")
+        .is_ok_and(|v| v.split(',').any(|r| r.trim().eq_ignore_ascii_case(role)))
+}
+
+#[tokio::test]
+async fn iis_over_two_live_polls() {
+    let Some(l) = live("iis_over_two_live_polls") else {
+        return;
+    };
+    if !has_role("iis") {
+        println!("iis_over_two_live_polls: PROBEWARD_TEST_WINRM_ROLES lacks iis, not run");
+        return;
+    }
+    let first = poll(&l, "win_iis", json!({}), None).await;
+    ok("win_iis", &first);
+    assert_eq!(value(&first, "w3svc_state"), 4.0);
+    assert!(common::is_unknown(&first, "requests_ps"));
+    tokio::time::sleep(Duration::from_secs(3)).await;
+    let second = poll(&l, "win_iis", json!({}), first.state.clone()).await;
+    ok("win_iis", &second);
+    for key in [
+        "requests_ps",
+        "in_bps",
+        "out_bps",
+        "not_found_ps",
+        "connections",
+    ] {
+        let v = value(&second, key);
+        assert!(v >= 0.0 && v.is_finite(), "{key}: {v}");
+    }
+    assert!(value(&second, "pools") >= 1.0);
+    assert_eq!(
+        value(&second, "pools_not_running"),
+        0.0,
+        "{}",
+        message(&second)
+    );
+
+    let missing = poll(&l, "win_iis", json!({"site": "No such site"}), None).await;
+    let (kind, msg) = failure(&missing);
+    println!("missing site: {msg}");
+    assert_eq!(kind, FailureKind::Config);
+    assert!(msg.contains("_Total"), "{msg}");
+}
+
+#[tokio::test]
+async fn sql_server_over_two_live_polls() {
+    let Some(l) = live("sql_server_over_two_live_polls") else {
+        return;
+    };
+    if !has_role("sql") {
+        println!("sql_server_over_two_live_polls: PROBEWARD_TEST_WINRM_ROLES lacks sql, not run");
+        return;
+    }
+    let params = json!({"databases": ["master", "tempdb", "pw_no_such_database"]});
+    let first = poll(&l, "win_sqlserver", params.clone(), None).await;
+    ok("win_sqlserver", &first);
+    assert_eq!(value(&first, "service_state"), 4.0);
+    assert_eq!(value(&first, "databases_missing"), 1.0);
+    assert!(common::is_unknown(&first, "batch_requests_ps"));
+    tokio::time::sleep(Duration::from_secs(3)).await;
+    let second = poll(&l, "win_sqlserver", params, first.state.clone()).await;
+    ok("win_sqlserver", &second);
+    for key in [
+        "batch_requests_ps",
+        "deadlocks_ps",
+        "connections",
+        "blocked_processes",
+    ] {
+        let v = value(&second, key);
+        assert!(v >= 0.0 && v.is_finite(), "{key}: {v}");
+    }
+    let hit = value(&second, "buffer_cache_hit_pct");
+    assert!((0.0..=100.0).contains(&hit), "{hit}");
+    assert!(value(&second, "page_life_expectancy_s") > 0.0);
+    assert!(value(&second, "databases") >= 4.0);
+}
+
+/// Read-only: it reports what the controller says and asserts only that the answer has the
+/// right shape. `PROBEWARD_TEST_AD_EXPECT` (`healthy` or `broken`) says what the lab is in,
+/// for the runs that break replication on purpose.
+#[tokio::test]
+async fn ad_replication_of_a_live_controller() {
+    let Some(l) = live("ad_replication_of_a_live_controller") else {
+        return;
+    };
+    if !has_role("ad") {
+        println!(
+            "ad_replication_of_a_live_controller: PROBEWARD_TEST_WINRM_ROLES lacks ad, not run"
+        );
+        return;
+    }
+    let out = poll(&l, "win_ad_replication", json!({}), None).await;
+    ok("win_ad_replication", &out);
+    assert!(value(&out, "links") >= 1.0);
+    match std::env::var("PROBEWARD_TEST_AD_EXPECT").as_deref() {
+        Ok("broken") => {
+            let age = value(&out, "last_success_age_s");
+            let failing = value(&out, "failing_links");
+            assert!(failing > 0.0 || age > 60.0, "failing {failing}, age {age}");
+        }
+        Ok("healthy") => {
+            assert_eq!(value(&out, "failing_links"), 0.0, "{}", message(&out));
+            assert!(
+                value(&out, "last_success_age_s") < 3600.0,
+                "{}",
+                message(&out)
+            );
+        }
+        _ => {}
+    }
+    let none = poll(
+        &l,
+        "win_ad_replication",
+        json!({"partner": "no-such-dc"}),
+        None,
+    )
+    .await;
+    let (kind, msg) = failure(&none);
+    println!("unknown partner: {msg}");
+    assert_eq!(kind, FailureKind::Config);
+}
+
 #[tokio::test]
 async fn a_wrong_password_is_an_authentication_failure() {
     let Some(l) = live("a_wrong_password_is_an_authentication_failure") else {
