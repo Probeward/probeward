@@ -4,14 +4,33 @@
 
 use crate::error::ProtoError;
 use crate::proto::Clients;
+use crate::proto::db::{DbClient, DbRequest, DbResult};
+use crate::proto::dhcp::{DhcpClient, DhcpDiscover, DhcpOffer};
 use crate::proto::dns::{DnsAnswer, DnsClient, DnsQuery};
 use crate::proto::exec::{ExecClient, ExecRequest, ExecResult};
+use crate::proto::ftp::{FtpClient, FtpOutcome, FtpRequest};
 use crate::proto::http::{HttpClient, HttpRequest, HttpResponse};
 use crate::proto::icmp::{IcmpClient, PingRequest};
+use crate::proto::ldap::{LdapClient, LdapRequest, LdapResponse};
+use crate::proto::mail::{
+    FoundMessage, MailCheck, MailCheckRequest, MailClient, MailSession, MailboxRequest, Receipt,
+    SubmitRequest,
+};
+use crate::proto::modbus::{ModbusClient, ModbusReply, ModbusRequest};
+use crate::proto::mqtt::{MqttClient, MqttReply, MqttRequest};
+use crate::proto::ntp::{NtpClient, NtpQuery, NtpReply};
+use crate::proto::opcua::{OpcUaClient, OpcUaReply, OpcUaRequest};
+use crate::proto::qos::{QosClient, QosRequest, QosResult};
+use crate::proto::radius::{RadiusClient, RadiusReply, RadiusRequest};
+use crate::proto::receiver::{Received, ReceiverBatch, ReceiverClient, ReceiverQuery};
+use crate::proto::remote::RemoteItem;
+use crate::proto::sftp::{SftpClient, SftpOutcome, SftpRequest};
+use crate::proto::sip::{SipClient, SipReply, SipRequest};
 use crate::proto::snmp::{Oid, SnmpClient, SnmpSession, SnmpValue, SnmpVarbind, SnmpVersion};
 use crate::proto::ssh::{HOST_KEY_CHANGED, SshClient, SshExecRequest, SshExecResult};
 use crate::proto::tcp::{BannerRead, TcpClient, TcpConnection};
 use crate::proto::tls::{TlsClient, TlsPeer};
+use crate::proto::traceroute::{TraceRequest, TraceResult, TracerouteClient};
 use crate::proto::web::{WebClient, WebRequest, WebResponse};
 use crate::proto::winrm::{
     QueryResults, WinrmClient, WinrmProbe, WinrmTarget, WmiObject, WqlQuery,
@@ -641,6 +660,95 @@ pub fn web_response(status: u16, body: &str) -> WebResponse {
     }
 }
 
+/// The needles a request must contain, and the answers, in order.
+type SoapRoute = (Vec<String>, VecDeque<Result<WebResponse, ProtoError>>);
+
+/// A vSphere API on one URL, scripted by what each request asks for: the first route whose
+/// needles all occur in the SOAP body answers. Every request is recorded, with its body.
+#[derive(Default)]
+pub struct FakeSoap {
+    routes: Mutex<Vec<SoapRoute>>,
+    pub seen: Mutex<Vec<WebRequest>>,
+}
+
+impl FakeSoap {
+    /// Answer requests whose body contains every needle with HTTP 200 and this body.
+    pub fn on(self, needles: &[&str], body: &str) -> Self {
+        self.on_status(needles, 200, body)
+    }
+    /// The same with another status: a SOAP fault comes with 500.
+    pub fn on_status(self, needles: &[&str], status: u16, body: &str) -> Self {
+        self.on_result(needles, Ok(web_response(status, body)))
+    }
+    /// The login, which hands out the session cookie.
+    pub fn on_login(self, body: &str) -> Self {
+        let mut r = web_response(200, body);
+        r.headers.push((
+            "set-cookie".into(),
+            "vmware_soap_session=\"52000000-0000-4000-8000-000000000004\"; Path=/; HttpOnly; Secure"
+                .into(),
+        ));
+        self.on_result(&["<Login "], Ok(r))
+    }
+    pub fn on_result(self, needles: &[&str], answer: Result<WebResponse, ProtoError>) -> Self {
+        let needles: Vec<String> = needles.iter().map(|n| (*n).to_owned()).collect();
+        let mut routes = lock(&self.routes);
+        if let Some((_, q)) = routes.iter_mut().find(|(n, _)| *n == needles) {
+            q.push_back(answer);
+        } else {
+            routes.push((needles, VecDeque::from([answer])));
+        }
+        drop(routes);
+        self
+    }
+    /// Answer these requests with this body instead of what was scripted before: the route goes
+    /// first. For a test that needs one answer of a recording changed by hand.
+    pub fn over(self, needles: &[&str], body: &str) -> Self {
+        self.over_status(needles, 200, body)
+    }
+    pub fn over_status(self, needles: &[&str], status: u16, body: &str) -> Self {
+        let needles: Vec<String> = needles.iter().map(|n| (*n).to_owned()).collect();
+        lock(&self.routes).insert(
+            0,
+            (needles, VecDeque::from([Ok(web_response(status, body))])),
+        );
+        self
+    }
+    pub fn requests(&self) -> Vec<WebRequest> {
+        lock(&self.seen).clone()
+    }
+    /// The SOAP bodies sent, in order.
+    pub fn bodies(&self) -> Vec<String> {
+        self.requests()
+            .into_iter()
+            .map(|r| r.xml_body.unwrap_or_default())
+            .collect()
+    }
+}
+
+#[async_trait]
+impl WebClient for FakeSoap {
+    async fn request(&self, req: &WebRequest) -> Result<WebResponse, ProtoError> {
+        lock(&self.seen).push(req.clone());
+        let body = req.xml_body.clone().unwrap_or_default();
+        let mut routes = lock(&self.routes);
+        let found = routes
+            .iter_mut()
+            .find(|(needles, _)| needles.iter().all(|n| body.contains(n.as_str())));
+        match found {
+            Some((_, q)) if q.len() > 1 => q.pop_front(),
+            Some((_, q)) => q.front().cloned(),
+            None => None,
+        }
+        .unwrap_or_else(|| {
+            Err(ProtoError::unreachable(format!(
+                "no scripted answer for {}",
+                body.chars().take(120).collect::<String>()
+            )))
+        })
+    }
+}
+
 #[async_trait]
 impl WebClient for FakeWeb {
     async fn request(&self, req: &WebRequest) -> Result<WebResponse, ProtoError> {
@@ -665,6 +773,47 @@ impl WebClient for FakeWeb {
             r.truncated = true;
         }
         answer
+    }
+}
+
+/// Database answers in order (the last one repeats); records every request.
+pub struct FakeDb {
+    pub answers: Script<Result<DbResult, ProtoError>>,
+    pub seen: Mutex<Vec<DbRequest>>,
+}
+
+impl FakeDb {
+    pub fn new(answers: impl IntoIterator<Item = Result<DbResult, ProtoError>>) -> Self {
+        Self {
+            answers: Script::new(answers),
+            seen: Mutex::new(Vec::new()),
+        }
+    }
+    pub fn requests(&self) -> Vec<DbRequest> {
+        lock(&self.seen).clone()
+    }
+}
+
+#[async_trait]
+impl DbClient for FakeDb {
+    async fn run(&self, req: &DbRequest) -> Result<DbResult, ProtoError> {
+        lock(&self.seen).push(req.clone());
+        self.answers
+            .next()
+            .unwrap_or_else(|| Err(ProtoError::unreachable("no scripted database answer")))
+    }
+}
+
+/// A result of one row, for scripting a [`FakeDb`].
+pub fn db_result(columns: &[&str], row: &[Option<&str>], rows: usize) -> DbResult {
+    DbResult {
+        connect: Duration::from_millis(30),
+        query: Duration::from_millis(12),
+        rows,
+        columns: columns.iter().map(|c| (*c).to_owned()).collect(),
+        first_row: (rows > 0).then(|| row.iter().map(|v| v.map(str::to_owned)).collect()),
+        server: Some("Fake 1.0".to_owned()),
+        encrypted: true,
     }
 }
 
@@ -900,6 +1049,405 @@ impl DnsClient for FakeDns {
     }
 }
 
+/// One scripted answer that repeats, and a record of every request it was asked.
+pub struct Scripted<Req: Clone, Rep: Clone> {
+    pub answer: Mutex<Result<Rep, ProtoError>>,
+    pub seen: Mutex<Vec<Req>>,
+}
+
+impl<Req: Clone, Rep: Clone> Scripted<Req, Rep> {
+    pub fn new(answer: Result<Rep, ProtoError>) -> Self {
+        Self {
+            answer: Mutex::new(answer),
+            seen: Mutex::default(),
+        }
+    }
+    pub fn set(&self, answer: Result<Rep, ProtoError>) {
+        *lock(&self.answer) = answer;
+    }
+    pub fn requests(&self) -> Vec<Req> {
+        lock(&self.seen).clone()
+    }
+    fn ask(&self, req: &Req) -> Result<Rep, ProtoError> {
+        lock(&self.seen).push(req.clone());
+        lock(&self.answer).clone()
+    }
+}
+
+pub type FakeLdap = Scripted<LdapRequest, LdapResponse>;
+pub type FakeRadius = Scripted<RadiusRequest, RadiusReply>;
+pub type FakeNtp = Scripted<NtpQuery, NtpReply>;
+pub type FakeSip = Scripted<SipRequest, SipReply>;
+pub type FakeDhcp = Scripted<DhcpDiscover, Vec<DhcpOffer>>;
+pub type FakeTraceroute = Scripted<TraceRequest, TraceResult>;
+pub type FakeQos = Scripted<QosRequest, QosResult>;
+
+#[async_trait]
+impl TracerouteClient for FakeTraceroute {
+    async fn trace(&self, req: &TraceRequest) -> Result<TraceResult, ProtoError> {
+        self.ask(req)
+    }
+}
+
+#[async_trait]
+impl QosClient for FakeQos {
+    async fn run(&self, req: &QosRequest) -> Result<QosResult, ProtoError> {
+        self.ask(req)
+    }
+}
+pub type FakeModbus = Scripted<ModbusRequest, ModbusReply>;
+pub type FakeMqtt = Scripted<MqttRequest, MqttReply>;
+pub type FakeOpcUa = Scripted<OpcUaRequest, OpcUaReply>;
+
+#[async_trait]
+impl LdapClient for FakeLdap {
+    async fn search(&self, req: &LdapRequest) -> Result<LdapResponse, ProtoError> {
+        self.ask(req)
+    }
+}
+
+#[async_trait]
+impl RadiusClient for FakeRadius {
+    async fn authenticate(&self, req: &RadiusRequest) -> Result<RadiusReply, ProtoError> {
+        self.ask(req)
+    }
+}
+
+#[async_trait]
+impl NtpClient for FakeNtp {
+    async fn query(&self, q: &NtpQuery) -> Result<NtpReply, ProtoError> {
+        self.ask(q)
+    }
+}
+
+#[async_trait]
+impl ModbusClient for FakeModbus {
+    async fn read(&self, req: &ModbusRequest) -> Result<ModbusReply, ProtoError> {
+        self.ask(req)
+    }
+}
+
+#[async_trait]
+impl MqttClient for FakeMqtt {
+    async fn run(&self, req: &MqttRequest) -> Result<MqttReply, ProtoError> {
+        self.ask(req)
+    }
+}
+
+#[async_trait]
+impl OpcUaClient for FakeOpcUa {
+    async fn read(&self, req: &OpcUaRequest) -> Result<OpcUaReply, ProtoError> {
+        self.ask(req)
+    }
+}
+
+#[async_trait]
+impl SipClient for FakeSip {
+    async fn options(&self, req: &SipRequest) -> Result<SipReply, ProtoError> {
+        self.ask(req)
+    }
+}
+
+#[async_trait]
+impl DhcpClient for FakeDhcp {
+    async fn discover(&self, d: &DhcpDiscover) -> Result<Vec<DhcpOffer>, ProtoError> {
+        self.ask(d)
+    }
+}
+
+/// A receiver that has been sent some messages. Like the real one it answers only for the
+/// sources asked about and only for the window, so a test moves the clock to age a message out.
+pub struct FakeReceivers {
+    pub messages: Mutex<Vec<Received>>,
+    /// Fails every fetch, as a port that cannot be opened does.
+    pub error: Mutex<Option<ProtoError>>,
+    pub rate_limited: Mutex<u32>,
+    pub rejected: Mutex<u32>,
+    pub incomplete: Mutex<bool>,
+    pub notice: Mutex<Option<String>>,
+    pub boot: Mutex<u64>,
+    pub seen: Mutex<Vec<ReceiverQuery>>,
+}
+
+impl FakeReceivers {
+    pub fn new() -> Self {
+        Self {
+            messages: Mutex::default(),
+            error: Mutex::default(),
+            rate_limited: Mutex::default(),
+            rejected: Mutex::default(),
+            incomplete: Mutex::default(),
+            notice: Mutex::default(),
+            boot: Mutex::new(1),
+            seen: Mutex::default(),
+        }
+    }
+    pub fn add(&self, m: Received) {
+        lock(&self.messages).push(m);
+    }
+    pub fn requests(&self) -> Vec<ReceiverQuery> {
+        lock(&self.seen).clone()
+    }
+}
+
+impl Default for FakeReceivers {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+#[async_trait]
+impl ReceiverClient for FakeReceivers {
+    async fn fetch(&self, q: &ReceiverQuery) -> Result<ReceiverBatch, ProtoError> {
+        lock(&self.seen).push(q.clone());
+        if let Some(e) = lock(&self.error).clone() {
+            return Err(e);
+        }
+        let since = q.now - chrono::TimeDelta::seconds(i64::from(q.window_secs));
+        let mut messages: Vec<Received> = lock(&self.messages)
+            .iter()
+            .filter(|m| m.at >= since && m.at <= q.now && q.sources.contains(&m.source))
+            .cloned()
+            .collect();
+        messages.sort_by_key(|m| (m.at, m.seq));
+        Ok(ReceiverBatch {
+            boot: *lock(&self.boot),
+            messages,
+            rate_limited: *lock(&self.rate_limited),
+            rejected: *lock(&self.rejected),
+            incomplete: *lock(&self.incomplete),
+            retention_secs: 3600,
+            listening: vec!["udp 0.0.0.0:162".to_owned()],
+            notice: lock(&self.notice).clone(),
+        })
+    }
+}
+
+/// A scripted mail server. `check` and `submit` answer as set; the mailbox keeps what was sent,
+/// and shows it once `deliver_after_finds` looks have been made, so a test can have a message
+/// that arrives at once, late or never. Old messages left by earlier runs are put in
+/// `mailbox` by the test.
+pub struct FakeMail {
+    pub check: Mutex<Result<MailCheck, ProtoError>>,
+    pub submit_error: Mutex<Option<ProtoError>>,
+    pub open_error: Mutex<Option<ProtoError>>,
+    /// `Some(n)`: the message sent shows after n looks (0 is at the first). `None`: never.
+    pub deliver_after_finds: Mutex<Option<usize>>,
+    pub mailbox: Arc<Mutex<FakeMailboxState>>,
+    pub checks: Mutex<Vec<MailCheckRequest>>,
+    pub submits: Mutex<Vec<SubmitRequest>>,
+    pub opens: Mutex<Vec<MailboxRequest>>,
+}
+
+#[derive(Default)]
+pub struct FakeMailboxState {
+    pub messages: Vec<FoundMessage>,
+    /// The subject of the message that was sent and has not appeared yet.
+    pub pending: Option<String>,
+    pub finds: usize,
+    pub deleted: Vec<String>,
+    pub closed: usize,
+    next_id: u32,
+}
+
+/// A successful check with a greeting and no TLS.
+pub fn mail_check(greeting: &str, total_ms: u64) -> MailCheck {
+    MailCheck {
+        greeting: greeting.to_owned(),
+        connect: Duration::from_millis(2),
+        total: Duration::from_millis(total_ms),
+        chain: Vec::new(),
+        tls_protocol: None,
+        authenticated: false,
+        messages: None,
+    }
+}
+
+impl FakeMail {
+    pub fn new(check: Result<MailCheck, ProtoError>) -> Self {
+        Self {
+            check: Mutex::new(check),
+            submit_error: Mutex::new(None),
+            open_error: Mutex::new(None),
+            deliver_after_finds: Mutex::new(Some(0)),
+            mailbox: Arc::default(),
+            checks: Mutex::default(),
+            submits: Mutex::default(),
+            opens: Mutex::default(),
+        }
+    }
+    pub fn leave(&self, subject: &str) {
+        let mut m = lock(&self.mailbox);
+        m.next_id += 1;
+        let id = m.next_id.to_string();
+        m.messages.push(FoundMessage {
+            id,
+            subject: subject.to_owned(),
+        });
+    }
+    pub fn subjects(&self) -> Vec<String> {
+        lock(&self.mailbox)
+            .messages
+            .iter()
+            .map(|m| m.subject.clone())
+            .collect()
+    }
+}
+
+struct FakeMailSession {
+    state: Arc<Mutex<FakeMailboxState>>,
+    deliver_after: Option<usize>,
+}
+
+#[async_trait]
+impl MailSession for FakeMailSession {
+    async fn find(&mut self, subject: &str) -> Result<Vec<FoundMessage>, ProtoError> {
+        let mut s = lock(&self.state);
+        s.finds += 1;
+        if let (Some(after), Some(_)) = (self.deliver_after, &s.pending)
+            && s.finds > after
+            && let Some(pending) = s.pending.take()
+        {
+            s.next_id += 1;
+            let id = s.next_id.to_string();
+            s.messages.push(FoundMessage {
+                id,
+                subject: pending,
+            });
+        }
+        Ok(s.messages
+            .iter()
+            .filter(|m| m.subject.contains(subject))
+            .cloned()
+            .collect())
+    }
+    async fn delete(&mut self, ids: &[String]) -> Result<(), ProtoError> {
+        let mut s = lock(&self.state);
+        s.messages.retain(|m| !ids.contains(&m.id));
+        s.deleted.extend(ids.iter().cloned());
+        Ok(())
+    }
+    async fn close(self: Box<Self>) -> Result<(), ProtoError> {
+        lock(&self.state).closed += 1;
+        Ok(())
+    }
+}
+
+#[async_trait]
+impl MailClient for FakeMail {
+    async fn check(&self, req: &MailCheckRequest) -> Result<MailCheck, ProtoError> {
+        lock(&self.checks).push(req.clone());
+        lock(&self.check).clone()
+    }
+    async fn submit(&self, req: &SubmitRequest) -> Result<Receipt, ProtoError> {
+        lock(&self.submits).push(req.clone());
+        if let Some(e) = lock(&self.submit_error).clone() {
+            return Err(e);
+        }
+        let text = String::from_utf8_lossy(&req.message).into_owned();
+        let subject = text
+            .lines()
+            .find_map(|l| l.strip_prefix("Subject: "))
+            .unwrap_or_default()
+            .trim()
+            .to_owned();
+        lock(&self.mailbox).pending = Some(subject);
+        Ok(Receipt {
+            reply: "2.0.0 Ok: queued".to_owned(),
+            total: Duration::from_millis(30),
+        })
+    }
+    async fn open(&self, req: &MailboxRequest) -> Result<Box<dyn MailSession>, ProtoError> {
+        lock(&self.opens).push(req.clone());
+        if let Some(e) = lock(&self.open_error).clone() {
+            return Err(e);
+        }
+        Ok(Box::new(FakeMailSession {
+            state: self.mailbox.clone(),
+            deliver_after: *lock(&self.deliver_after_finds),
+        }))
+    }
+}
+
+/// A scripted FTP server: one answer for every request, and the requests it saw.
+pub struct FakeFtp {
+    pub outcome: Mutex<Result<FtpOutcome, ProtoError>>,
+    pub seen: Mutex<Vec<FtpRequest>>,
+}
+
+pub fn ftp_outcome(item: RemoteItem) -> FtpOutcome {
+    FtpOutcome {
+        greeting: "ready".to_owned(),
+        connect: Duration::from_millis(2),
+        login: Duration::from_millis(12),
+        total: Duration::from_millis(40),
+        chain: Vec::new(),
+        item,
+    }
+}
+
+impl FakeFtp {
+    pub fn new(outcome: Result<FtpOutcome, ProtoError>) -> Self {
+        Self {
+            outcome: Mutex::new(outcome),
+            seen: Mutex::default(),
+        }
+    }
+}
+
+#[async_trait]
+impl FtpClient for FakeFtp {
+    async fn run(&self, req: &FtpRequest) -> Result<FtpOutcome, ProtoError> {
+        lock(&self.seen).push(req.clone());
+        lock(&self.outcome).clone()
+    }
+}
+
+/// A scripted SFTP server. Like the real client it refuses a host key that differs from the one
+/// the caller expects before anything is looked at.
+pub struct FakeSftp {
+    pub host_key: Mutex<String>,
+    pub item: Mutex<Result<RemoteItem, ProtoError>>,
+    pub seen: Mutex<Vec<SftpRequest>>,
+}
+
+impl FakeSftp {
+    pub fn new(host_key: &str, item: Result<RemoteItem, ProtoError>) -> Self {
+        Self {
+            host_key: Mutex::new(host_key.to_owned()),
+            item: Mutex::new(item),
+            seen: Mutex::default(),
+        }
+    }
+    pub fn set_host_key(&self, key: &str) {
+        *lock(&self.host_key) = key.to_owned();
+    }
+}
+
+#[async_trait]
+impl SftpClient for FakeSftp {
+    async fn run(&self, req: &SftpRequest) -> Result<SftpOutcome, ProtoError> {
+        lock(&self.seen).push(req.clone());
+        let key = lock(&self.host_key).clone();
+        if let Some(expected) = &req.expected_host_key
+            && *expected != key
+        {
+            return Err(ProtoError::protocol(format!(
+                "{HOST_KEY_CHANGED}: {} now presents {key} but {expected} was recorded",
+                req.addr
+            )));
+        }
+        let item = lock(&self.item).clone()?;
+        Ok(SftpOutcome {
+            host_key: key,
+            connect: Duration::from_millis(5),
+            login: Duration::from_millis(25),
+            total: Duration::from_millis(50),
+            item,
+        })
+    }
+}
+
 /// Builder for a [`PollContext`] over fakes.
 pub struct Fakes {
     pub icmp: Arc<FakeIcmp>,
@@ -910,8 +1458,23 @@ pub struct Fakes {
     pub ssh: Arc<FakeSsh>,
     pub winrm: Arc<FakeWinrm>,
     pub dns: Arc<FakeDns>,
+    pub db: Arc<FakeDb>,
     pub exec: Arc<FakeExec>,
     pub web: Arc<FakeWeb>,
+    pub mail: Arc<FakeMail>,
+    pub ftp: Arc<FakeFtp>,
+    pub sftp: Arc<FakeSftp>,
+    pub ldap: Arc<FakeLdap>,
+    pub radius: Arc<FakeRadius>,
+    pub ntp: Arc<FakeNtp>,
+    pub sip: Arc<FakeSip>,
+    pub dhcp: Arc<FakeDhcp>,
+    pub traceroute: Arc<FakeTraceroute>,
+    pub qos: Arc<FakeQos>,
+    pub receivers: Arc<FakeReceivers>,
+    pub modbus: Arc<FakeModbus>,
+    pub mqtt: Arc<FakeMqtt>,
+    pub opcua: Arc<FakeOpcUa>,
     /// Native WMI, scripted the same way as WinRM.
     pub wmi: Arc<FakeWinrm>,
 }
@@ -931,8 +1494,50 @@ impl Fakes {
             ssh: Arc::new(FakeSsh::new("SHA256:fake")),
             winrm: Arc::new(FakeWinrm::default()),
             dns: Arc::new(FakeDns::new(Vec::new())),
+            db: Arc::new(FakeDb::new([])),
             exec: Arc::new(FakeExec::default()),
             web: Arc::new(FakeWeb::default()),
+            mail: Arc::new(FakeMail::new(Err(ProtoError::unreachable(
+                "no scripted mail server",
+            )))),
+            ftp: Arc::new(FakeFtp::new(Err(ProtoError::unreachable(
+                "no scripted FTP server",
+            )))),
+            sftp: Arc::new(FakeSftp::new(
+                "SHA256:fake",
+                Err(ProtoError::unreachable("no scripted SFTP server")),
+            )),
+            ldap: Arc::new(FakeLdap::new(Err(ProtoError::unreachable(
+                "no scripted LDAP answer",
+            )))),
+            radius: Arc::new(FakeRadius::new(Err(ProtoError::timeout(
+                "no scripted RADIUS answer",
+            )))),
+            ntp: Arc::new(FakeNtp::new(Err(ProtoError::timeout(
+                "no scripted NTP answer",
+            )))),
+            sip: Arc::new(FakeSip::new(Err(ProtoError::timeout(
+                "no scripted SIP answer",
+            )))),
+            dhcp: Arc::new(FakeDhcp::new(Err(ProtoError::config(
+                "no scripted DHCP answer",
+            )))),
+            traceroute: Arc::new(FakeTraceroute::new(Err(ProtoError::unreachable(
+                "no scripted traceroute answer",
+            )))),
+            qos: Arc::new(FakeQos::new(Err(ProtoError::timeout(
+                "no scripted QoS answer",
+            )))),
+            receivers: Arc::new(FakeReceivers::new()),
+            modbus: Arc::new(FakeModbus::new(Err(ProtoError::unreachable(
+                "no scripted Modbus device",
+            )))),
+            mqtt: Arc::new(FakeMqtt::new(Err(ProtoError::unreachable(
+                "no scripted MQTT broker",
+            )))),
+            opcua: Arc::new(FakeOpcUa::new(Err(ProtoError::unreachable(
+                "no scripted OPC UA server",
+            )))),
             wmi: Arc::new(FakeWinrm::default()),
         }
     }
@@ -947,8 +1552,23 @@ impl Fakes {
             ssh: self.ssh.clone(),
             winrm: self.winrm.clone(),
             dns: self.dns.clone(),
+            db: self.db.clone(),
             exec: self.exec.clone(),
             web: self.web.clone(),
+            mail: self.mail.clone(),
+            ftp: self.ftp.clone(),
+            sftp: self.sftp.clone(),
+            ldap: self.ldap.clone(),
+            radius: self.radius.clone(),
+            ntp: self.ntp.clone(),
+            dhcp: self.dhcp.clone(),
+            sip: self.sip.clone(),
+            traceroute: self.traceroute.clone(),
+            qos: self.qos.clone(),
+            receivers: self.receivers.clone(),
+            modbus: self.modbus.clone(),
+            mqtt: self.mqtt.clone(),
+            opcua: self.opcua.clone(),
             wmi: self.wmi.clone(),
         }
     }
@@ -975,6 +1595,13 @@ pub fn snmp_v2c() -> Credential {
 
 pub fn ssh_password() -> Credential {
     Credential::SshPassword {
+        username: "monitor".into(),
+        password: "test-password".into(),
+    }
+}
+
+pub fn login() -> Credential {
+    Credential::Login {
         username: "monitor".into(),
         password: "test-password".into(),
     }

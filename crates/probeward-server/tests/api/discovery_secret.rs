@@ -54,7 +54,7 @@ async fn a_job_takes_a_secret_credential_and_refuses_other_kinds() -> R {
         bad.json["error"]["fields"][0]["message"]
             .as_str()
             .unwrap_or_default()
-            .contains("SNMP, SSH, Windows or secret credential, not smtp"),
+            .contains("SNMP, SSH, Windows, vSphere or secret credential, not smtp"),
         "{}",
         bad.text
     );

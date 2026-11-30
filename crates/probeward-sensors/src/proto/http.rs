@@ -49,7 +49,7 @@ pub struct SystemHttp;
 
 const MAX_COUNTED_BODY: u64 = 64 * 1024 * 1024;
 
-fn error_chain(e: &dyn std::error::Error) -> String {
+pub(crate) fn error_chain(e: &dyn std::error::Error) -> String {
     let mut s = e.to_string();
     let mut cur = e.source();
     while let Some(inner) = cur {
@@ -261,13 +261,16 @@ pub(crate) fn map_error(e: &reqwest::Error, timeout: Duration) -> ProtoError {
 
 /// The usual TLS failures in words that say what to do, matched on the lower-cased error text.
 /// Anything else keeps the library's own wording.
-fn tls_reason(lower: &str) -> Option<&'static str> {
-    if lower.contains("unknownissuer") || lower.contains("self signed") {
+pub(crate) fn tls_reason(lower: &str) -> Option<&'static str> {
+    if lower.contains("unknownissuer")
+        || lower.contains("unknown issuer")
+        || lower.contains("self signed")
+    {
         Some(
             "the certificate is not trusted (self-signed, or issued by an authority this host \
              does not know); install its authority on the probe host, or turn off verify_tls",
         )
-    } else if lower.contains("notvalidforname") {
+    } else if lower.contains("notvalidforname") || lower.contains("not valid for name") {
         Some(
             "the certificate is not valid for the address or host name used; use the name the \
              certificate carries as the device's host name, or turn off verify_tls",

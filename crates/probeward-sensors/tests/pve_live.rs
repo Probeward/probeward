@@ -840,7 +840,10 @@ fn snmp_credentials() -> Option<(IpAddr, Vec<Credential>)> {
 #[tokio::test]
 async fn ssh_sensors_on_a_linux_machine() {
     let Some((addr, cred)) = ssh_credential() else {
-        println!("ssh_sensors_on_a_linux_machine: PROBEWARD_TEST_SSH_* not set, not run");
+        println!(
+            "ssh_sensors_on_a_linux_machine: PROBEWARD_TEST_SSH_HOST, _USER and _KEY_FILE (a readable file) \
+             not set, live test not run"
+        );
         return;
     };
     let run = |kind: &'static str, params: Value| {
@@ -874,7 +877,10 @@ async fn ssh_sensors_on_a_linux_machine() {
 #[tokio::test]
 async fn snmp_sensors_on_a_linux_machine() {
     let Some((addr, creds)) = snmp_credentials() else {
-        println!("snmp_sensors_on_a_linux_machine: PROBEWARD_TEST_SNMP_* not set, not run");
+        println!(
+            "snmp_sensors_on_a_linux_machine: PROBEWARD_TEST_SNMP_HOST with _COMMUNITY or with \
+             _V3_USER, _V3_AUTH and _V3_PRIV not set, live test not run"
+        );
         return;
     };
     for cred in creds {

@@ -165,6 +165,17 @@ pub(crate) fn validate_header_name(field: &str, name: &str) -> Result<(), ParamE
     Ok(())
 }
 
+/// True for a header whose name says it carries a credential.
+pub(crate) fn header_looks_secret(name: &str) -> bool {
+    let lower = name.to_ascii_lowercase();
+    SENSITIVE.contains(&lower.as_str())
+        || [
+            "token", "secret", "password", "passwd", "apikey", "api-key", "api_key",
+        ]
+        .iter()
+        .any(|w| lower.contains(w))
+}
+
 /// Request headers given in clear. Anything that looks like a credential belongs in the vault.
 pub(crate) fn validate_plain_headers(field: &str, headers: &[Header]) -> Result<(), ParamError> {
     if headers.len() > 16 {
@@ -173,13 +184,7 @@ pub(crate) fn validate_plain_headers(field: &str, headers: &[Header]) -> Result<
     for Header { name, value } in headers {
         validate_header_name(field, name)?;
         let lower = name.to_ascii_lowercase();
-        let looks_secret = SENSITIVE.contains(&lower.as_str())
-            || [
-                "token", "secret", "password", "passwd", "apikey", "api-key", "api_key",
-            ]
-            .iter()
-            .any(|w| lower.contains(w));
-        if looks_secret {
+        if header_looks_secret(name) {
             return Err(ParamError::field(
                 field,
                 format!(

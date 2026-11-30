@@ -1,0 +1,51 @@
+id: sensor.sftp
+version: 1
+kind: sftp
+name: SFTP server
+description: >-
+  Signs in to an SSH server with the SSH credential, starts the SFTP subsystem, and measures how
+  long that takes. It can also look at one file (does it exist, how big, how old) or one folder
+  (how many files, how big, how old is the newest). The host key is recorded on the first poll
+  and a different one fails the poll. By default a missing item, an empty folder, and a newest
+  file older than 26 hours (warning) or 48 hours (error) are flagged, which suits a daily
+  backup; the limits can be changed on the sensor.
+failure: >-
+  The connection was refused or timed out, the host key changed, the login was rejected, or the
+  server does not run the sftp subsystem. A missing file or folder is not a failed poll: it is
+  reported as not existing.
+suggested_interval_secs: 300
+channels:
+  - key: connect_ms
+    name: Connect time (TCP and key exchange)
+    unit: ms
+    limits: { warn_max: 1000, error_max: 3000 }
+  - key: login_ms
+    name: Time until SFTP is ready
+    unit: ms
+    limits: { warn_max: 3000, error_max: 8000 }
+  - key: response_ms
+    name: Response time (signing in and looking at the item)
+    unit: ms
+    limits: { warn_max: 5000, error_max: 15000 }
+  - key: exists
+    name: Exists
+    unit: ""
+    optional: true
+    limits: { error_min: 1 }
+    value_map:
+      - { value: 0, label: Missing, health: down }
+      - { value: 1, label: Present, health: up }
+  - key: age_s
+    name: Age (the file, or the newest file in a folder)
+    unit: s
+    optional: true
+    limits: { warn_max: 93600, error_max: 172800 }
+  - key: size_bytes
+    name: Size (the file, or all counted files in a folder)
+    unit: B
+    optional: true
+  - key: file_count
+    name: Files (folders only)
+    unit: ""
+    optional: true
+    limits: { error_min: 1 }

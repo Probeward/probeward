@@ -8,6 +8,12 @@
 //! `PROBEWARD_TEST_WQL` (and optionally `PROBEWARD_TEST_NS`) makes `record_raw` print the
 //! decrypted responses to one query, which is how the fixtures in `fixtures/winrm` were
 //! made before scrubbing.
+//!
+//! The suite logs in with Negotiate (NTLM against a machine outside a domain). Set
+//! `PROBEWARD_TEST_WINRM_REALM` (the Active Directory domain's DNS name) and
+//! `PROBEWARD_TEST_WINRM_HOSTNAME` (the machine's full DNS name, which names its service
+//! principal) to run the same tests over Kerberos instead, and `PROBEWARD_TEST_WINRM_KDC`
+//! (a domain controller's address) when this host cannot find one through DNS.
 
 mod common;
 
@@ -26,6 +32,8 @@ struct Live {
     addr: SocketAddr,
     user: String,
     password: String,
+    /// Set for the Kerberos run: the realm, the target's DNS name and, optionally, the KDC.
+    kerberos: Option<(String, String, Option<String>)>,
 }
 
 fn live(test: &str) -> Option<Live> {
@@ -42,10 +50,20 @@ fn live(test: &str) -> Option<Live> {
         .parse::<SocketAddr>()
         .or_else(|_| format!("{host}:5985").parse::<SocketAddr>())
         .expect("PROBEWARD_TEST_WINRM_HOST must be an IP address, optionally with a port");
+    let var = |n: &str| std::env::var(n).ok().filter(|v| !v.is_empty());
+    let kerberos = match (
+        var("PROBEWARD_TEST_WINRM_REALM"),
+        var("PROBEWARD_TEST_WINRM_HOSTNAME"),
+    ) {
+        (Some(realm), Some(host)) => Some((realm, host, var("PROBEWARD_TEST_WINRM_KDC"))),
+        (None, None) => None,
+        _ => panic!("set both PROBEWARD_TEST_WINRM_REALM and _HOSTNAME for Kerberos, or neither"),
+    };
     Some(Live {
         addr,
         user,
         password,
+        kerberos,
     })
 }
 
@@ -54,17 +72,25 @@ fn credential(l: &Live, password: &str) -> Credential {
         username: l.user.clone(),
         password: password.to_owned(),
         domain: None,
-        realm: None,
-        kdc: None,
-        auth: WindowsAuth::Negotiate,
+        realm: l.kerberos.as_ref().map(|k| k.0.clone()),
+        kdc: l.kerberos.as_ref().and_then(|k| k.2.clone()),
+        auth: if l.kerberos.is_some() {
+            WindowsAuth::Kerberos
+        } else {
+            WindowsAuth::Negotiate
+        },
         tls_accept_self_signed: false,
     }
+}
+
+fn hostname(l: &Live) -> Option<String> {
+    l.kerberos.as_ref().map(|k| k.1.clone())
 }
 
 fn target(l: &Live) -> WinrmTarget {
     WinrmTarget {
         addr: l.addr,
-        host: None,
+        host: hostname(l),
         https: false,
         accept_self_signed: false,
         credential: credential(l, &l.password),
@@ -82,7 +108,7 @@ fn ctx(l: &Live, credential: Credential) -> PollContext {
     PollContext {
         target: PollTarget {
             address: l.addr.ip(),
-            hostname: None,
+            hostname: hostname(l),
         },
         credential: Some(credential),
         timeout: Duration::from_secs(30),
@@ -236,6 +262,7 @@ async fn adapter_traffic_rates_over_two_live_polls() {
     println!("adapter instances: {names:?}");
     // Discovery's choice, which is what a sensor from the template would watch.
     let mut req = DiscoveryRequest::new(l.addr.ip());
+    req.hostname = hostname(&l);
     req.winrm_http_port = l.addr.port();
     req.tcp_ports = vec![l.addr.port()];
     req.windows_credentials = vec![DiscoveryCredential {
@@ -329,6 +356,134 @@ async fn disk_activity_rates_over_two_live_polls() {
     assert!(msg.contains("C:"), "{msg}");
 }
 
+/// Whether the machine under test has a server role the test is about, from
+/// `PROBEWARD_TEST_WINRM_ROLES` (a comma-separated list of `iis`, `sql` and `ad`). A machine
+/// without the role would fail these tests for the right reason, so they run only when told
+/// the role is there.
+fn has_role(role: &str) -> bool {
+    std::env::var("PROBEWARD_TEST_WINRM_ROLES")
+        .is_ok_and(|v| v.split(',').any(|r| r.trim().eq_ignore_ascii_case(role)))
+}
+
+#[tokio::test]
+async fn iis_over_two_live_polls() {
+    let Some(l) = live("iis_over_two_live_polls") else {
+        return;
+    };
+    if !has_role("iis") {
+        println!("iis_over_two_live_polls: PROBEWARD_TEST_WINRM_ROLES lacks iis, not run");
+        return;
+    }
+    let first = poll(&l, "win_iis", json!({}), None).await;
+    ok("win_iis", &first);
+    assert_eq!(value(&first, "w3svc_state"), 4.0);
+    assert!(common::is_unknown(&first, "requests_ps"));
+    tokio::time::sleep(Duration::from_secs(3)).await;
+    let second = poll(&l, "win_iis", json!({}), first.state.clone()).await;
+    ok("win_iis", &second);
+    for key in [
+        "requests_ps",
+        "in_bps",
+        "out_bps",
+        "not_found_ps",
+        "connections",
+    ] {
+        let v = value(&second, key);
+        assert!(v >= 0.0 && v.is_finite(), "{key}: {v}");
+    }
+    assert!(value(&second, "pools") >= 1.0);
+    assert_eq!(
+        value(&second, "pools_not_running"),
+        0.0,
+        "{}",
+        message(&second)
+    );
+
+    let missing = poll(&l, "win_iis", json!({"site": "No such site"}), None).await;
+    let (kind, msg) = failure(&missing);
+    println!("missing site: {msg}");
+    assert_eq!(kind, FailureKind::Config);
+    assert!(msg.contains("_Total"), "{msg}");
+}
+
+#[tokio::test]
+async fn sql_server_over_two_live_polls() {
+    let Some(l) = live("sql_server_over_two_live_polls") else {
+        return;
+    };
+    if !has_role("sql") {
+        println!("sql_server_over_two_live_polls: PROBEWARD_TEST_WINRM_ROLES lacks sql, not run");
+        return;
+    }
+    let params = json!({"databases": ["master", "tempdb", "pw_no_such_database"]});
+    let first = poll(&l, "win_sqlserver", params.clone(), None).await;
+    ok("win_sqlserver", &first);
+    assert_eq!(value(&first, "service_state"), 4.0);
+    assert_eq!(value(&first, "databases_missing"), 1.0);
+    assert!(common::is_unknown(&first, "batch_requests_ps"));
+    tokio::time::sleep(Duration::from_secs(3)).await;
+    let second = poll(&l, "win_sqlserver", params, first.state.clone()).await;
+    ok("win_sqlserver", &second);
+    for key in [
+        "batch_requests_ps",
+        "deadlocks_ps",
+        "connections",
+        "blocked_processes",
+    ] {
+        let v = value(&second, key);
+        assert!(v >= 0.0 && v.is_finite(), "{key}: {v}");
+    }
+    let hit = value(&second, "buffer_cache_hit_pct");
+    assert!((0.0..=100.0).contains(&hit), "{hit}");
+    assert!(value(&second, "page_life_expectancy_s") > 0.0);
+    assert!(value(&second, "databases") >= 4.0);
+}
+
+/// Read-only: it reports what the controller says and asserts only that the answer has the
+/// right shape. `PROBEWARD_TEST_AD_EXPECT` (`healthy` or `broken`) says what the lab is in,
+/// for the runs that break replication on purpose.
+#[tokio::test]
+async fn ad_replication_of_a_live_controller() {
+    let Some(l) = live("ad_replication_of_a_live_controller") else {
+        return;
+    };
+    if !has_role("ad") {
+        println!(
+            "ad_replication_of_a_live_controller: PROBEWARD_TEST_WINRM_ROLES lacks ad, not run"
+        );
+        return;
+    }
+    let out = poll(&l, "win_ad_replication", json!({}), None).await;
+    ok("win_ad_replication", &out);
+    assert!(value(&out, "links") >= 1.0);
+    match std::env::var("PROBEWARD_TEST_AD_EXPECT").as_deref() {
+        Ok("broken") => {
+            let age = value(&out, "last_success_age_s");
+            let failing = value(&out, "failing_links");
+            assert!(failing > 0.0 || age > 60.0, "failing {failing}, age {age}");
+        }
+        Ok("healthy") => {
+            assert_eq!(value(&out, "failing_links"), 0.0, "{}", message(&out));
+            assert!(
+                value(&out, "last_success_age_s") < 3600.0,
+                "{}",
+                message(&out)
+            );
+        }
+        _ => {}
+    }
+    let none = poll(
+        &l,
+        "win_ad_replication",
+        json!({"partner": "no-such-dc"}),
+        None,
+    )
+    .await;
+    let (kind, msg) = failure(&none);
+    println!("unknown partner: {msg}");
+    assert_eq!(kind, FailureKind::Config);
+}
+
 #[tokio::test]
 async fn a_wrong_password_is_an_authentication_failure() {
     let Some(l) = live("a_wrong_password_is_an_authentication_failure") else {
@@ -346,7 +501,13 @@ async fn a_wrong_password_is_an_authentication_failure() {
     let (kind, msg) = failure(&out);
     println!("wrong password: {msg}");
     assert_eq!(kind, FailureKind::AuthFailed, "{msg}");
-    assert!(msg.contains("rejected the Windows credential"), "{msg}");
+    // NTLM learns it from the target, Kerberos from the domain controller before any request.
+    let expected = if l.kerberos.is_some() {
+        "the KDC rejected the password"
+    } else {
+        "rejected the Windows credential"
+    };
+    assert!(msg.contains(expected), "{msg}");
     assert!(!msg.contains("definitely-not-the-password"));
 }
 
@@ -435,6 +596,7 @@ async fn discovery_with_the_credential_proposes_the_windows_template() {
     };
     let clients = Clients::system();
     let mut req = DiscoveryRequest::new(l.addr.ip());
+    req.hostname = hostname(&l);
     req.winrm_http_port = l.addr.port();
     req.tcp_ports = vec![l.addr.port()];
     req.windows_credentials = vec![
@@ -492,9 +654,18 @@ async fn discovery_with_the_credential_proposes_the_windows_template() {
             .collect::<Vec<_>>()
             .join(", ")
     );
-    // One summary sensor instead of one per service; role services only on servers.
-    assert!(p.sensors.len() <= 15, "{}", p.sensors.len());
+    // One summary sensor instead of one per service; role services only on servers. A server
+    // with roles also gets one sensor per role service and per role, which the cap leaves out.
+    let per_role = [
+        "win_service",
+        "win_iis",
+        "win_sqlserver",
+        "win_ad_replication",
+    ];
+    let base = kinds.iter().filter(|k| !per_role.contains(k)).count();
+    assert!(base <= 15, "{base}: {kinds:?}");
     if w.product_type == Some(1) {
+        assert!(p.sensors.len() <= 15, "{}", p.sensors.len());
         assert!(!kinds.contains(&"win_service"), "{kinds:?}");
     }
 }
@@ -508,6 +679,7 @@ async fn what_one_round_of_the_proposed_sensors_costs() {
         return;
     };
     let mut req = DiscoveryRequest::new(l.addr.ip());
+    req.hostname = hostname(&l);
     req.winrm_http_port = l.addr.port();
     req.tcp_ports = vec![l.addr.port()];
     req.windows_credentials = vec![DiscoveryCredential {
@@ -933,11 +1105,24 @@ async fn win_file_reads_the_prepared_lab_files_and_folders() {
     let Some(l) = live("win_file_reads_the_prepared_lab_files_and_folders") else {
         return;
     };
+    // The prepared folder (see the testing section of docs/sensors/win-file.md) is named by the
+    // environment, so the lab's layout is not written here.
+    let Ok(dir) = std::env::var("PROBEWARD_TEST_WIN_FILE_DIR") else {
+        eprintln!("skipped: PROBEWARD_TEST_WIN_FILE_DIR is not set");
+        return;
+    };
+    let dir = dir.trim_end_matches(['\\', '/']).to_owned();
+    let at = |rest: &str| format!(r"{dir}\{rest}");
+    // The same folder written the way a person might: lower case, forward slashes, odd case.
+    let sloppy = format!(
+        "{}/FILES/one-day.txt",
+        dir.to_lowercase().replace('\\', "/")
+    );
     let file = |p: &str| json!({"item": "file", "path": p});
     let folder = |p: &str| json!({"item": "folder", "path": p});
     let day = 86_400.0;
 
-    let fresh = poll(&l, "win_file", file(r"C:\PWLab\files\fresh.txt"), None).await;
+    let fresh = poll(&l, "win_file", file(&at(r"files\fresh.txt")), None).await;
     ok("win_file", &fresh);
     assert_eq!(value(&fresh, "exists"), 1.0);
     assert_eq!(value(&fresh, "size_bytes"), 1000.0);
@@ -946,18 +1131,18 @@ async fn win_file_reads_the_prepared_lab_files_and_folders() {
 
     // The other files were written 1, 7 and 30 days before the first; the ages differ by that.
     for (path, days, slack) in [
-        (r"c:/pwlab/FILES/one-day.txt", 1.0, 60.0),
-        (r"C:\PWLab\files\one-week.bak", 7.0, 60.0),
+        (sloppy.clone(), 1.0, 60.0),
+        (at(r"files\one-week.bak"), 7.0, 60.0),
         // Written 30 days earlier by the local clock, which crossed a daylight saving change.
-        (r"C:\PWLab\files\one-month.bak", 30.0, 2.0 * 3600.0),
+        (at(r"files\one-month.bak"), 30.0, 2.0 * 3600.0),
     ] {
-        let out = poll(&l, "win_file", file(path), None).await;
+        let out = poll(&l, "win_file", file(&path), None).await;
         assert_eq!(value(&out, "size_bytes"), 1000.0, "{path}");
         let d = value(&out, "age_s") - fresh_age;
         assert!((d - days * day).abs() < slack, "{path}: {d}");
     }
 
-    let all = poll(&l, "win_file", folder(r"C:\PWLab\files"), None).await;
+    let all = poll(&l, "win_file", folder(&at(r"files")), None).await;
     ok("win_file", &all);
     assert_eq!(value(&all, "exists"), 1.0);
     assert_eq!(value(&all, "file_count"), 4.0);
@@ -968,7 +1153,7 @@ async fn win_file_reads_the_prepared_lab_files_and_folders() {
     let bak = poll(
         &l,
         "win_file",
-        json!({"item": "folder", "path": r"C:\PWLab\files\", "filter": "*.BAK"}),
+        json!({"item": "folder", "path": &at(r"files\"), "filter": "*.BAK"}),
         None,
     )
     .await;
@@ -984,7 +1169,7 @@ async fn win_file_reads_the_prepared_lab_files_and_folders() {
     let none = poll(
         &l,
         "win_file",
-        json!({"item": "folder", "path": r"C:\PWLab\files", "filter": "backup-????.zip"}),
+        json!({"item": "folder", "path": &at(r"files"), "filter": "backup-????.zip"}),
         None,
     )
     .await;
@@ -993,7 +1178,7 @@ async fn win_file_reads_the_prepared_lab_files_and_folders() {
     assert!(common::is_unknown(&none, "age_s"));
 
     // An empty folder exists and has nothing in it.
-    let empty = poll(&l, "win_file", folder(r"C:\PWLab\empty"), None).await;
+    let empty = poll(&l, "win_file", folder(&at(r"empty")), None).await;
     ok("win_file", &empty);
     assert_eq!(value(&empty, "exists"), 1.0);
     assert_eq!(value(&empty, "file_count"), 0.0);
@@ -1005,14 +1190,14 @@ async fn win_file_reads_the_prepared_lab_files_and_folders() {
 
     // Missing things are readings, not failures; a quote in a name is just a name.
     for (item, path) in [
-        ("file", r"C:\PWLab\files\nightly.bak"),
-        ("file", r"C:\PWLab\it's\a.txt"),
-        ("folder", r"C:\PWLab\gone"),
-        ("folder", r"C:\PWLab\x' OR 1=1 OR '"),
-        ("folder", r"Z:\anything"),
+        ("file", at(r"files\nightly.bak")),
+        ("file", at(r"it's\a.txt")),
+        ("folder", at(r"gone")),
+        ("folder", at(r"x' OR 1=1 OR '")),
+        ("folder", r"Z:\anything".to_owned()),
         // A folder and a file are not each other.
-        ("file", r"C:\PWLab\files"),
-        ("folder", r"C:\PWLab\files\fresh.txt"),
+        ("file", at(r"files")),
+        ("folder", at(r"files\fresh.txt")),
     ] {
         let out = poll(&l, "win_file", json!({"item": item, "path": path}), None).await;
         ok("win_file", &out);
@@ -1025,7 +1210,7 @@ async fn win_file_reads_the_prepared_lab_files_and_folders() {
     }
 
     // A folder directly under the root, which holds only a sub-folder, and the root itself.
-    let pw = poll(&l, "win_file", folder(r"C:\PWLab"), None).await;
+    let pw = poll(&l, "win_file", folder(&dir), None).await;
     ok("win_file", &pw);
     assert_eq!(value(&pw, "exists"), 1.0);
     // The folder holds a few files of its own; those of its sub-folder are not counted.

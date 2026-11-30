@@ -17,6 +17,7 @@ const CHECK_LABEL: Record<string, string> = {
   'snmp:v2c': 'SNMP v1/v2c',
   'snmp:v3': 'SNMP v3',
   proxmox: 'Proxmox VE',
+  vmware: 'VMware vSphere',
 }
 
 export function checkLabel(check: string): string {

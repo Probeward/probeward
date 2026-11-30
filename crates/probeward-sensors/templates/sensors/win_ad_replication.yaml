@@ -1,0 +1,35 @@
+id: sensor.win_ad_replication
+version: 1
+kind: win_ad_replication
+name: Active Directory replication
+description: >-
+  Reads the inbound replication links of a domain controller over WinRM (the class
+  MSAD_ReplNeighbor, the table `repadmin /showrepl` prints): how many links there are, how many
+  are failing, the highest count of failures in a row, the first error code and how long ago
+  the oldest link last succeeded. One sensor can watch every partner and naming context or be
+  narrowed to one partner or one naming context. A link counts as failing when its last
+  attempt failed, when it has failed since the last success or when it has never succeeded.
+  Disabled inbound replication produces no failures, only a last success that gets older, which
+  is why the age is a channel with limits of its own.
+failure: >-
+  WinRM did not answer or refused the credential, the target is not a domain controller, or the
+  partner or naming context named in the parameters is not one of its replication links.
+suggested_interval_secs: 300
+channels:
+  - key: links
+    name: Replication links
+    unit: ""
+  - key: failing_links
+    name: Failing links
+    unit: ""
+    limits: { error_max: 0 }
+  - key: consecutive_failures
+    name: Failures in a row (worst link)
+    unit: ""
+  - key: last_error
+    name: Error code of the first failing link
+    unit: ""
+  - key: last_success_age_s
+    name: Time since the oldest last success
+    unit: s
+    limits: { warn_max: 14400, error_max: 86400 }

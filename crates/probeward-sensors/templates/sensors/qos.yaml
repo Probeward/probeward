@@ -1,0 +1,63 @@
+id: sensor.qos
+version: 1
+kind: qos
+name: QoS (UDP round trip and one way)
+description: >-
+  Sends a stream of numbered UDP packets, spaced like voice packets, to a responder and measures
+  what a call over the same path would experience: round-trip time, jitter, packet loss and
+  packets that arrive out of order. The responder is a Probeward reflector (the probeward reflector command)
+  or any UDP echo service. With a reflector and one_way set, the delay, jitter and loss of each
+  direction are reported as well; the absolute one-way delays are only as accurate as the two
+  clocks agree, the jitter and the loss do not depend on them.
+failure: >-
+  No packet came back: the responder is not running, a firewall drops UDP on that port, or the
+  path is down. Packet loss short of that is not a failure; the loss channel and its limits
+  decide. With one_way set, a responder that only echoes the packets is a configuration error.
+suggested_interval_secs: 60
+channels:
+  - key: rtt_avg_ms
+    name: Round-trip time (average)
+    unit: ms
+    limits: { warn_max: 150, error_max: 400 }
+  - key: rtt_min_ms
+    name: Round-trip time (minimum)
+    unit: ms
+  - key: rtt_max_ms
+    name: Round-trip time (maximum)
+    unit: ms
+  - key: jitter_ms
+    name: Jitter
+    unit: ms
+    limits: { warn_max: 30, error_max: 100 }
+  - key: loss_pct
+    name: Packet loss
+    unit: "%"
+    limits: { warn_max: 1, error_max: 5 }
+  - key: out_of_order
+    name: Packets out of order
+    unit: ""
+  - key: forward_delay_ms
+    name: One-way delay to the responder
+    unit: ms
+  - key: return_delay_ms
+    name: One-way delay back from the responder
+    unit: ms
+  - key: forward_jitter_ms
+    name: Jitter to the responder
+    unit: ms
+    limits: { warn_max: 30, error_max: 100 }
+  - key: return_jitter_ms
+    name: Jitter back from the responder
+    unit: ms
+    limits: { warn_max: 30, error_max: 100 }
+  - key: forward_loss_pct
+    name: Packet loss to the responder
+    unit: "%"
+    limits: { warn_max: 1, error_max: 5 }
+  - key: return_loss_pct
+    name: Packet loss back from the responder
+    unit: "%"
+    limits: { warn_max: 1, error_max: 5 }
+  - key: clock_offset_ms
+    name: Clock offset estimate (assumes a symmetric path)
+    unit: ms

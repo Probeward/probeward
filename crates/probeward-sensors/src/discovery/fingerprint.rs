@@ -9,7 +9,7 @@ use crate::proto::tcp::BannerRead;
 use crate::proto::winrm::{WinrmTarget, WqlQuery};
 use crate::sensors::snmp_common::{self, oids};
 use crate::sensors::ssh_common;
-use crate::sensors::{win_disk, win_net, win_service};
+use crate::sensors::{win_ad_replication, win_disk, win_net, win_service};
 use probeward_model::{Credential, CredentialId, FailureKind};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -40,9 +40,13 @@ pub struct DiscoveryRequest {
     pub windows_credentials: Vec<DiscoveryCredential>,
     /// `secret` credentials: API tokens tried against a Proxmox VE host on port 8006.
     pub secret_credentials: Vec<DiscoveryCredential>,
+    /// `vsphere` credentials tried against an ESXi host or vCenter on port 443.
+    pub vsphere_credentials: Vec<DiscoveryCredential>,
     pub tcp_ports: Vec<u16>,
     pub snmp_port: u16,
     pub ssh_port: u16,
+    /// Where the vSphere API is looked for.
+    pub vsphere_port: u16,
     /// WinRM over HTTP with message encryption.
     pub winrm_http_port: u16,
     /// WinRM over HTTPS.
@@ -62,9 +66,11 @@ impl DiscoveryRequest {
             ssh_credentials: Vec::new(),
             windows_credentials: Vec::new(),
             secret_credentials: Vec::new(),
+            vsphere_credentials: Vec::new(),
             tcp_ports: DEFAULT_TCP_PORTS.to_vec(),
             snmp_port: 161,
             ssh_port: 22,
+            vsphere_port: super::vmware::VSPHERE_PORT,
             winrm_http_port: crate::proto::winrm::DEFAULT_HTTP_PORT,
             winrm_https_port: crate::proto::winrm::DEFAULT_HTTPS_PORT,
             check_timeout: Duration::from_secs(3),
@@ -237,6 +243,10 @@ pub struct WinrmFinding {
     /// `Intel[R] PRO_1000 MT Network Connection`.
     #[serde(default)]
     pub adapters: Vec<String>,
+    /// Host names of the domain controllers this machine receives replication from. Empty
+    /// on a machine that is not a domain controller, which answers the query with a fault.
+    #[serde(default)]
+    pub replication_partners: Vec<String>,
     /// Server-role services (`win_service::ROLE_SERVICES`) set to start automatically.
     pub services: Vec<WindowsService>,
 }
@@ -265,6 +275,9 @@ pub struct Fingerprint {
     /// A Proxmox VE host on port 8006.
     #[serde(default)]
     pub proxmox: Option<super::proxmox::ProxmoxFinding>,
+    /// An ESXi host or vCenter on port 443.
+    #[serde(default)]
+    pub vmware: Option<super::vmware::VmwareFinding>,
     pub checks: Vec<CheckResult>,
 }
 
@@ -305,6 +318,13 @@ pub async fn fingerprint(clients: &Clients, req: &DiscoveryRequest) -> Fingerpri
     )
     .await;
     checks.extend(proxmox_checks);
+    let (vmware, vmware_checks) = super::vmware::probe_vmware(
+        clients,
+        req,
+        tcp.0.iter().any(|t| t.port == req.vsphere_port && t.open),
+    )
+    .await;
+    checks.extend(vmware_checks);
     Fingerprint {
         address: req.address,
         hostname: req.hostname.clone(),
@@ -315,6 +335,7 @@ pub async fn fingerprint(clients: &Clients, req: &DiscoveryRequest) -> Fingerpri
         winrm_listeners: winrm.0,
         winrm: winrm.1,
         proxmox,
+        vmware,
         checks,
     }
 }
@@ -549,11 +570,18 @@ async fn read_snmp(
     if !storage.is_empty() {
         supports.insert("storage".to_owned());
     }
-    // The UPS-MIB battery status object answers on a UPS and nowhere else.
+    // The UPS-MIB battery status object answers on a UPS and nowhere else. APC management cards
+    // often serve only their own PowerNet MIB; its output status object is the one they all have.
     let ups_status = crate::proto::snmp::oid("1.3.6.1.2.1.33.1.2.1.0");
-    if snmp_common::get_present(session, &[ups_status])
-        .await
-        .is_ok_and(|m| !m.is_empty())
+    if snmp_common::get_present(
+        session,
+        &[
+            ups_status,
+            crate::sensors::snmp_ups::powernet_output_status(),
+        ],
+    )
+    .await
+    .is_ok_and(|m| !m.is_empty())
     {
         supports.insert("ups".to_owned());
     }
@@ -831,6 +859,11 @@ async fn probe_winrm(
         WqlQuery::cimv2(win_service::SHARED_PRINTERS_WQL),
         WqlQuery::cimv2(win_net::ADAPTERS_WQL),
         WqlQuery::cimv2(win_net::INSTANCES_WQL),
+        WqlQuery {
+            namespace: win_ad_replication::NAMESPACE.to_owned(),
+            wql: win_ad_replication::PARTNERS_WQL.to_owned(),
+            limit: None,
+        },
     ];
     // HTTP with message encryption first: it needs no certificate set-up, so it is what
     // most machines have. A credential that is rejected is not retried on the other port.
@@ -883,6 +916,10 @@ async fn probe_winrm(
                 (Some(Ok(a)), Some(Ok(i))) => win_net::connected_adapters(&a, &i),
                 _ => Vec::new(),
             };
+            let replication_partners = match results.next() {
+                Some(Ok(v)) => win_ad_replication::partners(&v),
+                _ => Vec::new(),
+            };
             let services = match role {
                 Some(Ok(v)) => win_service::role_services(&v, product_type, shares_printers)
                     .into_iter()
@@ -900,6 +937,7 @@ async fn probe_winrm(
                 computer_name: os.text("CSName").map(str::to_owned),
                 volumes,
                 adapters,
+                replication_partners,
                 services,
             };
             checks.push(CheckResult::ok(

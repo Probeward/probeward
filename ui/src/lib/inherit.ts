@@ -14,8 +14,11 @@ export type SettingKey =
   | 'snmp_credential'
   | 'ssh_credential'
   | 'windows_credential'
+  | 'radius_credential'
+  | 'vsphere_credential'
   | 'notify'
   | 'secret_credential'
+  | 'login_credential'
   | 'monitoring_schedule'
 
 export type SettingType = 'seconds' | 'count' | 'credential' | 'notify' | 'schedule'
@@ -94,6 +97,20 @@ export const SETTING_DEFS: SettingDef[] = [
     credentialKinds: ['windows'],
   },
   {
+    key: 'radius_credential',
+    label: 'RADIUS credential',
+    type: 'credential',
+    hint: 'The shared secret and the login used by RADIUS sensors below this node.',
+    credentialKinds: ['radius'],
+  },
+  {
+    key: 'vsphere_credential',
+    label: 'vSphere credential',
+    type: 'credential',
+    hint: 'Used by VMware sensors below this node: an ESXi host or vCenter.',
+    credentialKinds: ['vsphere'],
+  },
+  {
     key: 'notify',
     label: 'Notification rules',
     type: 'notify',
@@ -103,8 +120,15 @@ export const SETTING_DEFS: SettingDef[] = [
     key: 'secret_credential',
     label: 'Secret credential',
     type: 'credential',
-    hint: 'A token or login used by sensors that call a web API: Proxmox, Redfish, REST, Prometheus, HTTP content and scripts.',
+    hint: 'A token or login used by sensors that call a web API or bind to a directory: Proxmox, Redfish, REST, Prometheus, HTTP content, LDAP and scripts.',
     credentialKinds: ['secret'],
+  },
+  {
+    key: 'login_credential',
+    label: 'Login credential',
+    type: 'credential',
+    hint: 'A user name and password used by the mail, FTP and MQTT sensors below this node: SMTP, IMAP, POP3, mail round trip, FTP, MQTT broker and MQTT topic.',
+    credentialKinds: ['login'],
   },
   {
     key: 'monitoring_schedule',
@@ -122,7 +146,9 @@ export function credentialNote(source: string): string | null {
   const def = SETTING_DEFS.find((d) => d.key === source && d.type === 'credential')
   if (!def) return null
   const article = /^[aeiou]|^S[NS]/i.test(def.label) ? 'an' : 'a'
-  const name = def.label.replace(/ credential$/, '').replace(/^Secret$/, 'secret')
+  const name = def.label
+    .replace(/ credential$/, '')
+    .replace(/^(Secret|Login)$/, (w) => w.toLowerCase())
   return `This sensor needs ${article} ${name} credential. Set one on the device, or on a group or probe above it.`
 }
 
@@ -176,8 +202,14 @@ function sourced(e: EffectiveSettings, key: SettingKey): { source: Source; value
       return e.ssh_credential
     case 'windows_credential':
       return e.windows_credential
+    case 'radius_credential':
+      return e.radius_credential
+    case 'vsphere_credential':
+      return e.vsphere_credential
     case 'secret_credential':
       return e.secret_credential
+    case 'login_credential':
+      return e.login_credential
     default:
       return e[key]
   }

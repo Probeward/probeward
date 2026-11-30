@@ -407,7 +407,8 @@ mod tests {
                 channels: vec![ChannelValue::new("response_time", i as f64)],
                 verdict: None,
                 message: None,
-                descriptors: Vec::new(),
+                descriptors: Box::default(),
+                events: Box::default(),
             },
         }
     }
@@ -462,7 +463,7 @@ mod tests {
         let mut b = Buffer::open(&path, 10 << 20).expect("open");
         let mut s = sample(0);
         if let PollOutcome::Ok { descriptors, .. } = &mut s.outcome {
-            descriptors.push(ChannelDescriptor::new("age", "Age", "seconds"));
+            *descriptors = Box::new([ChannelDescriptor::new("age", "Age", "seconds")]);
         }
         b.append(s).expect("append");
         drop(b);

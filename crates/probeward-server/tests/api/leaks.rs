@@ -97,6 +97,10 @@ async fn secrets_appear_nowhere_outside_the_vault() -> R {
         json!({"kind": "secret", "value": format!("https://hooks.example/{MARKER}")}),
         json!({"kind": "windows", "username": "monitor", "password": format!("{MARKER}-windows"),
                "domain": "EXAMPLE", "auth": "ntlm"}),
+        json!({"kind": "radius", "shared_secret": format!("{MARKER}-radius-secret"),
+               "username": "alice", "password": format!("{MARKER}-radius")}),
+        json!({"kind": "vsphere", "username": "monitor", "password": format!("{MARKER}-vsphere")}),
+        json!({"kind": "login", "username": "monitor", "password": format!("{MARKER}-login")}),
     ];
     let mut ids = Vec::new();
     for (i, cred) in inputs.iter().enumerate() {
@@ -140,7 +144,10 @@ async fn secrets_appear_nowhere_outside_the_vault() -> R {
             &format!("/api/v1/nodes/group/{}/settings", f.group),
             json!({"version": g.json["group"]["version"],
                    "settings": {"snmp_credential": ids[1], "ssh_credential": ids[3],
-                                "windows_credential": ids[6]}})
+                                "windows_credential": ids[6],
+                                "radius_credential": ids[7],
+                                "vsphere_credential": ids[8],
+                                "login_credential": ids[9]}})
         )
         .await,
         StatusCode::OK

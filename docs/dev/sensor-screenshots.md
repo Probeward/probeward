@@ -43,6 +43,66 @@ A target is defined in `ui/e2e/sensor-targets.ts`.
   `PROBEWARD_TEST_WINRM_PASSWORD`. Without them the Windows cases are skipped and say why.
   `PROBEWARD_TEST_WINRM_HIDE` is an optional comma-separated list of further names to hide, such as
   the machine's host name.
+- `vsphere` is an ESXi host or vCenter reached through its API, again described only by environment variables, the
+  same ones the live Rust tests use: `PROBEWARD_TEST_VSPHERE_HOST` (an address), `PROBEWARD_TEST_VSPHERE_USER` and
+  `PROBEWARD_TEST_VSPHERE_PASSWORD`. A case may also need names of the lab: `PROBEWARD_TEST_VSPHERE_VM` (a powered-on
+  machine, for `vmware_vm`) and `PROBEWARD_TEST_VSPHERE_DATASTORE` (default `datastore1`). A case that needs a
+  variable that is not set is skipped and says which. `PROBEWARD_TEST_VSPHERE_HIDE` is a comma-separated list of the
+  host and machine names to hide; each entry is `name` or `name=what to show instead`
+  (`lab-host=esx1,lab-vm=app-vm`), and a name also hides when DNS labels follow it. The root account of an ESXi host
+  is not hidden, as it names nobody.
+- `postgres`, `mysql` and `mssql` are database servers. Each is described by `PROBEWARD_TEST_PGQ_*`,
+  `PROBEWARD_TEST_MYSQL_*` or `PROBEWARD_TEST_MSSQL_*` with `ADDR` (`host:port`), `USER` and `PASSWORD`, the
+  same variables the live tests use, and the login is made the group's `secret` credential as `user:password`.
+  The first two are containers on the machine that takes the pictures and show their own address. The SQL Server
+  target is a lab machine and is masked like the Windows one: its address becomes `192.0.2.10`, the login
+  `monitor`, and the names in `PROBEWARD_TEST_MSSQL_HIDE` `DBSERVER`.
+
+- `netsvc` is a machine that runs the protocol services: a directory, a RADIUS server, NTP, DHCP and SIP. It is described
+  by environment variables too; the sensors of the LDAP, RADIUS, NTP, DHCP and SIP kinds look at it.
+  `PROBEWARD_TEST_NETSVC_HOST` (an address) and `PROBEWARD_TEST_NETSVC_PASSWORD` (the one password every account has) are the
+  machine; `PROBEWARD_TEST_LDAP_BASE` and `PROBEWARD_TEST_LDAP_USER` (the bind name, starting `uid=`) say where to
+  search, as in the live tests; `PROBEWARD_TEST_RADIUS_USER` is the account for RADIUS; `PROBEWARD_TEST_DHCP_VENDOR`
+  is the vendor class the DHCP server answers, with the optional `PROBEWARD_TEST_DHCP_INTERFACE` and
+  `PROBEWARD_TEST_DHCP_SERVER` as in the live tests. `PROBEWARD_TEST_NETSVC_HIDE` is a comma-separated list of names to
+  hide (host name, domain, organisation), and `PROBEWARD_TEST_NETSVC_ACCOUNTS` of account names to hide; the address and the
+  rest of its network are rewritten to the documentation range. The bind login goes in as the group's secret
+  credential and the RADIUS login as its RADIUS credential.
+  **The DHCP picture needs port 68**, which the server the runtime starts may not bind as an ordinary user. Give the
+  built binary the capability before the run, for instance from a container, and do not rebuild in between (a build
+  replaces the file and the capability with it): `docker run --rm -v "$PWD/target/debug:/t" python:3-slim python3 -c
+  "import os, struct; os.setxattr('/t/probeward', 'security.capability', struct.pack('<IIIII', 0x02000001, 1 << 10,
+  0, 0, 0))"`. Without it the DHCP sensor fails with the message that says what it needs.
+
+- `netem_ping`, `netem_trace`, `netem_ports` and `netem_qos` are one lab machine with an address for each
+  network impairment, described by the variables the live tests of the network quality sensors use (listed in
+  `docs/sensors/qos.md`): `PROBEWARD_TEST_NETEM_DELAY80J_LOSS2` for the ping picture, `_CLEAN` for the traceroute and
+  port range pictures with `_OPEN_PORT`, and `_DELAY100J` with `_REFLECTOR_PORT` for the QoS picture. Every address of
+  the machine's network is shown as the same host of `192.0.2.0/24`.
+- **Receivers.** The `snmp_trap` and `syslog` kinds look at `none`: the runtime server the e2e harness starts listens
+  for traps and syslog on loopback ports it picks (`trapPort` and `syslogPort` in the state), and the entry's `feed`
+  function sends them messages from the loopback address, which is the device's address, once the sensor has polled
+  (a receiver sensor watches a device from its first poll on). `receiver-feed.ts` has the senders. The addresses inside
+  the messages are in the documentation ranges. Nothing about a lab is needed.
+- `iot` is a machine that runs an MQTT broker, a Modbus TCP device and an OPC UA server; the sensors of the `mqtt_broker`,
+  `mqtt_topic`, `modbus` and `opcua` kinds look at it. It is described by the variables the live Rust tests read:
+  `PROBEWARD_TEST_MQTT_HOST` (the machine's address, which the Modbus and OPC UA cases use too),
+  `PROBEWARD_TEST_MQTT_USER` and `PROBEWARD_TEST_MQTT_PASSWORD` (the broker login, made the group's `login` credential),
+  `PROBEWARD_TEST_MQTT_TOPIC` (a topic holding a number) and the optional `PROBEWARD_TEST_MQTT_ROUNDTRIP_TOPIC` and
+  `PROBEWARD_TEST_MQTT_NAME`; `PROBEWARD_TEST_MODBUS_HOST` and `_PORT`; `PROBEWARD_TEST_OPCUA_HOST`, `_PORT` and
+  `_NODE`. The broker is reached over TLS without verifying its certificate, which comes from the lab's own authority.
+  `PROBEWARD_TEST_IOT_HIDE` is a comma-separated list of names to hide (the lab's name, the machine's name), which
+  topics and the broker's name may carry; the address becomes `192.0.2.40` and the login `monitor`. A case whose
+  `PROBEWARD_TEST_MODBUS_HOST` or `PROBEWARD_TEST_OPCUA_HOST` is not set is skipped.
+
+- `websvc` is a web server with an identity server on it: the page load sensor looks at its HTTPS site, and the
+  transaction sensor signs in to the identity server through the authorisation code flow. It is described by
+  `PROBEWARD_TEST_WEB_HOST` (an address), `PROBEWARD_TEST_WEB_USER` and `PROBEWARD_TEST_WEB_PASSWORD` (an account of the
+  identity server, made the group's login credential), `PROBEWARD_TEST_WEB_REALM` and `PROBEWARD_TEST_WEB_CLIENT`
+  (the realm and a public client that allows the redirect address `http://localhost/cb`), and optionally
+  `PROBEWARD_TEST_WEB_KEYCLOAK_PORT` (default 8080). `PROBEWARD_TEST_WEB_HIDE` is a comma-separated list of host and
+  domain names to hide. The address becomes `192.0.2.10`, the account `monitor`, the client `web-app` and the realm and
+  the listed names `example`. The page load picture does not check the lab's certificate.
 
 A new kind of lab machine is a new key in `TargetName` (in `sensor-shots.ts`) and a new entry in
 `TARGETS`: what it is called, its group and intervals, the credential to create, and the words to hide. Read
@@ -72,3 +132,5 @@ PROBEWARD_TEST_WINRM_HOST=... PROBEWARD_TEST_WINRM_USER=... PROBEWARD_TEST_WINRM
 
 Run on its own like this, the spec creates the administrator itself. The whole suite (`pnpm e2e`)
 produces the same pictures at its end.
+
+The variables of every target, and the `_HIDE` lists, are described in [live tests](live-tests.md).

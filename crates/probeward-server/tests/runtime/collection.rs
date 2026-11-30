@@ -241,6 +241,76 @@ async fn a_windows_sensor_gets_the_inherited_windows_credential_and_no_other() {
 }
 
 #[tokio::test]
+async fn a_radius_sensor_gets_the_inherited_radius_credential_and_no_other() {
+    let mut t = Rt::new().await;
+    let g = t.group("Directory").await;
+    let ssh = ssh_password(&mut t, "linux login", "PW-SECRET-71").await;
+    let r = t
+        .admin
+        .post(
+            "/api/v1/credentials",
+            json!({"name": "radius login", "credential": {"kind": "radius",
+                   "shared_secret": "SHARED-SECRET-72", "username": "alice",
+                   "password": "PW-SECRET-73"}}),
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::CREATED, "{}", r.text);
+    assert!(!r.text.contains("SHARED-SECRET-72") && !r.text.contains("PW-SECRET-73"));
+    let radius = r.json["id"].as_str().expect("id").to_owned();
+    // An SSH login is no RADIUS credential, and the API says so.
+    let version = t.version("group", &g).await;
+    let refused = t
+        .admin
+        .patch(
+            &format!("/api/v1/nodes/group/{g}/settings"),
+            json!({"version": version, "settings": {"radius_credential": ssh}}),
+        )
+        .await;
+    assert_eq!(refused.status, StatusCode::BAD_REQUEST, "{}", refused.text);
+    assert!(
+        refused.text.contains("settings.radius_credential"),
+        "{}",
+        refused.text
+    );
+
+    t.settings("group", &g, json!({"ssh_credential": ssh}))
+        .await;
+    let d = t
+        .device(json!({"type": "group", "id": g}), "aaa1", "192.0.2.31")
+        .await;
+    let s = t.sensor(&d, "radius", "RADIUS", json!({})).await;
+    t.script.set("192.0.2.31", "radius", Behave::Up(12.0));
+    t.start().await;
+    t.advance(65).await;
+    // The SSH credential above is not handed to a RADIUS sensor.
+    let st = t.status(&s).await;
+    assert_eq!(st["freshness"], "collection_failure", "{st}");
+    assert!(
+        st["message"]
+            .as_str()
+            .is_some_and(|m| m.starts_with("no RADIUS credential is set")),
+        "{st}"
+    );
+    assert_eq!(t.script.polls_of("192.0.2.31", "radius"), 0);
+
+    t.settings("group", &g, json!({"radius_credential": radius}))
+        .await;
+    t.caught_up().await;
+    t.advance(65).await;
+    assert_eq!(t.status(&s).await["freshness"], "fresh");
+    assert!(
+        t.script
+            .credentials_seen()
+            .iter()
+            .any(|c| c.as_deref() == Some("radius"))
+    );
+    let eff = t.admin.get(&format!("/api/v1/devices/{d}")).await;
+    assert!(eff.text.contains("radius_credential"), "{}", eff.text);
+    assert!(!eff.text.contains("SHARED-SECRET-72") && !eff.text.contains("PW-SECRET-73"));
+    t.finish().await;
+}
+
+#[tokio::test]
 async fn live_configuration_changes_take_effect() {
     let mut t = Rt::new().await;
     let g = t.group("Edge").await;

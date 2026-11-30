@@ -38,6 +38,7 @@ pub struct Report {
     pub timeline_pruned: u64,
     pub audit_pruned: u64,
     pub notifications_pruned: u64,
+    pub sensor_events_pruned: u64,
     pub sessions_expired: u64,
     pub throttles_expired: u64,
     pub discovery_jobs_pruned: u64,
@@ -102,6 +103,11 @@ pub async fn run_once(state: &AppState, now: Timestamp) -> Report {
             match store.timeline().prune_before(cutoff).await {
                 Ok(n) => r.timeline_pruned = n,
                 Err(e) => r.errors.push(err("timeline retention", e)),
+            }
+            // The messages receiver sensors kept follow the timeline too.
+            match store.sensor_events().prune_before(cutoff).await {
+                Ok(n) => r.sensor_events_pruned = n,
+                Err(e) => r.errors.push(err("sensor event retention", e)),
             }
             // Finished notifications follow the timeline that describes them.
             match store.notifications().prune_before(cutoff).await {

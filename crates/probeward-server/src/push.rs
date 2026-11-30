@@ -73,7 +73,8 @@ impl Report {
                 Status::Down => Some(Health::Down),
             },
             message: self.message,
-            descriptors: self.descriptors,
+            descriptors: self.descriptors.into_boxed_slice(),
+            events: Box::default(),
         }
     }
 }
@@ -553,6 +554,7 @@ mod tests {
                 verdict,
                 message,
                 descriptors,
+                ..
             } => {
                 assert!(descriptors.is_empty());
                 assert_eq!(channels.len(), 2);

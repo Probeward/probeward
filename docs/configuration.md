@@ -36,6 +36,12 @@ the environment too. They are listed in `telemetry.md` rather than here, apart f
 | `PROBEWARD_PROBE_GRACE_SECS` | `60` | How long a remote probe may be gone before its probe incident opens. 0 to 3600. |
 | `PROBEWARD_PROBE_BINARIES_DIR` | unset | Directory with probe binaries and their `manifest.json`, for probe self-update. |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` and the other `OTEL_*` variables, `PROBEWARD_OTEL_SIGNALS` | unset | Optional export of Probeward's own logs, metrics and traces to an OpenTelemetry collector. **Off unless an endpoint is set**: no exporter, no task, no connection. The same variables configure a remote probe, in its own environment. Secrets (`OTEL_EXPORTER_OTLP_HEADERS`) are never logged. Every variable is described in [telemetry](telemetry.md). |
+| `PROBEWARD_TRAP_LISTEN` | `0.0.0.0:162` | Address and UDP port the SNMP trap receiver listens on, opened when the first `snmp_trap` sensor is polled. Port 162 is privileged; see [receivers](receivers.md#what-the-probe-needs). Read by every probe process, so a remote probe takes it from its own environment. |
+| `PROBEWARD_SYSLOG_LISTEN` | `0.0.0.0:514` | Address and port the syslog receiver listens on, UDP and TCP, opened when the first `syslog` sensor is polled. |
+| `PROBEWARD_SYSLOG_TCP` | `on` | `off`, `false`, `0` or `no` stops the TCP listener of the syslog receiver. |
+| `PROBEWARD_RECEIVER_RATE`, `PROBEWARD_RECEIVER_BURST` | `100`, `500` | Messages per second one device may send to a receiver, sustained and at once; more are dropped and counted. 1 to 1,000,000. |
+| `PROBEWARD_RECEIVER_MESSAGES`, `PROBEWARD_RECEIVER_RETENTION_SECS` | `1000`, `3600` | Messages a receiver keeps per device and kind (10 to 100,000), and for how long (60 to 604,800 s). |
+| `PROBEWARD_RECEIVER_BYTES`, `PROBEWARD_RECEIVER_SOURCES`, `PROBEWARD_RECEIVER_WATCH_SECS` | 64 MiB, `1024`, `21600` | Bytes a receiver keeps in all, devices it watches at once, and how long a device stays watched after its sensor last asked. See [receivers](receivers.md#limits-so-that-a-flood-cannot-overload-the-server). |
 | `PROBEWARD_SCRIPT_DIR` | unset | The one directory that holds the programs the `script` and `nagios_plugin` sensors may run. Unset or empty, no program ever runs. Programs are chosen by file name only and cannot be uploaded through the API or the interface. See [scripts](scripts.md). |
 
 `PROBEWARD_OIDC_ALLOW_HTTP_LOOPBACK` (`true` or `false`, default `false`) lets single sign-on use a provider at
@@ -44,7 +50,7 @@ a plain `http` loopback address. It exists for tests against a local provider; l
 The test and development variables (`PROBEWARD_TEST_DATABASE_URL`, `PROBEWARD_TEST_PG_CONTAINER`,
 `PROBEWARD_TEST_PG_USER`, `PROBEWARD_BENCH_DATABASE_URL`, `PROBEWARD_SKIP_DAEMON_TESTS`,
 `PROBEWARD_TEST_HIDE_BINARY`, `PROBEWARD_TEST_PLUGIN_DIR`, `PROBEWARD_TEST_WMI_HOST`, `_USER` and
-`_PASSWORD` and, for the UI, `PROBEWARD_DEV_BACKEND`) are only read by tests and the
+`_PASSWORD`, `PROBEWARD_TEST_VSPHERE_HOST`, `_USER` and `_PASSWORD` and, for the UI, `PROBEWARD_DEV_BACKEND`) are only read by tests and the
 development server. They have no effect on a running instance.
 
 ### Command line
@@ -57,6 +63,7 @@ development server. They have no effect on a running instance.
 | `probeward version` | Print the version. |
 | `probeward openapi` | Print the OpenAPI description as JSON. |
 | `probeward probe` | Run a remote probe. Configured with `PROBEWARD_PROBE_*` variables; see [probes](probes.md). |
+| `probeward reflector [--listen ADDR]` | Answer the packets of [`qos` sensors](sensors/qos.md), stamping each with its arrival and departure time, on UDP port 8620 unless `--listen` says otherwise (`0.0.0.0:8620`). Needs no database and no other configuration. |
 | `probeward service configure` | Windows only: set up the Windows probe service. The installer runs it; see [Windows probes](probes-windows.md). |
 | `probeward admin reset-password USER` | Set a user's password, read from standard input, and end their sessions. Needs the database variables. |
 | `probeward admin rollup` | Run the rollup job to completion and print what it did. The server does this on its own every 15 minutes; use it after restoring a backup or to watch a long catch-up (see [storage](storage.md#rollups)). Safe while the server runs: only one pass runs at a time. |
@@ -98,7 +105,7 @@ with their source:
 | `failure_count` | 2 | Consecutive failing polls before an incident opens. |
 | `repeat_interval_secs` | 3600 | Seconds between repeat notifications while an incident is unacknowledged. 0 turns repeats off. |
 | `max_concurrent_polls` | 4 | Polls running at once against one device. |
-| `snmp_credential`, `ssh_credential`, `windows_credential`, `secret_credential` | none | The credentials sensors below use. |
+| `snmp_credential`, `ssh_credential`, `windows_credential`, `radius_credential`, `vsphere_credential`, `secret_credential`, `login_credential` | none | The credentials sensors below use. |
 | `windows_transport` | `winrm` | How Windows sensors connect: `winrm`, or `wmi` (native WMI, Windows probes only; see [native WMI](setup/windows-wmi.md)). |
 | `monitoring_schedule` | none | A schedule outside which nothing below is polled, or `always` to opt out of an inherited one. See [schedules](schedules-and-maintenance.md). |
 | `notify` | none | Notification rules: a destination, and whether Warning also notifies. A node that sets it replaces the inherited list. |

@@ -1,0 +1,35 @@
+id: sensor.ntp
+version: 1
+kind: ntp
+name: NTP server
+description: >-
+  Asks an NTP server for the time (SNTP, client mode) and reports how far its clock is from the
+  probe's, the round-trip delay, its stratum and its leap indicator. A server that says its own
+  clock is not synchronised is Down. The offset is measured against the probe's clock, so keep
+  that one right, for instance by pointing the probe host at a server you also check.
+failure: >-
+  The server did not answer, refused to (a kiss-of-death answer such as RATE or DENY), or sent
+  something that is not an answer to this request. An unsynchronised server is a successful poll
+  that is Down.
+suggested_interval_secs: 300
+channels:
+  - key: offset_ms
+    name: Offset from the probe's clock
+    unit: ms
+    limits: { warn_min: -100, error_min: -1000, warn_max: 100, error_max: 1000 }
+  - key: delay_ms
+    name: Round-trip delay
+    unit: ms
+    limits: { warn_max: 250, error_max: 1000 }
+  - key: stratum
+    name: Stratum
+    unit: ""
+    limits: { warn_max: 5, error_max: 15 }
+  - key: leap
+    name: Leap indicator
+    unit: ""
+    value_map:
+      - { value: 0, label: Synchronised, health: up }
+      - { value: 1, label: Leap second to be added, health: up }
+      - { value: 2, label: Leap second to be removed, health: up }
+      - { value: 3, label: Not synchronised, health: down }

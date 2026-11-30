@@ -396,7 +396,8 @@ fn many_values_in_one_report_all_become_samples_with_their_keys() {
         ],
         verdict: None,
         message: Some("nightly export done".into()),
-        descriptors: Vec::new(),
+        descriptors: Box::default(),
+        events: Box::default(),
     };
     push(&mut sim, job, outcome);
     let recorded: Vec<_> = sim

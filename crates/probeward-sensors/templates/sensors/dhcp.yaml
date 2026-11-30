@@ -1,0 +1,30 @@
+id: sensor.dhcp
+version: 1
+kind: dhcp
+name: DHCP offer
+description: >-
+  Broadcasts a DHCP DISCOVER on the probe's network and reports whether an offer came back, from
+  which server, for which address, and how long it took. It never sends a REQUEST, so an offer
+  does not become a lease. It can present a vendor class and require the offer to come from a
+  particular server. The probe needs permission to use UDP port 68; see the sensor's page.
+failure: >-
+  The probe could not open port 68 or send the broadcast. No offer in time, or an offer from a
+  server other than the expected one, is a successful poll that is Down.
+suggested_interval_secs: 300
+channels:
+  - key: offer_received
+    name: Offer received
+    unit: ""
+    limits: { error_min: 1 }
+    value_map:
+      - { value: 0, label: No offer, health: down }
+      - { value: 1, label: Offer received, health: up }
+  - key: response_ms
+    name: Time to the first offer
+    unit: ms
+    optional: true
+    limits: { warn_max: 1000, error_max: 5000 }
+  - key: offer_count
+    name: Servers that offered
+    unit: ""
+    limits: { warn_max: 1 }

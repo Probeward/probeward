@@ -532,7 +532,7 @@ fn channel_binding(cert_der: &[u8]) -> Vec<u8> {
     data
 }
 
-fn filetime_now() -> u64 {
+pub(crate) fn filetime_now() -> u64 {
     let unix = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap_or_default();

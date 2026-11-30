@@ -1163,6 +1163,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/sensors/{id}/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["metrics_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/sensors/{id}/push-token": {
         parameters: {
             query?: never;
@@ -1879,7 +1895,8 @@ export interface components {
         };
         CreateJob: {
             /**
-             * @description SNMP, SSH and Windows credentials to try, and `secret` credentials holding Proxmox VE API
+             * @description SNMP, SSH, Windows and `vsphere` credentials to try (the last against ESXi and vCenter on
+             *     port 443), and `secret` credentials holding Proxmox VE API
              *     tokens (`user@realm!tokenid=secret`), which a host answering on port 8006 as Proxmox is read
              *     with. The one that works is stored on the device.
              */
@@ -2012,7 +2029,7 @@ export interface components {
              */
             in_use: number;
             /**
-             * @description `snmp_v2c`, `snmp_v3`, `ssh_password`, `ssh_key`, `smtp`, `secret` or `windows`.
+             * @description `snmp_v2c`, `snmp_v3`, `ssh_password`, `ssh_key`, `smtp`, `login`, `secret` or `windows`.
              * @example snmp_v2c
              */
             kind: string;
@@ -2029,7 +2046,8 @@ export interface components {
             required: boolean;
             /**
              * @description Where the credential is taken from: an inherited node setting (`snmp_credential`,
-             *     `ssh_credential`, `secret_credential`, `windows_credential`).
+             *     `ssh_credential`, `secret_credential`, `windows_credential`, `radius_credential`,
+             *     `vsphere_credential`, `login_credential`).
              */
             source: string;
         };
@@ -2073,6 +2091,11 @@ export interface components {
             username: string;
         } | {
             /** @enum {string} */
+            kind: "login";
+            password: string;
+            username: string;
+        } | {
+            /** @enum {string} */
             kind: "secret";
             value: string;
         } | {
@@ -2093,6 +2116,17 @@ export interface components {
             tls_accept_self_signed?: boolean;
             /** @description `user`, `DOMAIN\\user` or `user@realm`. Empty, or left out, for `service_account`. */
             username?: string;
+        } | {
+            /** @enum {string} */
+            kind: "radius";
+            password: string;
+            shared_secret: string;
+            username: string;
+        } | {
+            /** @enum {string} */
+            kind: "vsphere";
+            password: string;
+            username: string;
         };
         /** @description What a delete removes, or removed. */
         DeletePreviewDto: {
@@ -2425,11 +2459,14 @@ export interface components {
         EffectiveSettingsDto: {
             failure_count: components["schemas"]["SourcedU32"];
             interval_secs: components["schemas"]["SourcedU32"];
+            /** @description The `login` credential (user name and password) for the mail and FTP sensors. */
+            login_credential: components["schemas"]["SourcedCredential"];
             max_concurrent_polls: components["schemas"]["SourcedU32"];
             /** @description The monitoring schedule in force; `null` means always monitored. */
             monitoring_schedule: components["schemas"]["SourcedSchedule"];
             notify: components["schemas"]["SourcedNotify"];
             pause?: components["schemas"]["SourcedPause"] | null;
+            radius_credential: components["schemas"]["SourcedCredential"];
             repeat_interval_secs: components["schemas"]["SourcedU32"];
             /** @description The generic `secret` credential for web API sensors. */
             secret_credential: components["schemas"]["SourcedCredential"];
@@ -2439,6 +2476,7 @@ export interface components {
             timeout_clamped: boolean;
             /** @description Milliseconds; always shorter than the interval. */
             timeout_ms: components["schemas"]["SourcedU64"];
+            vsphere_credential: components["schemas"]["SourcedCredential"];
             windows_credential: components["schemas"]["SourcedCredential"];
         };
         /** @description The engine loop, its queues and writers. */
@@ -2872,6 +2910,11 @@ export interface components {
              */
             interval_secs?: number | null;
             /**
+             * Format: uuid
+             * @description A `login` credential (user name and password) for the mail and FTP sensors.
+             */
+            login_credential?: string | null;
+            /**
              * Format: int32
              * @description Concurrent polls allowed against one device.
              */
@@ -2880,6 +2923,11 @@ export interface components {
             /** @description Replaces the inherited list as a whole; an empty list notifies nobody below here. */
             notify?: components["schemas"]["NotifyRule"][] | null;
             pause?: components["schemas"]["Pause"] | null;
+            /**
+             * Format: uuid
+             * @description A `radius` credential for the RADIUS sensor.
+             */
+            radius_credential?: string | null;
             /**
              * Format: int32
              * @description Seconds between repeat notifications; 0 disables repeats.
@@ -2899,6 +2947,11 @@ export interface components {
              * @description Poll timeout in seconds; clamped below the interval.
              */
             timeout_secs?: number | null;
+            /**
+             * Format: uuid
+             * @description A `vsphere` credential for the VMware sensors.
+             */
+            vsphere_credential?: string | null;
             /**
              * Format: uuid
              * @description A `windows` credential for the WinRM sensors.
@@ -3245,6 +3298,12 @@ export interface components {
             template_version?: string | null;
             /**
              * Format: uuid
+             * @description The `vsphere` credential that logged in to ESXi or vCenter; stored on the device when
+             *     applied.
+             */
+            vsphere_credential_id?: string | null;
+            /**
+             * Format: uuid
              * @description The discovery credential that logged in over WinRM; stored on the device when applied.
              */
             windows_credential_id?: string | null;
@@ -3467,11 +3526,30 @@ export interface components {
             sensor: components["schemas"]["Sensor"];
             status?: components["schemas"]["SensorStatus"] | null;
         };
+        SensorEvent: {
+            /**
+             * Format: date-time
+             * @description When the receiver got the message.
+             */
+            at: string;
+            /** @description The parsed message, as the sensor kind's page documents it. Credentials are never in it. */
+            detail: {
+                [key: string]: unknown;
+            };
+            /**
+             * Format: int64
+             * @description Position in the list, for paging with `before`.
+             */
+            id: number;
+            level?: components["schemas"]["Health"] | null;
+            /** @description One line. */
+            summary: string;
+        };
         /** @description Everything the UI and the API know about one sensor kind. */
         SensorKindInfo: {
             /**
-             * @description True for sensors that run programs on the probe host: only administrators may attach or
-             *     change them.
+             * @description True for sensors that run programs on the probe host, or send a query of the
+             *     administrator's own to a target: only administrators may attach or change them.
              */
             admin_only: boolean;
             channels: components["schemas"]["ChannelMeta"][];
@@ -10056,6 +10134,79 @@ export interface operations {
             };
             /** @description No runtime attached */
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    metrics_list: {
+        parameters: {
+            query?: {
+                /** @description 1 to 200; default 50. */
+                n?: number;
+                /** @description The `id` of the last event of the previous page; the next page starts after it. */
+                before?: number;
+            };
+            header?: never;
+            path: {
+                /** @description Sensor id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The messages the sensor matched, newest first. Empty for a kind that keeps none. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SensorEvent"][];
+                };
+            };
+            /** @description The request is invalid; `fields` names each problem */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not logged in, or the session expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The caller's grants do not allow this, or the CSRF header is missing */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Unexpected server error */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };

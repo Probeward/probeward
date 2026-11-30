@@ -61,6 +61,12 @@ fn params_for(kind: &str) -> Value {
             json!({"match_by": "name_pattern", "pattern": "^sql", "port": 5986, "https": true})
         }
         "win_file" => json!({"item": "folder", "path": "D:\\Backups\\Nightly", "filter": "*.bak"}),
+        "ftp" => {
+            json!({"security": "starttls", "item": "folder", "path": "files", "filter": "*.txt"})
+        }
+        "mail_roundtrip" => json!({"address": "monitor@example.org", "retrieval": "pop3"}),
+        "imap" => json!({"security": "tls", "authenticate": true, "mailbox": "INBOX"}),
+        "sftp" => json!({"item": "file", "path": "files/nightly.bak"}),
         "script" => {
             json!({"file": "check.sh", "args": ["--warn", "80", "it's \"quoted\""], "output": "native_json"})
         }
@@ -73,6 +79,10 @@ fn params_for(kind: &str) -> Value {
             json!({"name": "example.org", "record_type": "A", "expected": ["192.0.2.1"], "resolver": "192.0.2.53"})
         }
         "http_content" => json!({"must_contain": "ok", "path": "/status"}),
+        "http_page_load" => json!({"path": "/shop/", "max_assets": 20, "include_external": true}),
+        "http_transaction" => {
+            json!({"scheme": "http", "steps": [{"path": "/login"}, {"submit_form": {"fields": [{"name": "user", "value": "{{username}}"}, {"name": "pass", "value": "{{password}}"}]}, "expected_status": ["302"], "max_redirects": 0, "extract": [{"name": "code", "from": "location_query", "key": "code"}]}]})
+        }
         "snmp_disk" => json!({"storage_index": 1, "storage_descr": "/"}),
         "snmp_custom_oid" => json!({"oid": "1.3.6.1.2.1.1.3.0", "scale": 0.01, "unit": "s"}),
         "snmp_custom_table" => {
@@ -82,6 +92,8 @@ fn params_for(kind: &str) -> Value {
         "ssh_process" => json!({"match_by": "name", "pattern": "nginx"}),
         "proxmox_node" => json!({"node": "pve1"}),
         "proxmox_guest" => json!({"vmid": 101}),
+        "vmware_vm" => json!({"vm": "web 01"}),
+        "vmware_datastore" => json!({"datastore": "datastore1"}),
         "proxmox_storage" => json!({"node": "pve1", "storage": "local"}),
         "proxmox_backup" => json!({"node": "pve1", "exclude_vmids": [105]}),
         "proxmox_cluster" => {
@@ -89,12 +101,60 @@ fn params_for(kind: &str) -> Value {
         }
         "redfish" => json!({"components": true}),
         "http_push" => json!({"grace_secs": 600, "stale_is_failure": true}),
+        "win_iis" => json!({"site": "Default Web Site", "app_pool": "DefaultAppPool"}),
+        "win_sqlserver" => json!({"databases": ["master", "Sales"]}),
+        "win_ad_replication" => {
+            json!({"partner": "DC2", "naming_context": "DC=corp,DC=example"})
+        }
         "win_services" => json!({"exclude": ["Foo"], "max_not_running": 1}),
         "win_perf" => {
             json!({"class": "Win32_PerfRawData_PerfDisk_PhysicalDisk", "instance": "_Total", "counters": [{"key": "read_bps", "property": "DiskReadBytesPerSec", "mode": "rate", "unit": "B/s"}]})
         }
         "win_wql" => {
             json!({"query": "SELECT FreeSpace FROM Win32_LogicalDisk WHERE DeviceID='C:'", "namespace": "root\\cimv2", "channels": [{"key": "free", "property": "FreeSpace", "unit": "B"}]})
+        }
+        "ldap" => {
+            json!({"security": "starttls", "base": "ou=people,dc=example,dc=org", "scope": "one", "filter": "(&(objectClass=person)(uid=a*))", "size_limit": 50, "attribute": "mail", "expected_value": "a@example.org", "verify_tls": false})
+        }
+        "radius" => {
+            json!({"port": 11812, "method": "chap", "expected": "reject", "nas_identifier": "edge-probe"})
+        }
+        "ntp" => json!({"port": 1123}),
+        "traceroute" => {
+            json!({"method": "udp", "max_hops": 20, "hop_timeout_ms": 500, "max_silent_hops": 4, "udp_port": 33500, "expected_hop": "192.0.2.254"})
+        }
+        "tcp_port_range" => {
+            json!({"ports": "22,80,8000-8010", "expected_open": "22,80", "expected_closed": "8000-8001", "others_closed": true, "concurrency": 10, "connect_timeout_ms": 300})
+        }
+        "qos" => {
+            json!({"port": 8621, "count": 30, "interval_ms": 30, "packet_size": 200, "reply_wait_ms": 700, "one_way": true})
+        }
+        "dhcp" => {
+            json!({"wait_ms": 1500, "vendor_class": "probeward-test", "expected_server": "192.0.2.1", "interface": "eth0"})
+        }
+        "sip" => {
+            json!({"transport": "tls", "port": 5071, "domain": "pbx.example.org", "expected_status": ["200", "4xx"], "tls_fingerprint": "AB:CD:EF:01:23:45:67:89:AB:CD:EF:01:23:45:67:89:AB:CD:EF:01:23:45:67:89:AB:CD:EF:01:23:45:67:89"})
+        }
+        "modbus" => {
+            json!({"port": 5020, "unit_id": 2, "reads": [{"key": "temp", "table": "input", "address": 5, "data_type": "f32", "word_order": "little", "scale": 0.1, "unit": "degC"}]})
+        }
+        "mqtt_topic" => {
+            json!({"topic": "plant/+/temp", "security": "tls", "authenticate": true, "value_path": "sensor.temp", "age_path": "/ts", "skip_retained": true})
+        }
+        "mqtt_broker" => {
+            json!({"security": "tls", "round_trip": true, "round_trip_topic": "probeward/rt", "tls_fingerprint": "AB:CD:EF:01:23:45:67:89:AB:CD:EF:01:23:45:67:89:AB:CD:EF:01:23:45:67:89:AB:CD:EF:01:23:45:67:89"})
+        }
+        "opcua" => {
+            json!({"port": 50000, "server_name": "plc.example.org", "nodes": [{"key": "level", "node_id": "ns=3;s=Tank.Level", "scale": 0.5}]})
+        }
+        "postgres_query" => {
+            json!({"query": "SELECT count(*) AS failed FROM jobs WHERE state = 'failed'", "database": "app", "expected": 0, "tls": "optional", "value_name": "Failed jobs"})
+        }
+        "mysql_query" => {
+            json!({"query": "SHOW GLOBAL STATUS LIKE 'Threads_connected'", "column": "Value", "port": 3307, "max_rows": 10})
+        }
+        "mssql_query" => {
+            json!({"query": "SELECT COUNT(*) FROM sys.dm_exec_sessions", "auth": "windows", "tls_fingerprint": "AB:CD:EF:01:23:45:67:89:AB:CD:EF:01:23:45:67:89:AB:CD:EF:01:23:45:67:89:AB:CD:EF:01:23:45:67:89"})
         }
         _ => json!({}),
     }
@@ -191,6 +251,20 @@ pub async fn credentials(app: &App) -> BTreeMap<&'static str, CredentialId> {
                 kdc: Some("dc1.corp.example.org".into()),
                 auth: WindowsAuth::Kerberos,
                 tls_accept_self_signed: true,
+            },
+        ),
+        (
+            "vsphere",
+            Credential::Vsphere {
+                username: format!("{MARKER}-vsuser"),
+                password: format!("{MARKER}-vspass"),
+            },
+        ),
+        (
+            "login",
+            Credential::Login {
+                username: format!("{MARKER}-loginuser"),
+                password: format!("{MARKER}-loginpass"),
             },
         ),
     ];
@@ -332,6 +406,8 @@ pub async fn rich(app: &App) -> Rich {
         max_concurrent_polls: Some(2),
         repeat_interval_secs: Some(0),
         windows_credential: Some(creds["windows"]),
+        vsphere_credential: Some(creds["vsphere"]),
+        login_credential: Some(creds["login"]),
         secret_credential: Some(creds["apitoken"]),
         ..NodeSettings::default()
     };
@@ -645,6 +721,14 @@ pub async fn provide_credentials(app: &App, files: &FileSet) {
                 password: "x".into(),
             },
             "secret" => Credential::Secret { value: "x".into() },
+            "vsphere" => Credential::Vsphere {
+                username: "x".into(),
+                password: "x".into(),
+            },
+            "login" => Credential::Login {
+                username: "x".into(),
+                password: "x".into(),
+            },
             _ => Credential::Windows {
                 username: "x".into(),
                 password: "x".into(),

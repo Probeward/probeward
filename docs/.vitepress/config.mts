@@ -75,10 +75,48 @@ export default defineConfig({
             items: [
               sensor('Ping', 'ping'),
               sensor('TCP port', 'tcp-port'),
+              sensor('TCP port range', 'tcp-port-range'),
+              sensor('Traceroute', 'traceroute'),
+              sensor('QoS', 'qos'),
               sensor('DNS', 'dns'),
               sensor('HTTP status', 'http-status'),
               sensor('HTTP content', 'http-content'),
+              sensor('HTTP transaction', 'http-transaction'),
+              sensor('Full page load', 'http-page-load'),
               sensor('TLS certificate', 'tls-cert'),
+            ],
+          },
+          {
+            text: 'Mail and file transfer',
+            collapsed: true,
+            items: [
+              sensor('SMTP', 'smtp'),
+              sensor('IMAP', 'imap'),
+              sensor('POP3', 'pop3'),
+              sensor('Mail round trip', 'mail-roundtrip'),
+              sensor('FTP and FTPS', 'ftp'),
+              sensor('SFTP', 'sftp'),
+            ],
+          },
+          {
+            text: 'Network services',
+            collapsed: true,
+            items: [
+              sensor('LDAP', 'ldap'),
+              sensor('RADIUS', 'radius'),
+              sensor('NTP', 'ntp'),
+              sensor('DHCP', 'dhcp'),
+              sensor('SIP', 'sip'),
+            ],
+          },
+          {
+            text: 'Industrial protocols',
+            collapsed: true,
+            items: [
+              sensor('MQTT broker', 'mqtt-broker'),
+              sensor('MQTT topic', 'mqtt-topic'),
+              sensor('Modbus TCP', 'modbus'),
+              sensor('OPC UA', 'opcua'),
             ],
           },
           {
@@ -125,6 +163,19 @@ export default defineConfig({
               sensor('WQL query', 'win-wql'),
               sensor('Processes', 'win-process'),
               sensor('File or folder', 'win-file'),
+              sensor('IIS', 'win-iis'),
+              sensor('SQL Server', 'win-sqlserver'),
+              sensor('AD replication', 'win-ad-replication'),
+            ],
+          },
+          {
+            text: 'Databases',
+            collapsed: true,
+            items: [
+              sensor('PostgreSQL query', 'postgres-query'),
+              sensor('MySQL and MariaDB query', 'mysql-query'),
+              sensor('SQL Server query', 'mssql-query'),
+              sensor('Oracle query (design note)', 'oracle-query'),
             ],
           },
           {
@@ -137,6 +188,16 @@ export default defineConfig({
             ],
           },
           {
+            text: 'VMware vSphere',
+            collapsed: true,
+            items: [
+              sensor('Overview and account', 'vmware'),
+              sensor('Host', 'vmware-host'),
+              sensor('Virtual machine', 'vmware-vm'),
+              sensor('Datastore', 'vmware-datastore'),
+            ],
+          },
+          {
             text: 'Hardware and your own checks',
             collapsed: true,
             items: [
@@ -146,6 +207,15 @@ export default defineConfig({
               sensor('Prometheus', 'prometheus'),
               sensor('REST (JSON)', 'rest-json'),
               sensor('HTTP push', 'http-push'),
+            ],
+          },
+          {
+            text: 'Traps and syslog',
+            collapsed: true,
+            items: [
+              { text: 'How receivers work', link: '/receivers' },
+              sensor('SNMP traps', 'snmp-trap'),
+              sensor('Syslog', 'syslog'),
             ],
           },
           { text: 'Device templates', link: '/templates' },
@@ -198,6 +268,7 @@ export default defineConfig({
           { text: 'Contributing', link: `${repo}/blob/main/CONTRIBUTING.md` },
           { text: 'VS Code', link: '/dev/vscode' },
           { text: 'Building the Windows probe', link: '/dev/windows-build' },
+          { text: 'Live tests', link: '/dev/live-tests' },
           { text: 'Declaring access on a route', link: '/dev/route-access' },
           { text: 'Releasing', link: '/releasing' },
           { text: 'The LibreNMS licence', link: '/dev/librenms-licence' },

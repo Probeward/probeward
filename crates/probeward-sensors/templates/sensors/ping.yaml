@@ -1,10 +1,10 @@
 id: sensor.ping
-version: 1
+version: 2
 kind: ping
 name: Ping
 description: >-
-  Sends several ICMP echo requests per poll and reports the round-trip time and the share
-  of requests that went unanswered.
+  Sends several ICMP echo requests per poll and reports the round-trip time, its jitter and the
+  share of requests that went unanswered.
 failure: >-
   Every echo request went unanswered: the device is down, unreachable, or filtering ICMP.
   Partial loss is not a failure; the loss channel and its limits decide.
@@ -20,6 +20,12 @@ channels:
   - key: rtt_max_ms
     name: Round-trip time (maximum)
     unit: ms
+  - key: jitter_ms
+    name: Jitter
+    unit: ms
+    # A warning only: it shows on the sensor and pages nobody unless a notification rule opts
+    # in to warnings, so sensors that already exist gain the channel without a new page.
+    limits: { warn_max: 30 }
   - key: loss_pct
     name: Packet loss
     unit: "%"

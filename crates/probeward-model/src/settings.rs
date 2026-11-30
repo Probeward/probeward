@@ -31,6 +31,15 @@ pub struct NodeSettings {
     /// A `windows` credential for the WinRM sensors.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub windows_credential: Option<CredentialId>,
+    /// A `login` credential (user name and password) for the mail and FTP sensors.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub login_credential: Option<CredentialId>,
+    /// A `radius` credential for the RADIUS sensor: the shared secret, and the account to log in as.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub radius_credential: Option<CredentialId>,
+    /// A `vsphere` credential for the VMware sensors.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub vsphere_credential: Option<CredentialId>,
     /// Notification rules. A node that sets this replaces the inherited list as a whole;
     /// `Some(vec![])` means "notify nobody below here".
     #[serde(default, skip_serializing_if = "Option::is_none")]

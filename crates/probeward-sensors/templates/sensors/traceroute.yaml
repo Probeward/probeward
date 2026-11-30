@@ -1,0 +1,42 @@
+id: sensor.traceroute
+version: 1
+kind: traceroute
+name: Traceroute
+description: >-
+  Finds the path to the target the way traceroute does, with probes that run out of time to live
+  one hop further each time, and reports how many hops away the target is, whether it was
+  reached, and whether the path differs from the one seen at the previous poll. Can also require
+  that a named router is on the path.
+failure: >-
+  The target was not reached (it does not answer the probes, a router says it cannot deliver
+  them, or too many hops in a row stayed silent), or a router that must be on the path is not.
+  A changed path is only a warning for one poll.
+suggested_interval_secs: 300
+channels:
+  - key: hop_count
+    name: Hops to the target
+    unit: ""
+  - key: reached
+    name: Target reached
+    unit: ""
+    value_map:
+      - { value: 0, label: Not reached, health: down }
+      - { value: 1, label: Reached, health: up }
+  - key: rtt_ms
+    name: Round-trip time to the last hop
+    unit: ms
+  - key: silent_hops
+    name: Hops that did not answer
+    unit: ""
+  - key: path_changed
+    name: Path changed since the last poll
+    unit: ""
+    value_map:
+      - { value: 0, label: Unchanged, health: up }
+      - { value: 1, label: Changed, health: warning }
+  - key: expected_hop_in_path
+    name: Expected hop on the path
+    unit: ""
+    value_map:
+      - { value: 0, label: Missing, health: down }
+      - { value: 1, label: Present, health: up }

@@ -1060,6 +1060,113 @@ async fn a_server_gets_one_sensor_per_role_service_it_runs() {
     assert_eq!(services(host("1", shared)).await, ["DFSR", "DNS", "NTDS"]);
 }
 
+fn replication_link(partner: &str, context: &str) -> probeward_sensors::proto::winrm::WmiObject {
+    wmi(
+        "MSAD_ReplNeighbor",
+        &[
+            ("SourceDsaCN", partner),
+            ("NamingContextDN", context),
+            ("IsDeletedSourceDsa", "false"),
+        ],
+    )
+}
+
+#[tokio::test]
+async fn role_sensors_follow_the_roles_and_the_replication_partners_found() {
+    let (templates, registry) = setup();
+    let mut req = request();
+    req.windows_credentials = vec![windows_cred(8, "right")];
+    let host =
+        |roles: Vec<probeward_sensors::proto::winrm::WmiObject>,
+         links: Result<Vec<probeward_sensors::proto::winrm::WmiObject>, ProtoError>| {
+            let w = FakeWinrm::default()
+                .listen(5985)
+                .on(
+                    "Caption,Version",
+                    vec![wmi(
+                        "Win32_OperatingSystem",
+                        &[
+                            ("Caption", "Microsoft Windows Server 2022 Standard"),
+                            ("Version", "10.0.20348"),
+                            ("ProductType", "2"),
+                            ("CSName", "WIN-HOST"),
+                        ],
+                    )],
+                )
+                .on_fixture("DriveType=3", &fixture("winrm/disk-fixed.xml"))
+                .on("Name='NTDS'", roles);
+            match links {
+                Ok(objects) => w.on("MSAD_ReplNeighbor", objects),
+                Err(e) => w.on_error("MSAD_ReplNeighbor", e),
+            }
+        };
+    let propose_for = |w: FakeWinrm| {
+        let req = req.clone();
+        let (templates, registry) = (&templates, &registry);
+        async move {
+            let f = Fakes {
+                icmp: Arc::new(reachable()),
+                winrm: Arc::new(w),
+                ..Fakes::new()
+            };
+            propose(templates, registry, &fingerprint(&f.clients(), &req).await)
+        }
+    };
+    let role_kinds = |p: &DiscoveryProposal| {
+        p.sensors
+            .iter()
+            .filter(|s| {
+                ["win_iis", "win_sqlserver", "win_ad_replication"].contains(&s.kind.as_str())
+            })
+            .map(|s| (s.kind.clone(), s.name.clone()))
+            .collect::<Vec<_>>()
+    };
+
+    // A domain controller with IIS and SQL Server: one sensor for each role, and one
+    // replication sensor for each partner however many naming contexts it replicates.
+    let p = propose_for(host(
+        vec![
+            service("W3SVC", "World Wide Web Publishing Service"),
+            service("MSSQLSERVER", "SQL Server (MSSQLSERVER)"),
+            service("NTDS", "Active Directory Domain Services"),
+        ],
+        Ok(vec![
+            replication_link("DC3", "DC=corp,DC=example"),
+            replication_link("DC2", "DC=corp,DC=example"),
+            replication_link("DC2", "CN=Configuration,DC=corp,DC=example"),
+        ]),
+    ))
+    .await;
+    assert_eq!(
+        role_kinds(&p),
+        [
+            ("win_iis".to_owned(), "IIS".to_owned()),
+            ("win_sqlserver".to_owned(), "SQL Server".to_owned()),
+            (
+                "win_ad_replication".to_owned(),
+                "AD replication from DC2".to_owned()
+            ),
+            (
+                "win_ad_replication".to_owned(),
+                "AD replication from DC3".to_owned()
+            ),
+        ]
+    );
+    for s in p.sensors.iter().filter(|s| s.kind == "win_ad_replication") {
+        registry.validate(&s.kind, &s.params).expect("valid");
+        assert_eq!(s.credential_id, Some(id(8)));
+    }
+
+    // A machine with none of the roles, and one whose replication query is refused as it
+    // is on any machine that is not a domain controller, gets none of the sensors.
+    let plain = propose_for(host(
+        Vec::new(),
+        Err(ProtoError::config("the WMI namespace does not exist")),
+    ))
+    .await;
+    assert!(role_kinds(&plain).is_empty(), "{:?}", role_kinds(&plain));
+}
+
 #[tokio::test]
 async fn winrm_without_a_working_credential_is_not_a_windows_device() {
     let (templates, registry) = setup();
@@ -1232,4 +1339,35 @@ async fn a_windows_host_without_the_counters_still_gets_the_rest() {
     let p = propose(&templates, &registry, &fp);
     assert!(!kinds(&p).contains(&"win_net"));
     assert!(kinds(&p).contains(&"win_cpu"));
+}
+
+#[tokio::test]
+async fn an_apc_card_with_only_powernet_gets_the_ups_addon() {
+    use probeward_sensors::proto::snmp::{Oid, SnmpValue};
+    // An APC management card with no UPS-MIB: sysObjectID under the vendor's arc and the
+    // PowerNet output status. Both facts written by hand; the card answers nothing else.
+    let rows = [
+        (
+            "1.3.6.1.2.1.1.2.0",
+            SnmpValue::ObjectId(Oid::parse("1.3.6.1.4.1.318.1.3.27").expect("oid")),
+        ),
+        ("1.3.6.1.4.1.318.1.1.1.4.1.1.0", SnmpValue::Integer(2)),
+    ];
+    let snmp = FakeSnmp::new(
+        rows.into_iter()
+            .map(|(o, v)| (Oid::parse(o).expect("oid"), v)),
+    );
+    let (templates, registry) = setup();
+    let c = clients(reachable(), FakeTcp::default(), snmp, FakeSsh::new("k"));
+    let mut r = request();
+    r.snmp_credentials = vec![snmp_cred(1, "public")];
+    let fp = fingerprint(&c, &r).await;
+    assert!(fp.snmp.as_ref().expect("snmp").supports.contains("ups"));
+    let p = propose(&templates, &registry, &fp);
+    assert!(
+        p.addons.iter().any(|t| t.id == "device.snmp-ups"),
+        "{:?}",
+        p.addons
+    );
+    assert!(kinds(&p).contains(&"snmp_ups"), "{:?}", kinds(&p));
 }

@@ -26,6 +26,7 @@ Nothing is installed on the monitored machines. Probeward reads them over the pr
 | Linux over SSH | load, memory, disk, inodes, systemd unit, process |
 | Windows over WinRM, or native WMI from a Windows probe | CPU, memory, disk, services, event log, uptime, update age |
 | Proxmox VE | node, guest, storage, cluster quorum, age of the last successful backup task |
+| VMware vSphere (ESXi, vCenter) | host health, CPU and memory, virtual machine state and rates, datastore space |
 | Hardware | Redfish health |
 | Your own checks | scripts, unchanged Nagios plugins, Prometheus exporters, JSON over REST, HTTP push |
 
