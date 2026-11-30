@@ -144,11 +144,27 @@ for (const shot of SENSOR_SHOTS) {
 async function run(page: Page, shot: SensorShot, info: KindInfo) {
   const target = TARGETS[shot.target]
   const name = shot.name ?? info.display_name
-  const params = { ...target.sensorParams(), ...shot.params(localTargets()) }
   const hide = target.hide()
 
   await login(page, ADMIN_USER, ADMIN_PASSWORD)
   const deviceId = await ensureTarget(page.request, shot.target)
+  // The sensors a derived sensor reads are ordinary ones, made first and left to poll.
+  const sources: Record<string, string> = {}
+  for (const src of shot.sources ?? []) {
+    const r = await page.request.post('/api/v1/sensors', {
+      headers: CSRF,
+      data: {
+        device_id: deviceId,
+        kind: src.kind,
+        name: src.name,
+        params: { ...target.sensorParams(), ...src.params(localTargets()) },
+      },
+    })
+    expect(r.ok(), await r.text()).toBe(true)
+    sources[src.key] = ((await r.json()) as { id: string }).id
+  }
+  for (const src of shot.sources ?? []) if (!src.down) await waitForPolls(page, sources[src.key]!)
+  const params = { ...target.sensorParams(), ...shot.params(localTargets(), sources) }
 
   // The form scrolls inside the dialog; a tall window shows all of its fields in the picture.
   await page.setViewportSize({ width: 1440, height: 1800 })
@@ -162,7 +178,8 @@ async function run(page: Page, shot: SensorShot, info: KindInfo) {
     const dialog = page.getByRole('dialog')
     await dialog.getByLabel('Kind').selectOption({ label: info.display_name })
     await dialog.getByLabel(/^Name/).first().fill(name)
-    await fillParams(page, shot.params(localTargets()))
+    if (shot.fill) await shot.fill(page, sources)
+    else await fillParams(page, shot.params(localTargets(), sources))
     // The form scrolls to the last field typed in; the picture starts at the top, with the kind.
     await dialog.evaluate((d) => {
       for (const el of [d, ...d.querySelectorAll('*')]) el.scrollTop = 0

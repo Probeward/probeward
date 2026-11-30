@@ -140,7 +140,8 @@ function addInput(c: ChannelForm, sensor: string) {
   const stop = watch(
     () => channelsOf(sensor),
     (list) => {
-      if (list.length && c.inputs[idx] && !c.inputs[idx].channel) c.inputs[idx].channel = list[0]!.key
+      if (list.length && c.inputs[idx] && !c.inputs[idx].channel)
+        c.inputs[idx].channel = list[0]!.key
       if (list.length) stop()
     },
     { immediate: true },
@@ -229,7 +230,11 @@ function removeChannel(i: number) {
             :disabled="disabled"
           />
         </div>
-        <p v-if="err('down_when') ?? err('down_when.at_least')" class="text-destructive" role="alert">
+        <p
+          v-if="err('down_when') ?? err('down_when.at_least')"
+          class="text-destructive"
+          role="alert"
+        >
           {{ err('down_when') ?? err('down_when.at_least') }}
         </p>
         <div class="flex flex-wrap items-center gap-2" data-testid="warning-rule">
@@ -268,8 +273,8 @@ function removeChannel(i: number) {
           {{ err('warning_when') ?? err('warning_when.at_least') }}
         </p>
         <p id="down-rule-hint" class="text-muted-foreground text-[0.92rem]">
-          The process is down when the first rule holds, in warning when only the second does,
-          and up otherwise.
+          The process is down when the first rule holds, in warning when only the second does, and
+          up otherwise.
         </p>
       </div>
 
@@ -310,7 +315,12 @@ function removeChannel(i: number) {
           </AppButton>
         </header>
         <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <FormField v-slot="{ id, invalid }" label="Name" required :error="err(`channels[${i}].name`)">
+          <FormField
+            v-slot="{ id, invalid }"
+            label="Name"
+            required
+            :error="err(`channels[${i}].name`)"
+          >
             <AppInput
               :id="id"
               :model-value="c.name"
@@ -405,8 +415,8 @@ function removeChannel(i: number) {
           aria-label="State from the sources"
         />
         <label for="state-from-sources"
-          >Take the state from the sources: the worst of them. Limits on the computed channels
-          apply either way.</label
+          >Take the state from the sources: the worst of them. Limits on the computed channels apply
+          either way.</label
         >
       </div>
       <FormField
