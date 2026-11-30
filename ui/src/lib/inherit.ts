@@ -14,6 +14,7 @@ export type SettingKey =
   | 'snmp_credential'
   | 'ssh_credential'
   | 'windows_credential'
+  | 'radius_credential'
   | 'notify'
   | 'secret_credential'
   | 'monitoring_schedule'
@@ -94,6 +95,13 @@ export const SETTING_DEFS: SettingDef[] = [
     credentialKinds: ['windows'],
   },
   {
+    key: 'radius_credential',
+    label: 'RADIUS credential',
+    type: 'credential',
+    hint: 'The shared secret and the login used by RADIUS sensors below this node.',
+    credentialKinds: ['radius'],
+  },
+  {
     key: 'notify',
     label: 'Notification rules',
     type: 'notify',
@@ -103,7 +111,7 @@ export const SETTING_DEFS: SettingDef[] = [
     key: 'secret_credential',
     label: 'Secret credential',
     type: 'credential',
-    hint: 'A token or login used by sensors that call a web API: Proxmox, Redfish, REST, Prometheus, HTTP content and scripts.',
+    hint: 'A token or login used by sensors that call a web API or bind to a directory: Proxmox, Redfish, REST, Prometheus, HTTP content, LDAP and scripts.',
     credentialKinds: ['secret'],
   },
   {
@@ -176,6 +184,8 @@ function sourced(e: EffectiveSettings, key: SettingKey): { source: Source; value
       return e.ssh_credential
     case 'windows_credential':
       return e.windows_credential
+    case 'radius_credential':
+      return e.radius_credential
     case 'secret_credential':
       return e.secret_credential
     default:

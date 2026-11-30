@@ -42,6 +42,7 @@ const KIND_LABEL: Record<string, string> = {
   smtp: 'SMTP login',
   secret: 'Secret URL or token',
   windows: 'Windows (WinRM)',
+  radius: 'RADIUS login',
 }
 
 async function remove(c: Credential) {
