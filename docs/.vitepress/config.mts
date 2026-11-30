@@ -209,6 +209,15 @@ export default defineConfig({
               sensor('HTTP push', 'http-push'),
             ],
           },
+          {
+            text: 'Traps and syslog',
+            collapsed: true,
+            items: [
+              { text: 'How receivers work', link: '/receivers' },
+              sensor('SNMP traps', 'snmp-trap'),
+              sensor('Syslog', 'syslog'),
+            ],
+          },
           { text: 'Device templates', link: '/templates' },
           { text: 'Scripts and plugins', link: '/scripts' },
         ],

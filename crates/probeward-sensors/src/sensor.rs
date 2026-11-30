@@ -77,6 +77,7 @@ impl PollOutput {
                 verdict,
                 message,
                 descriptors: Vec::new(),
+                events: Vec::new(),
             },
             state,
         }

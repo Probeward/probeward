@@ -72,6 +72,15 @@ Use read-only accounts everywhere: SNMP communities and v3 users with read acces
 shell privileges beyond `cat`, `df` and `getconf`. A monitoring server is a high-value target and the
 credentials in it should be worth little.
 
+## Trap and syslog receivers
+
+The trap and syslog sensors make a probe listen on UDP 162 and UDP and TCP 514 (or the ports you set), open to the
+devices and to anyone else who can reach them. A source address can be forged, and v1, v2c and syslog messages carry no
+proof of who sent them, so a match is evidence and not proof: firewall the ports to the devices, and use SNMPv3 with
+authentication where the device can. A datagram from an address no sensor watches is dropped before it is read; a
+flood is cut by a rate limit per device and a bound on memory; a community is never stored; what a device writes in a
+log line is stored as written. [Receivers](receivers.md#security) has the details.
+
 ## Remote probes
 
 - Probes connect to a separate listener with TLS 1.3 and client certificates from the core's own probe CA.

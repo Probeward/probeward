@@ -284,6 +284,7 @@ fn ping_poll(rtt: f64, jitter: Option<f64>) -> probeward_model::PollOutcome {
         verdict: None,
         message: None,
         descriptors: Vec::new(),
+        events: Vec::new(),
     }
 }
 

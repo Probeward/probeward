@@ -1,0 +1,34 @@
+id: sensor.snmp_trap
+version: 1
+kind: snmp_trap
+name: SNMP traps
+description: >-
+  Counts the SNMP traps and informs (v1, v2c and v3) that the device sent to the probe in a
+  sliding window, optionally only those with certain trap OIDs or variable bindings, and keeps
+  the matching ones for the sensor's page. A match turns the sensor to Warning by default; it
+  can be set to Down, or only to count. The probe listens on UDP port 162 once such a sensor
+  exists; see the sensor's page for the privilege that needs.
+failure: >-
+  The probe could not open its trap port. Traps that did not arrive are not seen: no
+  traps is a reading, not a failure.
+suggested_interval_secs: 60
+channels:
+  - key: matched
+    name: Matching traps in the window
+    unit: ""
+    limits: { warn_max: 0 }
+  - key: received
+    name: Traps received in the window
+    unit: ""
+  - key: dropped
+    name: Dropped by the rate limit
+    unit: ""
+    limits: { warn_max: 0 }
+  - key: unreadable
+    name: Unreadable or unauthenticated
+    unit: ""
+    limits: { warn_max: 0 }
+  - key: since_last_match_s
+    name: Time since the last match
+    unit: s
+    optional: true

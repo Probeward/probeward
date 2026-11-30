@@ -1163,6 +1163,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/sensors/{id}/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["metrics_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/sensors/{id}/push-token": {
         parameters: {
             query?: never;
@@ -3509,6 +3525,25 @@ export interface components {
             path: components["schemas"]["PathItem"][];
             sensor: components["schemas"]["Sensor"];
             status?: components["schemas"]["SensorStatus"] | null;
+        };
+        SensorEvent: {
+            /**
+             * Format: date-time
+             * @description When the receiver got the message.
+             */
+            at: string;
+            /** @description The parsed message, as the sensor kind's page documents it. Credentials are never in it. */
+            detail: {
+                [key: string]: unknown;
+            };
+            /**
+             * Format: int64
+             * @description Position in the list, for paging with `before`.
+             */
+            id: number;
+            level?: components["schemas"]["Health"] | null;
+            /** @description One line. */
+            summary: string;
         };
         /** @description Everything the UI and the API know about one sensor kind. */
         SensorKindInfo: {
@@ -10099,6 +10134,79 @@ export interface operations {
             };
             /** @description No runtime attached */
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    metrics_list: {
+        parameters: {
+            query?: {
+                /** @description 1 to 200; default 50. */
+                n?: number;
+                /** @description The `id` of the last event of the previous page; the next page starts after it. */
+                before?: number;
+            };
+            header?: never;
+            path: {
+                /** @description Sensor id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The messages the sensor matched, newest first. Empty for a kind that keeps none. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SensorEvent"][];
+                };
+            };
+            /** @description The request is invalid; `fields` names each problem */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not logged in, or the session expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The caller's grants do not allow this, or the CSRF header is missing */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Unexpected server error */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };

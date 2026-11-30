@@ -374,6 +374,13 @@ pub fn routes() -> Vec<(RouteSpec, MethodRouter<AppState>)> {
             On(Read, Locate::Sensor),
             metrics::latest
         ),
+        r!(
+            get,
+            "GET",
+            "/api/v1/sensors/{id}/events",
+            On(Read, Locate::Sensor),
+            sensor_events::list
+        ),
         r!(get, "GET", "/api/v1/incidents", Listing, incidents::list),
         r!(
             get,

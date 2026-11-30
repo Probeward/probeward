@@ -23,6 +23,9 @@ import { CSRF, treeOf } from './runtime'
 export interface LocalTargets {
   httpPort: number
   tcpPort: number
+  /** The runtime server's trap and syslog receivers (UDP, and TCP for syslog), on loopback. */
+  trapPort: number
+  syslogPort: number
 }
 
 /** Text that must not be visible, and what to show instead. */
@@ -771,5 +774,10 @@ export async function ensureTarget(req: APIRequestContext, name: TargetName): Pr
 
 export function localTargets(): LocalTargets {
   const s = readState()
-  return { httpPort: s.httpTargetPort, tcpPort: s.tcpTargetPort }
+  return {
+    httpPort: s.httpTargetPort,
+    tcpPort: s.tcpTargetPort,
+    trapPort: s.trapPort,
+    syslogPort: s.syslogPort,
+  }
 }

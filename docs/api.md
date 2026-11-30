@@ -160,6 +160,17 @@ curl -fsS -X POST -H "Authorization: Bearer $TOKEN" -H 'Content-Type: applicatio
   -d '{"files": {"probeward.yaml": "..."}, "plan_id": "3f2a..."}' "$PW/api/v1/config/import/apply"
 ```
 
+### Messages a receiver sensor matched [viewer]
+
+```sh
+# The newest 50 traps or syslog messages a sensor matched; add n=200 and before=<id of the last one> for more.
+curl -fsS -H "Authorization: Bearer $TOKEN" "$PW/api/v1/sensors/$SENSOR/events?n=50"
+```
+
+Each event has an `id` (to page with), `at` (when the probe received it), `level` (for syslog, from the severity),
+`summary` and `detail` (the parsed message). A sensor of another kind answers with an empty list. See
+[receivers](receivers.md#what-is-kept-and-for-how-long).
+
 ## Pushing values in
 
 A [push sensor](sensors/http-push.md) takes reports from jobs and scripts at its own URL,

@@ -52,6 +52,7 @@ impl Report {
             verdict: self.verdict,
             message: self.message.map(|m| truncate(&m, 300)),
             descriptors: descriptors_of(&self.readings),
+            events: Vec::new(),
         }
     }
 }

@@ -22,6 +22,20 @@ Milestones M2 (first public release) and M3 (broader site support). The version 
   (the absolute one-way delays need synchronised clocks, and the page says so). See
   [`docs/sensors/ping.md`](docs/sensors/ping.md), [`traceroute.md`](docs/sensors/traceroute.md),
   [`tcp-port-range.md`](docs/sensors/tcp-port-range.md) and [`qos.md`](docs/sensors/qos.md).
+- SNMP trap and syslog receivers, as two new sensor kinds. `snmp_trap` counts the traps and informs (v1, v2c and v3)
+  a device sent in a sliding window, with filters on the trap OID and on variable bindings; `syslog` counts syslog
+  messages (RFC 3164 and RFC 5424, over UDP and TCP) with filters on facility, severity, program and text. Each can
+  leave the state to the channel limits or set the sensor to Warning or Down while a match is in the window. The
+  probe (the core's local probe or a remote one) opens UDP 162 and UDP and TCP 514 when the first such sensor is
+  polled, matches each message to a device by its source address, keeps a bounded in-memory store with a rate limit
+  per source, a byte budget, a retention time and a limit on the devices watched (`PROBEWARD_RECEIVER_*`), and drops
+  what nobody watches before reading it. The matches are kept in a new table, `sensor_events` (migration 0011), listed
+  on the sensor's page and served at `GET /api/v1/sensors/{id}/events`, and pruned with the timeline. A poll can now
+  carry such messages in its result. The ports are `PROBEWARD_TRAP_LISTEN` and `PROBEWARD_SYSLOG_LISTEN`, and port
+  162 and 514 need `CAP_NET_BIND_SERVICE` or an unprivileged port. A new `OptionalSnmp` credential requirement lets
+  the trap sensor read v3 traps with the inherited SNMPv3 credential. Syslog over TLS is not implemented. See
+  [`docs/receivers.md`](docs/receivers.md), [`snmp-trap.md`](docs/sensors/snmp-trap.md) and
+  [`syslog.md`](docs/sensors/syslog.md).
 - Four industrial protocol sensors. `mqtt_broker` connects to an MQTT broker (plain or TLS, with the `login`
   credential if told to) and reports the connect time and, optionally, the round trip of a message published to the
   broker and received back. `mqtt_topic` subscribes to a topic and reports whether a message arrived, how long it

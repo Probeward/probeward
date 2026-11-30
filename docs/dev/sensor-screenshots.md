@@ -79,6 +79,11 @@ A target is defined in `ui/e2e/sensor-targets.ts`.
   `docs/sensors/qos.md`): `PROBEWARD_TEST_NETEM_DELAY80J_LOSS2` for the ping picture, `_CLEAN` for the traceroute and
   port range pictures with `_OPEN_PORT`, and `_DELAY100J` with `_REFLECTOR_PORT` for the QoS picture. Every address of
   the machine's network is shown as the same host of `192.0.2.0/24`.
+- **Receivers.** The `snmp_trap` and `syslog` kinds look at `none`: the runtime server the e2e harness starts listens
+  for traps and syslog on loopback ports it picks (`trapPort` and `syslogPort` in the state), and the entry's `feed`
+  function sends them messages from the loopback address, which is the device's address, once the sensor has polled
+  (a receiver sensor watches a device from its first poll on). `receiver-feed.ts` has the senders. The addresses inside
+  the messages are in the documentation ranges. Nothing about a lab is needed.
 - `iot` is a machine that runs an MQTT broker, a Modbus TCP device and an OPC UA server; the sensors of the `mqtt_broker`,
   `mqtt_topic`, `modbus` and `opcua` kinds look at it. It is described by the variables the live Rust tests read:
   `PROBEWARD_TEST_MQTT_HOST` (the machine's address, which the Modbus and OPC UA cases use too),

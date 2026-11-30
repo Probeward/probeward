@@ -58,6 +58,13 @@ pub enum JournalItem {
         descriptors: Vec<probeward_model::ChannelDescriptor>,
         observed_at: Timestamp,
     },
+    /// The messages a receiver sensor matched in a poll, kept for the sensor's page. Never
+    /// dropped under saturation, like incidents: they are what a person reads to see why a
+    /// receiver sensor changed.
+    Events {
+        sensor: SensorId,
+        events: Vec<probeward_model::SensorEvent>,
+    },
     /// Answered once everything before it is written.
     Barrier(oneshot::Sender<()>),
     /// Handed to the snapshot saver once everything before it is written.
@@ -247,6 +254,15 @@ impl Journal {
                     })
                     .await;
                     self.reported.remove(&sensor);
+                }
+                JournalItem::Events { sensor, events } => {
+                    let store = self.store.clone();
+                    self.retrying("sensor events", || {
+                        let store = store.clone();
+                        let events = events.clone();
+                        async move { store.sensor_events().record(sensor, &events).await }
+                    })
+                    .await;
                 }
                 JournalItem::Effect(effect) => self.effect(*effect).await,
                 JournalItem::Missed { .. } => {}

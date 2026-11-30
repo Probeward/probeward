@@ -408,6 +408,7 @@ mod tests {
                 verdict: None,
                 message: None,
                 descriptors: Vec::new(),
+                events: Vec::new(),
             },
         }
     }

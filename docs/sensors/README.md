@@ -79,6 +79,11 @@ the target, and what its failures mean. The pages follow the sensor's code and i
 | [`modbus`](modbus.md) | Modbus TCP registers, coils and discrete inputs by unit id and address, decoded with a scale (read only) | none | 30 s |
 | [`opcua`](opcua.md) | OPC UA server state and node values, security None and anonymous | none | 30 s |
 | [`http_push`](http-push.md) | A value a job, script or agent reports to the sensor's URL | none | 3600 s |
+| [`snmp_trap`](snmp-trap.md) | SNMP traps and informs (v1, v2c, v3) a device sent in a window, filtered by trap OID and variable bindings; the matches are kept | optional SNMP (v3) | 60 s |
+| [`syslog`](syslog.md) | Syslog messages (RFC 3164 and 5424, UDP and TCP) a device sent in a window, filtered by facility, severity, program and text; the matches are kept | none | 60 s |
+
+`snmp_trap` and `syslog` do not ask the device anything: the probe listens, and the sensor counts what the device sent.
+They share one receiver per probe, described in [Receivers](../receivers.md).
 
 ## Channel names and units
 
@@ -150,6 +155,7 @@ answers; "written fixture" means a response written from documentation, not reco
 | `modbus` | A Modbus TCP simulator on a lab machine (holding and input registers of known values, a float) in both word orders, an address it does not have, and a server written for the tests for coils, discrete inputs, exceptions, garbage and silence. Not seen: a real device, a gateway, coils and discrete inputs on a real device |
 | `opcua` | The open source OPC PLC simulator with security None: server state, ServiceLevel, its own nodes, a node that does not exist; a server written for the tests for the chunked session answer, an opaque session token, refusals and silence. **Secured policies and user name login are not implemented**, and no server other than the simulator was seen. See [why](opcua.md#why-only-security-none-and-what-that-means) |
 | `ftp`, `sftp` | A small scripted FTP server (MLSD, LIST with MDTM, missing items, logins), and a real vsftpd with explicit FTPS and an OpenSSH SFTP-only chrooted account in a lab, with files 0, 1, 7 and 30 days old. Not seen: implicit FTPS against a real server, active mode, a server that requires TLS session reuse, a folder of thousands of files, an SFTP server other than OpenSSH |
+| `snmp_trap`, `syslog` | A MikroTik RouterOS Cloud Hosted Router and a VyOS router in a lab, sending v2c traps and syslog to a probe on ports 162 and 514 (link up and down of an interface that was added, switched and removed, a restart of the SNMP service, SSH logins and failed logins), read live. On loopback: the SNMP library's own sender for v2c traps, informs (acknowledged) and v3 traps at authPriv and authNoPriv; hand-built v1 traps; real UDP and TCP syslog in both formats with both framings; a flood cut by the rate limit; ports held by another program. The store, retention and limits with a scripted clock; the filters and events against a scripted receiver; the whole path through the runtime on PostgreSQL. **Not seen:** v1 or v3 traps from a real device, informs from a real device, RFC 5424 or TCP syslog from a real device, TLS (not implemented), IPv6 senders |
 | `win_net`, `win_disk_io` | WS-Man responses recorded from a real Windows Server 2022 domain controller (one virtual Intel adapter, one disk), and that machine live over NTLM with message encryption, polled twice for the rates. **Byte counts of the adapter are written by hand** in the tests: that virtual adapter reports none. Not seen: several adapters, a teamed or Hyper-V virtual adapter, a disk array with several physical disks, and native WMI over DCOM (the sensors use the same client interface as the other Windows sensors, which is tested on Linux only) |
 
 ## How a sensor reports

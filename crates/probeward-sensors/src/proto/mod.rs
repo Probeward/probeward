@@ -19,6 +19,7 @@ pub mod opcua;
 pub mod pin;
 pub mod qos;
 pub mod radius;
+pub mod receiver;
 pub mod remote;
 pub mod sftp;
 pub mod sip;
@@ -60,12 +61,25 @@ pub struct Clients {
     pub sip: Arc<dyn sip::SipClient>,
     pub traceroute: Arc<dyn traceroute::TracerouteClient>,
     pub qos: Arc<dyn qos::QosClient>,
+    /// The trap and syslog receivers of this process: one set, shared by every sensor that
+    /// listens. See [`receiver`].
+    pub receivers: Arc<dyn receiver::ReceiverClient>,
     pub modbus: Arc<dyn modbus::ModbusClient>,
     pub mqtt: Arc<dyn mqtt::MqttClient>,
     pub opcua: Arc<dyn opcua::OpcUaClient>,
     /// WQL over native WMI (COM and DCOM). Only a Windows probe has a working one; elsewhere it
     /// answers every query with a configuration failure that says so. See [`Clients::for_windows`].
     pub wmi: Arc<dyn winrm::WinrmClient>,
+}
+
+/// The one receiver set of the process: a second one would fight the first for the ports.
+fn process_receivers() -> Arc<dyn receiver::ReceiverClient> {
+    static RECEIVERS: std::sync::OnceLock<receiver::SystemReceivers> = std::sync::OnceLock::new();
+    Arc::new(
+        RECEIVERS
+            .get_or_init(receiver::SystemReceivers::from_env)
+            .clone(),
+    )
 }
 
 impl Clients {
@@ -93,6 +107,7 @@ impl Clients {
             sip: Arc::new(sip::SystemSip),
             traceroute: Arc::new(traceroute::SystemTraceroute),
             qos: Arc::new(qos::SystemQos),
+            receivers: process_receivers(),
             modbus: Arc::new(modbus::SystemModbus),
             mqtt: Arc::new(mqtt::SystemMqtt),
             opcua: Arc::new(opcua::SystemOpcUa),

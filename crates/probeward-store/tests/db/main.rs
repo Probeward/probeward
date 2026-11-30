@@ -10,6 +10,7 @@ mod calendars;
 mod channels;
 mod discovery;
 mod engine_state;
+mod events;
 mod incidents;
 mod logs;
 mod metrics;

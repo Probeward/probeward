@@ -67,6 +67,23 @@ The rules are in [schedules and maintenance](schedules-and-maintenance.md). Engi
 | A window on the probe quiets its own incident and opens it once if the probe is still away after; notification schedules hold probe incidents | `probe_maintenance.rs` `a_probe_lost_inside_its_window_and_back_before_the_end_never_opens_or_notifies`; `a_probe_still_away_when_its_window_ends_opens_once_then_and_repeats_from_there`; `a_window_starting_on_an_open_probe_incident_holds_its_repeats_and_closes_it_quietly`; `an_open_probe_incident_resumes_repeats_from_the_end_of_the_window`; `a_restart_keeps_a_held_probe_loss_and_a_window_that_ended_during_downtime_opens_once`; `a_probe_incident_waits_for_a_closed_notification_schedule_and_is_told_late_once`; `a_probe_back_before_the_notification_schedule_opens_is_never_told_to_the_waiting_destination` | `runtime/probes.rs` `a_window_on_the_probe_stops_its_own_polling_and_pages_only_if_it_is_still_away_after` | not covered |
 | Roles, audit and refusal of a schedule in use | `removing_a_schedule_still_in_use_is_refused` | `api/calendars.rs` `admins_edit_schedules_and_operators_attach_them`, `notification_rules_name_a_schedule`; `api/audit_coverage.rs`; store tests in `probeward-store/tests/db/calendars.rs` | `17-maintenance.spec.ts` checks the audit log |
 
+## Receivers
+
+SNMP trap and syslog sensors count what a device sent to the probe. The design is in [receivers](receivers.md); the engine
+is unchanged, because a receiver sensor reaches it as an ordinary poll result: a count on a channel with limits, and optionally
+a state of its own. Receiver tests that need no database are in `crates/probeward-sensors/tests/`
+(`sensors_receivers.rs` against a scripted receiver, `receivers_net.rs` on real loopback sockets) and in the receiver modules;
+the database tests are `crates/probeward-store/tests/db/events.rs` and `crates/probeward-server/tests/runtime/receivers.rs`.
+
+| Behaviour | Sensors | Runtime and store | Browser |
+| :--- | :--- | :--- | :--- |
+| A matching trap or message turns the sensor to the state it is set to (Warning by the default limit, Warning or Down by `state_on_match`) for as long as it is in the window, and the sensor recovers by itself when it ages out | `sensors_receivers.rs` `a_message_ages_out_of_the_window_and_the_sensor_recovers`; `state_on_match_sets_warning_or_down_only_while_something_matched` | `runtime/receivers.rs` `a_match_that_sets_the_state_pages_once_and_the_sensor_recovers_when_nothing_matches`: two failing polls with the failure count of two open one incident and send one page, the first quiet poll closes it with one recovery, and nothing repeats | not covered |
+| A sensor that only counts is visible and pages nobody, however many match | `without_a_filter_every_trap_counts` | `runtime/receivers.rs` `a_sensor_that_only_counts_never_pages_however_many_match` | not covered |
+| A match is kept once for the sensor's page however many polls its window covers, also across a restart of the probe, and is read back newest first; retention takes it with the timeline; a sensor keeps at most 1,000 | `each_match_becomes_one_event_however_often_it_is_in_the_window`; `a_restarted_receiver_starts_its_numbering_again_without_losing_events`; `a_flood_keeps_only_the_newest_events_but_counts_them_all` | `store/tests/db/events.rs` (four tests); `runtime/receivers.rs` (paging by `before`, housekeeping, the API) | `91-sensor-screenshots.spec.ts`: the sensor page lists what the runtime server received on its trap and syslog ports |
+| A device that floods the probe is cut at its rate limit and the cut is counted against it; another device keeps its allowance; the store stays within its message, time and byte limits | `receivers_net.rs` `a_flood_is_cut_at_the_rate_limit_and_counted`; `a_second_source_keeps_its_own_allowance_during_a_flood`; `drops_unreadable_datagrams_and_a_short_memory_are_said_plainly` | store unit tests in `proto/receiver/store.rs` with a scripted clock (burst and refill, per-source buckets, newest kept, byte budget, retention, the watch limit) | not covered |
+| Messages from an address no sensor watches are dropped before they are read; garbage and v3 messages that do not authenticate are counted as unreadable and never kept; a community is never kept | `receivers_net.rs` `garbage_and_unwatched_senders_are_not_kept`; `a_v3_trap_is_read_with_the_sensors_credential_and_only_then`; `a_credential_of_authpriv_does_not_accept_a_message_that_is_not_encrypted`; `a_v2c_trap_is_stored_without_its_community` | not covered | not covered |
+| A port that cannot be opened is a visible, explained collection failure of the sensor, not silence | `a_port_that_cannot_be_opened_fails_the_poll_with_what_to_do`; `receivers_net.rs` `a_port_another_program_holds_is_named_in_the_failure`; `a_privileged_port_names_the_capability_it_needs` | not covered | not covered |
+
 ## Inherited permissions verified through UI and API
 
 The M3 exit criterion. The rules are in [access control](access-control.md), how routes declare
@@ -119,4 +136,7 @@ Stated plainly so nobody assumes otherwise:
 - **Schedules and windows on probe incidents in the browser.** Checked in the engine and runtime suites; the
   browser suite has no remote probe.
 - **TLS through Caddy** is checked only by the manual Compose run, not by an automated test.
+- **Receivers against real devices in the browser.** The pictures of the trap and syslog sensors are made with messages sent
+  from the loopback address; the real routers were checked with the live test only (`live_receivers.rs`), outside the
+  browser suite. A remote probe's receiver is the same code as the local one, but no test runs one against a remote probe.
 - **Timing and usability** in the pilot exercises, and exercises 5 and 6, need people.
