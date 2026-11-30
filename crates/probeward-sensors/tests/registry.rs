@@ -12,6 +12,8 @@ fn every_kind_with_its_credential_requirement() {
     assert_eq!(
         kinds,
         [
+            "business_process",
+            "combined",
             "dns",
             "http_content",
             "http_push",
@@ -66,6 +68,8 @@ fn every_kind_with_its_credential_requirement() {
         "tls_cert",
         "dns",
         "http_push",
+        "combined",
+        "business_process",
     ] {
         assert_eq!(r.required_credential(k), Some(Cred::None), "{k}");
     }

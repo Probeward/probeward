@@ -70,7 +70,9 @@ pub struct CombinedChannel {
     /// The unit shown for the channel, such as `B/s` or `%`.
     #[serde(default)]
     pub unit: String,
+    /// How the inputs are combined.
     pub function: Aggregate,
+    /// The channels to combine, each of one sensor. A difference takes exactly two.
     pub inputs: Vec<InputChannel>,
 }
 
@@ -89,11 +91,13 @@ pub enum MissingInputs {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct CombinedSpec {
+    /// The channels to compute, each from chosen channels of other sensors.
     pub channels: Vec<CombinedChannel>,
     /// Take the sensor's own health from its sources: the worst of their states. Limits on the
     /// computed channels apply either way.
     #[serde(default = "yes")]
     pub state_from_sources: bool,
+    /// What a channel does when one of its inputs has no value.
     #[serde(default)]
     pub missing: MissingInputs,
 }
@@ -189,6 +193,8 @@ pub struct ProcessSpec {
     /// warning or down.
     #[serde(default = "default_warning_when")]
     pub warning_when: Rule,
+    /// How a source that cannot be read (deleted, paused, stale, its probe not reporting)
+    /// counts. A source that has not been sampled yet is always left out.
     #[serde(default)]
     pub unknown_as: UnknownAs,
 }
