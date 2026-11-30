@@ -1,0 +1,44 @@
+id: sensor.http_page_load
+version: 1
+kind: http_page_load
+name: Full page load
+description: >-
+  Fetches a page and the stylesheets, scripts, images and frames it references, a few at a time
+  and within limits you set, and reports the total time, the page's own time, the number and
+  size of the assets, the slowest asset and how many failed. It reads the HTML only: it does
+  not run JavaScript or read stylesheets, so it sees what a browser would ask for first, not
+  what scripts add afterwards.
+failure: >-
+  The page got no answer in time or the connection failed. A page status that is not the
+  expected one makes the sensor Down. Assets that fail (an error status or no answer) are
+  counted in failed assets, which warns by default; they do not fail the poll.
+suggested_interval_secs: 300
+channels:
+  - key: load_ms
+    name: Total load time
+    unit: ms
+    limits: { warn_max: 5000, error_max: 20000 }
+  - key: page_ms
+    name: Page time
+    unit: ms
+    limits: { warn_max: 2000, error_max: 10000 }
+  - key: asset_count
+    name: Assets fetched
+    unit: ""
+    optional: true
+  - key: total_bytes
+    name: Total size
+    unit: B
+  - key: slowest_asset_ms
+    name: Slowest asset
+    unit: ms
+    optional: true
+  - key: failed_assets
+    name: Failed assets
+    unit: ""
+    limits: { warn_max: 0 }
+    optional: true
+  - key: skipped_assets
+    name: Assets not fetched
+    unit: ""
+    optional: true

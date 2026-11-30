@@ -13,10 +13,19 @@
  * by environment variables; a case whose target is not configured is skipped with the reason.
  * Targets are defined in sensor-targets.ts; a new kind of lab machine is one more entry there.
  */
-import { iotParams, netsvcParams, type LocalTargets } from './sensor-targets'
+import { iotParams, netsvcParams, webParams, type LocalTargets } from './sensor-targets'
 
 export type TargetName =
-  'none' | 'winrm' | 'vsphere' | 'postgres' | 'mysql' | 'mssql' | 'netsvc' | 'mailsvc' | 'iot'
+  | 'none'
+  | 'winrm'
+  | 'vsphere'
+  | 'postgres'
+  | 'mysql'
+  | 'mssql'
+  | 'netsvc'
+  | 'mailsvc'
+  | 'websvc'
+  | 'iot'
 
 export interface SensorShot {
   /** The sensor kind key, as `GET /api/v1/sensor-kinds` lists it. */
@@ -237,5 +246,18 @@ export const SENSOR_SHOTS: SensorShot[] = [
     target: 'iot',
     params: () => iotParams('opcua'),
     needs: ['PROBEWARD_TEST_OPCUA_HOST'],
+  },
+
+  // The lab's web server: a page with assets, and an identity server whose sign-in flow is walked.
+  // The names of the realm, the client and the host come from the environment.
+  {
+    kind: 'http_page_load',
+    target: 'websvc',
+    params: () => webParams('http_page_load'),
+  },
+  {
+    kind: 'http_transaction',
+    target: 'websvc',
+    params: () => webParams('http_transaction'),
   },
 ]

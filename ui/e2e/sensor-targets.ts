@@ -252,6 +252,62 @@ export function iotParams(
   }
 }
 
+/**
+ * The parameters of each kind on the web target. The page load looks at the HTTPS site on the
+ * machine without checking its certificate, which a lab authority issued. The transaction signs
+ * in to an identity server (Keycloak) on `PROBEWARD_TEST_WEB_KEYCLOAK_PORT` (default 8080) through
+ * the authorisation code flow and reads the user's own record with the token it gets back; the
+ * realm and the client are named by `PROBEWARD_TEST_WEB_REALM` and `PROBEWARD_TEST_WEB_CLIENT`.
+ */
+export function webParams(kind: 'http_page_load' | 'http_transaction'): Record<string, unknown> {
+  if (kind === 'http_page_load') return { scheme: 'https', path: '/', verify_tls: false }
+  const realm = process.env.PROBEWARD_TEST_WEB_REALM ?? ''
+  const client = process.env.PROBEWARD_TEST_WEB_CLIENT ?? ''
+  const base = `/realms/${realm}/protocol/openid-connect`
+  return {
+    scheme: 'http',
+    port: Number(process.env.PROBEWARD_TEST_WEB_KEYCLOAK_PORT ?? 8080),
+    steps: [
+      {
+        name: 'Authorisation page',
+        path: `${base}/auth?client_id=${client}&response_type=code&scope=openid&redirect_uri=http%3A%2F%2Flocalhost%2Fcb`,
+        must_contain: 'kc-form-login',
+      },
+      {
+        name: 'Sign in',
+        submit_form: {
+          fields: [
+            { name: 'username', value: '{{username}}' },
+            { name: 'password', value: '{{password}}' },
+          ],
+        },
+        expected_status: ['302'],
+        max_redirects: 0,
+        must_not_contain: 'Invalid username or password',
+        extract: [{ name: 'code', from: 'location_query', key: 'code' }],
+      },
+      {
+        name: 'Exchange the code',
+        method: 'POST',
+        path: `${base}/token`,
+        form: [
+          { name: 'grant_type', value: 'authorization_code' },
+          { name: 'client_id', value: client },
+          { name: 'code', value: '{{code}}' },
+          { name: 'redirect_uri', value: 'http://localhost/cb' },
+        ],
+        extract: [{ name: 'access_token', from: 'json', key: 'access_token' }],
+      },
+      {
+        name: 'User info',
+        path: `${base}/userinfo`,
+        bearer: 'access_token',
+        must_contain: 'preferred_username',
+      },
+    ],
+  }
+}
+
 export const TARGETS: Record<TargetName, Target> = {
   none: {
     unavailable: () => null,
@@ -462,6 +518,49 @@ export const TARGETS: Record<TargetName, Target> = {
   mysql: databaseTarget('MYSQL', 'MySQL', 3306, false, { verify_tls: false }),
   // The SQL Server lab: masked.
   mssql: databaseTarget('MSSQL', 'SQL Server', 1433, true, { verify_tls: false }),
+  // The lab's web server: a site with a page and assets, an identity server and a test service.
+  // `PROBEWARD_TEST_WEB_HOST` is its address, `_USER` and `_PASSWORD` an account of the identity
+  // server (made the group's login credential), and `_HIDE` a comma-separated list of names to hide.
+  websvc: {
+    unavailable() {
+      const missing = ['HOST', 'USER', 'PASSWORD', 'REALM', 'CLIENT'].filter(
+        (k) => !process.env[`PROBEWARD_TEST_WEB_${k}`],
+      )
+      return missing.length
+        ? `the web lab is not configured (PROBEWARD_TEST_WEB_${missing.join(', _')} not set)`
+        : null
+    },
+    group: 'Web servers',
+    intervalSecs: 10,
+    timeoutSecs: 8,
+    device: () => ({ name: 'Web server', address: process.env.PROBEWARD_TEST_WEB_HOST ?? '' }),
+    sensorParams: () => ({}),
+    credential: () => ({
+      kind: 'login',
+      username: process.env.PROBEWARD_TEST_WEB_USER!,
+      password: process.env.PROBEWARD_TEST_WEB_PASSWORD!,
+    }),
+    credentialSetting: { key: 'login_credential', name: 'Web sign-in account' },
+    hide() {
+      const word = (w: string) => `(?<![\\w-])${escape(w)}(?![\\w-])`
+      const dns = (w: string) => `(?<![\\w-])${escape(w)}(?:\\.[a-z0-9-]+)*(?![\\w-])`
+      const host = process.env.PROBEWARD_TEST_WEB_HOST ?? ''
+      const realm = process.env.PROBEWARD_TEST_WEB_REALM ?? ''
+      const client = process.env.PROBEWARD_TEST_WEB_CLIENT ?? ''
+      const user = process.env.PROBEWARD_TEST_WEB_USER ?? ''
+      // Longest first, so the client `lab-web` goes before the realm `lab`.
+      const names = [...new Set([...listVar('PROBEWARD_TEST_WEB_HIDE')])].sort(
+        (a, b) => b.length - a.length,
+      )
+      return [
+        ...names.map((n) => ({ pattern: dns(n), replacement: 'example' })),
+        { pattern: word(client), replacement: 'web-app' },
+        { pattern: word(realm), replacement: 'example' },
+        { pattern: `${escape(host)}(?!\\d)`, replacement: '192.0.2.10' },
+        { pattern: word(user), replacement: 'monitor' },
+      ]
+    },
+  },
   // The lab's protocol server: mail, FTP and SFTP. Everything comes from the environment the Rust
   // live tests use (`PROBEWARD_TEST_MAIL_*`, `PROBEWARD_TEST_SFTP_*`).
   mailsvc: {

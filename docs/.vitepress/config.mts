@@ -78,6 +78,8 @@ export default defineConfig({
               sensor('DNS', 'dns'),
               sensor('HTTP status', 'http-status'),
               sensor('HTTP content', 'http-content'),
+              sensor('HTTP transaction', 'http-transaction'),
+              sensor('Full page load', 'http-page-load'),
               sensor('TLS certificate', 'tls-cert'),
             ],
           },
@@ -170,6 +172,7 @@ export default defineConfig({
               sensor('PostgreSQL query', 'postgres-query'),
               sensor('MySQL and MariaDB query', 'mysql-query'),
               sensor('SQL Server query', 'mssql-query'),
+              sensor('Oracle query (design note)', 'oracle-query'),
             ],
           },
           {

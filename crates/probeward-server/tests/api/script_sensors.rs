@@ -171,6 +171,13 @@ async fn the_catalogue_marks_the_admin_only_kinds_and_the_secret_slot() -> R {
         assert_eq!(find(k)["credential"]["source"], "secret_credential", "{k}");
         assert_eq!(find(k)["credential"]["required"], true, "{k}");
     }
+    assert_eq!(find("http_transaction")["admin_only"], true);
+    assert_eq!(
+        find("http_transaction")["credential"]["source"],
+        "login_credential"
+    );
+    assert_eq!(find("http_transaction")["credential"]["required"], false);
+    assert_eq!(find("http_page_load")["admin_only"], false);
     assert_eq!(find("win_perf")["admin_only"], false);
     assert_eq!(find("dns")["admin_only"], false);
     assert_eq!(
