@@ -50,6 +50,8 @@ fn params_for(kind: &str) -> Value {
         }
         "win_memory" => json!({"https": true}),
         "win_disk" => json!({"volume": "D:"}),
+        "win_disk_io" => json!({"disk": "0 C:", "class": "physical"}),
+        "win_net" => json!({"adapter": "Intel[R] PRO_1000 MT Network Connection"}),
         "win_service" => json!({"name": "Spooler"}),
         "win_eventlog" => {
             json!({"log": "System", "levels": ["error", "warning"], "event_id": 7036})

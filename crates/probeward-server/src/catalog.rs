@@ -404,6 +404,8 @@ mod tests {
             "win_cpu",
             "win_memory",
             "win_disk",
+            "win_disk_io",
+            "win_net",
             "win_service",
             "win_eventlog",
             "win_uptime",
