@@ -92,6 +92,7 @@ sensors:
 | `proxmox_web: true` | The web interface on port 8006 answered as Proxmox VE. |
 | `proxmox_api: true` | A `secret` credential offered to discovery is an API token that Proxmox accepted, and could read the nodes, guests and storages. |
 | `windows_regex: "Server 2022"` | The Windows caption and version match. |
+| `windows_service: W3SVC` | A server-role service (one of `DNS`, `DHCPServer`, `NTDS`, `Netlogon`, `DFSR`, `W32Time`, `W3SVC`, `MSSQLSERVER`, `SQLSERVERAGENT`, `Spooler`, `vmms`, `MSExchangeTransport`, `MSExchangeIS`) is installed and set to start automatically, as found over WinRM. Case does not matter. |
 | `not: <condition>` | The condition does not hold. |
 | `all_of: [<condition>, ...]` | Every condition in the list holds. |
 | `any_of: [<condition>, ...]` | At least one holds. |
@@ -148,6 +149,7 @@ template could match costs no extra request.
 | `proxmox_nodes` | online node of the Proxmox VE cluster | `{node}` |
 | `proxmox_guests` | guest (stopped guests and templates are proposed but not selected) | the guest's name is in the sensor's name |
 | `proxmox_storages` | enabled storage (a shared one once) | `{storage}` |
+| `windows_replication_partners` | domain controller that this one receives replication from, as `repadmin /showrepl` names it | `{partner}` |
 | `windows_services` | service that starts automatically and was running | `{service}` |
 | `snmp_table: {...}` | row of an SNMP table column | see below |
 

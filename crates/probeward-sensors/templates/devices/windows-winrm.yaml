@@ -1,5 +1,5 @@
 id: device.windows-winrm
-version: 3
+version: 4
 name: Windows host (WinRM)
 description: >-
   A Windows workstation or server that accepts the Windows credential over WinRM. Processor
@@ -8,7 +8,9 @@ description: >-
   (one summary sensor), errors in the System log, uptime and the age of the newest installed
   update are read with WQL, without an agent. Server roles that are present (DNS, DHCP,
   Active Directory, IIS, SQL Server, Hyper-V, Exchange, a print server) get one service
-  sensor each.
+  sensor each. IIS and the default SQL Server instance also get a sensor for their own
+  counters, and a domain controller gets one replication sensor for each partner it receives
+  from.
 role: primary
 priority: 70
 match:
@@ -45,3 +47,14 @@ sensors:
       levels: [error]
   - kind: win_update_age
     name: Installed updates
+  - kind: win_iis
+    name: IIS
+    when:
+      - windows_service: W3SVC
+  - kind: win_sqlserver
+    name: SQL Server
+    when:
+      - windows_service: MSSQLSERVER
+  - kind: win_ad_replication
+    name: "AD replication from {partner}"
+    expand: windows_replication_partners

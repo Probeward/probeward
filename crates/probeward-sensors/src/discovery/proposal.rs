@@ -122,6 +122,10 @@ pub fn condition_holds(c: &Condition, fp: &Fingerprint) -> bool {
             .winrm
             .as_ref()
             .is_some_and(|w| regex_matches(p, &w.description())),
+        Condition::WindowsService(name) => fp
+            .winrm
+            .as_ref()
+            .is_some_and(|w| w.services.iter().any(|s| s.name.eq_ignore_ascii_case(name))),
         Condition::SysObjectIdStartsWith(prefix) => {
             dotted_sys_object_id(fp).is_some_and(|o| o.starts_with(prefix.as_str()))
         }
@@ -408,6 +412,16 @@ fn expansions(ts: &TemplateSensor, fp: &Fingerprint) -> Vec<Expanded> {
             .map(|a| {
                 let mut p = base.clone();
                 p.insert("adapter".into(), json!(a));
+                (p, None)
+            })
+            .collect(),
+        Some(Expansion::WindowsReplicationPartners) => fp
+            .winrm
+            .iter()
+            .flat_map(|w| w.replication_partners.iter())
+            .map(|partner| {
+                let mut p = base.clone();
+                p.insert("partner".into(), json!(partner));
                 (p, None)
             })
             .collect(),

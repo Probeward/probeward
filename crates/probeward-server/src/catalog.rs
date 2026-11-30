@@ -415,6 +415,9 @@ mod tests {
             "win_wql",
             "win_process",
             "win_file",
+            "win_iis",
+            "win_sqlserver",
+            "win_ad_replication",
         ] {
             assert!(names.iter().any(|n| n == k), "{k}");
         }

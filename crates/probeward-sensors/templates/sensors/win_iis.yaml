@@ -1,0 +1,64 @@
+id: sensor.win_iis
+version: 1
+kind: win_iis
+name: Windows IIS
+description: >-
+  Reads Internet Information Services over WinRM: the state of the World Wide Web Publishing
+  Service (W3SVC) and the Windows Process Activation Service (WAS), the current connections
+  and the requests, bytes received and sent and not-found errors per second of one site or of
+  every site together, and how many application pools are not running. The rates are averages
+  between the previous poll and this one and are unknown for the first poll, after the machine
+  restarts and when a counter went backwards. While a service is stopped the counters do not
+  exist, so only the two service states are reported.
+failure: >-
+  WinRM did not answer or refused the credential, IIS is not installed, the site or the
+  application pool named in the parameters no longer exists, or WMI lists no IIS counters
+  (restart the Windows Management Instrumentation service on the target).
+suggested_interval_secs: 60
+channels:
+  - key: w3svc_state
+    name: Web service (W3SVC)
+    unit: ""
+    value_map:
+      - { value: 0, label: Unknown, health: warning }
+      - { value: 1, label: Stopped, health: down }
+      - { value: 2, label: Starting, health: warning }
+      - { value: 3, label: Stopping, health: warning }
+      - { value: 4, label: Running, health: up }
+      - { value: 5, label: Continuing, health: warning }
+      - { value: 6, label: Pausing, health: warning }
+      - { value: 7, label: Paused, health: warning }
+  - key: was_state
+    name: Process activation (WAS)
+    unit: ""
+    value_map:
+      - { value: 0, label: Unknown, health: warning }
+      - { value: 1, label: Stopped, health: down }
+      - { value: 2, label: Starting, health: warning }
+      - { value: 3, label: Stopping, health: warning }
+      - { value: 4, label: Running, health: up }
+      - { value: 5, label: Continuing, health: warning }
+      - { value: 6, label: Pausing, health: warning }
+      - { value: 7, label: Paused, health: warning }
+  - key: connections
+    name: Current connections
+    unit: ""
+  - key: requests_ps
+    name: Requests
+    unit: req/s
+  - key: in_bps
+    name: Received
+    unit: B/s
+  - key: out_bps
+    name: Sent
+    unit: B/s
+  - key: not_found_ps
+    name: Not found errors
+    unit: err/s
+  - key: pools
+    name: Application pools
+    unit: ""
+  - key: pools_not_running
+    name: Application pools not running
+    unit: ""
+    limits: { error_max: 0 }
