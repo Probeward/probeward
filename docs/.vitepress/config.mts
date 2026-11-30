@@ -114,6 +114,8 @@ export default defineConfig({
               sensor('CPU', 'win-cpu'),
               sensor('Memory', 'win-memory'),
               sensor('Disk', 'win-disk'),
+              sensor('Disk activity', 'win-disk-io'),
+              sensor('Network adapter', 'win-net'),
               sensor('One service', 'win-service'),
               sensor('Automatic services', 'win-services'),
               sensor('Event log', 'win-eventlog'),

@@ -52,6 +52,13 @@ Milestones M2 (first public release) and M3 (broader site support). The version 
   and WinRM discovery. Sensors: `win_cpu`, `win_memory`, `win_disk`, `win_service`, `win_services`,
   `win_eventlog`, `win_uptime`, `win_update_age`. Set-up with read-only accounts and a group policy
   is described in [`docs/setup/windows-winrm.md`](docs/setup/windows-winrm.md).
+- Windows network adapter traffic (`win_net`) and disk activity (`win_disk_io`) sensors, read over WinRM or native
+  WMI without SNMP or an agent: traffic in and out, errors, discards, link speed and utilisation of one adapter,
+  and read and write throughput, operations, queue length and busy time of one logical or physical disk. Rates are
+  averages between two polls from the raw performance counters, unknown for the first poll and across a counter
+  reset or a restart. Discovery adds one `win_net` sensor for each connected physical adapter of a Windows host.
+  See [`docs/sensors/win-net.md`](docs/sensors/win-net.md) and
+  [`docs/sensors/win-disk-io.md`](docs/sensors/win-disk-io.md).
 - More sensors: `dns`, `http_content`, `snmp_disk`, `snmp_custom_oid`, `snmp_custom_table`,
   `snmp_ups`, `ssh_memory`, `ssh_inodes`, `ssh_systemd`, `ssh_process`, `proxmox_node`,
   `proxmox_guest`, `proxmox_storage`, `redfish`, `script`,

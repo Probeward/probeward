@@ -78,6 +78,11 @@ minute apart, so the CPU sensor's two-poll average can be checked against real n
 (seven of them stopped, the usual mix on a desktop), `services-role.xml` is discovery's
 role-service query on the same workstation, and `printers-shared.xml` its shared-printer
 query, which found none.
+`net-raw-1.xml` and `net-raw-2.xml`, `disk-logical-raw-1.xml` and `-2.xml`, `disk-physical-raw-1.xml` and `-2.xml` are
+the network adapter and disk counters of a Windows Server 2022 domain controller read about seven seconds apart,
+and `net-adapters.xml` and `net-instances.xml` discovery's two adapter queries on it. That machine's virtual Intel
+adapter leaves its byte counters at zero, so the traffic tests that need bytes use counters written in the test.
+The host name, domain and addresses never appear in them: the queries select only counter properties and names.
 `FakeWinrm` in `src/testing.rs` replays them by matching the WQL.
 
 Record one with the live test, which logs in, decrypts the answer and prints it:

@@ -37,7 +37,7 @@ each monitored machine:
 | :--- | :--- | :--- |
 | Member of **Distributed COM Users** | Lets the account activate and call the WMI service over DCOM from another machine. Without it the connection fails with "access denied" (0x80070005) before any query. | Local group; by GPO with Restricted Groups or Group Policy Preferences, or `Add-LocalGroupMember -Group "Distributed COM Users" -Member <account>` |
 | **Enable Account** and **Remote Enable** on the WMI namespace `root\cimv2` | Lets the account read WMI remotely. Without Remote Enable the connection fails with "access denied" (0x80041003 or 0x80070005). | `wmimgmt.msc`, right-click WMI Control, Properties, Security, `Root\CIMV2`, Security, add the account or group, tick both, Advanced, "This namespace and subnamespaces" |
-| Member of **Performance Monitor Users** | The CPU sensor reads performance counters. | Local group, as above |
+| Member of **Performance Monitor Users** | The CPU, disk activity and network adapter sensors read performance counters. | Local group, as above |
 | Member of **Event Log Readers** | The event log sensor reads the System and Application logs. | Local group, as above |
 
 The account needs no membership of Remote Management Users: that group is for WinRM. As over WinRM, the
