@@ -35,6 +35,30 @@ jobs:
           --health-interval 2s
           --health-timeout 2s
           --health-retries 30
+      # The database query sensors' live tests, on the dev stack's ports. MySQL makes its own TLS
+      # certificate; MariaDB is tried without TLS.
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: probeward
+        ports:
+          - 127.0.0.1:54330:3306
+        options: >-
+          --health-cmd "mysqladmin ping -h 127.0.0.1 -uroot -pprobeward --silent"
+          --health-interval 2s
+          --health-timeout 2s
+          --health-retries 60
+      mariadb:
+        image: mariadb:11.4
+        env:
+          MARIADB_ROOT_PASSWORD: probeward
+        ports:
+          - 127.0.0.1:54331:3306
+        options: >-
+          --health-cmd "healthcheck.sh --connect --innodb_initialized"
+          --health-interval 2s
+          --health-timeout 2s
+          --health-retries 60
       # The email tests deliver through it and read the messages back, on the dev stack's ports.
       mailpit:
         image: axllent/mailpit:v1.33
@@ -43,6 +67,13 @@ jobs:
           - 127.0.0.1:54326:8025
     env:
       PROBEWARD_TEST_DATABASE_URL: postgres://probeward:probeward@127.0.0.1:5432/probeward
+      PROBEWARD_TEST_MYSQL_ADDR: 127.0.0.1:54330
+      PROBEWARD_TEST_MYSQL_USER: root
+      PROBEWARD_TEST_MYSQL_PASSWORD: probeward
+      PROBEWARD_TEST_MYSQL_TLS: "1"
+      PROBEWARD_TEST_MARIADB_ADDR: 127.0.0.1:54331
+      PROBEWARD_TEST_MARIADB_USER: root
+      PROBEWARD_TEST_MARIADB_PASSWORD: probeward
     steps:
       - uses: actions/checkout@v4
 

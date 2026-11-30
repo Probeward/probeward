@@ -11,6 +11,16 @@ Milestones M2 (first public release) and M3 (broader site support). The version 
 
 ### Added
 
+- Three database query sensors: `postgres_query`, `mysql_query` (MySQL and MariaDB) and `mssql_query` (SQL Server, with
+  a SQL login or a Windows account over NTLM). Each connects, runs one read-only query of your own and reports the
+  response time, the number of rows and one value from the first row, which can be held to limits or required to
+  equal an expected value. The query runs in a read-only transaction where the engine has one, is checked to be a
+  single read-only statement, and is bounded by the poll's timeout and a row limit. TLS follows the web sensors'
+  rules: the system trust store, `verify_tls`, or a pinned `tls_fingerprint`. The login is a `secret` credential
+  holding `user:password`, and only administrators can attach the sensors. See
+  [`docs/sensors/postgres-query.md`](docs/sensors/postgres-query.md),
+  [`docs/sensors/mysql-query.md`](docs/sensors/mysql-query.md) and
+  [`docs/sensors/mssql-query.md`](docs/sensors/mssql-query.md).
 - Two Windows sensors, over WinRM and native WMI. `win_perf` reads named properties of one performance counter
   instance from a `Win32_PerfFormattedData_*` or `Win32_PerfRawData_*` class, with the channel name and unit
   you choose, and turns cumulative raw counters into a rate per second or a percentage between two polls

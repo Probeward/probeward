@@ -43,6 +43,12 @@ A target is defined in `ui/e2e/sensor-targets.ts`.
   `PROBEWARD_TEST_WINRM_PASSWORD`. Without them the Windows cases are skipped and say why.
   `PROBEWARD_TEST_WINRM_HIDE` is an optional comma-separated list of further names to hide, such as
   the machine's host name.
+- `postgres`, `mysql` and `mssql` are database servers. Each is described by `PROBEWARD_TEST_PGQ_*`,
+  `PROBEWARD_TEST_MYSQL_*` or `PROBEWARD_TEST_MSSQL_*` with `ADDR` (`host:port`), `USER` and `PASSWORD`, the
+  same variables the live tests use, and the login is made the group's `secret` credential as `user:password`.
+  The first two are containers on the machine that takes the pictures and show their own address. The SQL Server
+  target is a lab machine and is masked like the Windows one: its address becomes `192.0.2.10`, the login
+  `monitor`, and the names in `PROBEWARD_TEST_MSSQL_HIDE` `DBSERVER`.
 
 A new kind of lab machine is a new key in `TargetName` (in `sensor-shots.ts`) and a new entry in
 `TARGETS`: what it is called, its group and intervals, the credential to create, and the words to hide. Read
