@@ -1061,11 +1061,24 @@ async fn win_file_reads_the_prepared_lab_files_and_folders() {
     let Some(l) = live("win_file_reads_the_prepared_lab_files_and_folders") else {
         return;
     };
+    // The prepared folder (see the testing section of docs/sensors/win-file.md) is named by the
+    // environment, so the lab's layout is not written here.
+    let Ok(dir) = std::env::var("PROBEWARD_TEST_WIN_FILE_DIR") else {
+        eprintln!("skipped: PROBEWARD_TEST_WIN_FILE_DIR is not set");
+        return;
+    };
+    let dir = dir.trim_end_matches(['\\', '/']).to_owned();
+    let at = |rest: &str| format!(r"{dir}\{rest}");
+    // The same folder written the way a person might: lower case, forward slashes, odd case.
+    let sloppy = format!(
+        "{}/FILES/one-day.txt",
+        dir.to_lowercase().replace('\\', "/")
+    );
     let file = |p: &str| json!({"item": "file", "path": p});
     let folder = |p: &str| json!({"item": "folder", "path": p});
     let day = 86_400.0;
 
-    let fresh = poll(&l, "win_file", file(r"C:\PWLab\files\fresh.txt"), None).await;
+    let fresh = poll(&l, "win_file", file(&at(r"files\fresh.txt")), None).await;
     ok("win_file", &fresh);
     assert_eq!(value(&fresh, "exists"), 1.0);
     assert_eq!(value(&fresh, "size_bytes"), 1000.0);
@@ -1074,18 +1087,18 @@ async fn win_file_reads_the_prepared_lab_files_and_folders() {
 
     // The other files were written 1, 7 and 30 days before the first; the ages differ by that.
     for (path, days, slack) in [
-        (r"c:/pwlab/FILES/one-day.txt", 1.0, 60.0),
-        (r"C:\PWLab\files\one-week.bak", 7.0, 60.0),
+        (sloppy.clone(), 1.0, 60.0),
+        (at(r"files\one-week.bak"), 7.0, 60.0),
         // Written 30 days earlier by the local clock, which crossed a daylight saving change.
-        (r"C:\PWLab\files\one-month.bak", 30.0, 2.0 * 3600.0),
+        (at(r"files\one-month.bak"), 30.0, 2.0 * 3600.0),
     ] {
-        let out = poll(&l, "win_file", file(path), None).await;
+        let out = poll(&l, "win_file", file(&path), None).await;
         assert_eq!(value(&out, "size_bytes"), 1000.0, "{path}");
         let d = value(&out, "age_s") - fresh_age;
         assert!((d - days * day).abs() < slack, "{path}: {d}");
     }
 
-    let all = poll(&l, "win_file", folder(r"C:\PWLab\files"), None).await;
+    let all = poll(&l, "win_file", folder(&at(r"files")), None).await;
     ok("win_file", &all);
     assert_eq!(value(&all, "exists"), 1.0);
     assert_eq!(value(&all, "file_count"), 4.0);
@@ -1096,7 +1109,7 @@ async fn win_file_reads_the_prepared_lab_files_and_folders() {
     let bak = poll(
         &l,
         "win_file",
-        json!({"item": "folder", "path": r"C:\PWLab\files\", "filter": "*.BAK"}),
+        json!({"item": "folder", "path": &at(r"files\"), "filter": "*.BAK"}),
         None,
     )
     .await;
@@ -1112,7 +1125,7 @@ async fn win_file_reads_the_prepared_lab_files_and_folders() {
     let none = poll(
         &l,
         "win_file",
-        json!({"item": "folder", "path": r"C:\PWLab\files", "filter": "backup-????.zip"}),
+        json!({"item": "folder", "path": &at(r"files"), "filter": "backup-????.zip"}),
         None,
     )
     .await;
@@ -1121,7 +1134,7 @@ async fn win_file_reads_the_prepared_lab_files_and_folders() {
     assert!(common::is_unknown(&none, "age_s"));
 
     // An empty folder exists and has nothing in it.
-    let empty = poll(&l, "win_file", folder(r"C:\PWLab\empty"), None).await;
+    let empty = poll(&l, "win_file", folder(&at(r"empty")), None).await;
     ok("win_file", &empty);
     assert_eq!(value(&empty, "exists"), 1.0);
     assert_eq!(value(&empty, "file_count"), 0.0);
@@ -1133,14 +1146,14 @@ async fn win_file_reads_the_prepared_lab_files_and_folders() {
 
     // Missing things are readings, not failures; a quote in a name is just a name.
     for (item, path) in [
-        ("file", r"C:\PWLab\files\nightly.bak"),
-        ("file", r"C:\PWLab\it's\a.txt"),
-        ("folder", r"C:\PWLab\gone"),
-        ("folder", r"C:\PWLab\x' OR 1=1 OR '"),
-        ("folder", r"Z:\anything"),
+        ("file", at(r"files\nightly.bak")),
+        ("file", at(r"it's\a.txt")),
+        ("folder", at(r"gone")),
+        ("folder", at(r"x' OR 1=1 OR '")),
+        ("folder", r"Z:\anything".to_owned()),
         // A folder and a file are not each other.
-        ("file", r"C:\PWLab\files"),
-        ("folder", r"C:\PWLab\files\fresh.txt"),
+        ("file", at(r"files")),
+        ("folder", at(r"files\fresh.txt")),
     ] {
         let out = poll(&l, "win_file", json!({"item": item, "path": path}), None).await;
         ok("win_file", &out);
@@ -1153,7 +1166,7 @@ async fn win_file_reads_the_prepared_lab_files_and_folders() {
     }
 
     // A folder directly under the root, which holds only a sub-folder, and the root itself.
-    let pw = poll(&l, "win_file", folder(r"C:\PWLab"), None).await;
+    let pw = poll(&l, "win_file", folder(&dir), None).await;
     ok("win_file", &pw);
     assert_eq!(value(&pw, "exists"), 1.0);
     // The folder holds a few files of its own; those of its sub-folder are not counted.

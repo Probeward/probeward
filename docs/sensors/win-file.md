@@ -87,3 +87,13 @@ The WinRM failures every Windows sensor shares are listed in
 | `<folder> holds 5000 or more files to look at; narrow it with a filter ...` (kind `config`) | Too many files to list. Use a filter such as `*.bak`, or a smaller folder. |
 
 A missing file or folder is not a failure; see the channels above.
+
+## Testing
+
+The recorded tests in `crates/probeward-sensors/tests/sensors_win_process_file.rs` replay answers from a real
+Windows Server 2022 machine. The live test in `tests/winrm_live.rs` reads a prepared folder on a Windows machine:
+`PROBEWARD_TEST_WINRM_HOST`, `_USER` and `_PASSWORD` as for the other Windows sensors, and
+`PROBEWARD_TEST_WIN_FILE_DIR` naming the folder (for example `C:\Data`). The test skips when it is not set. The
+folder holds a few files of its own, an empty sub-folder `empty`, and a sub-folder `files` with four files of
+1000 bytes each: `fresh.txt`, and `one-day.txt`, `one-week.bak` and `one-month.bak` written 1, 7 and 30 days
+before it.
