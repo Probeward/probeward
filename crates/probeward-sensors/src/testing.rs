@@ -641,11 +641,14 @@ pub fn web_response(status: u16, body: &str) -> WebResponse {
     }
 }
 
+/// The needles a request must contain, and the answers, in order.
+type SoapRoute = (Vec<String>, VecDeque<Result<WebResponse, ProtoError>>);
+
 /// A vSphere API on one URL, scripted by what each request asks for: the first route whose
 /// needles all occur in the SOAP body answers. Every request is recorded, with its body.
 #[derive(Default)]
 pub struct FakeSoap {
-    routes: Mutex<Vec<(Vec<String>, VecDeque<Result<WebResponse, ProtoError>>)>>,
+    routes: Mutex<Vec<SoapRoute>>,
     pub seen: Mutex<Vec<WebRequest>>,
 }
 

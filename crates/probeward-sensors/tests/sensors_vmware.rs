@@ -61,11 +61,7 @@ fn operations(soap: &FakeSoap) -> Vec<String> {
         .iter()
         .map(|b| {
             let start = b.find("<soapenv:Body><").map_or(0, |i| i + 15);
-            b[start..]
-                .split(|c: char| c == ' ' || c == '>')
-                .next()
-                .unwrap_or("")
-                .to_owned()
+            b[start..].split([' ', '>']).next().unwrap_or("").to_owned()
         })
         .collect()
 }
@@ -510,6 +506,43 @@ async fn something_that_is_not_vsphere_is_a_protocol_failure() {
     let s = soap(FakeSoap::default().on_status(&["<RetrieveServiceContent"], 404, "Not Found"));
     let out = poll(&s, "vmware_host", json!({}), None).await;
     assert!(failure(&out).1.contains("no vSphere API at /sdk"));
+}
+
+#[tokio::test]
+async fn a_long_inventory_is_read_page_by_page() {
+    // Hand-made: the recorded host has two machines, so they are given on two pages with the
+    // token a real server hands out, and the machine asked for is on the second.
+    let page = |continued: bool, id: &str, name: &str, token: &str| {
+        let tag = if continued {
+            "ContinueRetrievePropertiesExResponse"
+        } else {
+            "RetrievePropertiesExResponse"
+        };
+        format!(
+            "<e:Envelope xmlns:e=\"x\" xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\" xmlns:xsd=\"http://www.w3.org/2001/XMLSchema\"><e:Body><{tag} xmlns=\"urn:vim25\"><returnval>{token}\
+             <objects><obj type=\"VirtualMachine\">{id}</obj><propSet><name>name</name>\
+             <val xsi:type=\"xsd:string\">{name}</val></propSet></objects></returnval></{tag}>\
+             </e:Body></e:Envelope>"
+        )
+    };
+    let s = soap(
+        esxi()
+            .over(
+                &[
+                    "<RetrievePropertiesEx",
+                    "<obj type=\"ContainerView\">",
+                    "<type>VirtualMachine",
+                ],
+                &page(false, "1", "app-vm", "<token>page-2</token>"),
+            )
+            .over(
+                &["<ContinueRetrievePropertiesEx", "<token>page-2</token>"],
+                &page(true, "2", "parked-vm", ""),
+            ),
+    );
+    let out = poll(&s, "vmware_vm", json!({"vm": "parked-vm"}), None).await;
+    assert_eq!(value(&out, "power_state"), 0.0, "{}", message(&out));
+    assert!(operations(&s).contains(&"ContinueRetrievePropertiesEx".to_owned()));
 }
 
 #[tokio::test]
