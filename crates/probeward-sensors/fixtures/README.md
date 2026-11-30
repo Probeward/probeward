@@ -104,6 +104,14 @@ default SQL Server 2022 instance, for the `win_iis`, `win_sqlserver` and `win_ad
 the SQL Server rates are zero. `ad-replication.xml` is `MSAD_ReplNeighbor` of a healthy controller with one partner;
 the domain and the partner's name were replaced by `corp.example` and `DC2`. Its dates are the controller's wall clock
 labelled UTC, which is how the directory service writes them (see the sensor's page).
+The `hyperv-*.xml` files come from a Windows Server 2022 Hyper-V host (itself a virtual machine, with the role running
+nested) that runs one small Linux guest, for the `win_hyperv_host`, `win_hyperv_vm` and `win_hyperv_storage` tests. The
+files without `-off` were recorded with the guest running and those with it turned off (`hyperv-systems-off.xml`,
+`hyperv-heartbeat-off.xml`, `hyperv-memory-off.xml`, `hyperv-memory-counters-off.xml`, `hyperv-vp-off-1.xml`,
+`hyperv-logical-disks-off.xml`: the last five are empty or the host's own rows, which is what Hyper-V answers for a machine
+that is off). `hyperv-lp-1.xml` and `-2.xml` and `hyperv-vp-1.xml` and `-2.xml` are the hypervisor's processor counters
+read about thirteen seconds apart. The host's and the guest's names, their identifiers and the folders of the disk were replaced
+(`HV-HOST`, `app-guest`, `C:\VMs\Disks`).
 `FakeWinrm` in `src/testing.rs` replays them by matching the WQL.
 
 Record one with the live test, which logs in, decrypts the answer and prints it:

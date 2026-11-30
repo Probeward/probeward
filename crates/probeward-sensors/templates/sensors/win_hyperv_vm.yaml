@@ -1,0 +1,97 @@
+id: sensor.win_hyperv_vm
+version: 1
+kind: win_hyperv_vm
+name: Hyper-V virtual machine
+description: >-
+  Reads one virtual machine from its Hyper-V host over WinRM or WMI, with no agent in the guest:
+  its state, the health Hyper-V gives it, its uptime, the load of its virtual processors, the
+  memory assigned to it and, when its integration services report it, the share of that memory
+  the guest uses and the memory pressure, the heartbeat from the integration services, and the
+  health and age of replication when replication is set up. The machine is found by name or
+  identifier. The load is an average between the previous poll and this one and is unknown for
+  the first poll.
+failure: >-
+  WinRM did not answer or refused the credential, the Hyper-V role is not installed, or the host
+  has no machine of that name. A machine that is not running makes the sensor Down unless it is
+  set to expect it off; one whose health is not OK, whose integration services stopped answering
+  or whose replication is critical makes it Down or Warning as the channel says.
+suggested_interval_secs: 60
+channels:
+  - key: vmms_state
+    name: Management service (vmms)
+    unit: ""
+    value_map:
+      - { value: 0, label: Unknown, health: warning }
+      - { value: 1, label: Stopped, health: down }
+      - { value: 2, label: Starting, health: warning }
+      - { value: 3, label: Stopping, health: warning }
+      - { value: 4, label: Running, health: up }
+      - { value: 5, label: Continuing, health: warning }
+      - { value: 6, label: Pausing, health: warning }
+      - { value: 7, label: Paused, health: warning }
+  - key: state
+    name: State
+    unit: ""
+    value_map:
+      - { value: 2, label: Running, health: up }
+      - { value: 3, label: Off }
+      - { value: 6, label: Saved, health: warning }
+      - { value: 9, label: Paused, health: warning }
+      - { value: 10, label: Starting, health: warning }
+      - { value: 32768, label: Paused, health: warning }
+      - { value: 32769, label: Saved, health: warning }
+      - { value: 32770, label: Starting, health: warning }
+      - { value: 32771, label: Taking a snapshot, health: warning }
+      - { value: 32773, label: Saving, health: warning }
+      - { value: 32774, label: Stopping, health: warning }
+      - { value: 32776, label: Pausing, health: warning }
+      - { value: 32777, label: Resuming, health: warning }
+      - { value: 0, label: Unknown, health: warning }
+  - key: health
+    name: Health
+    unit: ""
+    value_map:
+      - { value: 5, label: OK, health: up }
+      - { value: 10, label: Degraded, health: warning }
+      - { value: 15, label: Minor failure, health: warning }
+      - { value: 20, label: Major failure, health: down }
+      - { value: 25, label: Critical failure, health: down }
+      - { value: 30, label: Non-recoverable error, health: down }
+  - key: uptime_s
+    name: Uptime
+    unit: s
+  - key: cpu_pct
+    name: CPU
+    unit: "%"
+    limits: { warn_max: 90 }
+  - key: mem_assigned_mb
+    name: Memory assigned
+    unit: MB
+  - key: mem_used_pct
+    name: Memory used by the guest
+    unit: "%"
+    limits: { warn_max: 90, error_max: 97 }
+  - key: mem_pressure_pct
+    name: Memory pressure
+    unit: "%"
+  - key: heartbeat
+    name: Heartbeat
+    unit: ""
+    value_map:
+      - { value: 0, label: Not available }
+      - { value: 1, label: Answering, health: up }
+      - { value: 2, label: No contact, health: warning }
+      - { value: 3, label: Lost communication, health: down }
+      - { value: 4, label: Other, health: warning }
+  - key: replication_health
+    name: Replication health
+    unit: ""
+    value_map:
+      - { value: 0, label: Not replicated }
+      - { value: 1, label: Normal, health: up }
+      - { value: 2, label: Warning, health: warning }
+      - { value: 3, label: Critical, health: down }
+  - key: replication_age_s
+    name: Time since last replication
+    unit: s
+    limits: { warn_max: 3600, error_max: 86400 }

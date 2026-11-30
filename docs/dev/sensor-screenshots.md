@@ -43,6 +43,11 @@ A target is defined in `ui/e2e/sensor-targets.ts`.
   `PROBEWARD_TEST_WINRM_PASSWORD`. Without them the Windows cases are skipped and say why.
   `PROBEWARD_TEST_WINRM_HIDE` is an optional comma-separated list of further names to hide, such as
   the machine's host name.
+- `hyperv` is a Windows Server with the Hyper-V role and one small guest, for the `win_hyperv_*` kinds. It is described like
+  `winrm`, with `PROBEWARD_TEST_HYPERV_HOST`, `_USER` and `_PASSWORD`, plus `PROBEWARD_TEST_HYPERV_VM` (the guest's name, for
+  `win_hyperv_vm`; a case without it is skipped). `PROBEWARD_TEST_HYPERV_HIDE` is a comma-separated list of names to hide, each
+  `name` or `name=what to show instead` (`lab-host=hyperv-host,lab-vm=app-guest`); a bare name is shown as `hyperv-host`. The
+  address becomes `192.0.2.10`, the domain `EXAMPLE` and the account `monitor`.
 - `vsphere` is an ESXi host or vCenter reached through its API, again described only by environment variables, the
   same ones the live Rust tests use: `PROBEWARD_TEST_VSPHERE_HOST` (an address), `PROBEWARD_TEST_VSPHERE_USER` and
   `PROBEWARD_TEST_VSPHERE_PASSWORD`. A case may also need names of the lab: `PROBEWARD_TEST_VSPHERE_VM` (a powered-on

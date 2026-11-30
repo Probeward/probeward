@@ -58,15 +58,15 @@ const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 /** Accounts every Windows machine has; their names are not worth hiding on their own. */
 const BUILT_IN_ACCOUNTS = new Set(['administrator', 'admin', 'guest'])
 
-function winrmHost(): { host: string; port: number | null } {
-  const raw = process.env.PROBEWARD_TEST_WINRM_HOST ?? ''
+function winrmHost(prefix = 'WINRM'): { host: string; port: number | null } {
+  const raw = process.env[`PROBEWARD_TEST_${prefix}_HOST`] ?? ''
   const m = /^(.*):(\d+)$/.exec(raw)
   return m ? { host: m[1]!, port: Number(m[2]) } : { host: raw, port: null }
 }
 
 /** `DOMAIN\user`, `user@realm` or `user`, split into the words to hide. */
-function winrmAccount(): { user: string; domain: string | null } {
-  const raw = process.env.PROBEWARD_TEST_WINRM_USER ?? ''
+function winrmAccount(prefix = 'WINRM'): { user: string; domain: string | null } {
+  const raw = process.env[`PROBEWARD_TEST_${prefix}_USER`] ?? ''
   const slash = raw.indexOf('\\')
   if (slash >= 0) return { user: raw.slice(slash + 1), domain: raw.slice(0, slash) }
   const at = raw.indexOf('@')
@@ -384,6 +384,74 @@ function netemTarget(
   }
 }
 
+/**
+ * A Windows machine reached over WinRM, described by `PROBEWARD_TEST_<prefix>_HOST`, `_USER` and
+ * `_PASSWORD` and by an optional `_HIDE` list. Each entry of the list is `name` or `name=shown
+ * instead`; a bare name is shown as `shownAs`, and it also hides when DNS labels follow it.
+ */
+function windowsTarget(
+  prefix: string,
+  group: string,
+  deviceName: string,
+  shownAs = 'WINSERVER',
+): Target {
+  return {
+    unavailable() {
+      const missing = ['HOST', 'USER', 'PASSWORD'].filter(
+        (k) => !process.env[`PROBEWARD_TEST_${prefix}_${k}`],
+      )
+      return missing.length
+        ? `the ${prefix} lab is not configured (PROBEWARD_TEST_${prefix}_${missing.join(', _')} not set)`
+        : null
+    },
+    group,
+    // Long enough for a WinRM poll of the slower kinds, short enough to keep the run quick.
+    intervalSecs: 10,
+    timeoutSecs: 8,
+    device: () => ({ name: deviceName, address: winrmHost(prefix).host }),
+    sensorParams: () => {
+      const { port } = winrmHost(prefix)
+      return port && port !== 5985 ? { port } : {}
+    },
+    credential: () => ({
+      kind: 'windows',
+      username: process.env[`PROBEWARD_TEST_${prefix}_USER`]!,
+      password: process.env[`PROBEWARD_TEST_${prefix}_PASSWORD`]!,
+    }),
+    credentialSetting: { key: 'windows_credential', name: 'Windows monitoring account' },
+    hide() {
+      const { host } = winrmHost(prefix)
+      const { user, domain } = winrmAccount(prefix)
+      const names = (process.env[`PROBEWARD_TEST_${prefix}_HIDE`] ?? '')
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean)
+        .map((entry) => {
+          const eq = entry.indexOf('=')
+          return eq > 0
+            ? { name: entry.slice(0, eq).trim(), shown: entry.slice(eq + 1).trim() }
+            : { name: entry, shown: shownAs }
+        })
+      // Whole words only, so a name that is also an ordinary word does not rewrite the
+      // product's own text. A name also hides when followed by DNS labels (`host.example.local`).
+      const word = (w: string) => `(?<![\\w-])${escape(w)}(?![\\w-])`
+      const dns = (w: string) => `(?<![\\w-])${escape(w)}(?:\\.[a-z0-9-]+)*(?![\\w-])`
+      // A built-in account name identifies nobody and is also a word the interface uses
+      // ("only administrators can attach"), so it is hidden only where it carries the domain.
+      const builtIn = BUILT_IN_ACCOUNTS.has(user.toLowerCase())
+      return [
+        ...(domain
+          ? [{ pattern: `${escape(domain)}\\\\${escape(user)}`, replacement: 'EXAMPLE\\monitor' }]
+          : []),
+        ...names.map((n) => ({ pattern: dns(n.name), replacement: n.shown })),
+        ...(domain ? [{ pattern: dns(domain), replacement: 'EXAMPLE' }] : []),
+        { pattern: `${escape(host)}(?!\\d)`, replacement: '192.0.2.10' },
+        ...(builtIn ? [] : [{ pattern: word(user), replacement: 'monitor' }]),
+      ]
+    },
+  }
+}
+
 export const TARGETS: Record<TargetName, Target> = {
   none: {
     unavailable: () => null,
@@ -509,55 +577,8 @@ export const TARGETS: Record<TargetName, Target> = {
   netem_qos: netemTarget('qos', 'Voice links', 'Voice gateway', [
     'PROBEWARD_TEST_NETEM_REFLECTOR_PORT',
   ]),
-  winrm: {
-    unavailable() {
-      const missing = ['HOST', 'USER', 'PASSWORD'].filter(
-        (k) => !process.env[`PROBEWARD_TEST_WINRM_${k}`],
-      )
-      return missing.length
-        ? `the WinRM lab is not configured (PROBEWARD_TEST_WINRM_${missing.join(', _')} not set)`
-        : null
-    },
-    group: 'Windows servers',
-    // Long enough for a WinRM poll of the slower kinds, short enough to keep the run quick.
-    intervalSecs: 10,
-    timeoutSecs: 8,
-    device: () => ({ name: 'Windows server', address: winrmHost().host }),
-    sensorParams: () => {
-      const { port } = winrmHost()
-      return port && port !== 5985 ? { port } : {}
-    },
-    credential: () => ({
-      kind: 'windows',
-      username: process.env.PROBEWARD_TEST_WINRM_USER!,
-      password: process.env.PROBEWARD_TEST_WINRM_PASSWORD!,
-    }),
-    credentialSetting: { key: 'windows_credential', name: 'Windows monitoring account' },
-    hide() {
-      const { host } = winrmHost()
-      const { user, domain } = winrmAccount()
-      const names = (process.env.PROBEWARD_TEST_WINRM_HIDE ?? '')
-        .split(',')
-        .map((s) => s.trim())
-        .filter(Boolean)
-      // Whole words only, so a name that is also an ordinary word does not rewrite the
-      // product's own text. A name also hides when followed by DNS labels (`host.example.local`).
-      const word = (w: string) => `(?<![\\w-])${escape(w)}(?![\\w-])`
-      const dns = (w: string) => `(?<![\\w-])${escape(w)}(?:\\.[a-z0-9-]+)*(?![\\w-])`
-      // A built-in account name identifies nobody and is also a word the interface uses
-      // ("only administrators can attach"), so it is hidden only where it carries the domain.
-      const builtIn = BUILT_IN_ACCOUNTS.has(user.toLowerCase())
-      return [
-        ...(domain
-          ? [{ pattern: `${escape(domain)}\\\\${escape(user)}`, replacement: 'EXAMPLE\\monitor' }]
-          : []),
-        ...names.map((n) => ({ pattern: dns(n), replacement: 'WINSERVER' })),
-        ...(domain ? [{ pattern: dns(domain), replacement: 'EXAMPLE' }] : []),
-        { pattern: `${escape(host)}(?!\\d)`, replacement: '192.0.2.10' },
-        ...(builtIn ? [] : [{ pattern: word(user), replacement: 'monitor' }]),
-      ]
-    },
-  },
+  winrm: windowsTarget('WINRM', 'Windows servers', 'Windows server'),
+  hyperv: windowsTarget('HYPERV', 'Hyper-V hosts', 'Hyper-V host', 'hyperv-host'),
   vsphere: {
     unavailable() {
       const missing = ['HOST', 'USER', 'PASSWORD'].filter(

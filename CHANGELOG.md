@@ -82,6 +82,16 @@ Milestones M2 (first public release) and M3 (broader site support). The version 
   takes its bind login from the secret credential as `bind name:password`. See
   [`docs/sensors/ldap.md`](docs/sensors/ldap.md), [`radius.md`](docs/sensors/radius.md),
   [`ntp.md`](docs/sensors/ntp.md), [`dhcp.md`](docs/sensors/dhcp.md) and [`sip.md`](docs/sensors/sip.md).
+- Three Hyper-V sensors over WinRM and native WMI, read from the host with nothing in the guests, from
+  `root\virtualization\v2`. `win_hyperv_host` reports the management service, the host's health, how many
+  virtual machines exist, run and are unhealthy, the hypervisor's own processor load (not the root operating
+  system's) and memory. `win_hyperv_vm` reports one machine's state, health, uptime, load, memory, heartbeat and,
+  when replication is set up, its health and age. `win_hyperv_storage` reports the virtual disks' file sizes,
+  the sizes they may grow to (known while a machine runs), missing files and the free space on the volumes
+  behind them; fragmentation is not available to a query and is not reported. The Windows device template adds
+  the host and disk sensors when the management service is installed and one machine sensor for each machine,
+  through a new `windows_hyperv_vms` expansion. See [`docs/sensors/win-hyperv-host.md`](docs/sensors/win-hyperv-host.md),
+  [`win-hyperv-vm.md`](docs/sensors/win-hyperv-vm.md) and [`win-hyperv-storage.md`](docs/sensors/win-hyperv-storage.md).
 - Three Windows sensors over WinRM and native WMI for server roles. `win_iis` reports the state of the web
   service and the process activation service, the connections and the requests, bytes and not-found errors per
   second of one site or all of them, and how many application pools are not running. `win_sqlserver` reads

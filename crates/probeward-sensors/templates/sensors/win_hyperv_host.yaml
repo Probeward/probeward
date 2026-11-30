@@ -1,0 +1,64 @@
+id: sensor.win_hyperv_host
+version: 1
+kind: win_hyperv_host
+name: Hyper-V host
+description: >-
+  Reads a Hyper-V host over WinRM or WMI, from the host and not from inside any machine: the
+  state of the Virtual Machine Management service (vmms), the health Hyper-V gives the host, how
+  many virtual machines exist, are running and are not healthy, the average load of the
+  hypervisor over all logical processors (which includes the guests, unlike the load the
+  operating system of the host sees), the memory of the host and the memory the machines hold.
+  The load is an average between the previous poll and this one and is unknown for the first
+  poll and after the host restarts. While the management service is stopped nothing else can be
+  read, so only its state is reported.
+failure: >-
+  WinRM did not answer or refused the credential, or the Hyper-V role is not installed (the
+  Virtual Machine Management service does not exist).
+suggested_interval_secs: 60
+channels:
+  - key: vmms_state
+    name: Management service (vmms)
+    unit: ""
+    value_map:
+      - { value: 0, label: Unknown, health: warning }
+      - { value: 1, label: Stopped, health: down }
+      - { value: 2, label: Starting, health: warning }
+      - { value: 3, label: Stopping, health: warning }
+      - { value: 4, label: Running, health: up }
+      - { value: 5, label: Continuing, health: warning }
+      - { value: 6, label: Pausing, health: warning }
+      - { value: 7, label: Paused, health: warning }
+  - key: health
+    name: Host health
+    unit: ""
+    value_map:
+      - { value: 5, label: OK, health: up }
+      - { value: 10, label: Degraded, health: warning }
+      - { value: 15, label: Minor failure, health: warning }
+      - { value: 20, label: Major failure, health: down }
+      - { value: 25, label: Critical failure, health: down }
+      - { value: 30, label: Non-recoverable error, health: down }
+  - key: vms
+    name: Virtual machines
+    unit: ""
+  - key: vms_running
+    name: Virtual machines running
+    unit: ""
+  - key: vms_unhealthy
+    name: Virtual machines not healthy
+    unit: ""
+    limits: { warn_max: 0 }
+  - key: cpu_pct
+    name: Hypervisor load
+    unit: "%"
+    limits: { warn_max: 85, error_max: 95 }
+  - key: mem_used_pct
+    name: Host memory used
+    unit: "%"
+    limits: { warn_max: 85, error_max: 95 }
+  - key: mem_free_mb
+    name: Host memory free
+    unit: MB
+  - key: vm_memory_mb
+    name: Memory held by machines
+    unit: MB

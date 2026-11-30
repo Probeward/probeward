@@ -1167,6 +1167,116 @@ async fn role_sensors_follow_the_roles_and_the_replication_partners_found() {
     assert!(role_kinds(&plain).is_empty(), "{:?}", role_kinds(&plain));
 }
 
+fn hyperv_machine(name: &str, state: &str) -> probeward_sensors::proto::winrm::WmiObject {
+    wmi(
+        "Msvm_ComputerSystem",
+        &[
+            ("Name", "6A1C0E55-3B2D-4F7A-9C11-2D8E5B7A4F90"),
+            ("ElementName", name),
+            ("Caption", "Virtual Machine"),
+            ("EnabledState", state),
+        ],
+    )
+}
+
+#[tokio::test]
+async fn a_hyperv_host_gets_host_and_disk_sensors_and_one_sensor_per_machine() {
+    let (templates, registry) = setup();
+    let mut req = request();
+    req.windows_credentials = vec![windows_cred(8, "right")];
+    let propose_for =
+        |roles: Vec<probeward_sensors::proto::winrm::WmiObject>,
+         machines: Result<Vec<probeward_sensors::proto::winrm::WmiObject>, ProtoError>| {
+            let w = FakeWinrm::default()
+                .listen(5985)
+                .on(
+                    "Caption,Version",
+                    vec![wmi(
+                        "Win32_OperatingSystem",
+                        &[
+                            ("Caption", "Microsoft Windows Server 2022 Standard"),
+                            ("Version", "10.0.20348"),
+                            ("ProductType", "3"),
+                            ("CSName", "WIN-HOST"),
+                        ],
+                    )],
+                )
+                .on_fixture("DriveType=3", &fixture("winrm/disk-fixed.xml"))
+                .on("Name='NTDS'", roles);
+            let w = match machines {
+                Ok(m) => w.on("Caption='Virtual Machine'", m),
+                Err(e) => w.on_error("Caption='Virtual Machine'", e),
+            };
+            let req = req.clone();
+            let (templates, registry) = (&templates, &registry);
+            async move {
+                let f = Fakes {
+                    icmp: Arc::new(reachable()),
+                    winrm: Arc::new(w),
+                    ..Fakes::new()
+                };
+                propose(templates, registry, &fingerprint(&f.clients(), &req).await)
+            }
+        };
+    let hyperv = |p: &DiscoveryProposal| {
+        p.sensors
+            .iter()
+            .filter(|s| s.kind.starts_with("win_hyperv"))
+            .map(|s| (s.kind.clone(), s.name.clone(), s.selected))
+            .collect::<Vec<_>>()
+    };
+
+    let p = propose_for(
+        vec![service("vmms", "Hyper-V Virtual Machine Management")],
+        Ok(vec![
+            hyperv_machine("web2", "3"),
+            hyperv_machine("web1", "2"),
+        ]),
+    )
+    .await;
+    assert_eq!(
+        hyperv(&p),
+        [
+            (
+                "win_hyperv_host".to_owned(),
+                "Hyper-V host".to_owned(),
+                true
+            ),
+            (
+                "win_hyperv_storage".to_owned(),
+                "Hyper-V virtual disks".to_owned(),
+                true
+            ),
+            ("win_hyperv_vm".to_owned(), "VM web1".to_owned(), true),
+            // A machine that is off now is listed, not selected, and not expected to run.
+            ("win_hyperv_vm".to_owned(), "VM web2".to_owned(), false),
+        ]
+    );
+    for s in p
+        .sensors
+        .iter()
+        .filter(|s| s.kind.starts_with("win_hyperv"))
+    {
+        registry.validate(&s.kind, &s.params).expect("valid");
+        assert_eq!(s.credential_id, Some(id(8)));
+    }
+    let web2 = p
+        .sensors
+        .iter()
+        .find(|s| s.name == "VM web2")
+        .expect("web2");
+    assert_eq!(web2.params["vm"], "web2");
+    assert_eq!(web2.params["expect_running"], false);
+
+    // A machine without the role, whose query is refused, gets none of them.
+    let plain = propose_for(
+        Vec::new(),
+        Err(ProtoError::config("the WMI namespace does not exist")),
+    )
+    .await;
+    assert!(hyperv(&plain).is_empty(), "{:?}", hyperv(&plain));
+}
+
 #[tokio::test]
 async fn winrm_without_a_working_credential_is_not_a_windows_device() {
     let (templates, registry) = setup();
