@@ -11,6 +11,13 @@ Milestones M2 (first public release) and M3 (broader site support). The version 
 
 ### Added
 
+- Two Windows sensors over WinRM: `win_process` counts the processes that match an image name or a regular
+  expression (on the name or the command line) and reports their working set and their CPU use between two
+  polls, and `win_file` checks that a file or a folder exists and reports its size and age, and for a folder the
+  number of files, optionally matching a name filter, and the age of the newest. By default a missing item, an
+  empty folder, a missing process or a newest file older than two days is an error, which suits "did the backup
+  run". See [`docs/sensors/win-process.md`](docs/sensors/win-process.md) and
+  [`docs/sensors/win-file.md`](docs/sensors/win-file.md).
 - **New credential** beside the credential picker in a node's settings, for administrators: add a credential of a
   fitting kind without leaving the page, then save it on the node.
 - **Don't show again** on the warning that no heartbeat destination is set, for administrators. The choice is

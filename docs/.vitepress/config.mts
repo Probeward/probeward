@@ -119,6 +119,8 @@ export default defineConfig({
               sensor('Event log', 'win-eventlog'),
               sensor('Uptime', 'win-uptime'),
               sensor('Update age', 'win-update-age'),
+              sensor('Processes', 'win-process'),
+              sensor('File or folder', 'win-file'),
             ],
           },
           {

@@ -78,6 +78,12 @@ minute apart, so the CPU sensor's two-poll average can be checked against real n
 (seven of them stopped, the usual mix on a desktop), `services-role.xml` is discovery's
 role-service query on the same workstation, and `printers-shared.xml` its shared-printer
 query, which found none.
+`file-folder.xml`, `file-one.xml`, `file-none.xml` and `directory-one.xml` come from a Windows Server 2022
+domain controller: the four files of a lab folder (written now, one day, seven days and thirty days
+before, 1000 bytes each), one of them by name, the listing of an empty folder, and the directory
+instance of the lab folder. `process-list.xml` is `Win32_Process` (without command lines, which can
+hold secrets) and `process-perf-1.xml` and `process-perf-2.xml` are `Win32_PerfRawData_PerfProc_Process`
+read five seconds apart, for the process sensor. The name of a vendor agent process was replaced.
 `FakeWinrm` in `src/testing.rs` replays them by matching the WQL.
 
 Record one with the live test, which logs in, decrypts the answer and prints it:
