@@ -61,6 +61,9 @@ export interface E2eState {
   /** Where the runtime server's SNMP trap and syslog receivers listen (loopback, unprivileged). */
   trapPort: number
   syslogPort: number
+  /** Where its NetFlow/IPFIX and sFlow collectors listen (loopback, UDP). */
+  flowPort: number
+  sflowPort: number
   mailpitApi: string
   smtpHost: string
   smtpPort: number
@@ -298,6 +301,8 @@ export async function start(rig: Rig): Promise<E2eState> {
   const servers = {} as Record<ServerName, ServerState>
   const trapPort = await freePort()
   const syslogPort = await freePort()
+  const flowPort = await freePort()
+  const sflowPort = await freePort()
   try {
     servers.static = await startServer(dir, 'static', { PROBEWARD_NO_RUNTIME: '1' })
     // Three attempts keep a failing delivery's story short enough to watch.
@@ -307,6 +312,11 @@ export async function start(rig: Rig): Promise<E2eState> {
       // send to these.
       PROBEWARD_TRAP_LISTEN: `127.0.0.1:${trapPort}`,
       PROBEWARD_SYSLOG_LISTEN: `127.0.0.1:${syslogPort}`,
+      // The pictures of the flow sensors send to these, and a short interval lets a few seconds of
+      // traffic make a picture.
+      PROBEWARD_FLOW_LISTEN: `127.0.0.1:${flowPort}`,
+      PROBEWARD_SFLOW_LISTEN: `127.0.0.1:${sflowPort}`,
+      PROBEWARD_FLOW_INTERVAL_SECS: '5',
     })
   } catch (e) {
     for (const s of Object.values(servers)) stopServer(s)
@@ -326,6 +336,8 @@ export async function start(rig: Rig): Promise<E2eState> {
     tcpTargetPort: rig.tcpTargetPort,
     trapPort,
     syslogPort,
+    flowPort,
+    sflowPort,
     mailpitApi: MAILPIT_API,
     smtpHost: '127.0.0.1',
     smtpPort: SMTP_PORT,

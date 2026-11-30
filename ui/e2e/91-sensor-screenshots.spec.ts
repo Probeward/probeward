@@ -205,10 +205,17 @@ async function run(page: Page, shot: SensorShot, info: KindInfo) {
     await expect(page.getByTestId('channels')).toBeVisible()
     // A receiver sensor keeps what it matched, and the page lists it.
     if (shot.feed) await expect(page.getByTestId('sensor-event').first()).toBeVisible()
+    // A sensor whose entries have tables behind a disclosure (the flow sensors) shows the first open.
+    if (shot.openEvent) await page.getByTestId('sensor-event').first().locator('summary').click()
     // The default range reads hourly rollups, which a sensor made a minute ago does not have yet;
     // the last hour is drawn from the polls themselves.
     await page.getByRole('button', { name: '1 h', exact: true }).click()
     await expect(page.getByTestId('chart').first().locator('canvas')).toBeVisible()
+    // Clicking the range scrolled the page; a sensor with many channels is taller than the
+    // picture, and the picture starts at the top.
+    await page.evaluate(() => {
+      for (const el of document.querySelectorAll('*')) el.scrollTop = 0
+    })
     await hideIdentity(page, hide)
     await shoot(page, join(OUT, `${shot.kind}-sensor-${theme}.png`))
   }
