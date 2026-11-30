@@ -401,6 +401,16 @@ fn expansions(ts: &TemplateSensor, fp: &Fingerprint) -> Vec<Expanded> {
                 (p, None)
             })
             .collect(),
+        Some(Expansion::WindowsAdapters) => fp
+            .winrm
+            .iter()
+            .flat_map(|w| w.adapters.iter())
+            .map(|a| {
+                let mut p = base.clone();
+                p.insert("adapter".into(), json!(a));
+                (p, None)
+            })
+            .collect(),
         Some(Expansion::WindowsServices) => fp
             .winrm
             .iter()

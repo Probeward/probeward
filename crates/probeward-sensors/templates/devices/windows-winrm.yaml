@@ -1,9 +1,10 @@
 id: device.windows-winrm
-version: 2
+version: 3
 name: Windows host (WinRM)
 description: >-
   A Windows workstation or server that accepts the Windows credential over WinRM. Processor
-  load, memory, the space on each fixed volume, the automatic services that are not running
+  load, memory, the space on each fixed volume, the traffic of each connected physical
+  network adapter, the automatic services that are not running
   (one summary sensor), errors in the System log, uptime and the age of the newest installed
   update are read with WQL, without an agent. Server roles that are present (DNS, DHCP,
   Active Directory, IIS, SQL Server, Hyper-V, Exchange, a print server) get one service
@@ -29,6 +30,9 @@ sensors:
   - kind: win_disk
     name: "Disk {volume}"
     expand: windows_volumes
+  - kind: win_net
+    name: "Network {adapter}"
+    expand: windows_adapters
   - kind: win_services
     name: Automatic services
   - kind: win_service

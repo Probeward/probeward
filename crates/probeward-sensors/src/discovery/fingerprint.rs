@@ -9,7 +9,7 @@ use crate::proto::tcp::BannerRead;
 use crate::proto::winrm::{WinrmTarget, WqlQuery};
 use crate::sensors::snmp_common::{self, oids};
 use crate::sensors::ssh_common;
-use crate::sensors::{win_disk, win_service};
+use crate::sensors::{win_disk, win_net, win_service};
 use probeward_model::{Credential, CredentialId, FailureKind};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -233,6 +233,10 @@ pub struct WinrmFinding {
     pub computer_name: Option<String>,
     /// Drive letters of fixed volumes.
     pub volumes: Vec<String>,
+    /// Counter names of the physical network adapters that are connected, such as
+    /// `Intel[R] PRO_1000 MT Network Connection`.
+    #[serde(default)]
+    pub adapters: Vec<String>,
     /// Server-role services (`win_service::ROLE_SERVICES`) set to start automatically.
     pub services: Vec<WindowsService>,
 }
@@ -825,6 +829,8 @@ async fn probe_winrm(
         WqlQuery::cimv2(win_disk::FIXED_VOLUMES_WQL),
         WqlQuery::cimv2(win_service::role_services_wql()),
         WqlQuery::cimv2(win_service::SHARED_PRINTERS_WQL),
+        WqlQuery::cimv2(win_net::ADAPTERS_WQL),
+        WqlQuery::cimv2(win_net::INSTANCES_WQL),
     ];
     // HTTP with message encryption first: it needs no certificate set-up, so it is what
     // most machines have. A credential that is rejected is not retried on the other port.
@@ -873,6 +879,10 @@ async fn probe_winrm(
             let role = results.next();
             // A machine whose spooler is stopped answers the printer query with a fault.
             let shares_printers = matches!(results.next(), Some(Ok(p)) if !p.is_empty());
+            let adapters = match (results.next(), results.next()) {
+                (Some(Ok(a)), Some(Ok(i))) => win_net::connected_adapters(&a, &i),
+                _ => Vec::new(),
+            };
             let services = match role {
                 Some(Ok(v)) => win_service::role_services(&v, product_type, shares_printers)
                     .into_iter()
@@ -889,6 +899,7 @@ async fn probe_winrm(
                 product_type,
                 computer_name: os.text("CSName").map(str::to_owned),
                 volumes,
+                adapters,
                 services,
             };
             checks.push(CheckResult::ok(
