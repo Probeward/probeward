@@ -2127,6 +2127,12 @@ export interface components {
             kind: "vsphere";
             password: string;
             username: string;
+        } | {
+            access_key_id: string;
+            /** @enum {string} */
+            kind: "aws";
+            secret_access_key: string;
+            session_token?: string | null;
         };
         /** @description What a delete removes, or removed. */
         DeletePreviewDto: {
@@ -2457,6 +2463,7 @@ export interface components {
         };
         /** @description Effective settings of a node, each with its source. */
         EffectiveSettingsDto: {
+            aws_credential: components["schemas"]["SourcedCredential"];
             failure_count: components["schemas"]["SourcedU32"];
             interval_secs: components["schemas"]["SourcedU32"];
             /** @description The `login` credential (user name and password) for the mail and FTP sensors. */
@@ -2899,6 +2906,11 @@ export interface components {
         };
         /** @description Settings set on one node. Absent means "not set here, inherited". */
         NodeSettings: {
+            /**
+             * Format: uuid
+             * @description An `aws` credential for the CloudWatch sensors.
+             */
+            aws_credential?: string | null;
             /**
              * Format: int32
              * @description Consecutive failing polls before an incident opens.

@@ -45,6 +45,7 @@ const KIND_LABEL: Record<string, string> = {
   windows: 'Windows (WinRM)',
   radius: 'RADIUS login',
   vsphere: 'VMware vSphere',
+  aws: 'AWS access key',
 }
 
 async function remove(c: Credential) {

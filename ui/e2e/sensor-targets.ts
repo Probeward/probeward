@@ -16,6 +16,8 @@
  * A server on this machine (a container) is shown as it is; the SQL Server lab is masked.
  */
 import type { APIRequestContext } from '@playwright/test'
+import { createHash, createHmac } from 'node:crypto'
+import { request as httpsRequest } from 'node:https'
 import { readState } from './harness'
 import type { TargetName } from './sensor-shots'
 import { CSRF, treeOf } from './runtime'
@@ -51,6 +53,82 @@ export interface Target {
   /** More credentials, each set on the group under the setting that kind of sensor reads. */
   extraCredentials?(): { setting: string; name: string; credential: Record<string, unknown> }[]
   hide(): Hide[]
+  /** Puts what the sensors will look at in place, before the first one is made. */
+  prepare?(): Promise<void>
+}
+
+/** The namespace the CloudWatch pictures read; the target seeds it. */
+export const AWS_NAMESPACE = 'Example/Web'
+
+const sha256 = (data: string) => createHash('sha256').update(data).digest('hex')
+const hmac = (key: string | Buffer, data: string) => createHmac('sha256', key).update(data).digest()
+
+/**
+ * Seeds the metrics of the CloudWatch picture with PutMetricData, signed here with Signature
+ * Version 4 so that no AWS tool is needed. The service is a CloudWatch-compatible emulator with a
+ * certificate nobody trusts, so the connection does not verify it.
+ */
+async function seedCloudwatch(): Promise<void> {
+  const url = new URL(process.env.PROBEWARD_TEST_AWS_ENDPOINT!)
+  const region = process.env.PROBEWARD_TEST_AWS_REGION!
+  const now = Math.floor(Date.now() / 1000)
+  const point = (name: string, i: number, value: number) => ({
+    MetricName: name,
+    Dimensions: [{ Name: 'Service', Value: 'web' }],
+    Timestamp: now - i * 60,
+    Value: value,
+  })
+  const data = []
+  for (let i = 0; i < 55; i++) {
+    data.push(point('Requests', i, 40 + Math.round(25 * Math.sin(i / 6)) + (i % 5)))
+    data.push(point('Latency', i, 120 + Math.round(30 * Math.cos(i / 8)) + (i % 7)))
+  }
+  // A metric that exists but was last reported long before the look-back window.
+  data.push(point('Idle', 120, 1))
+  const body = JSON.stringify({ Namespace: AWS_NAMESPACE, MetricData: data })
+  const target = 'GraniteServiceVersion20100801.PutMetricData'
+  const stamp = new Date(now * 1000).toISOString().replace(/[-:]|\.\d{3}/g, '')
+  const day = stamp.slice(0, 8)
+  const headers: Record<string, string> = {
+    'content-type': 'application/x-amz-json-1.0',
+    host: url.host,
+    'x-amz-date': stamp,
+    'x-amz-target': target,
+    'x-amzn-query-mode': 'true',
+  }
+  const names = Object.keys(headers).sort()
+  const canonical =
+    `POST\n/\n\n${names.map((n) => `${n}:${headers[n]}\n`).join('')}\n` +
+    `${names.join(';')}\n${sha256(body)}`
+  const scope = `${day}/${region}/monitoring/aws4_request`
+  const toSign = ['AWS4-HMAC-SHA256', stamp, scope, sha256(canonical)].join('\n')
+  let key = hmac(`AWS4${process.env.PROBEWARD_TEST_AWS_SECRET!}`, day)
+  for (const part of [region, 'monitoring', 'aws4_request']) key = hmac(key, part)
+  const signature = createHmac('sha256', key).update(toSign).digest('hex')
+  const authorization =
+    `AWS4-HMAC-SHA256 Credential=${process.env.PROBEWARD_TEST_AWS_KEY_ID!}/${scope}, ` +
+    `SignedHeaders=${names.join(';')}, Signature=${signature}`
+  await new Promise<void>((resolve, reject) => {
+    const req = httpsRequest(
+      url,
+      {
+        method: 'POST',
+        path: '/',
+        rejectUnauthorized: false,
+        headers: { ...headers, authorization },
+      },
+      (res) => {
+        res.resume()
+        res.on('end', () =>
+          res.statusCode === 200
+            ? resolve()
+            : reject(new Error(`PutMetricData: HTTP ${res.statusCode}`)),
+        )
+      },
+    )
+    req.on('error', reject)
+    req.end(body)
+  })
 }
 
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
@@ -596,6 +674,42 @@ export const TARGETS: Record<TargetName, Target> = {
       ]
     },
   },
+  // A CloudWatch-compatible endpoint, such as AWS Emulator in a container on this machine.
+  // `PROBEWARD_TEST_AWS_ENDPOINT` (a URL with an IP address), `_REGION`, `_KEY_ID`, `_SECRET`
+  // and `_PIN`, the same variables the live Rust tests read.
+  aws: {
+    unavailable() {
+      const missing = ['ENDPOINT', 'REGION', 'KEY_ID', 'SECRET', 'PIN'].filter(
+        (k) => !process.env[`PROBEWARD_TEST_AWS_${k}`],
+      )
+      return missing.length
+        ? `the AWS endpoint is not configured (PROBEWARD_TEST_AWS_${missing.join(', _')} not set)`
+        : null
+    },
+    group: 'AWS accounts',
+    intervalSecs: 10,
+    timeoutSecs: 8,
+    device: () => ({
+      name: 'AWS CloudWatch',
+      address: new URL(process.env.PROBEWARD_TEST_AWS_ENDPOINT!).hostname,
+    }),
+    sensorParams: () => ({ tls_fingerprint: process.env.PROBEWARD_TEST_AWS_PIN }),
+    credential: () => ({
+      kind: 'aws',
+      access_key_id: process.env.PROBEWARD_TEST_AWS_KEY_ID!,
+      secret_access_key: process.env.PROBEWARD_TEST_AWS_SECRET!,
+    }),
+    credentialSetting: { key: 'aws_credential', name: 'AWS monitoring key' },
+    prepare: seedCloudwatch,
+    hide() {
+      const url = new URL(process.env.PROBEWARD_TEST_AWS_ENDPOINT!)
+      return [
+        // The address and the port of the container are shown as a documentation address.
+        { pattern: `${escape(url.hostname)}:${escape(url.port)}`, replacement: '192.0.2.10:9297' },
+        { pattern: `${escape(url.hostname)}(?!\\d)`, replacement: '192.0.2.10' },
+      ]
+    },
+  },
   // Containers on this machine: their certificates are self-signed, so the sensors look at them
   // encrypted without verifying, which is what the docs say to do until a certificate is installed.
   postgres: databaseTarget('PGQ', 'PostgreSQL', 5432, false, { verify_tls: false }),
@@ -719,6 +833,7 @@ export async function ensureTarget(req: APIRequestContext, name: TargetName): Pr
   const known = made.get(name)
   if (known) return known
   const t = TARGETS[name]
+  await t.prepare?.()
   const probe = (await treeOf(req)).probes[0]!
   const post = async (path: string, data: unknown, what: string) => {
     const r = await req.post(path, { headers: CSRF, data })

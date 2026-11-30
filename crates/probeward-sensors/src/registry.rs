@@ -22,6 +22,8 @@ pub enum CredentialRequirement {
     Radius,
     /// A `vsphere` credential: the account that reads an ESXi host or vCenter.
     Vsphere,
+    /// An `aws` credential: the access key that signs CloudWatch requests.
+    Aws,
     /// A generic `secret` credential (token, `user:password`) that the sensor needs.
     Secret,
     /// A `secret` credential the sensor uses when one is assigned or inherited.
@@ -255,6 +257,7 @@ impl Registry {
                 e::<sensors::vmware::VmwareHost>(),
                 e::<sensors::vmware::VmwareVm>(),
                 e::<sensors::vmware::VmwareDatastore>(),
+                e::<sensors::aws_cloudwatch::AwsCloudwatch>(),
                 e::<sensors::db_query::PostgresQuery>(),
                 e::<sensors::db_query::MySqlQuery>(),
                 e::<sensors::db_query::MsSqlQuery>(),

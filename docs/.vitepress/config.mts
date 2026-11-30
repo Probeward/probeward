@@ -188,6 +188,11 @@ export default defineConfig({
             ],
           },
           {
+            text: 'AWS CloudWatch',
+            collapsed: true,
+            items: [sensor('CloudWatch metrics', 'aws-cloudwatch')],
+          },
+          {
             text: 'VMware vSphere',
             collapsed: true,
             items: [

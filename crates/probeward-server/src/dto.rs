@@ -174,6 +174,9 @@ pub struct NodeSettingsDto {
     /// A `vsphere` credential for the VMware sensors.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub vsphere_credential: Option<Uuid>,
+    /// An `aws` credential for the CloudWatch sensors.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub aws_credential: Option<Uuid>,
     /// Replaces the inherited list as a whole; an empty list notifies nobody below here.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub notify: Option<Vec<NotifyRuleDto>>,
@@ -296,6 +299,7 @@ impl From<&m::NodeSettings> for NodeSettingsDto {
             windows_credential: s.windows_credential.map(|c| c.0),
             radius_credential: s.radius_credential.map(|c| c.0),
             vsphere_credential: s.vsphere_credential.map(|c| c.0),
+            aws_credential: s.aws_credential.map(|c| c.0),
             notify: s
                 .notify
                 .as_ref()
@@ -321,6 +325,7 @@ impl From<&NodeSettingsDto> for m::NodeSettings {
             windows_credential: s.windows_credential.map(m::CredentialId),
             radius_credential: s.radius_credential.map(m::CredentialId),
             vsphere_credential: s.vsphere_credential.map(m::CredentialId),
+            aws_credential: s.aws_credential.map(m::CredentialId),
             notify: s
                 .notify
                 .as_ref()
@@ -775,6 +780,14 @@ pub enum CredentialInput {
         username: String,
         password: String,
     },
+    /// An AWS access key for the CloudWatch sensors. The session token is only for temporary
+    /// credentials. The IAM user needs `cloudwatch:GetMetricData` and `cloudwatch:ListMetrics`.
+    Aws {
+        access_key_id: String,
+        secret_access_key: String,
+        #[serde(default)]
+        session_token: Option<String>,
+    },
 }
 
 impl fmt::Debug for CredentialInput {
@@ -796,6 +809,7 @@ impl CredentialInput {
             CredentialInput::Windows { .. } => "windows",
             CredentialInput::Radius { .. } => "radius",
             CredentialInput::Vsphere { .. } => "vsphere",
+            CredentialInput::Aws { .. } => "aws",
         }
     }
 
@@ -803,6 +817,37 @@ impl CredentialInput {
     /// are relative to the credential object.
     pub fn problems(&self) -> Vec<(&'static str, &'static str)> {
         let mut out = Vec::new();
+        if let CredentialInput::Aws {
+            access_key_id,
+            secret_access_key,
+            session_token,
+        } = self
+        {
+            let clean = |v: &str| {
+                !v.trim().is_empty() && v.trim() == v && !v.chars().any(char::is_whitespace)
+            };
+            if !clean(access_key_id) {
+                out.push((
+                    "access_key_id",
+                    "give the access key id, without spaces or line breaks",
+                ));
+            }
+            if !clean(secret_access_key) {
+                out.push((
+                    "secret_access_key",
+                    "give the secret access key, without spaces or line breaks",
+                ));
+            }
+            if session_token
+                .as_deref()
+                .is_some_and(|t| !t.is_empty() && !clean(t))
+            {
+                out.push((
+                    "session_token",
+                    "the session token has spaces or line breaks in it",
+                ));
+            }
+        }
         if let CredentialInput::Vsphere { username, password } = self {
             if username.trim().is_empty() || username.chars().any(char::is_control) {
                 out.push(("username", "give the account name"));
@@ -932,6 +977,15 @@ impl CredentialInput {
                 m::Credential::Login { username, password }
             }
             CredentialInput::Secret { value } => m::Credential::Secret { value },
+            CredentialInput::Aws {
+                access_key_id,
+                secret_access_key,
+                session_token,
+            } => m::Credential::Aws {
+                access_key_id,
+                secret_access_key,
+                session_token: session_token.filter(|t| !t.is_empty()),
+            },
             CredentialInput::Vsphere { username, password } => m::Credential::Vsphere {
                 username: username.trim().to_owned(),
                 password,
@@ -1006,6 +1060,7 @@ mod tests {
             windows_credential: Some(m::CredentialId(Uuid::from_u128(6))),
             radius_credential: Some(m::CredentialId(Uuid::from_u128(10))),
             vsphere_credential: Some(m::CredentialId(Uuid::from_u128(12))),
+            aws_credential: Some(m::CredentialId(Uuid::from_u128(13))),
             notify: Some(vec![m::NotifyRule {
                 destination: m::DestinationId(Uuid::from_u128(7)),
                 on_warning: true,
@@ -1076,6 +1131,28 @@ mod tests {
             let back: m::Credential = serde_json::from_value(v).unwrap();
             assert_eq!(back, model);
         }
+    }
+
+    #[test]
+    fn aws_credentials_are_checked_and_an_empty_token_is_no_token() {
+        let parse =
+            |v: serde_json::Value| -> CredentialInput { serde_json::from_value(v).unwrap() };
+        let ok = parse(
+            serde_json::json!({"kind": "aws", "access_key_id": "AKIDEXAMPLE",
+            "secret_access_key": "secret", "session_token": ""}),
+        );
+        assert!(ok.problems().is_empty());
+        let m::Credential::Aws { session_token, .. } = ok.into_model() else {
+            panic!("not an aws credential");
+        };
+        assert!(session_token.is_none());
+        let bad = parse(serde_json::json!({"kind": "aws", "access_key_id": " ",
+            "secret_access_key": "a b", "session_token": "x\ny"}));
+        let fields: Vec<_> = bad.problems().into_iter().map(|(f, _)| f).collect();
+        assert_eq!(
+            fields,
+            ["access_key_id", "secret_access_key", "session_token"]
+        );
     }
 
     #[test]

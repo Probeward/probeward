@@ -931,9 +931,10 @@ pub fn propose(templates: &Templates, registry: &Registry, fp: &Fingerprint) -> 
                     CredentialRequirement::Vsphere => {
                         fp.vmware.as_ref().and_then(|v| v.credential_id)
                     }
-                    // Discovery has no RADIUS, mail or file transfer login to offer.
+                    // Discovery has no RADIUS, mail, file transfer or AWS login to offer.
                     CredentialRequirement::None
                     | CredentialRequirement::Radius
+                    | CredentialRequirement::Aws
                     | CredentialRequirement::OptionalSecret
                     | CredentialRequirement::Login
                     | CredentialRequirement::OptionalLogin => None,

@@ -29,6 +29,7 @@ function effective(interval: {
     windows_credential: { source: dflt },
     radius_credential: { source: dflt },
     vsphere_credential: { source: dflt },
+    aws_credential: { source: dflt },
     secret_credential: { source: dflt },
     login_credential: { source: dflt },
     monitoring_schedule: { source: dflt },

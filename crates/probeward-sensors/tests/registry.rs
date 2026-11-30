@@ -12,6 +12,7 @@ fn every_kind_with_its_credential_requirement() {
     assert_eq!(
         kinds,
         [
+            "aws_cloudwatch",
             "dhcp",
             "dns",
             "ftp",
@@ -109,6 +110,7 @@ fn every_kind_with_its_credential_requirement() {
         assert_eq!(r.required_credential(k), Some(Cred::None), "{k}");
     }
     assert_eq!(r.required_credential("radius"), Some(Cred::Radius));
+    assert_eq!(r.required_credential("aws_cloudwatch"), Some(Cred::Aws));
     for k in [
         "snmp_interface",
         "snmp_cpu",

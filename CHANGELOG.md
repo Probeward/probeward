@@ -11,6 +11,13 @@ Milestones M2 (first public release) and M3 (broader site support). The version 
 
 ### Added
 
+- AWS CloudWatch sensor `aws_cloudwatch`, with the new `aws` credential kind (access key id, secret access key and an
+  optional session token) and its own inherited setting. Requests are signed with SigV4 by a small signer on the hashing
+  crates the product already has, and sent over the product's own HTTP client, so certificate checking and pinning work as
+  for every other sensor. One `GetMetricData` request reads up to 20 queries (namespace, metric, dimensions, statistic,
+  period), one channel each, with unit mapping; a metric with no datapoint in the look-back window is unknown, not zero, and
+  `ListMetrics` says whether it exists. The endpoint can be overridden for emulators and VPC endpoints and must be https
+  unless asked otherwise. See [`docs/sensors/aws-cloudwatch.md`](docs/sensors/aws-cloudwatch.md).
 - Network quality sensors. `ping` gains a `jitter_ms` channel (the mean difference between consecutive round-trip
   times, with a warning-only default limit of 30 ms, so existing ping sensors gain it without a new page).
   `traceroute` finds the path with probes of growing time to live over unprivileged ICMP or UDP sockets on a Linux
