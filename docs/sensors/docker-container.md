@@ -46,7 +46,7 @@ that suits the container.
 | :--- | :--- | :--- |
 | `container` | required | The container's name, or its id (the whole id or its first digits). Letters, digits, `_`, `.` and `-`. |
 | `port` | 2376 (2375 with `allow_insecure`) | TCP port of the Docker API. |
-| `allow_insecure` | false | Talk plain HTTP. **Strongly discouraged**, see [plain HTTP](#plain-http-allow_insecure). |
+| `allow_insecure` | false | Talk plain HTTP. **Strongly discouraged**, see [plain HTTP](#plain-http). |
 | `verify_tls` | true | Check the server's certificate against the authority in the credential, or the system's trust store when the credential has none. Ignored when `tls_fingerprint` is set. |
 | `tls_fingerprint` | none | The SHA-256 fingerprint of the one server certificate to accept, instead of checking the chain. Not with `allow_insecure`. |
 | `stats` | true | Read CPU and memory. |
@@ -91,7 +91,7 @@ Bind the port to the management address, not to every interface, and let only th
 A host name stored on the device is used in the URL and so for checking the certificate; the connection goes to the
 device's address.
 
-## Plain HTTP (`allow_insecure`)
+## Plain HTTP
 
 The daemon can also listen on plain TCP, conventionally 2375. **Do not do this on a network you do not fully control.**
 That port has no authentication: anyone who can reach it can start a privileged container and take the host, and
