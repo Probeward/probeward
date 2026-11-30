@@ -74,6 +74,8 @@ for (const theme of ['light', 'dark'] as const) {
   }) => {
     await login(page, ADMIN_USER, ADMIN_PASSWORD)
     const deviceName = theme === 'light' ? 'Core switch' : 'Edge switch'
+    // Each theme's run makes its own sensor, so the tree item below finds only that one.
+    const humidityName = theme === 'light' ? 'Room humidity' : 'Rack humidity'
     const deviceId = await makeDevice(
       page,
       deviceName,
@@ -143,7 +145,7 @@ for (const theme of ['light', 'dark'] as const) {
     await expect(dialog.getByTestId('mib-review')).toBeVisible()
     await expect(dialog.locator('[data-testid="mib-drafts"] > li')).toHaveCount(3)
     await expect(dialog.getByTestId('mib-drafts')).toContainText('raw')
-    await dialog.getByTestId('mib-draft-name-0').fill(`Relative humidity (${theme})`)
+    await dialog.getByTestId('mib-draft-name-0').fill(humidityName)
     await shoot(page, join(OUT, `mib-import-review-${theme}.png`))
 
     await dialog.getByTestId('mib-add').click()
@@ -160,13 +162,13 @@ for (const theme of ['light', 'dark'] as const) {
       'snmp_custom_oid',
       'snmp_custom_table',
     ])
-    expect(sensors.map((s) => s.name)).toContain(`Relative humidity (${theme})`)
-    const humidity = sensors.find((s) => s.name === `Relative humidity (${theme})`)!
+    expect(sensors.map((s) => s.name)).toContain(humidityName)
+    const humidity = sensors.find((s) => s.name === humidityName)!
     const detail = await (await page.request.get(`/api/v1/sensors/${humidity.id}`)).text()
     expect(detail).toContain('"unit":"%"')
 
     await page.goto('/tree?view=list')
     await page.getByRole('button', { name: `Expand ${deviceName}` }).click()
-    await expect(page.getByRole('treeitem', { name: `Relative humidity (${theme})` })).toBeVisible()
+    await expect(page.getByRole('treeitem', { name: humidityName })).toBeVisible()
   })
 }
