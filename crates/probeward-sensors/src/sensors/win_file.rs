@@ -573,8 +573,8 @@ mod tests {
             r"C:\a:stream",
             r"C:\%TEMP%\x",
             "C:\\a\nb",
-            r"C:\a\b ",
-            r"C:\a\b.",
+            r"C:\a\b \c",
+            r"C:\a\b.\c",
             r"1:\a",
         ] {
             assert!(parse_path(bad).is_err(), "{bad:?}");
