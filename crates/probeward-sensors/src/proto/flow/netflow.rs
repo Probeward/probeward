@@ -1067,6 +1067,85 @@ pub(crate) mod tests {
         }
     }
 
+    /// The field list of the IPv4 template a RouterOS 7 router exports over IPFIX: many fields
+    /// this decoder does not use, which it must step over by their lengths.
+    const ROUTER_V4: [(u16, u16); 37] = [
+        (60, 1),
+        (22, 4),
+        (21, 4),
+        (160, 8),
+        (2, 8),
+        (1, 8),
+        (7, 2),
+        (11, 2),
+        (10, 4),
+        (14, 4),
+        (4, 1),
+        (5, 1),
+        (6, 1),
+        (57, 6),
+        (80, 6),
+        (81, 6),
+        (56, 6),
+        (8, 4),
+        (12, 4),
+        (15, 4),
+        (9, 1),
+        (13, 1),
+        (192, 1),
+        (206, 1),
+        (189, 1),
+        (224, 8),
+        (205, 2),
+        (184, 4),
+        (185, 4),
+        (186, 2),
+        (33, 1),
+        (176, 1),
+        (177, 1),
+        (225, 4),
+        (226, 4),
+        (227, 2),
+        (228, 2),
+    ];
+
+    #[test]
+    fn a_template_with_many_unused_fields_is_stepped_over_by_length() {
+        let mut d = NetflowDecoder::new(ttl());
+        let mut rec = Vec::new();
+        for (id, len) in ROUTER_V4 {
+            let v: Vec<u8> = match id {
+                8 => vec![192, 0, 2, 10],
+                12 => vec![198, 51, 100, 20],
+                7 => 40_000u16.to_be_bytes().to_vec(),
+                11 => 443u16.to_be_bytes().to_vec(),
+                1 => 123_456u64.to_be_bytes().to_vec(),
+                2 => 90u64.to_be_bytes().to_vec(),
+                10 => 3u32.to_be_bytes().to_vec(),
+                14 => 4u32.to_be_bytes().to_vec(),
+                4 => vec![6],
+                _ => vec![0xEE; usize::from(len)],
+            };
+            assert_eq!(v.len(), usize::from(len), "field {id}");
+            rec.extend(v);
+        }
+        let p = ipfix(
+            1,
+            1,
+            &[
+                set(2, &template_record(258, &ROUTER_V4)),
+                set(258, &[rec.clone(), rec].concat()),
+            ],
+        );
+        let got = d.decode(&p, t(0)).unwrap();
+        assert_eq!(got.records.len(), 2);
+        let r = got.records[1];
+        assert_eq!(r.src.to_string(), "192.0.2.10");
+        assert_eq!(r.dst.to_string(), "198.51.100.20");
+        assert_eq!((r.src_port, r.dst_port, r.protocol), (40_000, 443, 6));
+        assert_eq!((r.bytes, r.packets, r.in_if, r.out_if), (123_456, 90, 3, 4));
+    }
+
     #[test]
     fn hostile_lengths_do_not_allocate_or_loop() {
         let mut d = NetflowDecoder::new(ttl());

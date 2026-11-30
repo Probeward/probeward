@@ -292,6 +292,7 @@ async fn each_interval_is_in_one_summary_event() {
     let d = &ev[0].detail;
     assert_eq!(d["bytes"], 2_100_000);
     assert_eq!(d["seconds"], 120);
+    assert_eq!(d["flows"], 20, "NetFlow has flows to count");
     assert_eq!(
         d["sources"].as_array().map(Vec::len),
         Some(1),
@@ -359,6 +360,11 @@ async fn sflow_has_no_flow_count_and_reports_interface_counters() {
     assert!((value(&out, "interface_in_bps") - 800.0).abs() < 1e-9);
     assert!((value(&out, "interface_out_bps") - 400.0).abs() < 1e-9);
     assert_channels_declared("sflow", &out);
+    let ev = events(&out);
+    assert!(
+        ev[0].detail.get("flows").is_none(),
+        "sFlow has samples and no flows to count"
+    );
     // Without an interface there are no counters to report.
     let out = build("sflow", json!({}))
         .poll(&f.ctx(None, at(125)), None)

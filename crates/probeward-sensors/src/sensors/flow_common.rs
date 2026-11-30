@@ -496,10 +496,9 @@ fn summarise_poll(
         if let (Some(first), Some(end)) = (first, end) {
             let secs = (end - first).num_seconds().max(1);
             let mut line = format!(
-                "{} from {} to {}",
+                "{} over {}",
                 human_bits(fs.bytes as f64 * 8.0 / secs as f64),
-                first.format("%H:%M:%S"),
-                end.format("%H:%M:%S"),
+                super::receiver_common::human_secs(secs),
             );
             if let Some((h, c)) = fs.sources.first() {
                 line.push_str(&format!(
@@ -521,7 +520,10 @@ fn summarise_poll(
                 o.insert("seconds".into(), json!(secs));
                 o.insert("bytes".into(), json!(fs.bytes));
                 o.insert("packets".into(), json!(fs.packets));
-                o.insert("flows".into(), json!(fs.flows));
+                // sFlow has samples and no flows: the figure would be the packets again.
+                if !sflow {
+                    o.insert("flows".into(), json!(fs.flows));
+                }
                 o.insert(
                     "bits_per_s".into(),
                     json!((fs.bytes as f64 * 8.0 / secs as f64).round()),

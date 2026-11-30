@@ -1387,6 +1387,49 @@ mod tests {
         assert_eq!(odd.interval_secs, 60, "an interval must divide an hour");
     }
 
+    /// What the collector costs per flow, for the capacity section of the sensor page. Prints the
+    /// rate (run with `--release -- --nocapture` for the figure that matters) and asserts only a
+    /// floor that even a debug build clears, so a change that made it crawl is noticed.
+    #[test]
+    fn the_cost_of_a_flow_is_small() {
+        let limits = FlowLimits {
+            rate_per_sec: 1_000_000.0,
+            burst: 1_000_000,
+            ..FlowLimits::default()
+        };
+        let mut s = Store::new(limits, 1);
+        s.watch(N, A, Scope::ALL, None, t(0)).unwrap();
+        s.watch(N, A, Scope::interface(3, Direction::Either), None, t(0))
+            .unwrap();
+        // 30 flows to a datagram, every flow a new conversation: the worst case for the tables.
+        let datagrams: Vec<Vec<u8>> = (0..2000u32)
+            .map(|d| {
+                let flows: Vec<_> = (0..30u32)
+                    .map(|f| {
+                        let n = d * 30 + f;
+                        let src = [10, (n >> 16) as u8, (n >> 8) as u8, n as u8];
+                        let dst = [10, 200, (n >> 8) as u8, 1];
+                        (src, dst, 3, 4, 10, 1000, 40000, (n % 1000) as u16, 6)
+                    })
+                    .collect();
+                nf::v5(&flows, 0, d * 30)
+            })
+            .collect();
+        let started = std::time::Instant::now();
+        for (i, p) in datagrams.iter().enumerate() {
+            s.ingest(N, A, p, t(i as i64 / 100));
+        }
+        let secs = started.elapsed().as_secs_f64();
+        let flows = 2000.0 * 30.0;
+        eprintln!(
+            "{:.0} flows/s ({:.2} us per flow, two scopes, every flow a new conversation)",
+            flows / secs,
+            secs * 1e6 / flows
+        );
+        assert!(flows / secs > 20_000.0, "{} flows/s", flows / secs);
+        assert!(s.bytes_kept() < 64 * 1024 * 1024);
+    }
+
     #[test]
     fn hostile_traffic_through_the_store_never_panics() {
         use crate::proto::flow::netflow::tests::Rng;
