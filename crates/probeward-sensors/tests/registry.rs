@@ -46,7 +46,9 @@ fn every_kind_with_its_credential_requirement() {
             "win_cpu",
             "win_disk",
             "win_eventlog",
+            "win_file",
             "win_memory",
+            "win_process",
             "win_service",
             "win_services",
             "win_update_age",
@@ -89,7 +91,9 @@ fn every_kind_with_its_credential_requirement() {
         "win_cpu",
         "win_disk",
         "win_eventlog",
+        "win_file",
         "win_memory",
+        "win_process",
         "win_service",
         "win_services",
         "win_update_age",
@@ -147,6 +151,14 @@ fn defaults_apply_when_parameters_are_omitted() {
         ("win_eventlog", json!({})),
         ("win_uptime", json!({})),
         ("win_update_age", json!({})),
+        (
+            "win_process",
+            json!({"match_by": "name", "pattern": "sqlservr.exe"}),
+        ),
+        (
+            "win_file",
+            json!({"item": "folder", "path": "D:\\Backups", "filter": "*.bak"}),
+        ),
     ] {
         r.validate(kind, &params)
             .unwrap_or_else(|e| panic!("{kind}: {e}"));
@@ -211,6 +223,38 @@ fn rejections_name_the_offending_field() {
         ("win_eventlog", json!({"log": " "}), "log"),
         ("win_eventlog", json!({"levels": ["fatal"]}), "levels[0]"),
         ("win_eventlog", json!({"source": ""}), "source"),
+        ("win_process", json!({"pattern": "x"}), "match_by"),
+        (
+            "win_process",
+            json!({"match_by": "name", "pattern": ""}),
+            "pattern",
+        ),
+        (
+            "win_process",
+            json!({"match_by": "name", "pattern": "a*.exe"}),
+            "pattern",
+        ),
+        (
+            "win_process",
+            json!({"match_by": "command", "pattern": "("}),
+            "pattern",
+        ),
+        ("win_file", json!({"item": "file"}), "path"),
+        (
+            "win_file",
+            json!({"item": "file", "path": "C:\\a\\..\\b"}),
+            "path",
+        ),
+        (
+            "win_file",
+            json!({"item": "file", "path": "C:\\a.txt", "filter": "*.txt"}),
+            "filter",
+        ),
+        (
+            "win_file",
+            json!({"item": "folder", "path": "C:\\a", "filter": "..\\*"}),
+            "filter",
+        ),
     ];
     for (kind, params, field) in cases {
         let err = r
@@ -292,6 +336,49 @@ fn identity_keys_are_stable_and_discriminating() {
     assert_ne!(
         key("win_disk", json!({"volume": "C:"})),
         key("win_disk", json!({"volume": "D:"}))
+    );
+    // Paths, file names and image names are case-insensitive, and a trailing separator or a
+    // forward slash is the same folder.
+    assert_eq!(
+        key(
+            "win_file",
+            json!({"item": "folder", "path": "d:\\Backups\\"})
+        ),
+        key(
+            "win_file",
+            json!({"item": "folder", "path": "D:/backups", "port": 5986})
+        )
+    );
+    assert_ne!(
+        key("win_file", json!({"item": "folder", "path": "D:\\Backups"})),
+        key("win_file", json!({"item": "file", "path": "D:\\Backups"}))
+    );
+    assert_ne!(
+        key("win_file", json!({"item": "folder", "path": "D:\\Backups"})),
+        key(
+            "win_file",
+            json!({"item": "folder", "path": "D:\\Backups", "filter": "*.bak"})
+        )
+    );
+    assert_eq!(
+        key(
+            "win_process",
+            json!({"match_by": "name", "pattern": "LSASS.exe"})
+        ),
+        key(
+            "win_process",
+            json!({"match_by": "name", "pattern": "lsass.exe"})
+        )
+    );
+    assert_ne!(
+        key(
+            "win_process",
+            json!({"match_by": "name", "pattern": "a.exe"})
+        ),
+        key(
+            "win_process",
+            json!({"match_by": "name_pattern", "pattern": "a.exe"})
+        )
     );
     assert_eq!(
         key("win_service", json!({"name": "winrm"})),

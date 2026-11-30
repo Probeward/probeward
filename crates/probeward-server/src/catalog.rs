@@ -409,6 +409,8 @@ mod tests {
             "win_uptime",
             "win_update_age",
             "win_services",
+            "win_process",
+            "win_file",
         ] {
             assert!(names.iter().any(|n| n == k), "{k}");
         }

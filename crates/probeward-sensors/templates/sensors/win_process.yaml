@@ -1,0 +1,23 @@
+id: sensor.win_process
+version: 1
+kind: win_process
+name: Windows processes
+description: >-
+  Counts the processes whose image name, or whose command line, matches your pattern, with
+  their summed working set and their CPU use between two polls, read from Win32_Process and
+  the process performance counters over WinRM. By default no matching process is an error.
+  The CPU is unknown for the first poll, which only takes the starting reading.
+failure: >-
+  WinRM did not answer or refused the credential, or WMI listed no processes at all.
+suggested_interval_secs: 60
+channels:
+  - key: count
+    name: Matching processes
+    unit: ""
+    limits: { error_min: 1 }
+  - key: cpu_pct
+    name: CPU share
+    unit: "%"
+  - key: working_set_bytes
+    name: Working set
+    unit: B
