@@ -63,6 +63,12 @@ the target, and what its failures mean. The pages follow the sensor's code and i
 | [`nagios_plugin`](nagios-plugin.md) | A Nagios-compatible plugin, unchanged | optional secret | 300 s |
 | [`prometheus`](prometheus.md) | Series selected from a Prometheus exporter | optional secret | 60 s |
 | [`rest_json`](rest-json.md) | Values from a JSON document | optional secret | 60 s |
+| [`smtp`](smtp.md) | SMTP greeting, optional STARTTLS or TLS and sign-in, response time, certificate expiry | optional login | 60 s |
+| [`imap`](imap.md) | IMAP greeting, optional STARTTLS or TLS and sign-in, message count of a mailbox, certificate expiry | optional login | 60 s |
+| [`pop3`](pop3.md) | POP3 greeting, optional STLS or TLS and sign-in, message count, certificate expiry | optional login | 60 s |
+| [`mail_roundtrip`](mail-roundtrip.md) | A tagged message sent over SMTP submission and found over IMAP or POP3, then deleted; the time it took | login | 300 s |
+| [`ftp`](ftp.md) | FTP and FTPS sign-in time, a file's existence, size and age, files in a folder | optional login | 300 s |
+| [`sftp`](sftp.md) | SFTP sign-in time, a file's existence, size and age, files in a folder | SSH | 300 s |
 | [`http_push`](http-push.md) | A value a job, script or agent reports to the sensor's URL | none | 3600 s |
 
 ## Channel names and units
@@ -124,6 +130,8 @@ answers; "written fixture" means a response written from documentation, not reco
 | `postgres_query` | Real PostgreSQL 18 servers: one with TLS and a self-signed certificate, and the development database of the test suite. Rows, values, the read-only transaction, errors, the timeout, encryption and pinning. See its Verification section |
 | `mysql_query` | A real MySQL 8.4 and a real MariaDB 11.4 server in containers, with TLS. Not seen: MySQL 5.7 and 9, MariaDB 10, the first login with `caching_sha2_password` over plain text (refused on purpose) |
 | `mssql_query` | A real SQL Server 2022 Developer instance on Windows Server 2022, with a SQL login that only reads and with a domain account over NTLM, with and without encryption. Not seen: SQL Server 2016 to 2019, Azure SQL, Force Encryption, Kerberos (not spoken) |
+| `smtp`, `imap`, `pop3`, `mail_roundtrip` | Scripted servers on the loopback interface for the protocol steps (STARTTLS, the downgrade and injection cases, AUTH PLAIN and LOGIN, IMAP literals, POP3 deletion on sign-out, certificate and pin failures), and a real Postfix and Dovecot in a lab (SMTP on 25, 465 and 587, IMAP on 143 and 993, POP3 on 110 and 995, with a lab authority): every way of connecting, wrong passwords, a wrong name, an untrusted authority, a pin, round trips over IMAP and POP3 that left the mailbox as it was, and leftovers of failed runs cleaned up. Not seen: a server that throttles or greylists, a mailbox of thousands of messages, Exchange or a hosted mail service |
+| `ftp`, `sftp` | A small scripted FTP server (MLSD, LIST with MDTM, missing items, logins), and a real vsftpd with explicit FTPS and an OpenSSH SFTP-only chrooted account in a lab, with files 0, 1, 7 and 30 days old. Not seen: implicit FTPS against a real server, active mode, a server that requires TLS session reuse, a folder of thousands of files, an SFTP server other than OpenSSH |
 | `win_net`, `win_disk_io` | WS-Man responses recorded from a real Windows Server 2022 domain controller (one virtual Intel adapter, one disk), and that machine live over NTLM with message encryption, polled twice for the rates. **Byte counts of the adapter are written by hand** in the tests: that virtual adapter reports none. Not seen: several adapters, a teamed or Hyper-V virtual adapter, a disk array with several physical disks, and native WMI over DCOM (the sensors use the same client interface as the other Windows sensors, which is tested on Linux only) |
 
 ## How a sensor reports
@@ -158,6 +166,10 @@ devices it finds.
   login to try. It is inherited through the RADIUS credential setting.
 - **vSphere** sensors need a `vsphere` credential (user name and password of a read-only account on the ESXi host
   or vCenter), inherited through the vSphere credential setting. See [VMware vSphere](vmware.md#the-account).
+- **Login** sensors (mail, round trip and FTP) take a `login` credential: a user name and password, inherited as the
+  **login credential** of the sensor, its device or a group above it. The SMTP, IMAP, POP3 and FTP sensors use it only
+  when told to sign in (`authenticate`, or not `anonymous`); the mail round trip always does. SFTP uses the SSH
+  credential. A login is never sent over an unprotected connection unless the sensor says so explicitly.
 - **Secret** sensors (Proxmox, Redfish, and optionally HTTP content, REST, Prometheus, LDAP and scripts) take a
   credential of kind `secret`: a token or a `user:password`, depending on the sensor. It is assigned the same
   way, as the **secret credential** of the sensor, its device or a group above it. The value is sent in a

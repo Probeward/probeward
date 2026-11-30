@@ -2013,7 +2013,7 @@ export interface components {
              */
             in_use: number;
             /**
-             * @description `snmp_v2c`, `snmp_v3`, `ssh_password`, `ssh_key`, `smtp`, `secret` or `windows`.
+             * @description `snmp_v2c`, `snmp_v3`, `ssh_password`, `ssh_key`, `smtp`, `login`, `secret` or `windows`.
              * @example snmp_v2c
              */
             kind: string;
@@ -2031,7 +2031,7 @@ export interface components {
             /**
              * @description Where the credential is taken from: an inherited node setting (`snmp_credential`,
              *     `ssh_credential`, `secret_credential`, `windows_credential`, `radius_credential`,
-             *     `vsphere_credential`).
+             *     `vsphere_credential`, `login_credential`).
              */
             source: string;
         };
@@ -2071,6 +2071,11 @@ export interface components {
         } | {
             /** @enum {string} */
             kind: "smtp";
+            password: string;
+            username: string;
+        } | {
+            /** @enum {string} */
+            kind: "login";
             password: string;
             username: string;
         } | {
@@ -2438,6 +2443,8 @@ export interface components {
         EffectiveSettingsDto: {
             failure_count: components["schemas"]["SourcedU32"];
             interval_secs: components["schemas"]["SourcedU32"];
+            /** @description The `login` credential (user name and password) for the mail and FTP sensors. */
+            login_credential: components["schemas"]["SourcedCredential"];
             max_concurrent_polls: components["schemas"]["SourcedU32"];
             /** @description The monitoring schedule in force; `null` means always monitored. */
             monitoring_schedule: components["schemas"]["SourcedSchedule"];
@@ -2886,6 +2893,11 @@ export interface components {
              * @description Scan interval in seconds.
              */
             interval_secs?: number | null;
+            /**
+             * Format: uuid
+             * @description A `login` credential (user name and password) for the mail and FTP sensors.
+             */
+            login_credential?: string | null;
             /**
              * Format: int32
              * @description Concurrent polls allowed against one device.

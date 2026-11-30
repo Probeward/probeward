@@ -8,11 +8,18 @@ use crate::proto::db::{DbClient, DbRequest, DbResult};
 use crate::proto::dhcp::{DhcpClient, DhcpDiscover, DhcpOffer};
 use crate::proto::dns::{DnsAnswer, DnsClient, DnsQuery};
 use crate::proto::exec::{ExecClient, ExecRequest, ExecResult};
+use crate::proto::ftp::{FtpClient, FtpOutcome, FtpRequest};
 use crate::proto::http::{HttpClient, HttpRequest, HttpResponse};
 use crate::proto::icmp::{IcmpClient, PingRequest};
 use crate::proto::ldap::{LdapClient, LdapRequest, LdapResponse};
+use crate::proto::mail::{
+    FoundMessage, MailCheck, MailCheckRequest, MailClient, MailSession, MailboxRequest, Receipt,
+    SubmitRequest,
+};
 use crate::proto::ntp::{NtpClient, NtpQuery, NtpReply};
 use crate::proto::radius::{RadiusClient, RadiusReply, RadiusRequest};
+use crate::proto::remote::RemoteItem;
+use crate::proto::sftp::{SftpClient, SftpOutcome, SftpRequest};
 use crate::proto::sip::{SipClient, SipReply, SipRequest};
 use crate::proto::snmp::{Oid, SnmpClient, SnmpSession, SnmpValue, SnmpVarbind, SnmpVersion};
 use crate::proto::ssh::{HOST_KEY_CHANGED, SshClient, SshExecRequest, SshExecResult};
@@ -1102,6 +1109,231 @@ impl DhcpClient for FakeDhcp {
     }
 }
 
+/// A scripted mail server. `check` and `submit` answer as set; the mailbox keeps what was sent,
+/// and shows it once `deliver_after_finds` looks have been made, so a test can have a message
+/// that arrives at once, late or never. Old messages left by earlier runs are put in
+/// `mailbox` by the test.
+pub struct FakeMail {
+    pub check: Mutex<Result<MailCheck, ProtoError>>,
+    pub submit_error: Mutex<Option<ProtoError>>,
+    pub open_error: Mutex<Option<ProtoError>>,
+    /// `Some(n)`: the message sent shows after n looks (0 is at the first). `None`: never.
+    pub deliver_after_finds: Mutex<Option<usize>>,
+    pub mailbox: Arc<Mutex<FakeMailboxState>>,
+    pub checks: Mutex<Vec<MailCheckRequest>>,
+    pub submits: Mutex<Vec<SubmitRequest>>,
+    pub opens: Mutex<Vec<MailboxRequest>>,
+}
+
+#[derive(Default)]
+pub struct FakeMailboxState {
+    pub messages: Vec<FoundMessage>,
+    /// The subject of the message that was sent and has not appeared yet.
+    pub pending: Option<String>,
+    pub finds: usize,
+    pub deleted: Vec<String>,
+    pub closed: usize,
+    next_id: u32,
+}
+
+/// A successful check with a greeting and no TLS.
+pub fn mail_check(greeting: &str, total_ms: u64) -> MailCheck {
+    MailCheck {
+        greeting: greeting.to_owned(),
+        connect: Duration::from_millis(2),
+        total: Duration::from_millis(total_ms),
+        chain: Vec::new(),
+        tls_protocol: None,
+        authenticated: false,
+        messages: None,
+    }
+}
+
+impl FakeMail {
+    pub fn new(check: Result<MailCheck, ProtoError>) -> Self {
+        Self {
+            check: Mutex::new(check),
+            submit_error: Mutex::new(None),
+            open_error: Mutex::new(None),
+            deliver_after_finds: Mutex::new(Some(0)),
+            mailbox: Arc::default(),
+            checks: Mutex::default(),
+            submits: Mutex::default(),
+            opens: Mutex::default(),
+        }
+    }
+    pub fn leave(&self, subject: &str) {
+        let mut m = lock(&self.mailbox);
+        m.next_id += 1;
+        let id = m.next_id.to_string();
+        m.messages.push(FoundMessage {
+            id,
+            subject: subject.to_owned(),
+        });
+    }
+    pub fn subjects(&self) -> Vec<String> {
+        lock(&self.mailbox)
+            .messages
+            .iter()
+            .map(|m| m.subject.clone())
+            .collect()
+    }
+}
+
+struct FakeMailSession {
+    state: Arc<Mutex<FakeMailboxState>>,
+    deliver_after: Option<usize>,
+}
+
+#[async_trait]
+impl MailSession for FakeMailSession {
+    async fn find(&mut self, subject: &str) -> Result<Vec<FoundMessage>, ProtoError> {
+        let mut s = lock(&self.state);
+        s.finds += 1;
+        if let (Some(after), Some(_)) = (self.deliver_after, &s.pending)
+            && s.finds > after
+            && let Some(pending) = s.pending.take()
+        {
+            s.next_id += 1;
+            let id = s.next_id.to_string();
+            s.messages.push(FoundMessage {
+                id,
+                subject: pending,
+            });
+        }
+        Ok(s.messages
+            .iter()
+            .filter(|m| m.subject.contains(subject))
+            .cloned()
+            .collect())
+    }
+    async fn delete(&mut self, ids: &[String]) -> Result<(), ProtoError> {
+        let mut s = lock(&self.state);
+        s.messages.retain(|m| !ids.contains(&m.id));
+        s.deleted.extend(ids.iter().cloned());
+        Ok(())
+    }
+    async fn close(self: Box<Self>) -> Result<(), ProtoError> {
+        lock(&self.state).closed += 1;
+        Ok(())
+    }
+}
+
+#[async_trait]
+impl MailClient for FakeMail {
+    async fn check(&self, req: &MailCheckRequest) -> Result<MailCheck, ProtoError> {
+        lock(&self.checks).push(req.clone());
+        lock(&self.check).clone()
+    }
+    async fn submit(&self, req: &SubmitRequest) -> Result<Receipt, ProtoError> {
+        lock(&self.submits).push(req.clone());
+        if let Some(e) = lock(&self.submit_error).clone() {
+            return Err(e);
+        }
+        let text = String::from_utf8_lossy(&req.message).into_owned();
+        let subject = text
+            .lines()
+            .find_map(|l| l.strip_prefix("Subject: "))
+            .unwrap_or_default()
+            .trim()
+            .to_owned();
+        lock(&self.mailbox).pending = Some(subject);
+        Ok(Receipt {
+            reply: "2.0.0 Ok: queued".to_owned(),
+            total: Duration::from_millis(30),
+        })
+    }
+    async fn open(&self, req: &MailboxRequest) -> Result<Box<dyn MailSession>, ProtoError> {
+        lock(&self.opens).push(req.clone());
+        if let Some(e) = lock(&self.open_error).clone() {
+            return Err(e);
+        }
+        Ok(Box::new(FakeMailSession {
+            state: self.mailbox.clone(),
+            deliver_after: *lock(&self.deliver_after_finds),
+        }))
+    }
+}
+
+/// A scripted FTP server: one answer for every request, and the requests it saw.
+pub struct FakeFtp {
+    pub outcome: Mutex<Result<FtpOutcome, ProtoError>>,
+    pub seen: Mutex<Vec<FtpRequest>>,
+}
+
+pub fn ftp_outcome(item: RemoteItem) -> FtpOutcome {
+    FtpOutcome {
+        greeting: "ready".to_owned(),
+        connect: Duration::from_millis(2),
+        login: Duration::from_millis(12),
+        total: Duration::from_millis(40),
+        chain: Vec::new(),
+        item,
+    }
+}
+
+impl FakeFtp {
+    pub fn new(outcome: Result<FtpOutcome, ProtoError>) -> Self {
+        Self {
+            outcome: Mutex::new(outcome),
+            seen: Mutex::default(),
+        }
+    }
+}
+
+#[async_trait]
+impl FtpClient for FakeFtp {
+    async fn run(&self, req: &FtpRequest) -> Result<FtpOutcome, ProtoError> {
+        lock(&self.seen).push(req.clone());
+        lock(&self.outcome).clone()
+    }
+}
+
+/// A scripted SFTP server. Like the real client it refuses a host key that differs from the one
+/// the caller expects before anything is looked at.
+pub struct FakeSftp {
+    pub host_key: Mutex<String>,
+    pub item: Mutex<Result<RemoteItem, ProtoError>>,
+    pub seen: Mutex<Vec<SftpRequest>>,
+}
+
+impl FakeSftp {
+    pub fn new(host_key: &str, item: Result<RemoteItem, ProtoError>) -> Self {
+        Self {
+            host_key: Mutex::new(host_key.to_owned()),
+            item: Mutex::new(item),
+            seen: Mutex::default(),
+        }
+    }
+    pub fn set_host_key(&self, key: &str) {
+        *lock(&self.host_key) = key.to_owned();
+    }
+}
+
+#[async_trait]
+impl SftpClient for FakeSftp {
+    async fn run(&self, req: &SftpRequest) -> Result<SftpOutcome, ProtoError> {
+        lock(&self.seen).push(req.clone());
+        let key = lock(&self.host_key).clone();
+        if let Some(expected) = &req.expected_host_key
+            && *expected != key
+        {
+            return Err(ProtoError::protocol(format!(
+                "{HOST_KEY_CHANGED}: {} now presents {key} but {expected} was recorded",
+                req.addr
+            )));
+        }
+        let item = lock(&self.item).clone()?;
+        Ok(SftpOutcome {
+            host_key: key,
+            connect: Duration::from_millis(5),
+            login: Duration::from_millis(25),
+            total: Duration::from_millis(50),
+            item,
+        })
+    }
+}
+
 /// Builder for a [`PollContext`] over fakes.
 pub struct Fakes {
     pub icmp: Arc<FakeIcmp>,
@@ -1115,6 +1347,9 @@ pub struct Fakes {
     pub db: Arc<FakeDb>,
     pub exec: Arc<FakeExec>,
     pub web: Arc<FakeWeb>,
+    pub mail: Arc<FakeMail>,
+    pub ftp: Arc<FakeFtp>,
+    pub sftp: Arc<FakeSftp>,
     pub ldap: Arc<FakeLdap>,
     pub radius: Arc<FakeRadius>,
     pub ntp: Arc<FakeNtp>,
@@ -1142,6 +1377,16 @@ impl Fakes {
             db: Arc::new(FakeDb::new([])),
             exec: Arc::new(FakeExec::default()),
             web: Arc::new(FakeWeb::default()),
+            mail: Arc::new(FakeMail::new(Err(ProtoError::unreachable(
+                "no scripted mail server",
+            )))),
+            ftp: Arc::new(FakeFtp::new(Err(ProtoError::unreachable(
+                "no scripted FTP server",
+            )))),
+            sftp: Arc::new(FakeSftp::new(
+                "SHA256:fake",
+                Err(ProtoError::unreachable("no scripted SFTP server")),
+            )),
             ldap: Arc::new(FakeLdap::new(Err(ProtoError::unreachable(
                 "no scripted LDAP answer",
             )))),
@@ -1174,6 +1419,9 @@ impl Fakes {
             db: self.db.clone(),
             exec: self.exec.clone(),
             web: self.web.clone(),
+            mail: self.mail.clone(),
+            ftp: self.ftp.clone(),
+            sftp: self.sftp.clone(),
             ldap: self.ldap.clone(),
             radius: self.radius.clone(),
             ntp: self.ntp.clone(),
@@ -1205,6 +1453,13 @@ pub fn snmp_v2c() -> Credential {
 
 pub fn ssh_password() -> Credential {
     Credential::SshPassword {
+        username: "monitor".into(),
+        password: "test-password".into(),
+    }
+}
+
+pub fn login() -> Credential {
+    Credential::Login {
         username: "monitor".into(),
         password: "test-password".into(),
     }

@@ -6,12 +6,17 @@ pub mod db;
 pub mod dhcp;
 pub mod dns;
 pub mod exec;
+pub mod ftp;
 pub mod http;
 pub mod icmp;
 pub mod ldap;
+pub mod login;
+pub mod mail;
 pub mod ntp;
 pub mod pin;
 pub mod radius;
+pub mod remote;
+pub mod sftp;
 pub mod sip;
 pub mod snmp;
 pub mod ssh;
@@ -40,6 +45,9 @@ pub struct Clients {
     pub db: Arc<dyn db::DbClient>,
     pub exec: Arc<dyn exec::ExecClient>,
     pub web: Arc<dyn web::WebClient>,
+    pub mail: Arc<dyn mail::MailClient>,
+    pub ftp: Arc<dyn ftp::FtpClient>,
+    pub sftp: Arc<dyn sftp::SftpClient>,
     pub ldap: Arc<dyn ldap::LdapClient>,
     pub radius: Arc<dyn radius::RadiusClient>,
     pub ntp: Arc<dyn ntp::NtpClient>,
@@ -65,6 +73,9 @@ impl Clients {
             db: Arc::new(db::SystemDb),
             exec: Arc::new(exec::SystemExec::from_env()),
             web: Arc::new(web::SystemWeb),
+            mail: Arc::new(mail::SystemMail::default()),
+            ftp: Arc::new(ftp::SystemFtp::default()),
+            sftp: Arc::new(sftp::SystemSftp),
             ldap: Arc::new(ldap::SystemLdap),
             radius: Arc::new(radius::SystemRadius),
             ntp: Arc::new(ntp::SystemNtp),

@@ -61,6 +61,12 @@ fn params_for(kind: &str) -> Value {
             json!({"match_by": "name_pattern", "pattern": "^sql", "port": 5986, "https": true})
         }
         "win_file" => json!({"item": "folder", "path": "D:\\Backups\\Nightly", "filter": "*.bak"}),
+        "ftp" => {
+            json!({"security": "starttls", "item": "folder", "path": "files", "filter": "*.txt"})
+        }
+        "mail_roundtrip" => json!({"address": "monitor@example.org", "retrieval": "pop3"}),
+        "imap" => json!({"security": "tls", "authenticate": true, "mailbox": "INBOX"}),
+        "sftp" => json!({"item": "file", "path": "files/nightly.bak"}),
         "script" => {
             json!({"file": "check.sh", "args": ["--warn", "80", "it's \"quoted\""], "output": "native_json"})
         }
@@ -229,6 +235,13 @@ pub async fn credentials(app: &App) -> BTreeMap<&'static str, CredentialId> {
                 password: format!("{MARKER}-vspass"),
             },
         ),
+        (
+            "login",
+            Credential::Login {
+                username: format!("{MARKER}-loginuser"),
+                password: format!("{MARKER}-loginpass"),
+            },
+        ),
     ];
     for (key, c) in all {
         let name = format!("cred-{key}");
@@ -369,6 +382,7 @@ pub async fn rich(app: &App) -> Rich {
         repeat_interval_secs: Some(0),
         windows_credential: Some(creds["windows"]),
         vsphere_credential: Some(creds["vsphere"]),
+        login_credential: Some(creds["login"]),
         secret_credential: Some(creds["apitoken"]),
         ..NodeSettings::default()
     };
@@ -683,6 +697,10 @@ pub async fn provide_credentials(app: &App, files: &FileSet) {
             },
             "secret" => Credential::Secret { value: "x".into() },
             "vsphere" => Credential::Vsphere {
+                username: "x".into(),
+                password: "x".into(),
+            },
+            "login" => Credential::Login {
                 username: "x".into(),
                 password: "x".into(),
             },

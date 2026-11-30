@@ -123,6 +123,12 @@ pub enum Credential {
         username: String,
         password: String,
     },
+    /// A user name and password for a mail or file transfer service (SMTP, IMAP, POP3, FTP).
+    /// Kept apart from `smtp`, which is only for sending notification email.
+    Login {
+        username: String,
+        password: String,
+    },
     /// A secret URL or token for a notification channel (webhook URL, Discord webhook URL,
     /// Telegram bot token) or a bearer token for an HTTP check.
     Secret {
@@ -173,6 +179,7 @@ impl Credential {
             Credential::SshPassword { .. } => "ssh_password",
             Credential::SshKey { .. } => "ssh_key",
             Credential::Smtp { .. } => "smtp",
+            Credential::Login { .. } => "login",
             Credential::Secret { .. } => "secret",
             Credential::Windows { .. } => "windows",
             Credential::Radius { .. } => "radius",

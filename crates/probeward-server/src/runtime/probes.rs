@@ -634,6 +634,7 @@ impl ProbeHub {
                     radius: spec.radius_credential,
                     vsphere: spec.vsphere_credential,
                     secret: spec.secret_credential,
+                    login: spec.login_credential,
                 },
             );
             if let Some(c) = choice.want {
@@ -656,6 +657,7 @@ impl ProbeHub {
                 radius_credential: spec.radius_credential,
                 vsphere_credential: spec.vsphere_credential,
                 secret_credential: spec.secret_credential,
+                login_credential: spec.login_credential,
                 windows_transport: spec.windows_transport,
                 halted: halted
                     .remove(id)

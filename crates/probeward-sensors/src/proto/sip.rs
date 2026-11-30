@@ -347,6 +347,7 @@ async fn over_stream(req: &SipRequest) -> Result<SipReply, ProtoError> {
         req.verify_tls,
         req.tls_fingerprint.as_deref(),
         slot.clone(),
+        &[],
         None,
         Vec::new(),
     )

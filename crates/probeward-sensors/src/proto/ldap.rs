@@ -232,6 +232,7 @@ async fn run(
             req.verify_tls,
             req.tls_fingerprint.as_deref(),
             slot,
+            &[],
             Some(name),
             Vec::new(),
         )

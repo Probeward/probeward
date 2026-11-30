@@ -15,7 +15,8 @@
  */
 import { netsvcParams, type LocalTargets } from './sensor-targets'
 
-export type TargetName = 'none' | 'winrm' | 'vsphere' | 'postgres' | 'mysql' | 'mssql' | 'netsvc'
+export type TargetName =
+  'none' | 'winrm' | 'vsphere' | 'postgres' | 'mysql' | 'mssql' | 'netsvc' | 'mailsvc'
 
 export interface SensorShot {
   /** The sensor kind key, as `GET /api/v1/sensor-kinds` lists it. */
@@ -172,4 +173,47 @@ export const SENSOR_SHOTS: SensorShot[] = [
   { kind: 'ntp', target: 'netsvc', params: () => netsvcParams('ntp') },
   { kind: 'dhcp', target: 'netsvc', params: () => netsvcParams('dhcp') },
   { kind: 'sip', target: 'netsvc', params: () => netsvcParams('sip') },
+
+  // The lab's mail and file transfer server. Its certificate comes from a lab authority the
+  // system does not trust, so the checks that use TLS turn verification off for the picture.
+  {
+    kind: 'smtp',
+    target: 'mailsvc',
+    params: () => ({ port: 587, security: 'starttls', authenticate: true, verify_tls: false }),
+  },
+  {
+    kind: 'imap',
+    target: 'mailsvc',
+    params: () => ({
+      security: 'tls',
+      authenticate: true,
+      mailbox: 'INBOX',
+      verify_tls: false,
+    }),
+  },
+  {
+    kind: 'pop3',
+    target: 'mailsvc',
+    params: () => ({
+      security: 'tls',
+      authenticate: true,
+      count_messages: true,
+      verify_tls: false,
+    }),
+  },
+  {
+    kind: 'mail_roundtrip',
+    target: 'mailsvc',
+    params: () => ({
+      address: process.env.PROBEWARD_TEST_MAIL_ADDRESS ?? '',
+      poll_interval_ms: 500,
+      verify_tls: false,
+    }),
+  },
+  {
+    kind: 'ftp',
+    target: 'mailsvc',
+    params: () => ({ security: 'starttls', verify_tls: false, item: 'folder', path: 'files' }),
+  },
+  { kind: 'sftp', target: 'mailsvc', params: () => ({ item: 'folder', path: 'files' }) },
 ]

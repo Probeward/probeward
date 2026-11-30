@@ -291,6 +291,8 @@ pub struct EffectiveSettingsDto {
     pub pause: Option<SourcedPause>,
     /// The generic `secret` credential for web API sensors.
     pub secret_credential: SourcedCredential,
+    /// The `login` credential (user name and password) for the mail and FTP sensors.
+    pub login_credential: SourcedCredential,
     /// The monitoring schedule in force; `null` means always monitored.
     pub monitoring_schedule: SourcedSchedule,
 }
@@ -370,6 +372,10 @@ impl Names {
                 ))
             }),
             secret_credential: conv!(SourcedCredential, e.secret_credential, |v: Option<
+                probeward_model::CredentialId,
+            >| v
+                .map(|c| c.0)),
+            login_credential: conv!(SourcedCredential, e.login_credential, |v: Option<
                 probeward_model::CredentialId,
             >| v
                 .map(|c| c.0)),

@@ -58,6 +58,7 @@ pub struct EffectiveSettings {
     pub radius_credential: Sourced<Option<CredentialId>>,
     pub vsphere_credential: Sourced<Option<CredentialId>>,
     pub secret_credential: Sourced<Option<CredentialId>>,
+    pub login_credential: Sourced<Option<CredentialId>>,
     /// Replaced wholesale by the nearest node that sets it.
     pub notify: Sourced<Vec<NotifyRule>>,
     /// The pause in force, if any: of all pauses on the path that are active at `now`, the one
@@ -190,6 +191,7 @@ pub fn resolve_settings(path: &[(NodeRef, &NodeSettings)], now: Timestamp) -> Ef
         radius_credential: pick(path, |s| s.radius_credential.map(Some), None),
         vsphere_credential: pick(path, |s| s.vsphere_credential.map(Some), None),
         secret_credential: pick(path, |s| s.secret_credential.map(Some), None),
+        login_credential: pick(path, |s| s.login_credential.map(Some), None),
         notify: pick(path, |s| s.notify.clone(), Vec::new()),
         pause,
         monitoring_schedule: pick(path, |s| s.monitoring_schedule.map(|c| c.schedule()), None),

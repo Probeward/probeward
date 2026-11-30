@@ -66,6 +66,7 @@ fn check_credential_fields(
         && before.windows_credential == after.windows_credential
         && before.radius_credential == after.radius_credential
         && before.vsphere_credential == after.vsphere_credential
+        && before.login_credential == after.login_credential
         && before.secret_credential == after.secret_credential;
     if same || az.global(Action::Administer) {
         return Ok(());
@@ -200,6 +201,7 @@ pub(crate) fn settings_errors(s: &NodeSettings, refs: &dyn SettingsRefs) -> Vec<
         ("radius_credential", s.radius_credential, "radius"),
         ("vsphere_credential", s.vsphere_credential, "vsphere"),
         ("secret_credential", s.secret_credential, "secret"),
+        ("login_credential", s.login_credential, "login"),
     ] {
         if let Some(id) = id {
             match refs.credential_kind(id) {
@@ -285,6 +287,7 @@ pub async fn check_settings(state: &AppState, s: &NodeSettings) -> ApiResult<()>
         s.radius_credential,
         s.vsphere_credential,
         s.secret_credential,
+        s.login_credential,
     ]
     .into_iter()
     .flatten()
@@ -1545,6 +1548,7 @@ const PATCHABLE: &[&str] = &[
     "vsphere_credential",
     "notify",
     "secret_credential",
+    "login_credential",
     "monitoring_schedule",
 ];
 

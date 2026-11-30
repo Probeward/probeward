@@ -23,6 +23,11 @@ pub enum CredentialRequirement {
     Secret,
     /// A `secret` credential the sensor uses when one is assigned or inherited.
     OptionalSecret,
+    /// A `login` credential (user name and password) that the sensor needs.
+    Login,
+    /// A `login` credential the sensor uses when one is assigned or inherited: it then signs
+    /// in, and without one it only looks at the service.
+    OptionalLogin,
 }
 
 /// A rejected parameter object. `field` names the offending parameter when it is known, so
@@ -228,6 +233,12 @@ impl Registry {
                 e::<sensors::win_services::WinServices>(),
                 e::<sensors::win_perf::WinPerf>(),
                 e::<sensors::win_wql::WinWql>(),
+                e::<sensors::mail::Smtp>(),
+                e::<sensors::mail::Imap>(),
+                e::<sensors::mail::Pop3>(),
+                e::<sensors::mail_roundtrip::MailRoundTrip>(),
+                e::<sensors::ftp::Ftp>(),
+                e::<sensors::sftp::Sftp>(),
                 e::<sensors::ldap::Ldap>(),
                 e::<sensors::radius::Radius>(),
                 e::<sensors::ntp::Ntp>(),

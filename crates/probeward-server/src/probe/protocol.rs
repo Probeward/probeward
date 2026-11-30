@@ -181,6 +181,9 @@ pub struct AssignedSensor {
     pub windows_credential: Option<CredentialId>,
     #[serde(default)]
     pub secret_credential: Option<CredentialId>,
+    /// Absent from probes and cores that predate the mail and FTP sensors.
+    #[serde(default)]
+    pub login_credential: Option<CredentialId>,
     /// Absent from probes and cores that predate the RADIUS sensor.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub radius_credential: Option<CredentialId>,

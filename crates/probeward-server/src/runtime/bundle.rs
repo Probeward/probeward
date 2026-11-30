@@ -29,6 +29,7 @@ pub struct PollSpec {
     pub radius_credential: Option<CredentialId>,
     pub vsphere_credential: Option<CredentialId>,
     pub secret_credential: Option<CredentialId>,
+    pub login_credential: Option<CredentialId>,
     /// Inherited credentials left out above, slot by slot, because the device's address is
     /// outside their allowed ranges. A sensor that needs one of them fails instead of polling.
     pub refused: CredentialSlots,
@@ -116,6 +117,7 @@ impl Bundle {
                 let radius = allowed(eff.radius_credential.value, &mut refused.radius);
                 let vsphere = allowed(eff.vsphere_credential.value, &mut refused.vsphere);
                 let secret = allowed(eff.secret_credential.value, &mut refused.secret);
+                let login = allowed(eff.login_credential.value, &mut refused.login);
                 Some((
                     s.id,
                     PollSpec {
@@ -131,6 +133,7 @@ impl Bundle {
                         radius_credential: radius,
                         vsphere_credential: vsphere,
                         secret_credential: secret,
+                        login_credential: login,
                         refused,
                     },
                 ))

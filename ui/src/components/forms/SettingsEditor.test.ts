@@ -30,6 +30,7 @@ function effective(interval: {
     radius_credential: { source: dflt },
     vsphere_credential: { source: dflt },
     secret_credential: { source: dflt },
+    login_credential: { source: dflt },
     monitoring_schedule: { source: dflt },
     timeout_clamped: false,
     timeout_ms: { source: dflt, value: 10_000 },

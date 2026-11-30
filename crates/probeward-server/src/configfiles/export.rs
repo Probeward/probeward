@@ -67,6 +67,7 @@ pub const SETTINGS_FIELDS: &[(&str, Treatment)] = &[
         ),
     ),
     ("secret_credential", Treatment::CredentialName),
+    ("login_credential", Treatment::CredentialName),
     ("monitoring_schedule", Treatment::ScheduleChoice),
 ];
 
@@ -256,6 +257,10 @@ pub fn credential_details(c: &Credential) -> Map<String, Value> {
             passphrase: _,
         } => {}
         Credential::Smtp {
+            username: _,
+            password: _,
+        } => {}
+        Credential::Login {
             username: _,
             password: _,
         } => {}

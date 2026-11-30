@@ -75,7 +75,9 @@ async function fillParams(page: Page, params: Record<string, unknown>) {
     // The sensor's own Name comes first, so a parameter called `name` is the last match.
     const field = dialog.getByLabel(new RegExp(`^${humanise(key)}(?: \\*)?$`)).last()
     if (typeof value === 'boolean') {
+      // A switch that starts on and is meant to be off has to be turned off.
       if (value) await field.check()
+      else await field.uncheck()
     } else if (Array.isArray(value) && value.some((v) => typeof v === 'object' && v !== null))
       // A list of objects is edited as JSON text.
       await field.fill(JSON.stringify(value, null, 2))
