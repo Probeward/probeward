@@ -1,0 +1,51 @@
+id: sensor.win_hyperv_storage
+version: 1
+kind: win_hyperv_storage
+name: Hyper-V virtual disks
+description: >-
+  Reads the virtual hard disks of a Hyper-V host over WinRM or WMI: how large the files are, how
+  large the disks may grow, the share of its maximum the fullest disk has used, how many disk
+  files are missing, and how much room is left on the volume with the least. A disk's maximum
+  is known only while its machine runs. How fragmented a disk file is cannot be read this way
+  and is not reported. All machines on the host are read unless one is named.
+failure: >-
+  WinRM did not answer or refused the credential, the Hyper-V role is not installed, or the
+  machine named in the parameters no longer exists. A disk whose file is not on a local drive
+  (a share or a cluster volume) gets no file size and no volume reading.
+suggested_interval_secs: 300
+channels:
+  - key: vmms_state
+    name: Management service (vmms)
+    unit: ""
+    value_map:
+      - { value: 0, label: Unknown, health: warning }
+      - { value: 1, label: Stopped, health: down }
+      - { value: 2, label: Starting, health: warning }
+      - { value: 3, label: Stopping, health: warning }
+      - { value: 4, label: Running, health: up }
+      - { value: 5, label: Continuing, health: warning }
+      - { value: 6, label: Pausing, health: warning }
+      - { value: 7, label: Paused, health: warning }
+  - key: disks
+    name: Virtual disks
+    unit: ""
+  - key: disks_missing
+    name: Disk files missing
+    unit: ""
+    limits: { error_max: 0 }
+  - key: file_size_bytes
+    name: Size of the disk files
+    unit: B
+  - key: max_size_bytes
+    name: Size the disks may grow to
+    unit: B
+  - key: fill_pct
+    name: Fullest disk, of its maximum
+    unit: "%"
+  - key: volume_free_pct
+    name: Free space on the fullest volume
+    unit: "%"
+    limits: { warn_min: 15, error_min: 5 }
+  - key: volume_free_bytes
+    name: Free space on that volume
+    unit: B

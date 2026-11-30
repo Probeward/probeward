@@ -9,7 +9,7 @@ use crate::proto::tcp::BannerRead;
 use crate::proto::winrm::{WinrmTarget, WqlQuery};
 use crate::sensors::snmp_common::{self, oids};
 use crate::sensors::ssh_common;
-use crate::sensors::{win_ad_replication, win_disk, win_net, win_service};
+use crate::sensors::{win_ad_replication, win_disk, win_hyperv, win_net, win_service};
 use probeward_model::{Credential, CredentialId, FailureKind};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -229,6 +229,13 @@ pub struct WindowsService {
     pub display_name: String,
 }
 
+/// A virtual machine found on a Hyper-V host.
+#[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
+pub struct HypervVm {
+    pub name: String,
+    pub running: bool,
+}
+
 #[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
 pub struct WinrmFinding {
     pub credential_id: CredentialId,
@@ -253,6 +260,10 @@ pub struct WinrmFinding {
     /// on a machine that is not a domain controller, which answers the query with a fault.
     #[serde(default)]
     pub replication_partners: Vec<String>,
+    /// The virtual machines of a Hyper-V host. Empty on a machine that is not one, which
+    /// answers the query with a fault.
+    #[serde(default)]
+    pub hyperv_vms: Vec<HypervVm>,
     /// Server-role services (`win_service::ROLE_SERVICES`) set to start automatically.
     pub services: Vec<WindowsService>,
 }
@@ -908,6 +919,11 @@ async fn probe_winrm(
             wql: win_ad_replication::PARTNERS_WQL.to_owned(),
             limit: None,
         },
+        WqlQuery {
+            namespace: win_hyperv::NAMESPACE.to_owned(),
+            wql: win_hyperv::VMS_WQL.to_owned(),
+            limit: None,
+        },
     ];
     // HTTP with message encryption first: it needs no certificate set-up, so it is what
     // most machines have. A credential that is rejected is not retried on the other port.
@@ -964,6 +980,21 @@ async fn probe_winrm(
                 Some(Ok(v)) => win_ad_replication::partners(&v),
                 _ => Vec::new(),
             };
+            let hyperv_vms = match results.next() {
+                Some(Ok(v)) => {
+                    let mut vms: Vec<HypervVm> = v
+                        .iter()
+                        .filter(|o| win_hyperv::is_vm(o))
+                        .map(|o| HypervVm {
+                            name: win_hyperv::vm_name(o).to_owned(),
+                            running: o.u64("EnabledState") == Some(win_hyperv::RUNNING),
+                        })
+                        .collect();
+                    vms.sort_by_key(|m| m.name.to_lowercase());
+                    vms
+                }
+                _ => Vec::new(),
+            };
             let services = match role {
                 Some(Ok(v)) => win_service::role_services(&v, product_type, shares_printers)
                     .into_iter()
@@ -982,6 +1013,7 @@ async fn probe_winrm(
                 volumes,
                 adapters,
                 replication_partners,
+                hyperv_vms,
                 services,
             };
             checks.push(CheckResult::ok(

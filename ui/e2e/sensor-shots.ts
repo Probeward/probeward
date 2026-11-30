@@ -38,6 +38,7 @@ import {
 export type TargetName =
   | 'none'
   | 'winrm'
+  | 'hyperv'
   | 'vsphere'
   | 'aws'
   | 'postgres'
@@ -352,6 +353,17 @@ export const SENSOR_SHOTS: SensorShot[] = [
     params: () => ({ databases: ['master', 'msdb', 'tempdb'] }),
   },
   { kind: 'win_ad_replication', target: 'winrm', params: noParams },
+
+  // A Hyper-V host running a small guest. The machine is named by the environment, so nothing
+  // of the lab is written here.
+  { kind: 'win_hyperv_host', target: 'hyperv', params: noParams },
+  {
+    kind: 'win_hyperv_vm',
+    target: 'hyperv',
+    params: () => ({ vm: process.env.PROBEWARD_TEST_HYPERV_VM }),
+    needs: ['PROBEWARD_TEST_HYPERV_VM'],
+  },
+  { kind: 'win_hyperv_storage', target: 'hyperv', params: noParams },
 
   // An ESXi host, reached through the vSphere API. The machine and the datastore are named by
   // the environment, so nothing of the lab is written here.

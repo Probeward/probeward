@@ -162,6 +162,7 @@ for the business process, its four channels) that the "Add sensor" form uses.
 | `vmware_hosts` | connected host of the vSphere server (an ESXi host has only itself) | `{host}` |
 | `vmware_datastores` | datastore (inaccessible ones are proposed but not selected) | `{datastore}` |
 | `vmware_vms` | virtual machine (machines that are off and templates are proposed but not selected) | the machine's name is in the sensor's name |
+| `windows_hyperv_vms` | virtual machine of a Hyper-V host (machines that are off are proposed but not selected, and set not to expect running) | the machine's name is in the sensor's name |
 | `docker_containers` | container of the Docker host (stopped ones are proposed but not selected) | `{container}` |
 | `windows_services` | service that starts automatically and was running | `{service}` |
 | `snmp_table: {...}` | row of an SNMP table column | see below |

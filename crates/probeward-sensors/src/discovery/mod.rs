@@ -15,7 +15,7 @@ mod vmware;
 pub use docker::{DockerContainerEntry, DockerFinding};
 pub use enrich::{MAX_COLUMNS, MAX_GETS, enrich};
 pub use fingerprint::{
-    CheckResult, DEFAULT_TCP_PORTS, DiscoveryCredential, DiscoveryRequest, Fingerprint,
+    CheckResult, DEFAULT_TCP_PORTS, DiscoveryCredential, DiscoveryRequest, Fingerprint, HypervVm,
     IcmpFinding, InterfaceInfo, MountInfo, SnmpFinding, SshFinding, StorageInfo, TableCell,
     TcpFinding, WindowsService, WinrmFinding, WinrmListener, fingerprint, real_mounts,
 };

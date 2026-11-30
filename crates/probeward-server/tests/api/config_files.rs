@@ -119,6 +119,8 @@ fn params_for(kind: &str) -> Value {
         }
         "redfish" => json!({"components": true}),
         "http_push" => json!({"grace_secs": 600, "stale_is_failure": true}),
+        "win_hyperv_vm" => json!({"vm": "web1", "expect_running": false}),
+        "win_hyperv_storage" => json!({"vm": "web1"}),
         "win_iis" => json!({"site": "Default Web Site", "app_pool": "DefaultAppPool"}),
         "win_sqlserver" => json!({"databases": ["master", "Sales"]}),
         "win_ad_replication" => {

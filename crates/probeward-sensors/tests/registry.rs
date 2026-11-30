@@ -88,6 +88,9 @@ fn every_kind_with_its_credential_requirement() {
             "win_disk_io",
             "win_eventlog",
             "win_file",
+            "win_hyperv_host",
+            "win_hyperv_storage",
+            "win_hyperv_vm",
             "win_iis",
             "win_memory",
             "win_net",
@@ -164,6 +167,9 @@ fn every_kind_with_its_credential_requirement() {
         "win_disk_io",
         "win_eventlog",
         "win_file",
+        "win_hyperv_host",
+        "win_hyperv_storage",
+        "win_hyperv_vm",
         "win_iis",
         "win_memory",
         "win_net",
@@ -396,6 +402,14 @@ fn defaults_apply_when_parameters_are_omitted() {
         ),
         ("ftp", json!({"anonymous": true})),
         ("sftp", json!({"item": "file", "path": "files/nightly.bak"})),
+        ("win_hyperv_host", json!({})),
+        ("win_hyperv_vm", json!({"vm": "web1"})),
+        (
+            "win_hyperv_vm",
+            json!({"vm": "web1", "expect_running": false, "expect_heartbeat": false}),
+        ),
+        ("win_hyperv_storage", json!({})),
+        ("win_hyperv_storage", json!({"vm": "web1"})),
         ("win_iis", json!({})),
         (
             "win_iis",
@@ -606,6 +620,12 @@ fn rejections_name_the_offending_field() {
         ("win_net", json!({"adapter": "eth\u{0}0"}), "adapter"),
         ("win_net", json!({"adapter": "x".repeat(257)}), "adapter"),
         ("win_net", json!({"adapter": "Ethernet", "port": 0}), "port"),
+        ("win_hyperv_host", json!({"port": 0}), "port"),
+        ("win_hyperv_vm", json!({}), "vm"),
+        ("win_hyperv_vm", json!({"vm": " "}), "vm"),
+        ("win_hyperv_vm", json!({"vm": "a\nb"}), "vm"),
+        ("win_hyperv_storage", json!({"vm": ""}), "vm"),
+        ("win_hyperv_storage", json!({"vm": "x".repeat(257)}), "vm"),
         ("win_iis", json!({"site": ""}), "site"),
         ("win_iis", json!({"site": "a\nb"}), "site"),
         ("win_iis", json!({"app_pool": " "}), "app_pool"),
@@ -836,6 +856,21 @@ fn identity_keys_are_stable_and_discriminating() {
     assert_ne!(
         key("win_disk_io", json!({"disk": "0 C:"})),
         key("win_disk_io", json!({"disk": "0 C:", "class": "physical"}))
+    );
+    assert_eq!(
+        key("win_hyperv_vm", json!({"vm": "Web1"})),
+        key(
+            "win_hyperv_vm",
+            json!({"vm": " web1 ", "expect_running": false})
+        )
+    );
+    assert_ne!(
+        key("win_hyperv_vm", json!({"vm": "web1"})),
+        key("win_hyperv_vm", json!({"vm": "web2"}))
+    );
+    assert_ne!(
+        key("win_hyperv_storage", json!({})),
+        key("win_hyperv_storage", json!({"vm": "web1"}))
     );
     // The IIS sensor reads every site unless told otherwise, whichever way that is said.
     assert_eq!(

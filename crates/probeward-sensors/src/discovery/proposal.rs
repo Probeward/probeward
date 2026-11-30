@@ -347,6 +347,7 @@ fn expansions(ts: &TemplateSensor, fp: &Fingerprint) -> Vec<Expanded> {
         Some(Expansion::VmwareHosts) => return vmware_hosts(ts, fp),
         Some(Expansion::VmwareDatastores) => return vmware_datastores(ts, fp),
         Some(Expansion::VmwareVms) => return vmware_vms(ts, fp),
+        Some(Expansion::WindowsHypervVms) => return hyperv_vms(ts, fp),
         Some(Expansion::DockerContainers) => return docker_containers(ts, fp),
         Some(Expansion::SnmpInterfaces) => fp
             .snmp
@@ -755,6 +756,29 @@ fn vmware_vms(ts: &TemplateSensor, fp: &Fingerprint) -> Vec<Expanded> {
                 name: Some(format!("{what} {}", m.name)),
                 // A parked machine would otherwise page for being parked.
                 selected: m.powered_on && !m.template,
+                limits: ts.channel_limits.clone(),
+            }
+        })
+        .collect()
+}
+
+fn hyperv_vms(ts: &TemplateSensor, fp: &Fingerprint) -> Vec<Expanded> {
+    fp.winrm
+        .iter()
+        .flat_map(|w| w.hyperv_vms.iter())
+        .map(|m| {
+            let mut params = ts.params.clone();
+            params.insert("vm".into(), json!(m.name));
+            // A machine that is off now is probably meant to be: expecting it to run would
+            // page for it from the first poll.
+            if !m.running {
+                params.insert("expect_running".into(), json!(false));
+            }
+            Expanded {
+                params,
+                service: None,
+                name: Some(format!("VM {}", m.name)),
+                selected: m.running,
                 limits: ts.channel_limits.clone(),
             }
         })

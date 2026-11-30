@@ -1,5 +1,5 @@
 id: device.windows-winrm
-version: 4
+version: 5
 name: Windows host (WinRM)
 description: >-
   A Windows workstation or server that accepts the Windows credential over WinRM. Processor
@@ -10,7 +10,8 @@ description: >-
   Active Directory, IIS, SQL Server, Hyper-V, Exchange, a print server) get one service
   sensor each. IIS and the default SQL Server instance also get a sensor for their own
   counters, and a domain controller gets one replication sensor for each partner it receives
-  from.
+  from. A Hyper-V host also gets a sensor for the host, one for its virtual disks and one for
+  each virtual machine (the ones that are off are listed, not selected).
 role: primary
 priority: 70
 match:
@@ -58,3 +59,16 @@ sensors:
   - kind: win_ad_replication
     name: "AD replication from {partner}"
     expand: windows_replication_partners
+  - kind: win_hyperv_host
+    name: Hyper-V host
+    when:
+      - windows_service: vmms
+  - kind: win_hyperv_storage
+    name: Hyper-V virtual disks
+    when:
+      - windows_service: vmms
+  - kind: win_hyperv_vm
+    name: "VM {vm}"
+    when:
+      - windows_service: vmms
+    expand: windows_hyperv_vms

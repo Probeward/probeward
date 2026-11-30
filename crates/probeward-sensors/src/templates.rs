@@ -372,6 +372,9 @@ pub enum Expansion {
     /// One per virtual machine. Machines that are off and templates are proposed but not
     /// selected.
     VmwareVms,
+    /// One per virtual machine of a Hyper-V host, found over WinRM. Machines that are off are
+    /// proposed but not selected.
+    WindowsHypervVms,
     /// One per container of the Docker host. Stopped containers are proposed but not selected.
     DockerContainers,
     /// One per row of an SNMP table column the template names.
@@ -945,7 +948,7 @@ fn validate_device(d: &DeviceTemplate, registry: &Registry) -> Result<(), String
             Some(Expansion::VmwareDatastores) => {
                 params.insert("datastore".into(), "datastore1".into());
             }
-            Some(Expansion::VmwareVms) => {
+            Some(Expansion::VmwareVms) | Some(Expansion::WindowsHypervVms) => {
                 params.insert("vm".into(), "vm1".into());
             }
             Some(Expansion::DockerContainers) => {

@@ -454,6 +454,9 @@ mod tests {
             "win_iis",
             "win_sqlserver",
             "win_ad_replication",
+            "win_hyperv_host",
+            "win_hyperv_vm",
+            "win_hyperv_storage",
         ] {
             assert!(names.iter().any(|n| n == k), "{k}");
         }
