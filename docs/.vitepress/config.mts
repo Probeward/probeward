@@ -125,6 +125,9 @@ export default defineConfig({
               sensor('WQL query', 'win-wql'),
               sensor('Processes', 'win-process'),
               sensor('File or folder', 'win-file'),
+              sensor('IIS', 'win-iis'),
+              sensor('SQL Server', 'win-sqlserver'),
+              sensor('AD replication', 'win-ad-replication'),
             ],
           },
           {

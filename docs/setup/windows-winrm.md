@@ -22,7 +22,8 @@ The sensors are [CPU](../sensors/win-cpu.md), [memory](../sensors/win-memory.md)
 [one service](../sensors/win-service.md),
 [event log](../sensors/win-eventlog.md), [uptime](../sensors/win-uptime.md) and
 [installed update age](../sensors/win-update-age.md), [processes](../sensors/win-process.md) and
-[file or folder](../sensors/win-file.md).
+[file or folder](../sensors/win-file.md), [IIS](../sensors/win-iis.md), [SQL Server](../sensors/win-sqlserver.md)
+and [Active Directory replication](../sensors/win-ad-replication.md).
 
 ## 1. A read-only account
 
@@ -244,8 +245,12 @@ target's address and port.
 - HTTPS certificate verification, the self-signed switch and Basic: tested against a local TLS listener,
   not yet against a Windows HTTPS listener. NTLM over HTTPS with channel binding is not yet tested against
   Windows.
-- Kerberos: tested against an MIT Kerberos KDC and a WS-Management endpoint built on MIT's GSSAPI,
-  not yet against Active Directory and Windows.
+- Kerberos: tested against an MIT Kerberos KDC and a WS-Management endpoint built on MIT's GSSAPI, and
+  against the KDC and the WinRM service of a Windows Server 2022 domain controller: login with a password,
+  sealed requests and responses, the kept session and service ticket, and the wrong-password and
+  unregistered-service-principal failures. Not yet tested against Windows: an account that needs
+  pre-authentication to be switched off, RC4-only accounts, a KDC in another site than the target, and
+  cross-realm trust.
 - Keeping connections between polls: tested live with NTLM against Windows 11, against the local TLS
   listener (a different password never gets the kept connection), and with Kerberos in the lab (the kept
   ticket opens a new connection without asking the KDC).

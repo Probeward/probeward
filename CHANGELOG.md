@@ -11,6 +11,20 @@ Milestones M2 (first public release) and M3 (broader site support). The version 
 
 ### Added
 
+- Three Windows sensors over WinRM and native WMI for server roles. `win_iis` reports the state of the web
+  service and the process activation service, the connections and the requests, bytes and not-found errors per
+  second of one site or all of them, and how many application pools are not running. `win_sqlserver` reads
+  the default SQL Server instance from its own performance counters, with no database login: service state,
+  batch requests, user connections, buffer cache hit ratio, page life expectancy, deadlocks, blocked processes
+  and whether the databases you list are online. `win_ad_replication` reads the inbound replication links of
+  a domain controller (`MSAD_ReplNeighbor`): failing links, the count of failures in a row, the error code and
+  how long ago the oldest link last succeeded, for every partner or one. The Windows device template adds
+  the first two when the role's service is installed and one replication sensor for each partner, through a new
+  `windows_service` condition and a `windows_replication_partners` expansion. See
+  [`docs/sensors/win-iis.md`](docs/sensors/win-iis.md), [`docs/sensors/win-sqlserver.md`](docs/sensors/win-sqlserver.md)
+  and [`docs/sensors/win-ad-replication.md`](docs/sensors/win-ad-replication.md).
+- Kerberos is now tested against the key distribution centre and WinRM service of a Windows Server 2022
+  domain controller, not only against MIT Kerberos.
 - Two Windows sensors, over WinRM and native WMI. `win_perf` reads named properties of one performance counter
   instance from a `Win32_PerfFormattedData_*` or `Win32_PerfRawData_*` class, with the channel name and unit
   you choose, and turns cumulative raw counters into a rate per second or a percentage between two polls

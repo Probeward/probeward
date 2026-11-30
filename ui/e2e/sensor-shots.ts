@@ -110,4 +110,12 @@ export const SENSOR_SHOTS: SensorShot[] = [
     // A folder the lab server keeps with a week of nightly backups.
     params: () => ({ item: 'folder', path: 'C:\\Backups', filter: '*.bak' }),
   },
+  // The roles the lab server plays: IIS, a default SQL Server instance and a domain controller.
+  { kind: 'win_iis', target: 'winrm', params: noParams },
+  {
+    kind: 'win_sqlserver',
+    target: 'winrm',
+    params: () => ({ databases: ['master', 'msdb', 'tempdb'] }),
+  },
+  { kind: 'win_ad_replication', target: 'winrm', params: noParams },
 ]
