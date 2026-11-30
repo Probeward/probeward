@@ -58,6 +58,9 @@ export interface E2eState {
   hooks: string
   httpTargetPort: number
   tcpTargetPort: number
+  /** Where the runtime server's SNMP trap and syslog receivers listen (loopback, unprivileged). */
+  trapPort: number
+  syslogPort: number
   mailpitApi: string
   smtpHost: string
   smtpPort: number
@@ -293,10 +296,18 @@ export async function start(rig: Rig): Promise<E2eState> {
   execFileSync('cargo', ['build', '-q', '-p', 'probeward-server'], { cwd: ROOT, stdio: 'inherit' })
 
   const servers = {} as Record<ServerName, ServerState>
+  const trapPort = await freePort()
+  const syslogPort = await freePort()
   try {
     servers.static = await startServer(dir, 'static', { PROBEWARD_NO_RUNTIME: '1' })
     // Three attempts keep a failing delivery's story short enough to watch.
-    servers.runtime = await startServer(dir, 'runtime', { PROBEWARD_DELIVERY_MAX_ATTEMPTS: '3' })
+    servers.runtime = await startServer(dir, 'runtime', {
+      PROBEWARD_DELIVERY_MAX_ATTEMPTS: '3',
+      // The receivers' ports are privileged by default; the pictures of the trap and syslog sensors
+      // send to these.
+      PROBEWARD_TRAP_LISTEN: `127.0.0.1:${trapPort}`,
+      PROBEWARD_SYSLOG_LISTEN: `127.0.0.1:${syslogPort}`,
+    })
   } catch (e) {
     for (const s of Object.values(servers)) stopServer(s)
     rmSync(dir, { recursive: true, force: true })
@@ -313,6 +324,8 @@ export async function start(rig: Rig): Promise<E2eState> {
     hooks: rig.hooks,
     httpTargetPort: rig.httpTargetPort,
     tcpTargetPort: rig.tcpTargetPort,
+    trapPort,
+    syslogPort,
     mailpitApi: MAILPIT_API,
     smtpHost: '127.0.0.1',
     smtpPort: SMTP_PORT,

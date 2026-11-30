@@ -183,6 +183,17 @@ async function run(page: Page, shot: SensorShot, info: KindInfo) {
   })
   expect(created.ok(), await created.text()).toBe(true)
   const sensor = (await created.json()) as { id: string }
+  if (shot.feed) {
+    // A receiver sensor watches its device from its first poll; what is sent before that is
+    // dropped. So wait for one poll, send, and let the following polls count it.
+    await expect
+      .poll(async () => (await statusOf(page, sensor.id))?.last_good_at ?? null, {
+        timeout: 60_000,
+        intervals: [500],
+      })
+      .not.toBeNull()
+    await shot.feed(localTargets())
+  }
   await waitForPolls(page, sensor.id)
 
   // Taller than the other pictures, so the channels and the charts below them fit.

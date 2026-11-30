@@ -13,6 +13,17 @@
  * by environment variables; a case whose target is not configured is skipped with the reason.
  * Targets are defined in sensor-targets.ts; a new kind of lab machine is one more entry there.
  */
+import {
+  IF_ADMIN_STATUS,
+  IF_DESCR,
+  IF_INDEX,
+  IF_OPER_STATUS,
+  LINK_DOWN,
+  LINK_UP,
+  sendSyslog,
+  sendTrap,
+  type TrapValue,
+} from './receiver-feed'
 import { netsvcParams, type LocalTargets } from './sensor-targets'
 
 export type TargetName =
@@ -28,6 +39,11 @@ export interface SensorShot {
   params: (local: LocalTargets) => Record<string, unknown>
   /** Environment variables the case needs besides its target's; it is skipped without them. */
   needs?: string[]
+  /**
+   * Sends the sensor something to see, once it has polled (a receiver sensor watches a device only
+   * from its first poll on, so there is nothing for it to show before then).
+   */
+  feed?: (local: LocalTargets) => Promise<void>
 }
 
 const noParams = () => ({})
@@ -45,6 +61,52 @@ export const SENSOR_SHOTS: SensorShot[] = [
     params: (t) => ({ scheme: 'http', port: t.httpPort, path: '/', must_contain: 'ok' }),
   },
   { kind: 'tcp_port', target: 'none', params: (t) => ({ port: t.tcpPort }) },
+
+  // The receivers: the runtime server listens, and the spec sends it traps and syslog lines from
+  // the loopback address, which is the address of the device the sensors watch.
+  {
+    kind: 'snmp_trap',
+    target: 'none',
+    params: () => ({
+      window_secs: 600,
+      trap_oids: [LINK_DOWN, LINK_UP],
+      varbinds: [{ oid: IF_OPER_STATUS }],
+      state_on_match: 'warning',
+    }),
+    feed: async (t) => {
+      const port = (n: number, descr: string, oper: number): [string, TrapValue][] => [
+        [`${IF_INDEX}.${n}`, { int: n }],
+        [`${IF_DESCR}.${n}`, { text: descr }],
+        [`${IF_ADMIN_STATUS}.${n}`, { int: 1 }],
+        [`${IF_OPER_STATUS}.${n}`, { int: oper }],
+      ]
+      await sendTrap(t.trapPort, { oid: LINK_DOWN, varbinds: port(2, 'GigabitEthernet0/2', 2) }, 1)
+      await sendTrap(t.trapPort, { oid: LINK_UP, varbinds: port(2, 'GigabitEthernet0/2', 1) }, 2)
+      await sendTrap(t.trapPort, { oid: LINK_DOWN, varbinds: port(7, 'GigabitEthernet0/7', 2) }, 3)
+      // Not one the sensor asked for: coldStart.
+      await sendTrap(t.trapPort, { oid: '1.3.6.1.6.3.1.1.5.1' }, 4)
+    },
+  },
+  {
+    kind: 'syslog',
+    target: 'none',
+    params: () => ({
+      window_secs: 600,
+      facilities: ['auth', 'authpriv'],
+      severity_at_least: 'warning',
+      pattern: 'Failed password|authentication failure',
+      state_on_match: 'warning',
+    }),
+    feed: async (t) => {
+      await sendSyslog(t.syslogPort, [
+        '<35>Nov 30 10:15:02 gateway sshd[2211]: Failed password for invalid user admin from 198.51.100.7 port 51234 ssh2',
+        '<38>Nov 30 10:15:09 gateway sshd[2214]: Accepted publickey for deploy from 203.0.113.20 port 40122 ssh2',
+        '<35>Nov 30 10:15:31 gateway sshd[2216]: Failed password for root from 198.51.100.7 port 51310 ssh2',
+        '<36>1 2026-11-30T10:16:04+00:00 gateway login 2230 - - authentication failure; user=operator rhost=203.0.113.44',
+        '<30>Nov 30 10:16:10 gateway dhcpd[311]: DHCPACK on 192.0.2.77 to 02:00:00:00:00:01',
+      ])
+    },
+  },
 
   // A Windows Server over WinRM.
   { kind: 'win_cpu', target: 'winrm', params: () => ({ per_core: true }) },

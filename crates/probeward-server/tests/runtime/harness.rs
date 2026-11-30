@@ -5,7 +5,7 @@ use crate::common::{App, Client};
 use async_trait::async_trait;
 use axum::http::StatusCode;
 use chrono::TimeDelta;
-use probeward_model::{ChannelValue, FailureKind, PollOutcome};
+use probeward_model::{ChannelValue, FailureKind, Health, PollOutcome, SensorEvent};
 use probeward_sensors::registry::CredentialRequirement;
 use probeward_sensors::{PollContext, PollOutput, Registry, Sensor};
 use probeward_server::build_router;
@@ -27,6 +27,13 @@ pub enum Behave {
     /// A successful poll with these channel values and message, as the real sensor of the
     /// kind would report them.
     Channels(&'static [(&'static str, f64)], &'static str),
+    /// What a receiver sensor reports: the count of matches, the matches as events (key and
+    /// summary) and the state the sensor sets itself while something matched.
+    Receiver {
+        matched: f64,
+        events: &'static [(&'static str, &'static str)],
+        verdict: Option<Health>,
+    },
 }
 
 #[derive(Default)]
@@ -115,6 +122,25 @@ impl Sensor for Scripted {
                     message: Some(msg.to_owned()),
                     descriptors: Vec::new(),
                     events: Vec::new(),
+                },
+                state,
+            },
+            Behave::Receiver {
+                matched,
+                events,
+                verdict,
+            } => PollOutput {
+                outcome: PollOutcome::Ok {
+                    channels: vec![ChannelValue::new("matched", matched)],
+                    verdict,
+                    message: Some(format!("{matched} matched")),
+                    descriptors: Vec::new(),
+                    events: events
+                        .iter()
+                        .map(|(key, summary)| {
+                            SensorEvent::new(key, ctx.now, None, summary, json!({"key": key}))
+                        })
+                        .collect(),
                 },
                 state,
             },

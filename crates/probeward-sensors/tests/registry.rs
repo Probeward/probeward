@@ -47,6 +47,7 @@ fn every_kind_with_its_credential_requirement() {
             "snmp_disk",
             "snmp_interface",
             "snmp_memory",
+            "snmp_trap",
             "snmp_ups",
             "snmp_uptime",
             "ssh_disk",
@@ -55,6 +56,7 @@ fn every_kind_with_its_credential_requirement() {
             "ssh_memory",
             "ssh_process",
             "ssh_systemd",
+            "syslog",
             "tcp_port",
             "tls_cert",
             "vmware_datastore",
@@ -166,6 +168,8 @@ fn every_kind_with_its_credential_requirement() {
     for k in ["smtp", "imap", "pop3", "ftp"] {
         assert_eq!(r.required_credential(k), Some(Cred::OptionalLogin), "{k}");
     }
+    assert_eq!(r.required_credential("snmp_trap"), Some(Cred::OptionalSnmp));
+    assert_eq!(r.required_credential("syslog"), Some(Cred::None));
     assert_eq!(r.required_credential("mail_roundtrip"), Some(Cred::Login));
     assert_eq!(r.required_credential("nope"), None);
 }

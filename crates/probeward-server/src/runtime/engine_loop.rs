@@ -348,9 +348,16 @@ impl EngineLoop {
                         PollOutcome::Ok {
                             channels,
                             descriptors,
+                            events,
                             ..
                         } => {
                             self.note_descriptors(s.sensor, s.started, descriptors);
+                            if !events.is_empty() {
+                                self.journal.push(JournalItem::Events {
+                                    sensor: s.sensor,
+                                    events,
+                                });
+                            }
                             (ScanOutcome::Ok, channels)
                         }
                         PollOutcome::Failed { kind, .. } => (ScanOutcome::Failed(kind), Vec::new()),
