@@ -109,6 +109,15 @@ A target is defined in `ui/e2e/sensor-targets.ts`.
   domain names to hide. The address becomes `192.0.2.10`, the account `monitor`, the client `web-app` and the realm and
   the listed names `example`. The page load picture does not check the lab's certificate.
 
+- `sshscript` is a Linux server with a test account that has a normal shell and a small program, for the `ssh_script`
+  kind, described by the variables of its live tests: `PROBEWARD_TEST_SSH_SCRIPT_HOST`, `_USER`, `_PASSWORD` (made the
+  group's SSH credential), `_COMMAND` (the program's path) and `_HOST_KEY` (its fingerprint, shown as a made-up one).
+  `PROBEWARD_TEST_SSH_SCRIPT_HIDE` lists names to hide. The address becomes `192.0.2.30` and the account `monitor`.
+- `dockersvc` is a Docker host with its API on the TLS port, for the `docker_container` kind: `PROBEWARD_TEST_DOCKER_HOST`,
+  `_CERT_FILE`, `_KEY_FILE` and `_CA_FILE` (PEM files, made the group's TLS client credential) and
+  `PROBEWARD_TEST_DOCKER_SHOT`, the container to photograph, shown as `orders-api`. `PROBEWARD_TEST_DOCKER_HIDE` lists
+  names to hide, `PROBEWARD_TEST_DOCKER_PORT` is the port if it is not 2376, and the address becomes `192.0.2.31`.
+
 A new kind of lab machine is a new key in `TargetName` (in `sensor-shots.ts`) and a new entry in
 `TARGETS`: what it is called, its group and intervals, the credential to create, and the words to hide. Read
 the values from the environment and never write them into a file.

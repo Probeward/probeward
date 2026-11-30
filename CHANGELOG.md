@@ -11,6 +11,18 @@ Milestones M2 (first public release) and M3 (broader site support). The version 
 
 ### Added
 
+- The `ssh_script` sensor runs one program that already exists on the monitored machine over SSH and reads its result
+  in Probeward's native format or in the incumbent's custom sensor format (JSON or XML), with the parsers of the
+  `script` sensor. Only administrators can create it. The command is a fixed absolute path, and each argument is sent
+  as one single-quoted word of the one `exec` request, so no parameter can become more than one argument. The server's
+  host key has to be pinned (`host_key`) or trust on first use has to be switched on by name, and a sensor that trusts
+  on first use says so in every message. It uses the SSH credential and the SSH client of the other SSH sensors. See
+  [`docs/sensors/ssh-script.md`](docs/sensors/ssh-script.md) and [scripts](docs/scripts.md).
+- The `docker_container` sensor reports the state, health check, restarts, uptime, CPU and memory of one container
+  from the Docker Engine API, over TLS on port 2376 with a client certificate. The new `tls_client` credential kind
+  (certificate, key and optionally the authority of the daemon's certificate) is inherited as the TLS client
+  credential setting. Plain HTTP needs `allow_insecure` on the sensor, is discouraged on its page and is flagged in
+  every message. See [`docs/sensors/docker-container.md`](docs/sensors/docker-container.md).
 - AWS CloudWatch sensor `aws_cloudwatch`, with the new `aws` credential kind (access key id, secret access key and an
   optional session token) and its own inherited setting. Requests are signed with SigV4 by a small signer on the hashing
   crates the product already has, and sent over the product's own HTTP client, so certificate checking and pinning work as

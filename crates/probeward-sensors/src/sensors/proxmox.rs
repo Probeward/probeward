@@ -378,6 +378,18 @@ impl KindSpec for ProxmoxGuest {
 
 struct GuestSensor(ProxmoxGuestParams);
 
+/// Whether the cluster lists `node` as offline. A failed lookup counts as "not offline": the
+/// guest answer was good, and a second request failing must not hide it.
+async fn node_is_offline(ctx: &PollContext, tls: &Tls, node: &str) -> bool {
+    let Ok((nodes, _)) = api(ctx, tls, "/cluster/resources?type=node").await else {
+        return false;
+    };
+    nodes.as_array().is_some_and(|a| {
+        a.iter()
+            .any(|n| n["node"].as_str() == Some(node) && n["status"].as_str() == Some("offline"))
+    })
+}
+
 fn status_code(s: &str) -> f64 {
     match s {
         "running" => 1.0,
@@ -415,10 +427,18 @@ impl Sensor for GuestSensor {
                 previous,
             );
         };
-        let status = g["status"].as_str().unwrap_or("unknown");
-        let running = status == "running";
         let name = g["name"].as_str().unwrap_or("");
         let node = g["node"].as_str().unwrap_or("?");
+        // A node that has crashed leaves its guests in the list as they were: "running", with the
+        // last figures. Only the node's own status says that nothing is known about them.
+        let tls = Tls::of(p.port, p.verify_tls, &p.tls_fingerprint);
+        let node_offline = node_is_offline(ctx, &tls, node).await;
+        let status = if node_offline {
+            "unknown"
+        } else {
+            g["status"].as_str().unwrap_or("unknown")
+        };
+        let running = status == "running";
 
         // Cumulative counters since the guest started: a restart makes the next rate unknown.
         let prev_state = |k: &str| -> Option<CounterSample> {
@@ -426,7 +446,7 @@ impl Sensor for GuestSensor {
         };
         let mut state = serde_json::Map::new();
         let mut rate = |key: &str, field: &str, scale: f64| -> ChannelValue {
-            let Some(v) = num(g, field) else {
+            let Some(v) = num(g, field).filter(|_| !node_offline) else {
                 return ChannelValue::unknown(key);
             };
             let cur = CounterSample::new(v as u64, ctx.now, 64);
@@ -473,12 +493,17 @@ impl Sensor for GuestSensor {
         ];
         let down = p.expect_running && !running;
         let message = format!(
-            "{} {} on {node} is {status}",
+            "{} {} on {node} {}",
             g["type"].as_str().unwrap_or("guest"),
             if name.is_empty() {
                 p.vmid.to_string()
             } else {
                 format!("{name} ({})", p.vmid)
+            },
+            if node_offline {
+                format!("cannot be read: {node} is offline")
+            } else {
+                format!("is {status}")
             },
         );
         PollOutput::ok(

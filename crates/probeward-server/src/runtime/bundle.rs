@@ -28,6 +28,7 @@ pub struct PollSpec {
     pub windows_credential: Option<CredentialId>,
     pub radius_credential: Option<CredentialId>,
     pub vsphere_credential: Option<CredentialId>,
+    pub tls_client_credential: Option<CredentialId>,
     pub aws_credential: Option<CredentialId>,
     pub secret_credential: Option<CredentialId>,
     pub login_credential: Option<CredentialId>,
@@ -117,6 +118,7 @@ impl Bundle {
                 let windows = allowed(eff.windows_credential.value, &mut refused.windows);
                 let radius = allowed(eff.radius_credential.value, &mut refused.radius);
                 let vsphere = allowed(eff.vsphere_credential.value, &mut refused.vsphere);
+                let tls_client = allowed(eff.tls_client_credential.value, &mut refused.tls_client);
                 let aws = allowed(eff.aws_credential.value, &mut refused.aws);
                 let secret = allowed(eff.secret_credential.value, &mut refused.secret);
                 let login = allowed(eff.login_credential.value, &mut refused.login);
@@ -134,6 +136,7 @@ impl Bundle {
                         windows_credential: windows,
                         radius_credential: radius,
                         vsphere_credential: vsphere,
+                        tls_client_credential: tls_client,
                         aws_credential: aws,
                         secret_credential: secret,
                         login_credential: login,

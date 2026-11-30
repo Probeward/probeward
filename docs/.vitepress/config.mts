@@ -188,6 +188,9 @@ export default defineConfig({
             ],
           },
           {
+            text: 'Docker',
+            collapsed: true,
+            items: [sensor('Container', 'docker-container')],
             text: 'AWS CloudWatch',
             collapsed: true,
             items: [sensor('CloudWatch metrics', 'aws-cloudwatch')],
@@ -208,6 +211,7 @@ export default defineConfig({
             items: [
               sensor('Redfish', 'redfish'),
               sensor('Script', 'script'),
+              sensor('SSH script', 'ssh-script'),
               sensor('Nagios plugin', 'nagios-plugin'),
               sensor('Prometheus', 'prometheus'),
               sensor('REST (JSON)', 'rest-json'),

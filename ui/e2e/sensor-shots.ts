@@ -43,6 +43,8 @@ export type TargetName =
   | 'mssql'
   | 'netsvc'
   | 'mailsvc'
+  | 'sshscript'
+  | 'dockersvc'
   | 'websvc'
   | 'iot'
   | 'netem_ping'
@@ -341,6 +343,25 @@ export const SENSOR_SHOTS: SensorShot[] = [
     params: () => ({ security: 'starttls', verify_tls: false, item: 'folder', path: 'files' }),
   },
   { kind: 'sftp', target: 'mailsvc', params: () => ({ item: 'folder', path: 'files' }) },
+
+  // A program on a lab server, run over SSH, and a container on a lab Docker host, read over TLS
+  // with a client certificate. Both are described by the variables of the live tests.
+  {
+    kind: 'ssh_script',
+    target: 'sshscript',
+    params: () => ({
+      command: process.env.PROBEWARD_TEST_SSH_SCRIPT_COMMAND ?? '',
+      args: ['native'],
+      output: 'native_json',
+      host_key: process.env.PROBEWARD_TEST_SSH_SCRIPT_HOST_KEY ?? '',
+    }),
+  },
+  {
+    kind: 'docker_container',
+    target: 'dockersvc',
+    params: () => ({ container: process.env.PROBEWARD_TEST_DOCKER_SHOT ?? '' }),
+    needs: ['PROBEWARD_TEST_DOCKER_SHOT'],
+  },
 
   // The lab's industrial protocol targets on one machine: an MQTT broker, a Modbus TCP device and
   // an OPC UA server.

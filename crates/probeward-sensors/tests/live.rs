@@ -784,7 +784,8 @@ async fn discovery_over_localhost_finds_the_daemons_and_is_idempotent() {
             | probeward_sensors::CredentialRequirement::Secret
             | probeward_sensors::CredentialRequirement::OptionalSecret
             | probeward_sensors::CredentialRequirement::OptionalSnmp
-            | probeward_sensors::CredentialRequirement::OptionalLogin => None,
+            | probeward_sensors::CredentialRequirement::OptionalLogin
+            | probeward_sensors::CredentialRequirement::OptionalTlsClient => None,
             probeward_sensors::CredentialRequirement::Login => {
                 panic!(
                     "no mail or FTP target in the Linux discovery test, yet {} wants a login",

@@ -101,6 +101,10 @@ async fn secrets_appear_nowhere_outside_the_vault() -> R {
                "username": "alice", "password": format!("{MARKER}-radius")}),
         json!({"kind": "vsphere", "username": "monitor", "password": format!("{MARKER}-vsphere")}),
         json!({"kind": "login", "username": "monitor", "password": format!("{MARKER}-login")}),
+        json!({"kind": "tls_client",
+               "certificate": "-----BEGIN CERTIFICATE-----\nQUFB\n-----END CERTIFICATE-----\n",
+               "private_key": format!("-----BEGIN PRIVATE KEY-----\n{MARKER}-tls\n-----END PRIVATE KEY-----\n"),
+               "ca_certificate": "-----BEGIN CERTIFICATE-----\nQUFB\n-----END CERTIFICATE-----\n"}),
         json!({"kind": "aws", "access_key_id": format!("{MARKER}-awskey"),
                "secret_access_key": format!("{MARKER}-awssecret"),
                "session_token": format!("{MARKER}-awstoken")}),
@@ -151,7 +155,8 @@ async fn secrets_appear_nowhere_outside_the_vault() -> R {
                                 "radius_credential": ids[7],
                                 "vsphere_credential": ids[8],
                                 "login_credential": ids[9],
-                                "aws_credential": ids[10]}})
+                                "tls_client_credential": ids[10],
+                                "aws_credential": ids[11]}})
         )
         .await,
         StatusCode::OK

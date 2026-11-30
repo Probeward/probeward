@@ -11,6 +11,7 @@ pub mod snmp_memory;
 pub mod snmp_uptime;
 pub mod ssh_disk;
 pub mod ssh_load;
+pub mod ssh_script;
 pub mod tcp_port;
 pub mod tcp_port_range;
 pub mod tls_cert;
@@ -36,6 +37,7 @@ pub mod win_wql;
 
 pub mod db_query;
 pub mod dns;
+pub mod docker;
 pub mod http_content;
 pub mod http_page;
 pub mod http_transaction;

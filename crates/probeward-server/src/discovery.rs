@@ -84,6 +84,10 @@ pub struct ProposedDevice {
     /// applied.
     #[serde(default)]
     pub vsphere_credential_id: Option<uuid::Uuid>,
+    /// The `tls_client` credential that a Docker daemon accepted; stored on the device when
+    /// applied.
+    #[serde(default)]
+    pub tls_client_credential_id: Option<uuid::Uuid>,
     /// The `secret` credential (an API token) that Proxmox accepted; stored on the device when
     /// applied.
     #[serde(default)]

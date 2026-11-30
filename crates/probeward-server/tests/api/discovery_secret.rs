@@ -42,6 +42,26 @@ async fn a_job_takes_a_secret_credential_and_refuses_other_kinds() -> R {
         StatusCode::CREATED
     );
     assert_eq!(ok.json["credential_ids"][0], id(&token.json));
+    // A client certificate is taken too: a Docker daemon on port 2376 is read with it.
+    let tls = expect!(
+        c.post(
+            "/api/v1/credentials",
+            json!({"name": "docker client", "credential": {"kind": "tls_client",
+                   "certificate": "-----BEGIN CERTIFICATE-----\nQUFB\n-----END CERTIFICATE-----",
+                   "private_key": "-----BEGIN PRIVATE KEY-----\nQUFB\n-----END PRIVATE KEY-----"}})
+        )
+        .await,
+        StatusCode::CREATED
+    );
+    let with_tls = expect!(
+        c.post(
+            "/api/v1/discovery/jobs",
+            json!({"ranges": ["192.0.2.11"], "credential_ids": [id(&tls.json)]})
+        )
+        .await,
+        StatusCode::CREATED
+    );
+    assert_eq!(with_tls.json["credential_ids"][0], id(&tls.json));
     let bad = expect!(
         c.post(
             "/api/v1/discovery/jobs",
@@ -54,7 +74,7 @@ async fn a_job_takes_a_secret_credential_and_refuses_other_kinds() -> R {
         bad.json["error"]["fields"][0]["message"]
             .as_str()
             .unwrap_or_default()
-            .contains("SNMP, SSH, Windows, vSphere or secret credential, not smtp"),
+            .contains("SNMP, SSH, Windows, vSphere, TLS client or secret credential, not smtp"),
         "{}",
         bad.text
     );

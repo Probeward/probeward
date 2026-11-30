@@ -40,6 +40,9 @@ pub struct NodeSettings {
     /// A `vsphere` credential for the VMware sensors.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub vsphere_credential: Option<CredentialId>,
+    /// A `tls_client` credential (client certificate) for the Docker sensor.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tls_client_credential: Option<CredentialId>,
     /// An `aws` credential for the CloudWatch sensors.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub aws_credential: Option<CredentialId>,
