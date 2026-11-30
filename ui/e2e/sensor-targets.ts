@@ -35,6 +35,8 @@ export interface Target {
   sensorParams(): Record<string, unknown>
   /** A credential to create and set on the group, if the target needs one. */
   credential(): Record<string, unknown> | null
+  /** More credentials, each set on the group under the setting that kind of sensor reads. */
+  extraCredentials?(): { setting: string; name: string; credential: Record<string, unknown> }[]
   hide(): Hide[]
 }
 
@@ -59,6 +61,58 @@ function winrmAccount(): { user: string; domain: string | null } {
   return { user: raw, domain: null }
 }
 
+/** The lab's protocol services machine, from the variables the live Rust tests use. */
+function netsvcHost(): string {
+  return process.env.PROBEWARD_TEST_NETSVC_HOST ?? ''
+}
+
+function listVar(name: string): string[] {
+  return (process.env[name] ?? '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean)
+}
+
+/**
+ * The parameters of each kind on the protocol services target. Everything that names the lab
+ * comes from the environment: `PROBEWARD_TEST_LDAP_BASE` and `_USER` (the same ones the live
+ * tests read), `PROBEWARD_TEST_RADIUS_USER`, and for DHCP `PROBEWARD_TEST_DHCP_VENDOR` with the
+ * optional `_INTERFACE` and `_SERVER`.
+ */
+export function netsvcParams(
+  kind: 'ldap' | 'radius' | 'ntp' | 'dhcp' | 'sip',
+): Record<string, unknown> {
+  const env = (n: string) => process.env[n] ?? ''
+  switch (kind) {
+    case 'ldap':
+      return {
+        security: 'starttls',
+        base: `ou=people,${env('PROBEWARD_TEST_LDAP_BASE')}`,
+        scope: 'one',
+        filter: '(objectClass=inetOrgPerson)',
+        attribute: 'uid',
+        // The account the sensor binds as is among the people it finds.
+        expected_value: /^uid=([^,]+)/.exec(env('PROBEWARD_TEST_LDAP_USER'))?.[1] ?? '',
+        // The lab's certificate comes from its own authority, which the probe host does not trust.
+        verify_tls: false,
+      }
+    case 'radius':
+      return { method: 'pap', expected: 'accept' }
+    case 'ntp':
+      return {}
+    case 'sip':
+      return { transport: 'udp' }
+    case 'dhcp': {
+      const params: Record<string, unknown> = { vendor_class: env('PROBEWARD_TEST_DHCP_VENDOR') }
+      if (env('PROBEWARD_TEST_DHCP_INTERFACE'))
+        params.interface = env('PROBEWARD_TEST_DHCP_INTERFACE')
+      if (env('PROBEWARD_TEST_DHCP_SERVER'))
+        params.expected_server = env('PROBEWARD_TEST_DHCP_SERVER')
+      return params
+    }
+  }
+}
+
 export const TARGETS: Record<TargetName, Target> = {
   none: {
     unavailable: () => null,
@@ -69,6 +123,69 @@ export const TARGETS: Record<TargetName, Target> = {
     sensorParams: () => ({}),
     credential: () => null,
     hide: () => [],
+  },
+  netsvc: {
+    unavailable() {
+      const missing = [
+        'NETSVC_HOST',
+        'NETSVC_PASSWORD',
+        'LDAP_BASE',
+        'LDAP_USER',
+        'RADIUS_USER',
+        'DHCP_VENDOR',
+      ].filter((k) => !process.env[`PROBEWARD_TEST_${k}`])
+      return missing.length
+        ? `the protocol services lab is not configured (PROBEWARD_TEST_${missing.join(', _')} not set)`
+        : null
+    },
+    group: 'Network services',
+    intervalSecs: 5,
+    timeoutSecs: 4,
+    device: () => ({ name: 'Service host', address: netsvcHost() }),
+    sensorParams: () => ({}),
+    // The secret credential is what the LDAP sensor binds with: `bind name:password`.
+    credential: () => ({
+      kind: 'secret',
+      value: `${process.env.PROBEWARD_TEST_LDAP_USER}:${process.env.PROBEWARD_TEST_NETSVC_PASSWORD}`,
+    }),
+    extraCredentials: () => [
+      {
+        setting: 'radius_credential',
+        name: 'RADIUS test login',
+        credential: {
+          kind: 'radius',
+          shared_secret: process.env.PROBEWARD_TEST_NETSVC_PASSWORD!,
+          username: process.env.PROBEWARD_TEST_RADIUS_USER!,
+          password: process.env.PROBEWARD_TEST_NETSVC_PASSWORD!,
+        },
+      },
+    ],
+    hide() {
+      const host = netsvcHost()
+      const octets = host.split('.')
+      const net = octets.slice(0, 3).map(escape).join('\\.')
+      const names = listVar('PROBEWARD_TEST_NETSVC_HIDE')
+      const accounts = listVar('PROBEWARD_TEST_NETSVC_ACCOUNTS')
+      const interfaceName = process.env.PROBEWARD_TEST_DHCP_INTERFACE
+      const dns = (w: string) => `(?<![\\w-])${escape(w)}(?:\\.[a-z0-9-]+)*(?![\\w-])`
+      const word = (w: string) => `(?<![\\w-])${escape(w)}(?![\\w-])`
+      return [
+        // The network interface's name carries the lab's name.
+        ...(interfaceName ? [{ pattern: escape(interfaceName), replacement: 'eth0' }] : []),
+        // The machine's own address becomes the documentation address, and every other address
+        // of its network the same network under it.
+        { pattern: `${escape(host)}(?!\\d)`, replacement: '192.0.2.10' },
+        ...(octets.length === 4 ? [{ pattern: `${net}\\.(\\d+)`, replacement: '192.0.2.$1' }] : []),
+        // Longest names first, so `lab.test` goes before `lab`.
+        ...[...names]
+          .sort((a, b) => b.length - a.length)
+          .map((n) => ({ pattern: dns(n), replacement: 'example' })),
+        ...accounts.map((a, i) => ({
+          pattern: word(a),
+          replacement: ['mailuser', 'svc-reader', 'user3'][i] ?? `user${i + 1}`,
+        })),
+      ]
+    },
   },
   winrm: {
     unavailable() {
@@ -152,10 +269,23 @@ export async function ensureTarget(req: APIRequestContext, name: TargetName): Pr
   if (credential) {
     const c = await post(
       '/api/v1/credentials',
-      { name: 'Windows monitoring account', credential },
+      {
+        name: name === 'netsvc' ? 'Directory bind login' : 'Windows monitoring account',
+        credential,
+      },
       'credential',
     )
-    settings.windows_credential = c.id
+    // The credential of a lab machine goes where its sensors look: a Windows account under
+    // the Windows setting, the directory bind login under the secret setting.
+    settings[name === 'netsvc' ? 'secret_credential' : 'windows_credential'] = c.id
+  }
+  for (const extra of t.extraCredentials?.() ?? []) {
+    const c = await post(
+      '/api/v1/credentials',
+      { name: extra.name, credential: extra.credential },
+      'credential',
+    )
+    settings[extra.setting] = c.id
   }
   const created = (await treeOf(req)).groups.find((g) => g.id === group.id)!
   const patch = await req.patch(`/api/v1/nodes/group/${group.id}/settings`, {

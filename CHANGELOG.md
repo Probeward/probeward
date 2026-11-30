@@ -11,6 +11,18 @@ Milestones M2 (first public release) and M3 (broader site support). The version 
 
 ### Added
 
+- Five network protocol sensors. `ldap` binds anonymously or with an account over plain LDAP, StartTLS or LDAPS,
+  runs a search with a base, filter and scope, and reports the response time, the number of entries, whether an
+  attribute has an expected value and, over TLS, the days until the certificate expires, with the same pinning and
+  `verify_tls` rules as the web sensors. `radius` logs in with PAP or CHAP and reports the answer, with the healthy
+  answer configurable so that a deliberately refused login can be the check. `ntp` reports a server's offset from the
+  probe's clock, its delay, stratum and leap state. `dhcp` broadcasts a DISCOVER, never a REQUEST, and reports the
+  offer, its server and its time; it needs UDP port 68, and the page says what the probe has to be allowed.
+  `sip` sends OPTIONS over UDP, TCP or TLS and reports the status code and time. A new credential kind, `radius`
+  (shared secret, user name and password), has its own inherited setting, `radius_credential`. The LDAP sensor
+  takes its bind login from the secret credential as `bind name:password`. See
+  [`docs/sensors/ldap.md`](docs/sensors/ldap.md), [`radius.md`](docs/sensors/radius.md),
+  [`ntp.md`](docs/sensors/ntp.md), [`dhcp.md`](docs/sensors/dhcp.md) and [`sip.md`](docs/sensors/sip.md).
 - Two Windows sensors, over WinRM and native WMI. `win_perf` reads named properties of one performance counter
   instance from a `Win32_PerfFormattedData_*` or `Win32_PerfRawData_*` class, with the channel name and unit
   you choose, and turns cumulative raw counters into a rate per second or a percentage between two polls

@@ -82,6 +82,17 @@ export default defineConfig({
             ],
           },
           {
+            text: 'Network services',
+            collapsed: true,
+            items: [
+              sensor('LDAP', 'ldap'),
+              sensor('RADIUS', 'radius'),
+              sensor('NTP', 'ntp'),
+              sensor('DHCP', 'dhcp'),
+              sensor('SIP', 'sip'),
+            ],
+          },
+          {
             text: 'SNMP',
             collapsed: true,
             items: [
