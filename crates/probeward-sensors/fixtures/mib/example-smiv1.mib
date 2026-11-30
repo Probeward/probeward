@@ -1,0 +1,101 @@
+-- A small SMIv1 module written for the tests: ACCESS, STATUS mandatory, Counter and Gauge,
+-- TRAP-TYPE, and a name that is imported from another module.
+EXAMPLE-LEGACY-MIB DEFINITIONS ::= BEGIN
+
+IMPORTS
+    enterprises, Counter, Gauge, TimeTicks
+        FROM RFC1155-SMI
+    DisplayString
+        FROM RFC1213-MIB
+    OBJECT-TYPE
+        FROM RFC-1212
+    TRAP-TYPE
+        FROM RFC-1215;
+
+example OBJECT IDENTIFIER ::= { enterprises 99998 }
+legacyGroup OBJECT IDENTIFIER ::= { example 1 }
+
+lgPowerState OBJECT-TYPE
+    SYNTAX INTEGER { off(0), on(1), standby(2), failed(3) }
+    ACCESS read-only
+    STATUS mandatory
+    DESCRIPTION "The power state."
+    ::= { legacyGroup 1 }
+
+lgLoad OBJECT-TYPE
+    SYNTAX Gauge
+    ACCESS read-only
+    STATUS mandatory
+    DESCRIPTION "The load."
+    ::= { legacyGroup 2 }
+
+lgErrors OBJECT-TYPE
+    SYNTAX Counter
+    ACCESS read-only
+    STATUS mandatory
+    DESCRIPTION "Errors since start."
+    ::= { legacyGroup 3 }
+
+lgUptime OBJECT-TYPE
+    SYNTAX TimeTicks
+    ACCESS read-only
+    STATUS mandatory
+    DESCRIPTION "Uptime."
+    ::= { legacyGroup 4 }
+
+lgDescr OBJECT-TYPE
+    SYNTAX DisplayString (SIZE (0..64))
+    ACCESS read-only
+    STATUS mandatory
+    DESCRIPTION "A description."
+    ::= { legacyGroup 5 }
+
+lgLineTable OBJECT-TYPE
+    SYNTAX SEQUENCE OF LgLineEntry
+    ACCESS not-accessible
+    STATUS mandatory
+    DESCRIPTION "Lines."
+    ::= { legacyGroup 6 }
+
+lgLineEntry OBJECT-TYPE
+    SYNTAX LgLineEntry
+    ACCESS not-accessible
+    STATUS mandatory
+    DESCRIPTION "A line."
+    INDEX { lgLineNumber }
+    ::= { lgLineTable 1 }
+
+LgLineEntry ::= SEQUENCE {
+    lgLineNumber INTEGER,
+    lgLineName DisplayString,
+    lgLineCurrent Gauge
+}
+
+lgLineNumber OBJECT-TYPE
+    SYNTAX INTEGER (1..8)
+    ACCESS read-only
+    STATUS mandatory
+    DESCRIPTION "Line number."
+    ::= { lgLineEntry 1 }
+
+lgLineName OBJECT-TYPE
+    SYNTAX DisplayString (SIZE (0..32))
+    ACCESS read-only
+    STATUS mandatory
+    DESCRIPTION "Line name."
+    ::= { lgLineEntry 2 }
+
+lgLineCurrent OBJECT-TYPE
+    SYNTAX Gauge
+    ACCESS read-only
+    STATUS mandatory
+    DESCRIPTION "Current in tenths of an ampere."
+    ::= { lgLineEntry 3 }
+
+lgOverTemp TRAP-TYPE
+    ENTERPRISE example
+    VARIABLES { lgPowerState }
+    DESCRIPTION "Too hot."
+    ::= 1
+
+END

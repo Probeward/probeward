@@ -1,0 +1,164 @@
+-- The roots of the object identifier tree and the textual conventions MIBs import most.
+-- Written for Probeward from the names, numbers and types that RFC 1155, RFC 2578, RFC 2579,
+-- RFC 3411 and RFC 4001 define. Descriptions and the macro definitions are left out: this
+-- reader needs only the structure.
+
+SNMPv2-SMI DEFINITIONS ::= BEGIN
+
+org OBJECT IDENTIFIER ::= { iso 3 }
+dod OBJECT IDENTIFIER ::= { org 6 }
+internet OBJECT IDENTIFIER ::= { dod 1 }
+directory OBJECT IDENTIFIER ::= { internet 1 }
+mgmt OBJECT IDENTIFIER ::= { internet 2 }
+mib-2 OBJECT IDENTIFIER ::= { mgmt 1 }
+transmission OBJECT IDENTIFIER ::= { mib-2 10 }
+experimental OBJECT IDENTIFIER ::= { internet 3 }
+private OBJECT IDENTIFIER ::= { internet 4 }
+enterprises OBJECT IDENTIFIER ::= { private 1 }
+security OBJECT IDENTIFIER ::= { internet 5 }
+snmpV2 OBJECT IDENTIFIER ::= { internet 6 }
+snmpDomains OBJECT IDENTIFIER ::= { snmpV2 1 }
+snmpProxys OBJECT IDENTIFIER ::= { snmpV2 2 }
+snmpModules OBJECT IDENTIFIER ::= { snmpV2 3 }
+zeroDotZero OBJECT IDENTIFIER ::= { 0 0 }
+
+END
+
+SNMPv2-CONF DEFINITIONS ::= BEGIN
+END
+
+RFC-1212 DEFINITIONS ::= BEGIN
+END
+
+RFC-1215 DEFINITIONS ::= BEGIN
+END
+
+RFC1155-SMI DEFINITIONS ::= BEGIN
+
+internet OBJECT IDENTIFIER ::= { iso org(3) dod(6) 1 }
+directory OBJECT IDENTIFIER ::= { internet 1 }
+mgmt OBJECT IDENTIFIER ::= { internet 2 }
+experimental OBJECT IDENTIFIER ::= { internet 3 }
+private OBJECT IDENTIFIER ::= { internet 4 }
+enterprises OBJECT IDENTIFIER ::= { private 1 }
+
+END
+
+SNMPv2-TC DEFINITIONS ::= BEGIN
+
+DisplayString ::= TEXTUAL-CONVENTION
+    DISPLAY-HINT "255a"
+    STATUS current
+    SYNTAX OCTET STRING (SIZE (0..255))
+
+PhysAddress ::= TEXTUAL-CONVENTION
+    DISPLAY-HINT "1x:"
+    STATUS current
+    SYNTAX OCTET STRING
+
+MacAddress ::= TEXTUAL-CONVENTION
+    DISPLAY-HINT "1x:"
+    STATUS current
+    SYNTAX OCTET STRING (SIZE (6))
+
+TruthValue ::= TEXTUAL-CONVENTION
+    STATUS current
+    SYNTAX INTEGER { true(1), false(2) }
+
+TestAndIncr ::= TEXTUAL-CONVENTION
+    STATUS current
+    SYNTAX INTEGER (0..2147483647)
+
+AutonomousType ::= TEXTUAL-CONVENTION
+    STATUS current
+    SYNTAX OBJECT IDENTIFIER
+
+InstancePointer ::= TEXTUAL-CONVENTION
+    STATUS obsolete
+    SYNTAX OBJECT IDENTIFIER
+
+VariablePointer ::= TEXTUAL-CONVENTION
+    STATUS current
+    SYNTAX OBJECT IDENTIFIER
+
+RowPointer ::= TEXTUAL-CONVENTION
+    STATUS current
+    SYNTAX OBJECT IDENTIFIER
+
+RowStatus ::= TEXTUAL-CONVENTION
+    STATUS current
+    SYNTAX INTEGER {
+        active(1), notInService(2), notReady(3),
+        createAndGo(4), createAndWait(5), destroy(6)
+    }
+
+TimeStamp ::= TEXTUAL-CONVENTION
+    STATUS current
+    SYNTAX TimeTicks
+
+TimeInterval ::= TEXTUAL-CONVENTION
+    STATUS current
+    SYNTAX INTEGER (0..2147483647)
+
+DateAndTime ::= TEXTUAL-CONVENTION
+    DISPLAY-HINT "2d-1d-1d,1d:1d:1d.1d,1a1d:1d"
+    STATUS current
+    SYNTAX OCTET STRING (SIZE (8 | 11))
+
+StorageType ::= TEXTUAL-CONVENTION
+    STATUS current
+    SYNTAX INTEGER {
+        other(1), volatile(2), nonVolatile(3), permanent(4), readOnly(5)
+    }
+
+TDomain ::= TEXTUAL-CONVENTION
+    STATUS current
+    SYNTAX OBJECT IDENTIFIER
+
+TAddress ::= TEXTUAL-CONVENTION
+    STATUS current
+    SYNTAX OCTET STRING (SIZE (1..255))
+
+END
+
+SNMP-FRAMEWORK-MIB DEFINITIONS ::= BEGIN
+
+SnmpAdminString ::= TEXTUAL-CONVENTION
+    DISPLAY-HINT "255t"
+    STATUS current
+    SYNTAX OCTET STRING (SIZE (0..255))
+
+SnmpEngineID ::= TEXTUAL-CONVENTION
+    STATUS current
+    SYNTAX OCTET STRING (SIZE (5..32))
+
+END
+
+INET-ADDRESS-MIB DEFINITIONS ::= BEGIN
+
+InetAddressType ::= TEXTUAL-CONVENTION
+    STATUS current
+    SYNTAX INTEGER {
+        unknown(0), ipv4(1), ipv6(2), ipv4z(3), ipv6z(4), dns(16)
+    }
+
+InetAddress ::= TEXTUAL-CONVENTION
+    STATUS current
+    SYNTAX OCTET STRING (SIZE (0..255))
+
+InetAddressIPv4 ::= TEXTUAL-CONVENTION
+    DISPLAY-HINT "1d.1d.1d.1d"
+    STATUS current
+    SYNTAX OCTET STRING (SIZE (4))
+
+InetAddressIPv6 ::= TEXTUAL-CONVENTION
+    DISPLAY-HINT "2x:2x:2x:2x:2x:2x:2x:2x"
+    STATUS current
+    SYNTAX OCTET STRING (SIZE (16))
+
+InetPortNumber ::= TEXTUAL-CONVENTION
+    DISPLAY-HINT "d"
+    STATUS current
+    SYNTAX Unsigned32 (0..65535)
+
+END

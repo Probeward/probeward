@@ -5,6 +5,7 @@
 
 pub mod discovery;
 pub mod error;
+pub mod mib;
 pub mod proto;
 pub mod rate;
 pub mod registry;
