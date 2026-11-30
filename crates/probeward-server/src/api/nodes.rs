@@ -67,6 +67,7 @@ fn check_credential_fields(
         && before.radius_credential == after.radius_credential
         && before.vsphere_credential == after.vsphere_credential
         && before.tls_client_credential == after.tls_client_credential
+        && before.aws_credential == after.aws_credential
         && before.login_credential == after.login_credential
         && before.secret_credential == after.secret_credential;
     if same || az.global(Action::Administer) {
@@ -206,6 +207,7 @@ pub(crate) fn settings_errors(s: &NodeSettings, refs: &dyn SettingsRefs) -> Vec<
             s.tls_client_credential,
             "tls_client",
         ),
+        ("aws_credential", s.aws_credential, "aws"),
         ("secret_credential", s.secret_credential, "secret"),
         ("login_credential", s.login_credential, "login"),
     ] {
@@ -293,6 +295,7 @@ pub async fn check_settings(state: &AppState, s: &NodeSettings) -> ApiResult<()>
         s.radius_credential,
         s.vsphere_credential,
         s.tls_client_credential,
+        s.aws_credential,
         s.secret_credential,
         s.login_credential,
     ]
@@ -1656,6 +1659,7 @@ const PATCHABLE: &[&str] = &[
     "radius_credential",
     "vsphere_credential",
     "tls_client_credential",
+    "aws_credential",
     "notify",
     "secret_credential",
     "login_credential",

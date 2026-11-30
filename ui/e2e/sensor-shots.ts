@@ -27,6 +27,7 @@ import {
   type TrapValue,
 } from './receiver-feed'
 import {
+  AWS_NAMESPACE,
   iotParams,
   netemParams,
   netsvcParams,
@@ -38,6 +39,7 @@ export type TargetName =
   | 'none'
   | 'winrm'
   | 'vsphere'
+  | 'aws'
   | 'postgres'
   | 'mysql'
   | 'mssql'
@@ -360,6 +362,48 @@ export const SENSOR_SHOTS: SensorShot[] = [
     kind: 'vmware_datastore',
     target: 'vsphere',
     params: () => ({ datastore: process.env.PROBEWARD_TEST_VSPHERE_DATASTORE ?? 'datastore1' }),
+  },
+
+  // A CloudWatch-compatible endpoint (AWS Emulator). The target seeds its own metrics.
+  {
+    kind: 'aws_cloudwatch',
+    target: 'aws',
+    params: () => ({
+      region: process.env.PROBEWARD_TEST_AWS_REGION,
+      endpoint: process.env.PROBEWARD_TEST_AWS_ENDPOINT,
+      look_back_minutes: 60,
+      queries: [
+        {
+          key: 'requests',
+          name: 'Requests',
+          namespace: AWS_NAMESPACE,
+          metric_name: 'Requests',
+          dimensions: [{ name: 'Service', value: 'web' }],
+          stat: 'Sum',
+          period_secs: 300,
+          unit: 'Count',
+        },
+        {
+          key: 'latency',
+          name: 'Latency',
+          namespace: AWS_NAMESPACE,
+          metric_name: 'Latency',
+          dimensions: [{ name: 'Service', value: 'web' }],
+          stat: 'Average',
+          period_secs: 300,
+          unit: 'Milliseconds',
+        },
+        {
+          key: 'idle',
+          name: 'Nothing reported',
+          namespace: AWS_NAMESPACE,
+          metric_name: 'Idle',
+          dimensions: [{ name: 'Service', value: 'web' }],
+          stat: 'Sum',
+          period_secs: 300,
+        },
+      ],
+    }),
   },
 
   // Database servers. The queries read a count that does not name the machine.

@@ -43,6 +43,9 @@ pub struct NodeSettings {
     /// A `tls_client` credential (client certificate) for the Docker sensor.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tls_client_credential: Option<CredentialId>,
+    /// An `aws` credential for the CloudWatch sensors.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub aws_credential: Option<CredentialId>,
     /// Notification rules. A node that sets this replaces the inherited list as a whole;
     /// `Some(vec![])` means "notify nobody below here".
     #[serde(default, skip_serializing_if = "Option::is_none")]

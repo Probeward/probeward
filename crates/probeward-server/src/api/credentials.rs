@@ -117,6 +117,7 @@ async fn visible_credentials(
                     e.radius_credential.value,
                     e.vsphere_credential.value,
                     e.tls_client_credential.value,
+                    e.aws_credential.value,
                     e.secret_credential.value,
                     e.login_credential.value,
                 ]

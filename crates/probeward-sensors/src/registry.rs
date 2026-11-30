@@ -25,6 +25,8 @@ pub enum CredentialRequirement {
     /// A `tls_client` credential (client certificate and key), which a sensor needs unless a
     /// setting of its own turns TLS off.
     OptionalTlsClient,
+    /// An `aws` credential: the access key that signs CloudWatch requests.
+    Aws,
     /// A generic `secret` credential (token, `user:password`) that the sensor needs.
     Secret,
     /// A `secret` credential the sensor uses when one is assigned or inherited.
@@ -262,6 +264,7 @@ impl Registry {
                 e::<sensors::vmware::VmwareHost>(),
                 e::<sensors::vmware::VmwareVm>(),
                 e::<sensors::vmware::VmwareDatastore>(),
+                e::<sensors::aws_cloudwatch::AwsCloudwatch>(),
                 e::<sensors::db_query::PostgresQuery>(),
                 e::<sensors::db_query::MySqlQuery>(),
                 e::<sensors::db_query::MsSqlQuery>(),

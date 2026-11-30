@@ -1,5 +1,6 @@
 //! The sensors: the ten of the pilot, then the rest of the first public release.
 
+pub mod aws_cloudwatch;
 pub mod derived;
 pub mod http_push;
 pub mod http_status;

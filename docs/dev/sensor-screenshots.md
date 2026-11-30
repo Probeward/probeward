@@ -51,6 +51,11 @@ A target is defined in `ui/e2e/sensor-targets.ts`.
   host and machine names to hide; each entry is `name` or `name=what to show instead`
   (`lab-host=esx1,lab-vm=app-vm`), and a name also hides when DNS labels follow it. The root account of an ESXi host
   is not hidden, as it names nobody.
+- `aws` is a CloudWatch-compatible endpoint such as AWS Emulator in a container on this machine, described by the variables of
+  the live tests: `PROBEWARD_TEST_AWS_ENDPOINT` (a URL with an IP address), `_REGION`, `_KEY_ID`, `_SECRET` and `_PIN` (the
+  certificate's fingerprint). The run seeds the metrics it shows (a namespace `Example/Web`, 55 minutes of datapoints) with a
+  signed `PutMetricData`, and the sensor's credential is made the group's AWS credential. The endpoint's address and port
+  are shown as `192.0.2.10:9297`. The key is only ever in a password field, which a picture does not show.
 - `postgres`, `mysql` and `mssql` are database servers. Each is described by `PROBEWARD_TEST_PGQ_*`,
   `PROBEWARD_TEST_MYSQL_*` or `PROBEWARD_TEST_MSSQL_*` with `ADDR` (`host:port`), `USER` and `PASSWORD`, the
   same variables the live tests use, and the login is made the group's `secret` credential as `user:password`.

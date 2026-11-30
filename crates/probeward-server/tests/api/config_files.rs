@@ -99,6 +99,10 @@ fn params_for(kind: &str) -> Value {
         "proxmox_node" => json!({"node": "pve1"}),
         "proxmox_guest" => json!({"vmid": 101}),
         "vmware_vm" => json!({"vm": "web 01"}),
+        "aws_cloudwatch" => json!({"region": "eu-west-1", "endpoint": "https://192.0.2.10:9297",
+            "queries": [{"key": "requests", "namespace": "App/Web", "metric_name": "Requests",
+                "dimensions": [{"name": "Host", "value": "web 01"}], "stat": "Sum",
+                "period_secs": 300, "unit": "Count"}]}),
         "vmware_datastore" => json!({"datastore": "datastore1"}),
         "proxmox_storage" => json!({"node": "pve1", "storage": "local"}),
         "proxmox_backup" => json!({"node": "pve1", "exclude_vmids": [105]}),
@@ -273,6 +277,14 @@ pub async fn credentials(app: &App) -> BTreeMap<&'static str, CredentialId> {
             },
         ),
         (
+            "aws",
+            Credential::Aws {
+                access_key_id: format!("{MARKER}-awskey"),
+                secret_access_key: format!("{MARKER}-awssecret"),
+                session_token: Some(format!("{MARKER}-awstoken")),
+            },
+        ),
+        (
             "login",
             Credential::Login {
                 username: format!("{MARKER}-loginuser"),
@@ -427,6 +439,7 @@ pub async fn rich(app: &App) -> Rich {
         repeat_interval_secs: Some(0),
         windows_credential: Some(creds["windows"]),
         vsphere_credential: Some(creds["vsphere"]),
+        aws_credential: Some(creds["aws"]),
         login_credential: Some(creds["login"]),
         tls_client_credential: Some(creds["tls_client"]),
         secret_credential: Some(creds["apitoken"]),
@@ -742,6 +755,11 @@ pub async fn provide_credentials(app: &App, files: &FileSet) {
                 password: "x".into(),
             },
             "secret" => Credential::Secret { value: "x".into() },
+            "aws" => Credential::Aws {
+                access_key_id: "x".into(),
+                secret_access_key: "x".into(),
+                session_token: None,
+            },
             "vsphere" => Credential::Vsphere {
                 username: "x".into(),
                 password: "x".into(),

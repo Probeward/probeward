@@ -191,6 +191,9 @@ export default defineConfig({
             text: 'Docker',
             collapsed: true,
             items: [sensor('Container', 'docker-container')],
+            text: 'AWS CloudWatch',
+            collapsed: true,
+            items: [sensor('CloudWatch metrics', 'aws-cloudwatch')],
           },
           {
             text: 'VMware vSphere',

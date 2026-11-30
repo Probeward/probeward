@@ -64,6 +64,7 @@ the target, and what its failures mean. The pages follow the sensor's code and i
 | [`vmware_vm`](vmware-vm.md) | Virtual machine: power state, health, CPU, memory, disk space, disk and network rates | vSphere | 60 s |
 | [`vmware_datastore`](vmware-datastore.md) | Datastore: accessibility, capacity, free space, provisioned share | vSphere | 300 s |
 | [`docker_container`](docker-container.md) | State, health check, restarts, CPU and memory of one Docker container, over TLS with a client certificate | optional TLS client | 60 s |
+| [`aws_cloudwatch`](aws-cloudwatch.md) | Newest datapoint of CloudWatch metrics (namespace, dimensions, statistic, period), one channel each; no data reads as unknown | AWS access key | 300 s |
 | [`redfish`](redfish.md) | Server hardware health from the management controller | secret (`user:password`) | 300 s |
 | [`script`](script.md) | A program from the script directory, in the native or the incumbent's result format | optional secret | 300 s |
 | [`ssh_script`](ssh-script.md) | A program on the target, run over SSH, in the native or the incumbent's result format (administrators only) | SSH | 300 s |
@@ -144,6 +145,7 @@ The variables that point the live tests at a lab are listed in [live tests](../d
 | `proxmox_node`, `proxmox_guest`, `proxmox_storage` | Recordings of a real Proxmox VE 9.1 host, and live tests against it. Not seen: a cluster of several nodes, shared storage, an offline node. |
 | `proxmox_backup`, `proxmox_cluster` | Run against a real Proxmox VE 9.1 host: real `vzdump` runs (one alone, two in a job, one failing) recorded with their task logs. A single node's cluster status is recorded too; **a clustered status is written by hand**, and the tests say so. See each page's Verification section. |
 | `vmware_host`, `vmware_vm`, `vmware_datastore` | Recordings of a real ESXi 8.0 Update 3 host (free edition, one datastore, one machine on and one off), and that host live, with the root account and with a read-only user; the vSphere simulator `vcsim` 0.56.2 in a container, as vCenter and as a single host, and discovery against it. Not seen: a real vCenter, a cluster, NFS or vSAN datastores, maintenance mode, a host vCenter lost. See [VMware vSphere](vmware.md#verification) |
+| `aws_cloudwatch` | AWS Emulator in a container (signatures are checked: a wrong secret and an unknown key id are refused), with its own seeded metrics, and a scripted service that recomputes every signature; the SigV4 signer against AWS's published test suite. **Not seen:** the real service, its error answers (written by hand), the region check, a VPC endpoint, temporary credentials. See [verification](aws-cloudwatch.md#verification) |
 | `redfish` | The DMTF Redfish mockup server (a mockup, not a real controller, in a container), scripted controllers for the failure cases and session login, and sushy-tools in front of a running libvirt virtual machine |
 | `script`, incumbent result formats | Representative JSON and XML documents, and real programs in a script directory |
 | `nagios_plugin` | Representative plugin output, and the real Monitoring Plugins 2.3.3 (Debian) run unchanged |
@@ -204,6 +206,9 @@ devices it finds.
 - **Docker** sensors need a `tls_client` credential (client certificate, its key and optionally the authority of the daemon's certificate), inherited through the TLS client credential setting. It is not needed when the sensor is set to plain HTTP. See [Docker container](docker-container.md#the-credential-a-client-certificate).
 - **vSphere** sensors need a `vsphere` credential (user name and password of a read-only account on the ESXi host
   or vCenter), inherited through the vSphere credential setting. See [VMware vSphere](vmware.md#the-account).
+- **AWS** sensors need an `aws` credential (access key id, secret access key and, for temporary credentials, a session
+  token), inherited through the AWS credential setting. The IAM policy needs `cloudwatch:GetMetricData` and
+  `cloudwatch:ListMetrics` only. See [AWS CloudWatch](aws-cloudwatch.md#the-access-key).
 - **Login** sensors (mail, round trip, FTP and MQTT) take a `login` credential: a user name and password, inherited as the
   **login credential** of the sensor, its device or a group above it. The SMTP, IMAP, POP3, FTP and MQTT sensors use it only
   when told to sign in (`authenticate`, or not `anonymous`); the mail round trip always does. SFTP uses the SSH
@@ -232,6 +237,7 @@ Credential values are stored encrypted and are never shown by the API; see [secu
 | Proxmox VE | TCP 8006 | an API token with the `PVEAuditor` role |
 | VMware vSphere | TCP 443 of the ESXi host or vCenter | a read-only account; see [VMware vSphere](vmware.md#the-account) |
 | Docker | TCP 2376 of the Docker host | the daemon started with `--tlsverify`, and a client certificate its authority issued; see [Docker container](docker-container.md#on-the-target) |
+| AWS CloudWatch | TCP 443 of the regional endpoint, a VPC endpoint or an emulator | an IAM key with `cloudwatch:GetMetricData` and `cloudwatch:ListMetrics`; see [AWS CloudWatch](aws-cloudwatch.md#the-access-key) |
 | Redfish | TCP 443 of the management controller | a read-only account |
 | MQTT | TCP 1883, or 8883 for TLS | the client, and the topic it subscribes to or publishes the round trip to |
 | Modbus TCP | TCP 502 (or the port you set) | connections from the probe host; nothing else, the sensor only reads |

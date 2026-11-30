@@ -240,6 +240,23 @@ Redfish is read by `crates/probeward-sensors/tests/bmc_live.rs`. All six are req
 | `PROBEWARD_TEST_REDFISH_PIN` | That certificate's SHA-256 fingerprint |
 | `PROBEWARD_TEST_REDFISH_USER`, `_PASSWORD` | A login |
 
+## AWS CloudWatch
+
+Read by `crates/probeward-sensors/tests/aws_cloudwatch_live.rs`. The target is a CloudWatch-compatible endpoint such as
+AWS Emulator (see [the sensor's page](../sensors/aws-cloudwatch.md#testing-against-an-emulator); run it with
+`--telemetry off`). The tests put their own metrics in a namespace of their own with `PutMetricData`, so the key needs
+that permission too. The wrong-secret test expects the endpoint to check signatures, as the emulator does.
+
+| Variable | Meaning | Needed | Default |
+| :--- | :--- | :--- | :--- |
+| `PROBEWARD_TEST_AWS_ENDPOINT` | The service's URL, with an IP address as host, for example `https://192.0.2.10:9297` | Required | |
+| `PROBEWARD_TEST_AWS_REGION` | The region to sign for, for example `us-east-1` | Required | |
+| `PROBEWARD_TEST_AWS_KEY_ID`, `_SECRET` | An access key the endpoint accepts | Required | |
+| `PROBEWARD_TEST_AWS_PIN` | SHA-256 fingerprint of the endpoint's certificate, when it is self-signed | Optional | The system's trust store decides |
+
+The same five variables are read by the [screenshots](sensor-screenshots.md) of the sensor, where `_PIN` is required: the
+picture run seeds the metrics it shows with `PutMetricData` first.
+
 ## Receivers (`TRAP`, `SYSLOG`)
 
 Read by `crates/probeward-sensors/tests/live_receivers.rs`. The tests listen on the ports devices use and wait for a

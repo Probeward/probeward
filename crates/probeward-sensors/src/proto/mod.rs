@@ -23,6 +23,7 @@ pub mod radius;
 pub mod receiver;
 pub mod remote;
 pub mod sftp;
+pub mod sigv4;
 pub mod sip;
 pub mod snmp;
 pub mod ssh;

@@ -279,6 +279,11 @@ fn credential_of(r: Option<SensorCredential>) -> Option<CredentialRequirement> {
             kinds: vec!["tls_client".into()],
             required: false,
         }),
+        SensorCredential::Aws => Some(CredentialRequirement {
+            source: "aws_credential".into(),
+            kinds: vec!["aws".into()],
+            required: true,
+        }),
         SensorCredential::Secret => Some(CredentialRequirement {
             source: "secret_credential".into(),
             kinds: vec!["secret".into()],
@@ -482,6 +487,11 @@ mod tests {
             (vm.source.as_str(), vm.kinds.as_slice()),
             ("vsphere_credential", ["vsphere".to_owned()].as_slice())
         );
+        let aws = c.kind("aws_cloudwatch").unwrap().credential.unwrap();
+        assert_eq!(
+            (aws.source.as_str(), aws.kinds.as_slice()),
+            ("aws_credential", ["aws".to_owned()].as_slice())
+        );
         assert_eq!(
             c.kind("ssh_disk").unwrap().credential.unwrap().kinds,
             ["ssh_password", "ssh_key"]
@@ -525,7 +535,7 @@ mod tests {
             resolve_channel_names(None, &[], &[d("a", "A", "")]).len(),
             1
         );
-        assert_eq!(c.kinds_declaring_channels().len(), 14);
+        assert_eq!(c.kinds_declaring_channels().len(), 15);
     }
 
     #[test]
