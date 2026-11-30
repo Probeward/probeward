@@ -109,6 +109,17 @@ fn ok(kind: &str, out: &PollOutput) {
     println!("{kind}: {} {:?}", message(out), channels(out));
 }
 
+/// Like [`ok`], for the sensors whose channels the parameters name: only the channel their
+/// template declares is checked against it.
+fn ok_custom(kind: &str, fixed_channel: &str, out: &PollOutput) {
+    assert!(out.outcome.is_ok(), "{kind}: {:?}", out.outcome);
+    assert!(
+        channels(out).contains_key(fixed_channel),
+        "{kind} did not report {fixed_channel}"
+    );
+    println!("{kind}: {} {:?}", message(out), channels(out));
+}
+
 fn value(out: &PollOutput, key: &str) -> f64 {
     common::value(out, key)
 }
@@ -434,6 +445,265 @@ async fn what_one_round_of_the_proposed_sensors_costs() {
                 ms / n
             );
         }
+    }
+}
+
+#[tokio::test]
+async fn win_perf_reads_formatted_and_raw_counters() {
+    let Some(l) = live("win_perf_reads_formatted_and_raw_counters") else {
+        return;
+    };
+
+    // A formatted class of a single instance, read directly.
+    let memory = json!({
+        "class": "Win32_PerfFormattedData_PerfOS_Memory",
+        "counters": [
+            {"key": "available_mb", "property": "AvailableMBytes", "unit": "MB"},
+            {"key": "committed", "property": "CommittedBytes", "unit": "B"},
+        ]
+    });
+    let out = poll(&l, "win_perf", memory, None).await;
+    ok_custom("win_perf memory", "counters_read", &out);
+    assert!(value(&out, "available_mb") > 0.0);
+    assert!(value(&out, "committed") > 0.0);
+    assert_eq!(value(&out, "counters_read"), 2.0);
+
+    // A formatted class with an instance chosen by name.
+    let processor = json!({
+        "class": "Win32_PerfFormattedData_PerfOS_Processor",
+        "instance": "_Total",
+        "counters": [{"key": "busy", "property": "PercentProcessorTime", "unit": "%"}]
+    });
+    let out = poll(&l, "win_perf", processor, None).await;
+    ok_custom("win_perf processor", "counters_read", &out);
+    assert!((0.0..=100.0).contains(&value(&out, "busy")));
+
+    // A raw class: a rate and a percentage need two polls, and the first one is not a failure.
+    let disk = json!({
+        "class": "Win32_PerfRawData_PerfDisk_PhysicalDisk",
+        "instance": "_Total",
+        "counters": [
+            {"key": "write_bps", "property": "DiskWriteBytesPerSec", "mode": "rate", "unit": "B/s"},
+            {"key": "disk_busy", "property": "PercentDiskTime", "mode": "percent", "unit": "%"},
+        ]
+    });
+    let first = poll(&l, "win_perf", disk.clone(), None).await;
+    ok_custom("win_perf disk", "counters_read", &first);
+    assert!(common::is_unknown(&first, "write_bps"));
+    assert!(first.state.is_some());
+    tokio::time::sleep(Duration::from_secs(3)).await;
+    let second = poll(&l, "win_perf", disk, first.state.clone()).await;
+    ok_custom("win_perf disk", "counters_read", &second);
+    assert!(value(&second, "write_bps") >= 0.0);
+    assert!(value(&second, "disk_busy") >= 0.0);
+
+    // The idle timer of the raw processor class, turned into a busy share.
+    let cpu = json!({
+        "class": "Win32_PerfRawData_PerfOS_Processor",
+        "instance": "_Total",
+        "counters": [{"key": "busy", "property": "PercentProcessorTime", "mode": "percent",
+                      "scale": -1.0, "offset": 100.0, "unit": "%"}]
+    });
+    let first = poll(&l, "win_perf", cpu.clone(), None).await;
+    tokio::time::sleep(Duration::from_secs(2)).await;
+    let second = poll(&l, "win_perf", cpu, first.state).await;
+    ok_custom("win_perf raw cpu", "counters_read", &second);
+    assert!((0.0..=100.0).contains(&value(&second, "busy")));
+}
+
+#[tokio::test]
+async fn win_perf_failures_on_a_real_target() {
+    let Some(l) = live("win_perf_failures_on_a_real_target") else {
+        return;
+    };
+    let counter = json!([{"key": "busy", "property": "PercentProcessorTime"}]);
+    let cases = [
+        (
+            "several instances without a choice",
+            json!({"class": "Win32_PerfFormattedData_PerfOS_Processor", "counters": counter}),
+            "several instances",
+        ),
+        (
+            "an instance that is not there",
+            json!({"class": "Win32_PerfFormattedData_PerfOS_Processor", "instance": "no-such-instance",
+                   "counters": counter}),
+            "does not exist",
+        ),
+        (
+            "a property the class does not have",
+            json!({"class": "Win32_PerfFormattedData_PerfOS_Memory",
+                   "counters": [{"key": "x", "property": "NoSuchProperty"}]}),
+            "WQL",
+        ),
+        (
+            "a class that does not exist",
+            json!({"class": "Win32_PerfFormattedData_NoSuch_Class", "counters": counter}),
+            "class does not exist",
+        ),
+    ];
+    for (what, params, expected) in cases {
+        let out = poll(&l, "win_perf", params, None).await;
+        let (kind, msg) = failure(&out);
+        println!("win_perf, {what}: {msg}");
+        assert_eq!(kind, FailureKind::Config, "{what}: {msg}");
+        assert!(msg.contains(expected), "{what}: {msg}");
+    }
+    // A hostile instance is quoted, not run: it finds nothing.
+    let hostile = json!({"class": "Win32_PerfFormattedData_PerfOS_Processor",
+        "instance": "x' OR Name LIKE '%", "counters": counter});
+    let (kind, msg) = failure(&poll(&l, "win_perf", hostile, None).await);
+    assert_eq!(kind, FailureKind::Config, "{msg}");
+    assert!(msg.contains("does not exist"), "{msg}");
+}
+
+#[tokio::test]
+async fn win_wql_reads_rows_by_key_and_in_other_namespaces() {
+    let Some(l) = live("win_wql_reads_rows_by_key_and_in_other_namespaces") else {
+        return;
+    };
+
+    // The row of one volume, found by its key in the rows the query returns.
+    let disk = json!({
+        "query": "SELECT DeviceID,DriveType,FileSystem,FreeSpace,Size FROM Win32_LogicalDisk",
+        "key_property": "DeviceID", "key_value": "c:",
+        "channels": [
+            {"key": "free", "property": "FreeSpace", "unit": "B"},
+            {"key": "size", "property": "Size", "unit": "B"},
+            {"key": "type", "property": "DriveType", "expected": 3},
+        ]
+    });
+    let out = poll(&l, "win_wql", disk, None).await;
+    ok_custom("win_wql disk", "values_read", &out);
+    assert!(value(&out, "size") > value(&out, "free"));
+    assert_eq!(value(&out, "type"), 3.0);
+    assert_eq!(common::verdict(&out), None);
+
+    // The first row, with a text state mapped to a number.
+    let service = json!({
+        "query": "SELECT Name,State,ProcessId FROM Win32_Service WHERE Name='WinRM'",
+        "channels": [
+            {"key": "state", "property": "State",
+             "value_map": [{"from": "Stopped", "to": 1}, {"from": "Running", "to": 4}]},
+            {"key": "pid", "property": "ProcessId"},
+        ]
+    });
+    let out = poll(&l, "win_wql", service, None).await;
+    ok_custom("win_wql service", "values_read", &out);
+    assert_eq!(value(&out, "state"), 4.0);
+
+    // Another namespace, written with backslashes, and a boolean property.
+    let storage = json!({
+        "query": "SELECT Number,Size,HealthStatus,IsOffline FROM MSFT_Disk",
+        "namespace": r"root\Microsoft\Windows\Storage",
+        "channels": [
+            {"key": "health", "property": "HealthStatus", "expected": 0},
+            {"key": "offline", "property": "IsOffline", "expected": false,
+             "value_map": [{"from": false, "to": 0}, {"from": true, "to": 1}]},
+        ]
+    });
+    let out = poll(&l, "win_wql", storage, None).await;
+    ok_custom("win_wql storage", "values_read", &out);
+    assert_eq!(value(&out, "offline"), 0.0);
+    assert_eq!(common::verdict(&out), None);
+
+    // A value that is not what was expected makes the sensor Down, and says so.
+    let wrong = json!({
+        "query": "SELECT Name,State FROM Win32_Service WHERE Name='WinRM'",
+        "channels": [{"key": "state", "property": "State", "expected": "Stopped",
+                      "value_map": [{"from": "Running", "to": 4}]}]
+    });
+    let out = poll(&l, "win_wql", wrong, None).await;
+    assert_eq!(common::verdict(&out), Some(probeward_model::Health::Down));
+    println!("win_wql unexpected: {}", message(&out));
+    assert!(message(&out).contains("State is Running but Stopped was expected"));
+}
+
+#[tokio::test]
+async fn win_wql_failures_on_a_real_target() {
+    let Some(l) = live("win_wql_failures_on_a_real_target") else {
+        return;
+    };
+    let channel = json!([{"key": "v", "property": "ProcessId", "required": false}]);
+    // A control that works, so the failures below are about their queries and not the setup.
+    let control = json!({"query": "SELECT Name,ProcessId FROM Win32_Service", "channels": channel,
+        "key_property": "Name", "key_value": "WinRM"});
+    ok_custom(
+        "win_wql control",
+        "values_read",
+        &poll(&l, "win_wql", control, None).await,
+    );
+    let cases = [
+        (
+            "a class that does not exist",
+            json!({"query": "SELECT Name,ProcessId FROM Win32_NoSuchClass", "channels": channel}),
+            "class does not exist",
+        ),
+        (
+            "a namespace that does not exist",
+            json!({"query": "SELECT Name,ProcessId FROM Win32_Service", "namespace": "root\\nosuchplace",
+                   "channels": channel}),
+            "namespace",
+        ),
+        (
+            "a query with no rows",
+            json!({"query": "SELECT Name,ProcessId FROM Win32_Service WHERE Name='NoSuchServiceHere'",
+                   "channels": channel}),
+            "returned no rows",
+        ),
+        (
+            "a key that no row has",
+            json!({"query": "SELECT Name,ProcessId FROM Win32_Service", "channels": channel,
+                   "key_property": "Name", "key_value": "NoSuchServiceHere"}),
+            "equal to NoSuchServiceHere",
+        ),
+    ];
+    for (what, params, expected) in cases {
+        let out = poll(&l, "win_wql", params, None).await;
+        let (kind, msg) = failure(&out);
+        println!("win_wql, {what}: {msg}");
+        assert_eq!(kind, FailureKind::Config, "{what}: {msg}");
+        assert!(msg.contains(expected), "{what}: {msg}");
+    }
+    let missing = json!({"query": "SELECT NoSuchProperty FROM Win32_OperatingSystem",
+        "channels": [{"key": "v", "property": "NoSuchProperty"}]});
+    let (kind, msg) = failure(&poll(&l, "win_wql", missing, None).await);
+    println!("win_wql, a property that does not exist: {msg}");
+    assert_eq!(kind, FailureKind::Config, "{msg}");
+
+    // A query that is not one SELECT never reaches the target: the registry refuses it.
+    let registry = Registry::new();
+    for query in [
+        "SELECT Name,ProcessId FROM Win32_Service; SELECT Name FROM Win32_Process",
+        "SELECT * FROM __InstanceCreationEvent WITHIN 1 WHERE TargetInstance ISA 'Win32_Process'",
+        "ASSOCIATORS OF {Win32_Service.Name='WinRM'}",
+    ] {
+        let params = json!({"query": query, "channels": channel});
+        assert!(registry.build("win_wql", &params).is_err(), "{query}");
+    }
+}
+
+#[tokio::test]
+async fn win_perf_and_win_wql_report_a_wrong_password() {
+    let Some(l) = live("win_perf_and_win_wql_report_a_wrong_password") else {
+        return;
+    };
+    let registry = Registry::new();
+    let perf = json!({"class": "Win32_PerfFormattedData_PerfOS_Memory",
+        "counters": [{"key": "a", "property": "AvailableMBytes"}]});
+    let wql = json!({"query": "SELECT Name FROM Win32_Service WHERE Name='WinRM'",
+        "channels": [{"key": "v", "property": "Name", "required": false}]});
+    for (kind, params) in [("win_perf", perf), ("win_wql", wql)] {
+        let out = registry
+            .build(kind, &params)
+            .expect("build")
+            .poll(
+                &ctx(&l, credential(&l, "definitely-not-the-password")),
+                None,
+            )
+            .await;
+        let (failed, msg) = failure(&out);
+        assert_eq!(failed, FailureKind::AuthFailed, "{kind}: {msg}");
+        assert!(!msg.contains("definitely-not-the-password"));
     }
 }
 

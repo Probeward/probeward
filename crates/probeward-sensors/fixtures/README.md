@@ -78,6 +78,13 @@ minute apart, so the CPU sensor's two-poll average can be checked against real n
 (seven of them stopped, the usual mix on a desktop), `services-role.xml` is discovery's
 role-service query on the same workstation, and `printers-shared.xml` its shared-printer
 query, which found none.
+The `perf-*.xml` and `wql-*.xml` files come from a Windows Server 2022 domain controller and feed the
+`win_perf` and `win_wql` tests: `perf-disk-raw-1.xml` and `perf-disk-raw-2.xml` are the raw physical
+disk counters three seconds apart (for the rate and percentage), `perf-memory.xml` a formatted class of one
+instance, `perf-processor-instances.xml` the instances of the processor class, `perf-no-instance.xml` a
+query for an instance that does not exist (an empty answer), and `wql-disks.xml`, `wql-services.xml` and
+`wql-storage-disk.xml` the rows of volumes, three services and the storage namespace's disk. The property
+names are spelt as the target returned them (`DiskReadBytesPersec`), not as the queries asked.
 `FakeWinrm` in `src/testing.rs` replays them by matching the WQL.
 
 Record one with the live test, which logs in, decrypts the answer and prints it:

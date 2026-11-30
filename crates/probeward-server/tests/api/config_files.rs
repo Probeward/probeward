@@ -84,6 +84,12 @@ fn params_for(kind: &str) -> Value {
         "redfish" => json!({"components": true}),
         "http_push" => json!({"grace_secs": 600, "stale_is_failure": true}),
         "win_services" => json!({"exclude": ["Foo"], "max_not_running": 1}),
+        "win_perf" => {
+            json!({"class": "Win32_PerfRawData_PerfDisk_PhysicalDisk", "instance": "_Total", "counters": [{"key": "read_bps", "property": "DiskReadBytesPerSec", "mode": "rate", "unit": "B/s"}]})
+        }
+        "win_wql" => {
+            json!({"query": "SELECT FreeSpace FROM Win32_LogicalDisk WHERE DeviceID='C:'", "namespace": "root\\cimv2", "channels": [{"key": "free", "property": "FreeSpace", "unit": "B"}]})
+        }
         _ => json!({}),
     }
 }
