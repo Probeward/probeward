@@ -48,12 +48,16 @@ fn every_kind_with_its_credential_requirement() {
             "sftp",
             "sip",
             "smtp",
+            "snmp_cisco_qos",
             "snmp_cpu",
             "snmp_custom_oid",
             "snmp_custom_table",
             "snmp_disk",
+            "snmp_environment",
+            "snmp_hardware",
             "snmp_interface",
             "snmp_memory",
+            "snmp_printer",
             "snmp_trap",
             "snmp_ups",
             "snmp_uptime",
@@ -118,6 +122,10 @@ fn every_kind_with_its_credential_requirement() {
         "snmp_custom_oid",
         "snmp_custom_table",
         "snmp_ups",
+        "snmp_hardware",
+        "snmp_cisco_qos",
+        "snmp_printer",
+        "snmp_environment",
     ] {
         assert_eq!(r.required_credential(k), Some(Cred::Snmp), "{k}");
     }

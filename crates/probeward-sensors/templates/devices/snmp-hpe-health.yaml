@@ -1,0 +1,17 @@
+id: device.snmp-hpe-health
+version: 1
+name: HPE server hardware health
+description: >-
+  An HPE ProLiant server whose iLO or host agent answers SNMP. Adds one hardware health sensor
+  for the server's own condition, temperatures, fans, power supplies, array controllers and
+  drives. Added on top of the device's main template.
+role: addon
+priority: 40
+match:
+  all:
+    - sys_object_id_prefix: "1.3.6.1.4.1.232"
+protocol_chain: [snmp]
+sensors:
+  - kind: snmp_hardware
+    name: Hardware health
+    params: { vendor: hpe }

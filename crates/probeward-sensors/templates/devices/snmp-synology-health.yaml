@@ -1,0 +1,17 @@
+id: device.snmp-synology-health
+version: 1
+name: Synology hardware health
+description: >-
+  A Synology DiskStation with SNMP switched on. Adds one hardware health sensor for the system
+  status, temperature, fans, power, every disk and every volume. Added on top of the device's
+  main template.
+role: addon
+priority: 40
+match:
+  all:
+    - snmp_get: { oid: "1.3.6.1.4.1.6574.1.1.0", op: exists, value: ["true"] }
+protocol_chain: [snmp]
+sensors:
+  - kind: snmp_hardware
+    name: Hardware health
+    params: { vendor: synology }

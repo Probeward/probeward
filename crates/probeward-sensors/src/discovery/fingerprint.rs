@@ -157,7 +157,7 @@ pub struct SnmpFinding {
     pub sys_descr: Option<String>,
     pub sys_name: Option<String>,
     /// Which sensor families the agent can serve: `uptime`, `cpu`, `memory`, `interfaces`,
-    /// `storage` and `ups`.
+    /// `storage`, `ups`, `printer` and `environment`.
     pub supports: BTreeSet<String>,
     pub interfaces: Vec<InterfaceInfo>,
     /// Fixed disks from the host resources storage table, worth a disk sensor each.
@@ -584,6 +584,17 @@ async fn read_snmp(
     .is_ok_and(|m| !m.is_empty())
     {
         supports.insert("ups".to_owned());
+    }
+    // A printer lists itself in HOST-RESOURCES as well as in the Printer-MIB.
+    let printers = session
+        .walk(&crate::sensors::snmp_printer::printer_table())
+        .await;
+    if has_rows(&printers) {
+        supports.insert("printer".to_owned());
+    }
+    // Temperature or humidity probes that answer: those of APC devices, and the net-snmp sensors.
+    if crate::sensors::snmp_environment::has_probes(session).await {
+        supports.insert("environment".to_owned());
     }
 
     Ok(SnmpFinding {

@@ -1,0 +1,32 @@
+id: sensor.snmp_cisco_qos
+version: 1
+kind: snmp_cisco_qos
+name: Cisco QoS class
+description: >-
+  Reads one class of a Cisco service policy (class-based QoS) on one interface and direction:
+  the traffic offered to the class, the traffic it sent on, the traffic it dropped, the share
+  dropped, and the rate of dropped packets. The class is found by name on every poll, so the
+  sensor survives a policy being edited and renumbered.
+failure: >-
+  The device did not answer, has no such interface, has no service policy on it in that
+  direction, or the policy has no class of that name.
+suggested_interval_secs: 60
+channels:
+  - key: pre_policy_bps
+    name: Offered traffic
+    unit: bit/s
+  - key: post_policy_bps
+    name: Traffic sent
+    unit: bit/s
+  - key: drop_bps
+    name: Dropped traffic
+    unit: bit/s
+  - key: drop_pct
+    name: Dropped share
+    unit: "%"
+  - key: dropped_packets_ps
+    name: Dropped packets
+    unit: packets/s
+  - key: no_buffer_drops_ps
+    name: Drops for lack of buffers
+    unit: packets/s
