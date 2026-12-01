@@ -43,6 +43,9 @@ The [sensor catalogue](docs/sensors/README.md) lists each one, what it reads and
 
 [Remote probes](docs/probes.md), on Linux or Windows, dial out to the core and poll sites behind NAT.
 
+[Topology](docs/topology.md) reads the LLDP, CDP and MAC tables of your switches over SNMP and proposes which device sits
+behind which, so an outage upstream pages once. You accept the proposals; nothing is applied by itself.
+
 ## Why try it
 
 - **Small to run.** One static binary and a PostgreSQL 18 database. A Compose file with Caddy for HTTPS,

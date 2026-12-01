@@ -52,6 +52,7 @@ export default defineConfig({
           { text: 'Introduction', link: '/' },
           { text: 'Install', link: '/install' },
           { text: 'Your first alert', link: '/first-alert' },
+          { text: 'Topology and dependencies', link: '/topology' },
           { text: 'Configuration', link: '/configuration' },
           { text: 'The overview', link: '/overview' },
         ],

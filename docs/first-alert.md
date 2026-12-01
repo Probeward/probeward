@@ -132,6 +132,10 @@ failed, the last good reading, anything suppressed because of it, and links back
 If the device's ping fails, its other sensors are suppressed instead of paging separately: one page for the
 device.
 
+To have the same quiet for whatever sits behind a switch, a device can depend on the switch's master check. Setting
+these by hand for a whole network is slow, so [Topology](topology.md) reads what your switches know about their
+neighbours and proposes the dependencies for you to accept.
+
 **Acknowledge** from the incident page, with a note if you like, to record that you own it and stop the repeats.
 The incident then shows who acknowledged it and when.
 
