@@ -27,6 +27,12 @@ Milestones M2 (first public release) and M3 (broader site support). The version 
   in a group of N; a group is retried, and taken over after a restart, as a whole. Notifications that have not been
   tried yet are held `PROBEWARD_NOTIFY_GROUP_WAIT_SECS` (default 5, 0 to 60) so that a burst is found whole.
   Webhooks are never grouped and their payload is unchanged.
+- Topology proposals. Probeward reads the LLDP, CDP, bridge forwarding and ARP tables of the devices that answer SNMP,
+  works out which device each one sits behind, and lists the proposed parent with its evidence (protocol, port,
+  confidence) on a new **Topology** page. Accepting a proposal adds the parent's master check to the device's
+  dependencies through the usual access, existence and cycle checks, and is audited; nothing is applied by the scan. The
+  latest scans of each scope are kept (migration 0013). Scans run on the server, so remote probes are not covered yet.
+  Routes under `/api/v1/topology/scans`. See [`docs/topology.md`](docs/topology.md).
 - MIB import. A user can give a device a MIB file (SMIv2, with the SMIv1 constructs still in use), see its scalars and
   tables, and have `snmp_custom_oid` and `snmp_custom_table` sensors made for the ones chosen, with names, units,
   scales and state names (with a health where the name says one) filled in from the MIB. Imports resolve against a

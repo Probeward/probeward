@@ -32,6 +32,8 @@ pub enum Locate {
     Window,
     /// `{id}` is a discovery job; it hangs on its target group, or its probe.
     DiscoveryJob,
+    /// `{id}` is a topology scan; it hangs on its group, or its probe.
+    TopologyScan,
     /// `{id}` is a dependency; it belongs to its dependent sensor or device.
     Dependency,
 }
@@ -96,6 +98,7 @@ fn locate_name(l: Locate) -> &'static str {
         Locate::Incident => "incident",
         Locate::Window => "maintenance window",
         Locate::DiscoveryJob => "discovery job",
+        Locate::TopologyScan => "topology scan",
         Locate::Dependency => "dependency",
     }
 }
@@ -171,6 +174,7 @@ async fn locate(
         Locate::Incident => placed(Placed::Incident, "incident").await,
         Locate::Window => placed(Placed::MaintenanceWindow, "maintenance window").await,
         Locate::DiscoveryJob => placed(Placed::DiscoveryJob, "discovery job").await,
+        Locate::TopologyScan => placed(Placed::TopologyScan, "topology scan").await,
         Locate::Dependency => placed(Placed::Dependency, "dependency").await,
     }
 }

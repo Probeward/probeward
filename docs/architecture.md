@@ -261,6 +261,38 @@ operator cannot make a sensor in their branch report the state or the values of 
   which is why a delivery is linked to its incident by ids and not as a child span. When it is off, no layer
   is installed, so the exported spans are disabled at their callsites. See [telemetry](telemetry.md).
 
+## Topology scans
+
+A topology scan proposes dependencies. It reads the layer-2 neighbour data of the devices that answer SNMP and works out
+which device each one sits behind. The operator's side is in [topology](topology.md); this is how it is cut up.
+
+```
+API ── POST /topology/scans ──▶ topology_scans row (queued) ──▶ TopologyRunner (the runtime)
+                                                                   │ plan: devices in scope, credentials, ports
+                                                                   ▼
+                            SnmpClient (a trait) ── bounded walks ──▶ Collected tables per device
+                                                                   │ infer(devices, tables, root)  (pure)
+                                                                   ▼
+                          topology_scans row (finished, result JSON) ◀── proposals, evidence, not read
+API ── POST /topology/scans/{id}/accept ──▶ an ordinary device dependency, audited
+```
+
+- `probeward-sensors::topology::collect` is the only code that talks to a device, and only through `SnmpSession`. It
+  caps every table at 20,000 rows and says when it cut one, treats a missing table as "not offered", and skips any row
+  whose index or lengths do not fit. `probeward-sensors::topology::infer` is a pure function of the devices, their
+  tables and the chosen root; it takes no clock and does no I/O, so its rules are tested with hand-made tables.
+- `probeward-server` owns the rest: the scan runner (`runtime/topology.rs`, behind the `TopologyRunner` seam like discovery),
+  the API (`api/topology.rs`) and the stored result. The runner never writes to the tree.
+- A scan runs on the server, with its SNMP client, like a discovery job. It is not sent to the probe that owns the
+  devices, so a scan of a remote probe is refused. Supporting them needs a job type in the probe protocol, which was
+  left out: discovery has none either, and the proposal logic does not change.
+- The store keeps the latest five scans of each scope (a probe, or a group under it) in `topology_scans` and removes
+  older finished ones when a scan ends. The result holds proposals and what was not read, never a credential or a raw
+  table. The dependency state shown with a proposal is computed when the scan is read, not stored.
+- Accepting is one transaction per device under the configuration lock: the device must be changeable and the parent's
+  master check readable by the caller, the dependency must not exist, and the whole tree is validated, so a cycle is
+  refused with the engine's own check. Nothing in the engine changed.
+
 ## Flow collectors
 
 NetFlow (v5, v9), IPFIX and sFlow (v5) exporters send a description of the traffic that crossed a router or switch.

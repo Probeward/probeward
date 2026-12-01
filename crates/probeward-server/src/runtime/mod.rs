@@ -22,6 +22,7 @@ pub mod housekeeping;
 pub mod journal;
 pub mod poller;
 pub mod probes;
+pub mod topology;
 pub mod writers;
 
 use crate::control::{ControlError, ControlPlane, RuntimeHealth};
@@ -144,6 +145,7 @@ impl Shared {
 pub struct Runtime {
     control: Arc<RuntimeControl>,
     discovery: Arc<discovery::Discoverer>,
+    topology: Arc<topology::TopologyScanner>,
     stop_tx: watch::Sender<bool>,
     state_stop: watch::Sender<bool>,
     loop_task: JoinHandle<()>,
@@ -241,6 +243,7 @@ impl Runtime {
         let (bundle_tx, bundle_rx) = watch::channel(bundle.clone());
         let (results_tx, results_rx) = mpsc::unbounded_channel();
         let discovery_clients = opts.clients.clone();
+        let topology_clients = opts.clients.clone();
         let poller = Poller::new(
             clock.clone(),
             state.vault.clone(),
@@ -379,6 +382,9 @@ impl Runtime {
             stop_rx.clone(),
         );
         discovery.resume_queued().await;
+        let topology =
+            topology::TopologyScanner::new(state.clone(), topology_clients, stop_rx.clone());
+        topology.resume_queued().await;
 
         let control = Arc::new(RuntimeControl {
             cmd: cmd_tx,
@@ -394,6 +400,7 @@ impl Runtime {
         Ok(Runtime {
             control,
             discovery,
+            topology,
             stop_tx,
             state_stop,
             loop_task,
@@ -418,6 +425,10 @@ impl Runtime {
         Arc::new(self.discovery.clone())
     }
 
+    pub fn topology_scans(&self) -> Arc<dyn crate::topology::TopologyRunner> {
+        Arc::new(self.topology.clone())
+    }
+
     pub fn shared(&self) -> Arc<Shared> {
         self.control.shared.clone()
     }
@@ -440,6 +451,7 @@ impl Runtime {
         let _ = self.stop_tx.send(true);
         self.hub.stop();
         self.discovery.cancel_all();
+        self.topology.cancel_all();
         self.loop_task.abort();
         self.journal_task.abort();
         self.sample_task.abort();
@@ -454,6 +466,7 @@ impl Runtime {
         let _ = self.stop_tx.send(true);
         self.hub.stop();
         self.discovery.cancel_all();
+        self.topology.cancel_all();
         let (tx, rx) = oneshot::channel();
         if self.control.cmd.send(Command::Shutdown(tx)).await.is_ok() {
             let _ = tokio::time::timeout(Duration::from_secs(15), rx).await;

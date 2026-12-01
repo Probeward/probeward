@@ -1453,6 +1453,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/topology/scans": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["topology_list"];
+        put?: never;
+        post: operations["topology_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/topology/scans/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["topology_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/topology/scans/{id}/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["topology_accept"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/tree": {
         parameters: {
             query?: never;
@@ -1586,6 +1634,32 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        AcceptOutcome: {
+            /**
+             * Format: uuid
+             * @description The dependency that was written.
+             */
+            dependency_id?: string | null;
+            /** Format: uuid */
+            device_id: string;
+            device_name: string;
+            /** @description Why it was refused. */
+            reason?: string | null;
+            /**
+             * @description `applied`, `already` (the dependency exists) or `refused`.
+             * @example applied
+             */
+            status: string;
+        };
+        AcceptRequest: {
+            /** @description Accept every proposal that has a parent. Give this or `device_ids`, not both. */
+            all?: boolean;
+            /** @description The devices whose proposed parent to accept. */
+            device_ids?: string[];
+        };
+        AcceptResponse: {
+            results: components["schemas"]["AcceptOutcome"][];
+        };
         /** @description Answer for a successful action with nothing else to say. */
         Accepted: {
             /** @example true */
@@ -1995,6 +2069,24 @@ export interface components {
             /** @example Branch office */
             name: string;
         };
+        CreateScan: {
+            /**
+             * Format: uuid
+             * @description Scan only this group and the groups under it; must be under the probe.
+             */
+            group_id?: string | null;
+            /**
+             * Format: uuid
+             * @description Defaults to the probe of `group_id`, or the local probe.
+             */
+            probe_id?: string | null;
+            /**
+             * Format: uuid
+             * @description The device everything else is placed below, normally the core switch or router. Without
+             *     one the device that sees the most others is used, and the result says so.
+             */
+            root_device_id?: string | null;
+        };
         CreateSchedule: {
             name: string;
             spec: components["schemas"]["ScheduleSpec"];
@@ -2198,6 +2290,15 @@ export interface components {
             kind: "aws";
             secret_access_key: string;
             session_token?: string | null;
+        };
+        /** @description What a device depends on now, by hand. */
+        CurrentDependency: {
+            /** Format: uuid */
+            dependency_id: string;
+            /** Format: uuid */
+            health_check: string;
+            health_check_name: string;
+            on_device: string;
         };
         /** @description What a delete removes, or removed. */
         DeletePreviewDto: {
@@ -3192,6 +3293,16 @@ export interface components {
             /** Format: int64 */
             version: number;
         };
+        /** @description A device that was not read, and why. */
+        NotRead: {
+            /** @example 192.0.2.10 */
+            address: string;
+            /** Format: uuid */
+            device_id: string;
+            device_name: string;
+            /** @example no SNMP credential */
+            reason: string;
+        };
         NotifyRule: {
             /** Format: uuid */
             destination: string;
@@ -3490,6 +3601,19 @@ export interface components {
          * @enum {string}
          */
         ProbePlatform: "linux" | "windows" | "unknown";
+        /** @description A stored proposal with the dependency state of the device as it is now. */
+        ProposalDto: components["schemas"]["StoredProposal"] & {
+            /**
+             * @description `none` (no dependency set), `this_parent` (the parent's master check is already a
+             *     dependency), `different` (dependencies set by hand that do not name this parent), or
+             *     `gone` (the device or the parent no longer exists).
+             * @example none
+             */
+            current: string;
+            current_dependencies: components["schemas"]["CurrentDependency"][];
+            /** @description Whether the parent has a master check now; accepting needs one. */
+            parent_has_master_check: boolean;
+        };
         /** @description The device a discovery result proposes. */
         ProposedDevice: {
             /** @description Add-on templates that matched on top of the primary one. */
@@ -3600,6 +3724,16 @@ export interface components {
             new_password: string;
             /** Format: int64 */
             version: number;
+        };
+        ResultDto: {
+            not_read: components["schemas"]["NotRead"][];
+            notes: string[];
+            proposals: components["schemas"]["ProposalDto"][];
+            /** @description `chosen`, `most_neighbours` or `none`. */
+            root_basis: string;
+            /** Format: uuid */
+            root_device_id?: string | null;
+            root_note: string;
         };
         /** @enum {string} */
         RoleDto: "admin" | "operator" | "viewer";
@@ -4117,6 +4251,41 @@ export interface components {
             /** Format: int64 */
             value: number;
         };
+        /** @description One device's proposed parent, as stored with the scan. */
+        StoredProposal: {
+            address: string;
+            /** @description The device's own port towards its parent, where known. */
+            child_port?: string | null;
+            /**
+             * @description `high` (a neighbour protocol), `medium` (a MAC table, one device on the port) or `low`
+             *     (a MAC table with several devices on the port).
+             */
+            confidence?: string | null;
+            /** Format: uuid */
+            device_id: string;
+            device_name: string;
+            /**
+             * Format: int32
+             * @description How many devices were seen on that port of the parent.
+             */
+            devices_on_port?: number | null;
+            /** @description A caveat, such as a hop that could not be read. */
+            note?: string | null;
+            /** Format: uuid */
+            parent_id?: string | null;
+            parent_name?: string | null;
+            /** @description The port on the parent that leads to the device. */
+            parent_port?: string | null;
+            /** @description `lldp`, `cdp` or `mac_table`. */
+            protocol?: string | null;
+            /**
+             * @description Whether the device itself was read. A device that was not read can still be placed by what
+             *     the others saw of it.
+             */
+            read: boolean;
+            /** @description Why there is no parent: the root, or what was missing. */
+            reason?: string | null;
+        };
         SystemStatus: {
             /**
              * Format: int64
@@ -4216,6 +4385,60 @@ export interface components {
             id?: string | null;
             /** @example group */
             kind: string;
+        };
+        TopologyScan: {
+            /** Format: date-time */
+            created_at: string;
+            /** Format: uuid */
+            created_by?: string | null;
+            /**
+             * Format: int32
+             * @description Devices answered so far, readable or not.
+             */
+            devices_read: number;
+            /**
+             * Format: int32
+             * @description Devices that can be read (they have an SNMP credential that reaches them).
+             */
+            devices_total: number;
+            error?: string | null;
+            /** Format: date-time */
+            finished_at?: string | null;
+            /**
+             * Format: uuid
+             * @description The group scanned, with the groups under it; `null` scans every device of the probe.
+             */
+            group_id?: string | null;
+            /** Format: uuid */
+            id: string;
+            /**
+             * Format: int32
+             * @description Devices that were not read, once finished.
+             */
+            not_read?: number | null;
+            /** Format: uuid */
+            probe_id: string;
+            /**
+             * Format: int32
+             * @description Devices with a proposed parent, once finished.
+             */
+            proposals?: number | null;
+            /**
+             * Format: uuid
+             * @description The root the scan was asked to use; `null` lets it pick one, which the result says.
+             */
+            root_device_id?: string | null;
+            /** Format: date-time */
+            started_at?: string | null;
+            /**
+             * @description `queued`, `running`, `finished` or `failed`.
+             * @example running
+             */
+            status: string;
+        };
+        TopologyScanDetail: {
+            result?: components["schemas"]["ResultDto"] | null;
+            scan: components["schemas"]["TopologyScan"];
         };
         TotpConfirm: {
             /** @example 123456 */
@@ -11839,6 +12062,278 @@ export interface operations {
             };
             /** @description Not found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Unexpected server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    topology_list: {
+        parameters: {
+            query?: {
+                /** @description Only scans of this probe. */
+                probe_id?: string;
+                /** @description Only scans of this group; leave out for scans of whole probes too. */
+                group_id?: string;
+                /** @description 1 to 500; default 50. */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Newest first, only scans of nodes the caller can read */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TopologyScan"][];
+                };
+            };
+            /** @description Not logged in, or the session expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Unexpected server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    topology_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateScan"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TopologyScan"];
+                };
+            };
+            /** @description The request is invalid; `fields` names each problem */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not logged in, or the session expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The caller's grants do not allow this, or the CSRF header is missing */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Probe or group not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Too many scans are queued or running */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The probe is a remote probe, which scans do not cover yet */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Unexpected server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    topology_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Scan id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TopologyScanDetail"];
+                };
+            };
+            /** @description Not logged in, or the session expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The caller's grants do not allow this, or the CSRF header is missing */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Unexpected server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    topology_accept: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Scan id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AcceptRequest"];
+            };
+        };
+        responses: {
+            /** @description One outcome per device; a refusal does not stop the others */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AcceptResponse"];
+                };
+            };
+            /** @description The request is invalid; `fields` names each problem */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not logged in, or the session expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The caller's grants do not allow this, or the CSRF header is missing */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The scan has not finished */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

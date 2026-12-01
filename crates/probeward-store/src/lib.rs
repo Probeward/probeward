@@ -26,6 +26,7 @@ mod probes;
 mod settings;
 mod timeline;
 mod tokens;
+mod topology;
 mod tree;
 mod users;
 pub mod vault;
@@ -68,6 +69,9 @@ pub use probes::{IssuedCert, ProbeStatus, Probes, RemoteProbe};
 pub use settings::{HeartbeatSettings, Settings, SmtpSettings, SmtpTls};
 pub use timeline::{NewTimelineEntry, Timeline, TimelineEntry, TimelineKind, TimelineQuery};
 pub use tokens::{ApiToken, ApiTokens, NewApiToken, PushToken, PushTokens, TokenScope};
+pub use topology::{
+    KEEP_PER_SCOPE, NewTopologyScan, Topology, TopologyScan, TopologyScanId, TopologyStatus,
+};
 pub use tree::{
     AppliedDiscovery, DeletePreview, Dependency, Dependent, Device, DeviceUpdate, DiscoveredDevice,
     Group, GroupUpdate, NewDevice, NewGroup, NewSensor, NodeRef, ParentRef, PathNode, Probe,
@@ -210,6 +214,9 @@ impl Store {
     }
     pub fn discovery(&self) -> Discovery<'_> {
         Discovery::new(&self.pool)
+    }
+    pub fn topology_scans(&self) -> Topology<'_> {
+        Topology::new(&self.pool)
     }
     pub fn probes(&self) -> Probes<'_> {
         Probes::new(&self.pool)

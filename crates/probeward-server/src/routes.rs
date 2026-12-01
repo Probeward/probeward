@@ -559,6 +559,35 @@ pub fn routes() -> Vec<(RouteSpec, MethodRouter<AppState>)> {
             On(Read, Locate::DiscoveryJob),
             discovery::preview
         ),
+        // Topology scans.
+        r!(
+            get,
+            "GET",
+            "/api/v1/topology/scans",
+            Listing,
+            topology::list
+        ),
+        r!(
+            post,
+            "POST",
+            "/api/v1/topology/scans",
+            Body(Configure),
+            topology::create
+        ),
+        r!(
+            get,
+            "GET",
+            "/api/v1/topology/scans/{id}",
+            On(Read, Locate::TopologyScan),
+            topology::get
+        ),
+        r!(
+            post,
+            "POST",
+            "/api/v1/topology/scans/{id}/accept",
+            On(Configure, Locate::TopologyScan),
+            topology::accept
+        ),
         r!(
             delete,
             "DELETE",

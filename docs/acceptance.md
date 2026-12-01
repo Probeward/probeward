@@ -169,6 +169,28 @@ them in [declaring access on a route](dev/route-access.md). API tests are in
 | Grants from provider groups follow the user's membership at every login | `sso.rs` `provisioned_at_first_login_with_grants_from_groups_each_time`; `sso_keycloak.rs` against Keycloak in a container (skipped, with a message, where Docker is missing) | not covered |
 | A single sign-on callback from another client is refused and does not cancel the user's sign-in, which their browser completes once | `sso.rs` `a_callback_from_another_browser_cannot_cancel_the_sign_in` | not covered |
 
+## Topology proposals
+
+Probeward proposes which device sits behind which and the operator accepts; see [topology](topology.md). The
+reading and the rules are in `probeward-sensors` (`src/topology/`), the scan and accepting in the API, the stored scans in
+the store. No alerting behaviour changes: accepting writes an ordinary dependency, whose effect on alerts is covered above.
+
+| Behaviour | Sensors | API and store | Browser |
+| :--- | :--- | :--- | :--- |
+| The parent of a device is the closest switch on the path from the root, through a chain core, distribution, access and server | `a_chain_of_switches_gives_the_closest_switch_as_parent` | `a_scan_proposes_parents_and_accepting_writes_dependencies` | `19-topology.spec.ts` |
+| A neighbour protocol beats the MAC table; LLDP alone, CDP alone and a mix each place devices, with the protocol, the ports and a confidence | `lldp_alone_places_devices_with_high_confidence`; `cdp_names_a_neighbour_by_address_or_name`; `the_neighbour_protocol_wins_over_the_forwarding_table`; `mixed_evidence_each_device_keeps_its_own` | `a_scan_proposes_parents_and_accepting_writes_dependencies` (MAC table and LLDP over scripted agents) | the evidence and confidence in the table |
+| A device seen only on an uplink, only by a switch that cannot see the root, by no one, or whose MAC two devices claim gets no proposal and a reason | `a_device_seen_only_on_an_uplink_gets_no_parent_and_a_reason`; `a_device_seen_by_a_switch_that_cannot_see_the_root_is_not_placed_there`; `a_device_seen_nowhere_has_no_proposal_and_says_why`; `two_devices_claiming_one_mac_are_not_placed_by_it` | the reason for the device seen by nobody | the "No parent proposed" list |
+| A switch that cannot be read between two readable ones leaves its devices on the nearest readable switch, low confidence, with a note | `an_unreadable_switch_in_the_middle_leaves_its_devices_on_the_nearest_readable_one` | not covered separately | the note under the evidence |
+| Neighbour data that forms a loop never loops, and gives the same answer twice | `a_loop_in_the_neighbour_data_terminates_and_is_broken` | not covered | not covered |
+| The root is the one the operator chose, or the device that sees the most others, and the result says which | `the_root_is_chosen_by_who_sees_most_when_nobody_says`; `a_root_outside_the_scope_falls_back_and_says_so` | `a_scan_without_a_chosen_root_says_which_it_took` | the line above the table |
+| Missing tables are "not offered", a table over the cap is cut and said so, hostile rows are skipped | `a_bare_agent_has_no_tables_and_that_is_not_an_error`; `a_table_over_the_cap_is_cut_and_said_so`; `malformed_rows_are_skipped`; `odd_lldp_chassis_ids_are_dropped_not_trusted`; `a_failing_table_is_reported_and_the_rest_is_kept` | not covered | the note about a cut table |
+| Devices without a credential, or outside the credential's ranges, are listed as not read | `plan` unit tests in `src/topology.rs` | `a_scan_proposes_parents_and_accepting_writes_dependencies` | `a scan of devices with no SNMP credential lists each as not read` |
+| Accepting adds the parent's master check as a dependency, once; a hand-set one stays; accepting twice changes nothing | not applicable | `a_scan_proposes_parents_and_accepting_writes_dependencies` | `accepting one proposal, then the rest` |
+| Accepting is refused, with the reason, when it would make a cycle, when the parent has no master check, or when the caller may not change the device; the other rows still go through | not applicable | `a_proposal_that_would_make_a_cycle_is_refused`; `a_parent_without_a_master_check_is_refused_with_the_reason`; `an_operator_who_may_not_change_the_device_cannot_accept_for_it`; `api/access_matrix.rs` | the refusal and its reason in the result |
+| Starting a scan and each accepted proposal are audited; no credential value is in a scan, a response or the audit log | not applicable | `api/audit_coverage.rs`; `a_scan_proposes_parents_and_accepting_writes_dependencies` (searches for the community) | `accepting one proposal, then the rest` (audit) |
+| A scan of a remote probe is refused; a bad root is refused | not applicable | `bad_requests_are_refused_plainly` | not covered |
+| The latest five scans of a scope are kept and survive a restart; a running one is never removed; deleting the group removes its scans | not applicable | `probeward-store/tests/db/topology.rs` (three tests) | the page shows the stored scan after a reload |
+
 ## Pilot exercises
 
 | Exercise | Covered by | What a test cannot tell |
@@ -208,4 +230,7 @@ Stated plainly so nobody assumes otherwise:
 - **Flow collectors against many real devices.** The two lab routers export a few hundred packets a second at most; the
   limits, the table bounds and the cost per flow are tested with synthetic traffic, and no test sends a million flows a
   second. A remote probe's collector is the same code as the local one; no test runs one against a remote probe.
+- **Topology against real switches.** The reading is tested against scripted SNMP agents built from the MIBs, and the
+  browser suite shows a stored scan because the rig has no agent that answers LLDP and forwarding tables. No test reads a
+  real switch, and no test scans a remote probe (they are refused).
 - **Timing and usability** in the pilot exercises, and exercises 5 and 6, need people.

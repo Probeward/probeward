@@ -20,6 +20,7 @@ mod probes;
 mod rollups;
 mod runtime;
 mod settings;
+mod topology;
 mod tree;
 mod users;
 mod vault;

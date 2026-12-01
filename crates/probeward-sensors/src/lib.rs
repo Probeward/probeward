@@ -13,6 +13,7 @@ pub mod sensor;
 pub mod sensors;
 pub mod templates;
 pub mod testing;
+pub mod topology;
 
 pub use error::ProtoError;
 pub use proto::Clients;
