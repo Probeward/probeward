@@ -2232,6 +2232,18 @@ export interface components {
             event_id: string;
             /** @description `opened`, `repeated`, `recovered`, `test` or `simulated`. */
             event_type: string;
+            /**
+             * Format: uuid
+             * @description Set when this event went out in one message together with others, which is why no
+             *     message was sent for it alone. Every event of the group has the same id; the outcome
+             *     above is the outcome of that one message.
+             */
+            group_id?: string | null;
+            /**
+             * Format: int32
+             * @description How many events the one message stood for.
+             */
+            group_size?: number | null;
             /** Format: uuid */
             incident_id?: string | null;
             /** Format: date-time */
@@ -2277,7 +2289,9 @@ export interface components {
         Destination: {
             /**
              * @description Non-secret settings. email: `to` (list of addresses), `subject_prefix`;
-             *     telegram: `chat_id`; webhook and discord: none.
+             *     telegram: `chat_id`; webhook: `signing_credential_id`. Email, telegram and discord also
+             *     take `group_above` (0 to 100, default 5): when more notifications than that fall due at
+             *     once they are sent as one message; 0 never groups. Webhooks are never grouped.
              * @example {
              *       "to": [
              *         "ops@example.org"

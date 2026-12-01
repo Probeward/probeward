@@ -42,6 +42,13 @@ const rows = computed(() => props.deliveries)
               :title="d.event_id"
               >{{ d.event_id.slice(0, 8) }}</span
             >
+            <span
+              v-if="d.group_size"
+              class="text-muted-foreground block text-[0.82rem]"
+              :title="`Group ${d.group_id}`"
+              data-testid="delivery-group"
+              >Sent in a group of {{ d.group_size }}</span
+            >
           </td>
           <td class="px-2 py-2 align-top">
             <span
