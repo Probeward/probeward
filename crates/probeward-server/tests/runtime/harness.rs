@@ -181,6 +181,7 @@ pub struct Sent {
     pub secret: Option<String>,
     /// For a grouped message, the event ids of every notification it stands for; empty when
     /// the message was for one event alone.
+    #[allow(dead_code)] // read by the notify tests, which share this file
     pub group: Vec<String>,
 }
 
