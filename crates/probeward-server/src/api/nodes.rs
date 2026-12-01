@@ -196,6 +196,13 @@ pub(crate) fn settings_errors(s: &NodeSettings, refs: &dyn SettingsRefs) -> Vec<
         1,
         64,
     );
+    range(
+        &mut e,
+        "settle_secs",
+        s.settle_secs,
+        0,
+        NodeSettings::MAX_SETTLE_SECS,
+    );
     for (field, id, prefix) in [
         ("snmp_credential", s.snmp_credential, "snmp_"),
         ("ssh_credential", s.ssh_credential, "ssh_"),
@@ -1653,6 +1660,7 @@ const PATCHABLE: &[&str] = &[
     "failure_count",
     "repeat_interval_secs",
     "max_concurrent_polls",
+    "settle_secs",
     "snmp_credential",
     "ssh_credential",
     "windows_credential",

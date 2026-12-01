@@ -281,6 +281,8 @@ pub struct EffectiveSettingsDto {
     pub failure_count: SourcedU32,
     pub repeat_interval_secs: SourcedU32,
     pub max_concurrent_polls: SourcedU32,
+    /// Seconds a device settles after something it depends on recovers or it restarts. 0 is off.
+    pub settle_secs: SourcedU32,
     pub snmp_credential: SourcedCredential,
     pub ssh_credential: SourcedCredential,
     pub windows_credential: SourcedCredential,
@@ -343,6 +345,7 @@ impl Names {
             failure_count: conv!(SourcedU32, e.failure_count, |v| v),
             repeat_interval_secs: conv!(SourcedU32, e.repeat_interval_secs, |v| v),
             max_concurrent_polls: conv!(SourcedU32, e.max_concurrent_polls, |v| v),
+            settle_secs: conv!(SourcedU32, e.settle_secs, |v| v),
             snmp_credential: conv!(SourcedCredential, e.snmp_credential, |v: Option<
                 probeward_model::CredentialId,
             >| v

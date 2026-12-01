@@ -78,6 +78,9 @@ pub struct SensorKindInfo {
     #[schema(value_type = HashMap<String, serde_json::Value>)]
     pub params_schema: Value,
     pub channels: Vec<ChannelMeta>,
+    /// The channel that is above zero when the sensor finds the monitored system has just
+    /// restarted. A restart starts the device's settling time.
+    pub restart_channel: Option<String>,
     pub credential: Option<CredentialRequirement>,
     /// True for sensors that run programs on the probe host, or send a query of the
     /// administrator's own to a target: only administrators may attach or change them.
@@ -348,6 +351,9 @@ impl SensorsCatalog {
                                 .collect()
                         })
                         .unwrap_or_default(),
+                    restart_channel: t
+                        .and_then(|t| t.restart_channel.as_ref())
+                        .map(|c| c.as_str().to_owned()),
                     credential: credential_of(registry.required_credential(kind)),
                     admin_only: registry.requires_admin(kind),
                 }

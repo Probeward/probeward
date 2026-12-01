@@ -8,6 +8,7 @@ description: >-
   the machine restarted.
 failure: >-
   WinRM did not answer, refused the credential, or WMI returned no boot time.
+restart_channel: restarted
 suggested_interval_secs: 300
 channels:
   - key: uptime_s

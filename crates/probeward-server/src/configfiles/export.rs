@@ -54,6 +54,7 @@ pub const SETTINGS_FIELDS: &[(&str, Treatment)] = &[
     ("failure_count", Treatment::Plain),
     ("repeat_interval_secs", Treatment::Plain),
     ("max_concurrent_polls", Treatment::Plain),
+    ("settle_secs", Treatment::Plain),
     ("snmp_credential", Treatment::CredentialName),
     ("ssh_credential", Treatment::CredentialName),
     ("windows_credential", Treatment::CredentialName),

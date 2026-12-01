@@ -73,6 +73,11 @@ pub struct SensorTemplate {
     /// are then set per channel on the sensor, by key.
     #[serde(default)]
     pub dynamic_channels: bool,
+    /// The channel that is above zero in the sample that finds the monitored system has
+    /// restarted. The engine holds back new incidents on the device while it settles. It must
+    /// be one of the sensor's channels.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub restart_channel: Option<ChannelKey>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Serialize, Deserialize)]
@@ -535,6 +540,17 @@ impl Templates {
                         ));
                     }
                 }
+            }
+            if let Some(r) = &s.restart_channel
+                && !keys.contains(r)
+            {
+                return Err(err(
+                    &at,
+                    format!(
+                        "restart_channel {} is not a channel of the sensor",
+                        r.as_str()
+                    ),
+                ));
             }
             if s.channels.is_empty() && !s.dynamic_channels {
                 return Err(err(&at, "a sensor needs at least one channel"));

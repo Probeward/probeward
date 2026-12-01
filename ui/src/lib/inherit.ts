@@ -11,6 +11,7 @@ export type SettingKey =
   | 'failure_count'
   | 'repeat_interval_secs'
   | 'max_concurrent_polls'
+  | 'settle_secs'
   | 'snmp_credential'
   | 'ssh_credential'
   | 'windows_credential'
@@ -76,6 +77,14 @@ export const SETTING_DEFS: SettingDef[] = [
     hint: 'How many polls may run against one device at the same time.',
     min: 1,
     max: 64,
+  },
+  {
+    key: 'settle_secs',
+    label: 'Settling time',
+    type: 'seconds',
+    hint: 'After something this device depends on recovers, or one of its sensors reports a restart, its sensors other than the master check wait this long before opening a new incident. 0 turns it off.',
+    min: 0,
+    max: 3600,
   },
   {
     key: 'snmp_credential',

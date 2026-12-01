@@ -11,7 +11,7 @@ use crate::inherit::clamp_timeout_ms;
 use crate::schedule::{CATCH_UP_WINDOW_MS, add_ms, duration_ms, next_slot_after, poll_offset_ms};
 use crate::state::{
     DeviceChanges, EngineState, PauseState, ProbeState, STATE_VERSION, ScheduledDelivery,
-    SensorState, SimulationState,
+    SensorState, SettleState, SimulationState,
 };
 use crate::types::*;
 use probeward_model::{
@@ -29,6 +29,12 @@ use uuid::Uuid;
 /// overruns its deadline counts as a failed poll; staleness therefore means polls are not
 /// getting to run at all (for example a device's concurrency limit is starving them).
 pub const STALE_AFTER_INTERVALS: i64 = 3;
+
+/// A failing dependency explains a failure only if it last had a good poll no earlier than this
+/// before the failure began. A dependency that never answers (a router whose management address
+/// drops pings while traffic still flows) or one that has been down for days then cannot silence
+/// what is behind it for ever.
+pub const CAUSE_WINDOW: std::time::Duration = std::time::Duration::from_secs(15 * 60);
 
 /// How many state changes per device are kept for the "recent state changes" of a payload.
 pub const RECENT_CHANGES_PER_DEVICE: usize = 10;
@@ -95,6 +101,8 @@ enum WakeKind {
     ScheduledRepeat(SensorId, IncidentId, ScheduleId),
     /// The same for a probe incident.
     ProbeScheduledRepeat(ProbeId, IncidentId, ScheduleId),
+    /// A device's settling time ends.
+    SettleEnd(DeviceId),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -191,6 +199,8 @@ pub struct Engine {
     /// Derived sensors with a source that was touched since they were last looked at.
     derived_dirty: BTreeSet<SensorId>,
     cal: calendars::CalendarRt,
+    /// Devices that hold back new incidents after a recovery or a restart.
+    settling: BTreeMap<DeviceId, SettleState>,
 }
 
 fn health_trigger(
@@ -330,6 +340,7 @@ impl Engine {
             derived_of: HashMap::new(),
             derived_dirty: BTreeSet::new(),
             cal: calendars::CalendarRt::default(),
+            settling: BTreeMap::new(),
         };
         let mut restored_sensors = HashMap::new();
         let mut restored_probes = HashMap::new();
@@ -350,6 +361,12 @@ impl Engine {
             }
             for p in state.probes {
                 restored_probes.insert(p.id, p);
+            }
+            // The wake runs at once when settling ended during the downtime, which opens the
+            // incidents that were held.
+            for st in state.settling {
+                e.push_wake(st.until, WakeKind::SettleEnd(st.device));
+                e.settling.insert(st.device, st);
             }
         }
         let mut out = Vec::new();
@@ -470,6 +487,7 @@ impl Engine {
             sensors,
             probes,
             recent_changes,
+            settling: self.settling.values().cloned().collect(),
         }
     }
 
@@ -837,6 +855,14 @@ impl Engine {
                         .remove(&id)
                         .unwrap_or_else(|| SensorState::new(id));
                     st.awaiting = None;
+                    if st.last_up.is_none()
+                        && let Some(g) = &st.last_good
+                        && g.health != Health::Down
+                    {
+                        // A snapshot from before the cause window was kept: the last good
+                        // sample is the best record of when the sensor last answered.
+                        st.last_up = Some(g.started);
+                    }
                     let keep_slot = st.interval_ms == interval_ms
                         && st.next_due.is_some_and(|d| d > now)
                         && st.last_result.is_some();
@@ -1096,6 +1122,7 @@ impl Engine {
                 WakeKind::ProbeScheduledRepeat(id, inc, sched) => {
                     self.on_probe_scheduled_repeat(now, id, inc, sched, w.at, out)
                 }
+                WakeKind::SettleEnd(device) => self.on_settle_end(now, device, w.at, out),
             }
             self.flush(now, out);
         }
@@ -1799,11 +1826,16 @@ impl Engine {
         out: &mut Vec<Effect>,
     ) {
         self.touch(id);
+        let was_blocking = self.blocks(id);
         let Some(s) = self.sensors.get_mut(&id) else {
             return;
         };
         let did = s.cfg.device;
         let (health, trigger) = health_trigger(&outcome, &s.cfg.limits);
+        let restarted = s.cfg.restart_channel.as_ref().is_some_and(|key| {
+            matches!(&outcome, PollOutcome::Ok { channels, .. }
+                if channels.iter().any(|c| &c.key == key && c.value.is_some_and(|v| v > 0.0)))
+        });
         out.push(Effect::RecordSample(SampleRecord {
             sensor: id,
             device: did,
@@ -1853,6 +1885,9 @@ impl Engine {
             if s.st.fail_streak == 0 {
                 s.st.streak_started = Some(poll_started);
             }
+            if s.st.outage_started.is_none() {
+                s.st.outage_started = Some(poll_started);
+            }
             s.st.fail_streak = s.st.fail_streak.saturating_add(1);
             s.st.warn_streak = s.st.warn_streak.saturating_add(1);
             s.st.trigger = trigger;
@@ -1860,15 +1895,25 @@ impl Engine {
             s.st.fail_streak = 0;
             s.st.streak_started = None;
             s.st.awaiting = None;
+            s.st.last_up = Some(poll_started);
+            s.st.outage_started = None;
             if health == Some(Health::Warning) {
                 s.st.warn_streak = s.st.warn_streak.saturating_add(1);
             } else {
                 s.st.warn_streak = 0;
+                s.st.held = false;
             }
             s.st.trigger = trigger;
             lifted = s.st.suppressed_by.take();
         }
         self.arm_stale(id);
+        // Before anything is decided, so that what fails again straight after is held.
+        if !failing && was_blocking {
+            self.settle_after(now, id, false);
+        }
+        if restarted {
+            self.settle_after(now, id, true);
+        }
         if let Some(by) = lifted {
             let reason = "the sensor recovered".to_string();
             out.push(self.timeline(
@@ -1914,12 +1959,49 @@ impl Engine {
             .is_some_and(|s| !Self::halted(s) && s.st.fail_streak >= s.cfg.failure_count)
     }
 
+    /// Whether `dep` had a good poll recently enough before `dependant`'s current failure began
+    /// to be its cause. A dependency that never had one cannot be.
+    fn explains(&self, dep: SensorId, dependant: SensorId) -> bool {
+        // Already suppressed by it: the outage is the same one, even when the dependant's
+        // streak was counted afresh (after a maintenance window, say).
+        if self
+            .sensors
+            .get(&dependant)
+            .is_some_and(|s| s.st.suppressed_by == Some(dep))
+        {
+            return true;
+        }
+        let Some(up) = self.sensors.get(&dep).and_then(|d| d.st.last_up) else {
+            return false;
+        };
+        let since = self
+            .sensors
+            .get(&dependant)
+            .and_then(|s| s.st.outage_started.or(s.st.streak_started))
+            .unwrap_or(self.now);
+        add_ms(up, duration_ms(CAUSE_WINDOW)) >= since
+    }
+
+    /// `dep` is confirmed failing and explains `dependant`'s failure.
+    fn blocks_for(&self, dep: SensorId, dependant: SensorId) -> bool {
+        self.blocks(dep) && self.explains(dep, dependant)
+    }
+
+    /// A dependency that is confirmed failing but is too old to explain `id`'s failure.
+    fn unexplaining_dependency(&self, id: SensorId) -> Option<SensorId> {
+        let s = self.sensors.get(&id)?;
+        s.deps
+            .iter()
+            .map(|(d, _)| *d)
+            .find(|d| self.blocks(*d) && !self.explains(*d, id))
+    }
+
     fn dep_verdict(&self, id: SensorId) -> DepVerdict {
         let Some(s) = self.sensors.get(&id) else {
             return DepVerdict::Clear;
         };
         for (d, _) in &s.deps {
-            if self.blocks(*d) {
+            if self.blocks_for(*d, id) {
                 return DepVerdict::Blocked(*d);
             }
         }
@@ -1938,7 +2020,12 @@ impl Engine {
                 (Some(_), None) => true,
                 (None, _) => false,
             };
-            if x.st.fail_streak > 0 || !polled_since {
+            // A failing dependency that could never explain this failure is not waited for.
+            if x.st.fail_streak > 0 {
+                if self.explains(*d, id) {
+                    unverified.push(*d);
+                }
+            } else if !polled_since {
                 unverified.push(*d);
             }
         }
@@ -2100,11 +2187,27 @@ impl Engine {
         if !confirmed || quiet {
             return;
         }
+        if self.hold_for_settling(now, id, out) {
+            return;
+        }
         let current = self
             .sensors
             .get(&id)
             .and_then(|s| s.st.incident.as_ref())
             .map(|i| (i.simulated, i.severity, i.id));
+        if !matches!(current, Some((false, Severity::Down, _)))
+            && let Some(d) = self.unexplaining_dependency(id)
+        {
+            let reason = self.not_explaining_reason(d);
+            out.push(self.timeline(
+                now,
+                id,
+                TimelineKind::NotSuppressed {
+                    dependency: d,
+                    reason,
+                },
+            ));
+        }
         match current {
             None => self.open_sensor_incident(now, id, Severity::Down, false, out),
             Some((true, _, inc)) => {
@@ -2152,7 +2255,8 @@ impl Engine {
             && s.st.warn_streak >= s.cfg.failure_count
             && s.cfg.notify.iter().any(|r| r.on_warning)
             && !Self::quiet(s)
-            && !s.deps.iter().any(|(d, _)| self.blocks(*d))
+            && !s.deps.iter().any(|(d, _)| self.blocks_for(*d, id))
+            && !self.hold_for_settling(now, id, out)
         {
             self.open_sensor_incident(now, id, Severity::Warning, false, out);
         }
@@ -2182,7 +2286,7 @@ impl Engine {
             return;
         }
         if let Some(by) = s.st.suppressed_by {
-            if self.blocks(by) {
+            if self.blocks_for(by, id) {
                 return;
             }
             if s.st.fail_streak > 0
@@ -2224,6 +2328,161 @@ impl Engine {
         self.failure_decision(now, id, out);
     }
 
+    fn not_explaining_reason(&self, dep: SensorId) -> String {
+        let what = self.describe(dep);
+        let minutes = CAUSE_WINDOW.as_secs() / 60;
+        match self.sensors.get(&dep).and_then(|d| d.st.last_up) {
+            None => format!(
+                "{what} is failing but has never answered, so it does not explain this failure"
+            ),
+            Some(t) => format!(
+                "{what} is failing but last answered at {}, more than the cause window of {minutes} minutes before this failure began, so it does not explain it",
+                t.format("%Y-%m-%d %H:%M:%S UTC")
+            ),
+        }
+    }
+
+    // ----- settling ------------------------------------------------------------------------
+
+    /// Start settling on the devices affected by `cause` recovering from a confirmed failure
+    /// (itself, when it is its device's master check, and every device with a sensor that
+    /// depends on it, directly or through other dependencies) or, for a restart, on its own
+    /// device. A device that already settles keeps the later end.
+    fn settle_after(&mut self, now: Timestamp, cause: SensorId, restart: bool) {
+        let mut devices: BTreeSet<DeviceId> = BTreeSet::new();
+        if let Some(s) = self.sensors.get(&cause) {
+            let own = s.cfg.device;
+            let is_master = self
+                .devices
+                .get(&own)
+                .is_some_and(|d| d.cfg.master_check == Some(cause));
+            if restart || is_master {
+                devices.insert(own);
+            }
+        }
+        if !restart {
+            let mut seen: HashSet<SensorId> = HashSet::new();
+            let mut stack = vec![cause];
+            while let Some(x) = stack.pop() {
+                for d in self.dependents.get(&x).into_iter().flatten() {
+                    if seen.insert(*d) {
+                        if let Some(s) = self.sensors.get(d) {
+                            devices.insert(s.cfg.device);
+                        }
+                        stack.push(*d);
+                    }
+                }
+            }
+        }
+        for device in devices {
+            let ms = self
+                .devices
+                .get(&device)
+                .map_or(0, |d| duration_ms(d.cfg.settle));
+            if ms <= 0 {
+                continue;
+            }
+            let until = add_ms(now, ms);
+            if self.settling.get(&device).is_some_and(|s| s.until >= until) {
+                continue;
+            }
+            self.settling.insert(
+                device,
+                SettleState {
+                    device,
+                    since: now,
+                    until,
+                    cause,
+                    restart,
+                },
+            );
+            self.push_wake(until, WakeKind::SettleEnd(device));
+        }
+    }
+
+    /// The sensor is confirmed failing (or warning) and would open an incident, but its device
+    /// is settling. Says so once on the timeline and returns true. The device's master check
+    /// and the sensors that report restarts are never held.
+    fn hold_for_settling(&mut self, now: Timestamp, id: SensorId, out: &mut Vec<Effect>) -> bool {
+        let Some(s) = self.sensors.get(&id) else {
+            return false;
+        };
+        if s.cfg.restart_channel.is_some()
+            || s.st
+                .incident
+                .as_ref()
+                .is_some_and(|i| !i.simulated && i.severity == Severity::Down)
+        {
+            return false;
+        }
+        let device = s.cfg.device;
+        if self
+            .devices
+            .get(&device)
+            .is_some_and(|d| d.cfg.master_check == Some(id))
+        {
+            return false;
+        }
+        let Some(st) = self.settling.get(&device).filter(|st| st.until > now) else {
+            return false;
+        };
+        if !s.st.held {
+            let secs = (now - st.since).num_seconds().max(0);
+            let ago = if secs < 60 {
+                format!("{secs} s")
+            } else {
+                format!("{} min", secs / 60)
+            };
+            let verb = if st.restart { "restarted" } else { "recovered" };
+            let reason = format!(
+                "settling: {} {verb} {ago} ago; no incident opens before {}",
+                self.describe(st.cause),
+                st.until.format("%H:%M:%S UTC")
+            );
+            out.push(self.timeline(now, id, TimelineKind::HeldWhileSettling { reason }));
+            if let Some(s) = self.sensors.get_mut(&id) {
+                s.st.held = true;
+            }
+        }
+        true
+    }
+
+    /// Settling ends: what was held and still fails opens its incident now, once.
+    fn on_settle_end(
+        &mut self,
+        now: Timestamp,
+        device: DeviceId,
+        at: Timestamp,
+        out: &mut Vec<Effect>,
+    ) {
+        if self.settling.get(&device).is_none_or(|s| s.until != at) {
+            return;
+        }
+        self.settling.remove(&device);
+        let held: Vec<SensorId> = self
+            .sensor_order
+            .iter()
+            .copied()
+            .filter(|id| {
+                self.sensors
+                    .get(id)
+                    .is_some_and(|s| s.cfg.device == device && s.st.held)
+            })
+            .collect();
+        for id in held {
+            if let Some(s) = self.sensors.get_mut(&id) {
+                s.st.held = false;
+            }
+            let failing = self.sensors.get(&id).is_some_and(|s| s.st.fail_streak > 0);
+            if failing {
+                self.failure_decision(now, id, out);
+            } else {
+                self.success_decision(now, id, out);
+            }
+        }
+        self.process_reeval(now, out);
+    }
+
     fn queue_dependents(&mut self, id: SensorId) {
         if let Some(deps) = self.dependents.get(&id) {
             self.reeval.extend(deps.iter().copied());
@@ -2242,6 +2501,9 @@ impl Engine {
     ) {
         if self.sensors.get(&id).is_none_or(Self::quiet) {
             return;
+        }
+        if let Some(s) = self.sensors.get_mut(&id) {
+            s.st.held = false;
         }
         self.flush(now, out);
         let uuid = self.new_uuid(now);

@@ -8,6 +8,7 @@ description: >-
   value than at the previous poll means the device restarted.
 failure: >-
   The device did not answer or returned no uptime object.
+restart_channel: restarted
 suggested_interval_secs: 300
 channels:
   - key: uptime_s

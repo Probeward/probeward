@@ -661,6 +661,7 @@ impl Engine {
             // Failures before the stop do not count towards anything after it.
             s.st.fail_streak = 0;
             s.st.streak_started = None;
+            s.st.outage_started = None;
             s.st.warn_streak = 0;
             s.st.awaiting = None;
             s.st.suppressed_by = None;

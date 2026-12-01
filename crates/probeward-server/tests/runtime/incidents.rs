@@ -100,13 +100,16 @@ async fn a_failing_master_check_pages_once_and_suppresses_its_siblings() {
         )
         .await;
     assert_eq!(r.status, StatusCode::OK, "{}", r.text);
+    // The master answers first: a master check that never answered would not explain its
+    // siblings.
+    t.start().await;
+    t.advance(70).await;
     t.script.set("192.0.2.10", "tcp_port", REFUSED);
     t.script.set(
         "192.0.2.10",
         "ping",
         Behave::Fail(FailureKind::Timeout, "no reply"),
     );
-    t.start().await;
     t.advance(200).await;
     let tr = t.transport.clone();
     t.until("the master's page", || async {

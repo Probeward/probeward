@@ -24,6 +24,11 @@ pub struct NodeSettings {
     /// Concurrent polls allowed against one device.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub max_concurrent_polls: Option<u32>,
+    /// Seconds a device settles after its master check or something it depends on recovers, or
+    /// one of its sensors reports a restart. While it settles its sensors other than the master
+    /// check do not open new incidents. 0 turns settling off.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub settle_secs: Option<u32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub snmp_credential: Option<CredentialId>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -71,6 +76,9 @@ impl NodeSettings {
     pub const DEFAULT_FAILURE_COUNT: u32 = 2;
     pub const DEFAULT_REPEAT_INTERVAL_SECS: u32 = 3600;
     pub const DEFAULT_MAX_CONCURRENT_POLLS: u32 = 4;
+    pub const DEFAULT_SETTLE_SECS: u32 = 0;
+    /// The largest settling time the API accepts.
+    pub const MAX_SETTLE_SECS: u32 = 3600;
 }
 
 #[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
