@@ -13,6 +13,7 @@ import NodeIncidents from '@/components/alarms/NodeIncidents.vue'
 import SensorGraphs from '@/components/charts/SensorGraphs.vue'
 import SensorEvents from '@/components/nodes/SensorEvents.vue'
 import ChannelsTable from '@/components/nodes/ChannelsTable.vue'
+import FailureMeans from '@/components/nodes/FailureMeans.vue'
 import NodeHeader from '@/components/nodes/NodeHeader.vue'
 import HandlingChips from '@/components/status/HandlingChips.vue'
 import LevelBadge from '@/components/status/LevelBadge.vue'
@@ -393,15 +394,11 @@ async function forgetState() {
         </TabsList>
 
         <TabsContent value="overview" class="flex flex-col gap-4">
-          <section
+          <FailureMeans
             v-if="kind"
-            class="bg-card border-border rounded-lg border p-4"
-            data-testid="failure-means"
-          >
-            <h2 class="font-label mb-1.5">What a failure means</h2>
-            <p>{{ kind.failure_means }}</p>
-            <p class="text-muted-foreground mt-1">{{ kind.description }}</p>
-          </section>
+            :failure-means="kind.failure_means"
+            :description="kind.description"
+          />
           <PushTokenCard
             v-if="data.sensor.kind === 'http_push'"
             :sensor-id="id"
