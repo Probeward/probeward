@@ -90,6 +90,12 @@ const routes: RouteRecordRaw[] = [
         props: true,
       },
       {
+        path: 'topology',
+        name: 'topology',
+        component: () => import('@/views/topology/TopologyView.vue'),
+        meta: { title: 'Topology' },
+      },
+      {
         path: 'account',
         name: 'account',
         component: () => import('@/views/account/AccountView.vue'),
