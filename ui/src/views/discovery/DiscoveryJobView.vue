@@ -9,6 +9,8 @@ import StateBlock from '@/components/ui/StateBlock.vue'
 import {
   checkLabel,
   checksOf,
+  choosable,
+  defaultPicks,
   identityOf,
   isActive,
   openPorts,
@@ -36,8 +38,9 @@ const loading = ref(true)
 const showSilent = ref(false)
 const selected = ref<Set<string>>(new Set())
 const open = ref<Set<string>>(new Set())
-/** `address|discovery_key` of the listed-but-unselected sensors you ticked to be added too. */
-const included = ref<Set<string>>(new Set())
+/** The sensors ticked for each selected address, by discovery key. An address gets the default
+ * ticks when it is first selected. */
+const picks = ref<Map<string, Set<string>>>(new Map())
 const applied = ref<AppliedAddress[] | null>(null)
 
 async function load() {
@@ -104,24 +107,41 @@ const selectable = computed(() =>
     (x) =>
       x.r.proposal &&
       !x.r.applied_at &&
-      (x.preview?.additions?.length || x.preview?.state === 'new'),
+      (x.preview?.additions?.length || x.preview?.optional?.length || x.preview?.state === 'new'),
   ),
 )
+const previewOf = (addr: string) => rows.value.find((x) => x.r.address === addr)?.preview ?? null
 
+function setPicks(addr: string, keys: Set<string>) {
+  const next = new Map(picks.value)
+  next.set(addr, keys)
+  picks.value = next
+}
+function picksOf(addr: string): Set<string> {
+  return picks.value.get(addr) ?? defaultPicks(previewOf(addr))
+}
 function toggle(addr: string, on: boolean) {
   const next = new Set(selected.value)
-  if (on) next.add(addr)
-  else next.delete(addr)
+  if (on) {
+    next.add(addr)
+    if (!picks.value.has(addr)) setPicks(addr, defaultPicks(previewOf(addr)))
+  } else next.delete(addr)
   selected.value = next
 }
 function selectAll() {
-  selected.value = new Set(selectable.value.map((x) => x.r.address))
+  for (const x of selectable.value) toggle(x.r.address, true)
 }
-function toggleIncluded(addr: string, key: string, on: boolean) {
-  const next = new Set(included.value)
-  if (on) next.add(`${addr}|${key}`)
-  else next.delete(`${addr}|${key}`)
-  included.value = next
+function clearSelection() {
+  selected.value = new Set()
+}
+function togglePick(addr: string, key: string, on: boolean) {
+  const next = new Set(picksOf(addr))
+  if (on) next.add(key)
+  else next.delete(key)
+  setPicks(addr, next)
+}
+function pickAll(addr: string, on: boolean) {
+  setPicks(addr, on ? new Set(choosable(previewOf(addr)).map((c) => c.key)) : new Set())
 }
 function toggleOpen(addr: string) {
   const next = new Set(open.value)
@@ -141,24 +161,19 @@ async function cancel() {
 
 async function applySelected() {
   const addresses = [...selected.value]
-  const include = [
-    ...new Set(
-      [...included.value]
-        .filter((k) => selected.value.has(k.slice(0, k.indexOf('|'))))
-        .map((k) => k.slice(k.indexOf('|') + 1)),
-    ),
-  ]
+  // Each address says exactly which sensors to add, so a default left unticked stays out.
+  const sensors = Object.fromEntries(addresses.map((a) => [a, [...picksOf(a)]]))
   const r = await apply.run(() =>
     api.post(
       '/api/v1/discovery/jobs/{id}/apply',
-      { addresses, include },
+      { addresses, sensors },
       { path: { id: props.id } },
     ),
   )
   if (r) {
     applied.value = r.applied
     selected.value = new Set()
-    included.value = new Set()
+    picks.value = new Map()
     toast.success(
       `Applied ${r.applied.length} ${r.applied.length === 1 ? 'address' : 'addresses'}.`,
     )
@@ -280,6 +295,13 @@ function summary(r: DiscoveryResult): string {
               >Select all new</AppButton
             >
             <AppButton
+              v-if="canApply && selected.size"
+              size="sm"
+              data-testid="clear-selection"
+              @click="clearSelection"
+              >Clear selection</AppButton
+            >
+            <AppButton
               v-if="canApply"
               size="sm"
               variant="primary"
@@ -379,6 +401,55 @@ function summary(r: DiscoveryResult): string {
               >
             </div>
 
+            <fieldset
+              v-if="canApply && selected.has(x.r.address) && choosable(x.preview).length"
+              class="border-border mt-2 rounded-md border p-3"
+              data-testid="sensor-picks"
+            >
+              <legend class="font-label flex items-center gap-2 px-1">
+                Sensors to add ({{ picksOf(x.r.address).size }} of
+                {{ choosable(x.preview).length }})
+              </legend>
+              <div class="mb-1.5 flex gap-2">
+                <AppButton
+                  size="sm"
+                  variant="ghost"
+                  data-testid="picks-all"
+                  @click="pickAll(x.r.address, true)"
+                  >All</AppButton
+                >
+                <AppButton
+                  size="sm"
+                  variant="ghost"
+                  data-testid="picks-none"
+                  @click="pickAll(x.r.address, false)"
+                  >None</AppButton
+                >
+              </div>
+              <ul class="grid gap-x-4 gap-y-0.5 sm:grid-cols-2">
+                <li v-for="c in choosable(x.preview)" :key="c.key">
+                  <label class="inline-flex items-center gap-1.5" data-testid="sensor-pick">
+                    <input
+                      type="checkbox"
+                      class="accent-[var(--primary)]"
+                      :checked="picksOf(x.r.address).has(c.key)"
+                      @change="
+                        togglePick(x.r.address, c.key, ($event.target as HTMLInputElement).checked)
+                      "
+                    />
+                    {{ c.name }}
+                    <span class="text-muted-foreground font-mono text-[0.78rem]">{{ c.kind }}</span>
+                    <span
+                      v-if="!c.ticked"
+                      class="text-muted-foreground text-[0.82rem]"
+                      data-testid="not-selected"
+                      >(off by default: parked or a template)</span
+                    >
+                  </label>
+                </li>
+              </ul>
+            </fieldset>
+
             <div v-if="open.has(x.r.address)" class="bg-muted/40 mt-2 rounded-md p-3">
               <p class="font-label mb-1.5">Checks</p>
               <ul v-if="x.checks.length" class="flex flex-col gap-1">
@@ -404,35 +475,8 @@ function summary(r: DiscoveryResult): string {
                 <p class="font-label mt-3 mb-1.5">Proposed sensors</p>
                 <ul class="grid gap-x-4 sm:grid-cols-2">
                   <li v-for="s in x.r.proposal.sensors" :key="s.discovery_key">
-                    <label
-                      v-if="
-                        s.selected === false &&
-                        canApply &&
-                        !x.r.applied_at &&
-                        x.preview?.optional?.some((o) => o.discovery_key === s.discovery_key)
-                      "
-                      class="inline-flex items-center gap-1.5"
-                      data-testid="optional-sensor"
-                    >
-                      <input
-                        type="checkbox"
-                        class="accent-[var(--primary)]"
-                        :aria-label="`Also add ${s.name}`"
-                        :checked="included.has(`${x.r.address}|${s.discovery_key}`)"
-                        @change="
-                          toggleIncluded(
-                            x.r.address,
-                            s.discovery_key,
-                            ($event.target as HTMLInputElement).checked,
-                          )
-                        "
-                      />
-                    </label>
                     {{ s.name }}
-                    <span
-                      v-if="s.selected === false"
-                      class="text-muted-foreground text-[0.82rem]"
-                      data-testid="not-selected"
+                    <span v-if="s.selected === false" class="text-muted-foreground text-[0.82rem]"
                       >(not selected: parked or a template)</span
                     >
                     <span class="text-muted-foreground font-mono text-[0.78rem]">{{ s.kind }}</span>

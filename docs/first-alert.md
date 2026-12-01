@@ -85,8 +85,13 @@ Probeward pings each address, checks the TCP ports and tries the credentials (a 
 API token is used where port 8006 answers as Proxmox; see [Proxmox VE](sensors/proxmox.md#discovery); a `vsphere` credential is used where port 443
 answers as ESXi or vCenter; see [VMware vSphere](sensors/vmware.md#discovery); a `tls_client` credential is used where port 2376 answers as a Docker host; see [Docker container](sensors/docker-container.md#discovery-one-sensor-per-container)), then matches templates and proposes
 devices and sensors. Open the results, review what each address answered and which sensors would be added (an
-address that only answers ping is labelled "reachability only"), select the ones you want and **Apply**. A sensor that is listed but not selected (a stopped Proxmox guest, a template) is
-created only if you tick it in the address's details.
+address that only answers ping is labelled "reachability only"), select the ones you want and **Apply**. Selecting an address lists the sensors it would get, each with a tick box:
+untick the ones you do not want, or use **All** and **None**. The proposed sensors start ticked; one that is listed
+but not selected (a stopped Proxmox guest, a template) starts unticked and is created only if you tick it.
+
+To add one machine you already know, choose **Add device** on a group or probe, fill in the address, pick the
+credentials the device uses (or leave them to be inherited) and choose **Add and discover**: the device is created
+with those credentials and a discovery of its address starts, ready for you to pick its sensors.
 
 To look at one device again, right-click it on the tree page and choose **Discover sensors**: the wizard opens
 with its address and group filled in. Applying adds the sensors the device lacks and leaves the others alone.

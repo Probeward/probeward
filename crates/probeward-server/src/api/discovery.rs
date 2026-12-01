@@ -34,6 +34,7 @@ use probeward_store::{
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use std::collections::BTreeMap;
 use std::net::IpAddr;
 use utoipa::{IntoParams, ToSchema};
 use uuid::Uuid;
@@ -475,6 +476,13 @@ pub struct ApplyRequest {
     /// is refused.
     #[serde(default)]
     pub include: Vec<String>,
+    /// Per chosen address, exactly which proposed sensors to create, by discovery key, selected
+    /// by default or not; an empty list adds the device with none. An address left out of the
+    /// map gets the selected sensors plus `include`. Sensors the device already has are kept
+    /// either way.
+    #[serde(default)]
+    #[schema(example = json!({"192.0.2.10": ["ping", "snmp_if:3"]}))]
+    pub sensors: BTreeMap<String, Vec<String>>,
 }
 
 /// What applying one address did.
@@ -665,6 +673,7 @@ async fn apply_one(
     existing: Option<&Device>,
     reuse: Reuse,
     include: &[String],
+    only: Option<&[String]>,
 ) -> ApiResult<AppliedAddress> {
     let preview = preview_one(state, registry, az, address, proposal, existing).await?;
     let parent = match job.target_group_id {
@@ -696,9 +705,17 @@ async fn apply_one(
     let mut sensors = Vec::new();
     let mut already = 0u32;
     for p in &proposal.sensors {
-        // A sensor proposed but not selected is left out unless the caller named it.
-        if preview.optional.contains(&p.discovery_key) && !include.contains(&p.discovery_key) {
-            continue;
+        match only {
+            // The caller listed this address's sensors: nothing else is created.
+            Some(keys) if !keys.contains(&p.discovery_key) => continue,
+            Some(_) => {}
+            // A sensor proposed but not selected is left out unless the caller named it.
+            None if preview.optional.contains(&p.discovery_key)
+                && !include.contains(&p.discovery_key) =>
+            {
+                continue;
+            }
+            None => {}
         }
         if !preview.to_add.contains(&p.discovery_key)
             && !preview.optional.contains(&p.discovery_key)
@@ -847,6 +864,41 @@ pub async fn preview(
     }))
 }
 
+/// The `sensors` map of an apply request, by address: every address must be one being applied,
+/// and every key one its proposal lists.
+fn per_address_sensors(
+    sensors: &BTreeMap<String, Vec<String>>,
+    chosen: &[(IpAddr, DiscoveryProposal)],
+) -> ApiResult<BTreeMap<IpAddr, Vec<String>>> {
+    let mut errors = Vec::new();
+    let mut out = BTreeMap::new();
+    for (addr, keys) in sensors {
+        let field = format!("sensors.{addr}");
+        let Some((ip, proposal)) = addr
+            .parse::<IpAddr>()
+            .ok()
+            .and_then(|ip| chosen.iter().find(|(a, _)| *a == ip))
+        else {
+            errors.push(FieldError::new(field, "is not an address being applied"));
+            continue;
+        };
+        for (i, k) in keys.iter().enumerate() {
+            if !proposal.sensors.iter().any(|s| &s.discovery_key == k) {
+                errors.push(FieldError::new(
+                    format!("{field}[{i}]"),
+                    "is not a sensor this address proposes",
+                ));
+            }
+        }
+        out.insert(*ip, keys.clone());
+    }
+    if errors.is_empty() {
+        Ok(out)
+    } else {
+        Err(ApiError::validation(errors))
+    }
+}
+
 #[utoipa::path(post, path = "/api/v1/discovery/jobs/{id}/apply", tag = "discovery", request_body = ApplyRequest,
     params(("id" = Uuid, Path, description = "Job id")),
     responses((status = 200, body = ApplyResult), (status = 400, body = ErrorBody),
@@ -895,6 +947,7 @@ pub async fn apply(
     if !unknown.is_empty() {
         return Err(ApiError::validation(unknown));
     }
+    let only = per_address_sensors(&body.sensors, &chosen)?;
     let parent = match job.target_group_id {
         Some(g) => ParentRef::Group(g),
         None => ParentRef::Probe(job.probe_id),
@@ -965,6 +1018,7 @@ pub async fn apply(
             device.as_ref(),
             reuse,
             &body.include,
+            only.get(addr).map(Vec::as_slice),
         )
         .await?;
         let summary = serde_json::to_value(&a).unwrap_or_default();

@@ -1726,6 +1726,21 @@ export interface components {
              *     is refused.
              */
             include?: string[];
+            /**
+             * @description Per chosen address, exactly which proposed sensors to create, by discovery key, selected
+             *     by default or not; an empty list adds the device with none. An address left out of the
+             *     map gets the selected sensors plus `include`. Sensors the device already has are kept
+             *     either way.
+             * @example {
+             *       "192.0.2.10": [
+             *         "ping",
+             *         "snmp_if:3"
+             *       ]
+             *     }
+             */
+            sensors?: {
+                [key: string]: string[];
+            };
         };
         ApplyResponse: {
             applied: boolean;

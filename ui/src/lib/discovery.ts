@@ -140,6 +140,39 @@ export function previewFor(r: DiscoveryResult, tree: BuiltTree | null): Preview 
   }
 }
 
+type ProposedSensor = NonNullable<DiscoveryProposal['sensors']>[number]
+
+/** A sensor applying an address can add, and whether it is ticked before anyone chooses. */
+export interface Choosable {
+  key: string
+  name: string
+  kind: string
+  ticked: boolean
+}
+
+/** What can be ticked for an address: the selected additions first, ticked, then the optional. */
+export function choosable(p: Preview | null): Choosable[] {
+  if (!p) return []
+  const row = (s: ProposedSensor, ticked: boolean): Choosable => ({
+    key: s.discovery_key,
+    name: s.name,
+    kind: s.kind,
+    ticked,
+  })
+  return [
+    ...(p.additions ?? []).map((s) => row(s, true)),
+    ...(p.optional ?? []).map((s) => row(s, false)),
+  ]
+}
+
+/** The keys ticked before anyone chooses. */
+export const defaultPicks = (p: Preview | null): Set<string> =>
+  new Set(
+    choosable(p)
+      .filter((c) => c.ticked)
+      .map((c) => c.key),
+  )
+
 export const JOB_ACTIVE = ['queued', 'running']
 export const isActive = (status: string) => JOB_ACTIVE.includes(status)
 

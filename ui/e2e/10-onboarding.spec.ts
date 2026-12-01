@@ -135,9 +135,31 @@ test.describe('onboarding', () => {
     await expect(row).toContainText(`TCP port ${s.tcpTargetPort}: worked`)
     await expect(row).toContainText(`TCP port ${s.httpTargetPort}: worked`)
 
+    // Selecting the address lists its sensors, ticked as proposed; they can be chosen one by
+    // one. None, then the two the later tests use: nothing else is created.
     await row.getByLabel('Select 127.0.0.1').check()
+    const picks = row.getByTestId('sensor-picks')
+    await expect(picks).toBeVisible()
+    const proposed = await picks.getByTestId('sensor-pick').count()
+    expect(proposed).toBeGreaterThan(2)
+    await expect(picks).toContainText(`Sensors to add (${proposed} of ${proposed})`)
+    await picks.getByTestId('picks-none').click()
+    await expect(picks).toContainText(`Sensors to add (0 of ${proposed})`)
+    const pick = (name: string | RegExp) =>
+      picks.getByTestId('sensor-pick').filter({ hasText: name }).getByRole('checkbox')
+    await pick(/^\s*Ping/).check()
+    await pick(`TCP ${s.tcpTargetPort}`).check()
+    await expect(picks).toContainText(`Sensors to add (2 of ${proposed})`)
     await page.getByTestId('apply').click()
     await expect(page.getByTestId('applied')).toContainText('new device')
+    const tree = await treeOf(page.request)
+    const local = tree.devices.find((d) => d.address === '127.0.0.1')!
+    expect(
+      tree.sensors
+        .filter((x) => x.device_id === local.id)
+        .map((x) => x.name)
+        .sort(),
+    ).toEqual(['Ping', `TCP ${s.tcpTargetPort}`].sort())
     await expect(page.getByTestId('applied')).toContainText(
       'incidents now go to the destination chosen for this discovery',
     )
