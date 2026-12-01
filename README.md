@@ -21,14 +21,25 @@ Nothing is installed on the monitored machines. Probeward reads them over the pr
 
 | Area | Sensors |
 | :--- | :--- |
-| Basics | ping, TCP port, DNS, HTTP status and content, TLS certificate expiry |
-| SNMP v2c and v3 | interface traffic, CPU, memory, disk, uptime, UPS, any OID or table |
-| Linux over SSH | load, memory, disk, inodes, systemd unit, process |
-| Windows over WinRM, or native WMI from a Windows probe | CPU, memory, disk, services, event log, uptime, update age |
-| Proxmox VE | node, guest, storage, cluster quorum, age of the last successful backup task |
-| VMware vSphere (ESXi, vCenter) | host health, CPU and memory, virtual machine state and rates, datastore space |
+| Network | ping with jitter, TCP port and port range, traceroute, UDP quality (round trip, jitter, loss), DNS |
+| Web | HTTP status and content, multi-step HTTP transactions, full page load with every stylesheet, script and image, TLS certificate expiry |
+| Network services | LDAP, RADIUS, NTP, DHCP, SIP |
+| Mail and file transfer | SMTP, IMAP, POP3, a mail round trip, FTP, SFTP |
+| SNMP v2c and v3 | interface traffic, CPU, memory, disk, uptime, UPS, hardware health, printers, temperature and humidity probes, Cisco QoS classes, any OID or table, with [sensors drafted from the device's MIB](docs/mib-import.md) |
+| Linux over SSH | load, memory, disk, inodes, systemd unit, process, your own scripts |
+| Windows over WinRM, or native WMI from a Windows probe | CPU, memory, disk space and I/O, network, services, event log, uptime, update age, performance counters, WQL, processes, files |
+| Windows server roles | IIS, SQL Server, Active Directory replication, Hyper-V host, virtual machines and virtual disks |
+| Databases | PostgreSQL, MySQL and MariaDB, SQL Server: a read-only query and its values |
+| Virtualisation and containers | Proxmox VE node, guest, storage, cluster quorum and backups; VMware vSphere host, virtual machine and datastore; Docker containers |
+| Cloud | AWS CloudWatch metrics |
 | Hardware | Redfish health |
-| Your own checks | scripts, unchanged Nagios plugins, Prometheus exporters, JSON over REST, HTTP push |
+| Industrial and IoT | MQTT broker and topic, Modbus TCP, OPC UA |
+| Received, not polled | SNMP traps, syslog, NetFlow, IPFIX and sFlow, HTTP push |
+| Built from other sensors | combined sensors and business processes |
+| Your own checks | scripts, unchanged Nagios plugins, Prometheus exporters, JSON over REST |
+
+And much, much more: 90 sensor kinds in all, most of them proposed for you by [discovery](docs/first-alert.md).
+The [sensor catalogue](docs/sensors/README.md) lists each one, what it reads and how it was tested.
 
 [Remote probes](docs/probes.md), on Linux or Windows, dial out to the core and poll sites behind NAT.
 
@@ -86,8 +97,7 @@ What is known to be missing or unproven:
 
 - Native WMI from a Windows probe to *another* machine is [not yet verified](docs/setup/windows-wmi.md#not-yet-verified).
   Use WinRM for remote Windows hosts.
-- Kerberos has been tested against an MIT Kerberos lab, not against Active Directory. The UPS sensor has
-  only been tested against scripted answers.
+- The UPS sensor has been tested against scripted answers and recordings, not a live UPS.
 - Proxmox was checked against a single node. Clusters of several nodes and shared storage were not available.
 - The ARM64 builds have not been run on real hardware. Release signing has not yet run on a real release,
   and there is no apt repository.
