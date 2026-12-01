@@ -20,6 +20,7 @@ and scan history all live there. The only file outside the database is the vault
 | Alarms and logs | `incidents`, `timeline`, `audit_log` |
 | Engine | `engine_snapshot`, `sensor_status`, `sensor_poll_state` |
 | Discovery | `discovery_jobs`, `discovery_results` |
+| Topology | `topology_scans` (the latest five per scope) |
 | History | `scans` (partitioned by day), `channel_sets` |
 | Channel names | `sensor_channels` |
 | Rollups | `rollup_5m` (by day), `rollup_1h` (by month), `rollup_state`, `rollup_dirty` |
