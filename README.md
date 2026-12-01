@@ -6,6 +6,8 @@
 [![Licence: AGPL-3.0-only](https://img.shields.io/badge/licence-AGPL--3.0--only-blue)](LICENSE)
 [![Rust 2024](https://img.shields.io/badge/rust-2024_edition-orange)](Cargo.toml)
 [![PostgreSQL 18](https://img.shields.io/badge/PostgreSQL-18-336791)](docs/install.md)
+[![Discord](https://img.shields.io/badge/Discord-join-5865F2?logo=discord&logoColor=white)](https://discord.gg/2xvpH5K9Kq)
+[![Reddit](https://img.shields.io/badge/Reddit-r%2FProbeward-FF4500?logo=reddit&logoColor=white)](https://www.reddit.com/r/Probeward)
 
 Probeward is an open-source **agentless** network and infrastructure monitoring tool. It keeps a
 tree of probes, groups, devices and sensors whose settings inherit downwards, finds devices on a subnet
