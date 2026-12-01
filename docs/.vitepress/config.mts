@@ -15,7 +15,7 @@ const sensor = (text: string, file: string) => ({ text, link: `/sensors/${file}`
 
 export default defineConfig({
   title: 'Probeward',
-  description: 'Open-source, agentless network and infrastructure monitoring for the on-premises sysadmin.',
+  description: 'Open-source, agentless monitoring for networks, servers and cloud services.',
   lang: 'en-GB',
   base,
   cleanUrls: false,

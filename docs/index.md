@@ -3,7 +3,7 @@ layout: home
 title: Probeward
 hero:
   name: Probeward
-  text: Agentless monitoring for the on-premises sysadmin
+  text: Agentless monitoring from the server room to the cloud
   tagline: One binary and PostgreSQL 18. Open source under the AGPL, with no sensor limits and no paid edition.
   actions:
     - theme: brand
@@ -17,7 +17,7 @@ hero:
       link: /first-alert
 features:
   - title: Nothing to install on the targets
-    details: SNMP, SSH, WinRM or native WMI, HTTP, DNS, Proxmox VE, VMware vSphere and Redfish, read over the protocols the machines already speak.
+    details: SNMP, SSH, WinRM or native WMI, HTTP, DNS, Proxmox VE, VMware vSphere, Redfish and AWS CloudWatch, read over the protocols the machines already speak.
     link: /sensors/README
     linkText: The sensors
   - title: Your own checks
