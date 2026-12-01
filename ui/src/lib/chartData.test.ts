@@ -148,9 +148,16 @@ describe('niceAxis', () => {
 
   it('gives a narrow range near a large value small steps', () => {
     const a = niceAxis(150.02, 150.58)
-    expect(a.interval).toBeCloseTo(0.1)
+    expect(a.interval).toBeCloseTo(0.2)
     expect(a.min).toBeCloseTo(150)
     expect(a.max).toBeCloseTo(150.6)
+  })
+
+  it('keeps a short range to a few labels', () => {
+    const a = niceAxis(1.8214e9, 1.8228e9)
+    const steps = Math.round((a.max - a.min) / a.interval)
+    expect(steps).toBeGreaterThanOrEqual(2)
+    expect(steps).toBeLessThanOrEqual(6)
   })
 
   it('copes with a range of zero width', () => {

@@ -220,16 +220,16 @@ export interface YAxis {
 }
 
 /**
- * Round ticks for an extent: about `ticks` steps of 1, 2 or 5 times a power of ten (the nearest to
- * an even split), with both ends on a step. Left to itself the chart starts at the padded minimum,
- * which gives labels such as `2.1M` under `3M`.
+ * Round ticks for an extent: at most `ticks` steps of 1, 2 or 5 times a power of ten, plus up to
+ * one more at each end, where both ends are put on a step. Left to itself the chart starts at the
+ * padded minimum, which gives labels such as `2.1M` under `3M`.
  */
-export function niceAxis(min: number, max: number, ticks = 4): YAxis {
+export function niceAxis(min: number, max: number, ticks = 5): YAxis {
   const span = max - min > 0 ? max - min : Math.max(Math.abs(max), 1)
   const raw = span / ticks
   const mag = 10 ** Math.floor(Math.log10(raw))
   const r = raw / mag
-  const interval = (r < 1.5 ? 1 : r < 3 ? 2 : r < 7 ? 5 : 10) * mag
+  const interval = (r <= 1 ? 1 : r <= 2 ? 2 : r <= 5 ? 5 : 10) * mag
   return {
     min: Math.floor(min / interval) * interval,
     max: Math.ceil(max / interval) * interval,
