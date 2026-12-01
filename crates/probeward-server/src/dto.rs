@@ -161,6 +161,10 @@ pub struct NodeSettingsDto {
     /// Concurrent polls allowed against one device.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub max_concurrent_polls: Option<u32>,
+    /// Seconds a device settles after something it depends on recovers or it restarts; 0
+    /// turns settling off.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub settle_secs: Option<u32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub snmp_credential: Option<Uuid>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -297,6 +301,7 @@ impl From<&m::NodeSettings> for NodeSettingsDto {
             failure_count: s.failure_count,
             repeat_interval_secs: s.repeat_interval_secs,
             max_concurrent_polls: s.max_concurrent_polls,
+            settle_secs: s.settle_secs,
             snmp_credential: s.snmp_credential.map(|c| c.0),
             ssh_credential: s.ssh_credential.map(|c| c.0),
             windows_credential: s.windows_credential.map(|c| c.0),
@@ -324,6 +329,7 @@ impl From<&NodeSettingsDto> for m::NodeSettings {
             failure_count: s.failure_count,
             repeat_interval_secs: s.repeat_interval_secs,
             max_concurrent_polls: s.max_concurrent_polls,
+            settle_secs: s.settle_secs,
             snmp_credential: s.snmp_credential.map(m::CredentialId),
             ssh_credential: s.ssh_credential.map(m::CredentialId),
             windows_credential: s.windows_credential.map(m::CredentialId),
@@ -1108,6 +1114,7 @@ mod tests {
             failure_count: Some(3),
             repeat_interval_secs: Some(0),
             max_concurrent_polls: None,
+            settle_secs: Some(600),
             snmp_credential: Some(m::CredentialId(Uuid::from_u128(5))),
             ssh_credential: None,
             windows_credential: Some(m::CredentialId(Uuid::from_u128(6))),

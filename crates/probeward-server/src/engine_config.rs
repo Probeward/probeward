@@ -29,8 +29,8 @@ use probeward_engine::{
     ScheduleConfig, SensorConfig, WindowConfig, resolve_settings,
 };
 use probeward_model::{
-    DeviceId, GroupId, NodeSettings, NotifyRule, ProbeId, ScheduleId, SensorId, Timestamp,
-    WindowTiming,
+    ChannelKey, DeviceId, GroupId, NodeSettings, NotifyRule, ProbeId, ScheduleId, SensorId,
+    Timestamp, WindowTiming,
 };
 use probeward_store::{Dependent, Device, Group, Probe, Sensor, Tree};
 use std::collections::{HashMap, HashSet};
@@ -205,10 +205,15 @@ pub fn build_engine_config(
         .devices
         .iter()
         .map(|d| {
-            let max = index
-                .effective(NodeRef::Device(d.id), now)
+            let effective = index.effective(NodeRef::Device(d.id), now);
+            let max = effective
+                .as_ref()
                 .map(|e| e.max_concurrent_polls.value)
                 .unwrap_or(NodeSettings::DEFAULT_MAX_CONCURRENT_POLLS);
+            let settle = effective
+                .as_ref()
+                .map(|e| e.settle_secs.value)
+                .unwrap_or(NodeSettings::DEFAULT_SETTLE_SECS);
             DeviceConfig {
                 id: d.id,
                 name: d.name.clone(),
@@ -217,6 +222,7 @@ pub fn build_engine_config(
                 master_check: d.master_sensor_id.filter(|m| enabled.contains(m)),
                 depends_on: device_deps.remove(&d.id).unwrap_or_default(),
                 max_concurrent_polls: max,
+                settle: Duration::from_secs(settle.into()),
             }
         })
         .collect();
@@ -297,6 +303,10 @@ fn sensor_config(
         limits.insert(channel.clone(), *l);
     }
     c.limits = limits;
+    c.restart_channel = catalog
+        .kind(&s.kind)
+        .and_then(|k| k.restart_channel)
+        .map(ChannelKey::new);
     c.depends_on = depends_on.unwrap_or_default();
     c.derived = derived_spec(&s.kind, &s.params);
     if s.kind == probeward_sensors::sensors::http_push::KIND {
@@ -473,6 +483,31 @@ mod tests {
 
     fn sid(n: u128) -> SensorId {
         SensorId(Uuid::from_u128(n))
+    }
+
+    #[test]
+    fn the_settling_time_is_inherited_by_the_device_and_the_restart_channel_comes_from_the_template()
+     {
+        let mut tree = sample();
+        tree.groups[0].settings.settle_secs = Some(600);
+        tree.sensors
+            .push(sensor(1002, tree.devices[0].id, "snmp_uptime"));
+        tree.sensors
+            .push(sensor(1003, tree.devices[0].id, "win_uptime"));
+        let c = build_engine_config(&tree, &catalog(), t0());
+        assert_eq!(c.devices[0].settle, Duration::from_secs(600));
+        assert!(c.sensors[0].restart_channel.is_none());
+        assert_eq!(
+            c.sensors[2].restart_channel,
+            Some(ChannelKey::new("restarted"))
+        );
+        assert_eq!(
+            c.sensors[3].restart_channel,
+            Some(ChannelKey::new("restarted"))
+        );
+        // Off unless someone sets it.
+        let off = build_engine_config(&sample(), &catalog(), t0());
+        assert_eq!(off.devices[0].settle, Duration::ZERO);
     }
 
     #[test]

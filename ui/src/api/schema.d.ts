@@ -2570,6 +2570,8 @@ export interface components {
             repeat_interval_secs: components["schemas"]["SourcedU32"];
             /** @description The generic `secret` credential for web API sensors. */
             secret_credential: components["schemas"]["SourcedCredential"];
+            /** @description Seconds a device settles after something it depends on recovers or it restarts. 0 is off. */
+            settle_secs: components["schemas"]["SourcedU32"];
             snmp_credential: components["schemas"]["SourcedCredential"];
             ssh_credential: components["schemas"]["SourcedCredential"];
             /** @description True when the configured timeout was not shorter than the interval and was clamped. */
@@ -3137,6 +3139,12 @@ export interface components {
              * @description Generic `secret` credential for web API sensors.
              */
             secret_credential?: string | null;
+            /**
+             * Format: int32
+             * @description Seconds a device settles after something it depends on recovers or it restarts; 0
+             *     turns settling off.
+             */
+            settle_secs?: number | null;
             /** Format: uuid */
             snmp_credential?: string | null;
             /** Format: uuid */
@@ -3805,6 +3813,11 @@ export interface components {
              *     natural master check of its device.
              */
             reachability: boolean;
+            /**
+             * @description The channel that is above zero when the sensor finds the monitored system has just
+             *     restarted. A restart starts the device's settling time.
+             */
+            restart_channel?: string | null;
             /** Format: int32 */
             suggested_interval_secs: number;
         };

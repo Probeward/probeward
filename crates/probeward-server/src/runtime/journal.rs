@@ -508,6 +508,14 @@ impl Journal {
                     sensor_label(bundle, *dependency)
                 ),
             ),
+            EK::NotSuppressed { reason, .. } => (
+                TimelineKind::Suppression,
+                format!("{subject} is failing and is not suppressed: {reason}"),
+            ),
+            EK::HeldWhileSettling { reason } => (
+                TimelineKind::Suppression,
+                format!("{subject} is failing and no incident opens yet: {reason}"),
+            ),
             EK::Acknowledged { note, .. } => (
                 TimelineKind::ControlAction,
                 format!(

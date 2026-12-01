@@ -87,6 +87,7 @@
         "failure_count": { "type": "integer", "minimum": 1, "maximum": 100 },
         "repeat_interval_secs": { "type": "integer", "minimum": 0, "maximum": 604800 },
         "max_concurrent_polls": { "type": "integer", "minimum": 1, "maximum": 64 },
+        "settle_secs": { "type": "integer", "minimum": 0, "maximum": 3600 },
         "snmp_credential": { "type": "string" },
         "ssh_credential": { "type": "string" },
         "windows_credential": { "type": "string" },

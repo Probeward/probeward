@@ -22,6 +22,7 @@ function effective(interval: {
     interval_secs: interval,
     failure_count: { source: dflt, value: 3 },
     max_concurrent_polls: { source: dflt, value: 4 },
+    settle_secs: { source: dflt, value: 0 },
     notify: { source: dflt, value: [] },
     repeat_interval_secs: { source: dflt, value: 1800 },
     snmp_credential: { source: dflt },

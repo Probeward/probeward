@@ -446,6 +446,7 @@ pub async fn rich(app: &App) -> Rich {
     g.settings = NodeSettings {
         timeout_secs: Some(5),
         max_concurrent_polls: Some(2),
+        settle_secs: Some(300),
         repeat_interval_secs: Some(0),
         windows_credential: Some(creds["windows"]),
         vsphere_credential: Some(creds["vsphere"]),
