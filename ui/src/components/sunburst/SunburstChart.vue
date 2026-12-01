@@ -1033,10 +1033,15 @@ const treeLabel = computed(() =>
 :root:not(.dark) .sb-seg {
   stroke: color-mix(in oklch, var(--sb-colour), var(--foreground) 45%);
 }
-/* A stacked arc's segments draw its edges; its own outline would cover them. */
-.sb-arc.sb-stacked,
-:root:not(.dark) .sb-arc.sb-stacked {
+/* A container's state segments are one node: they get no edges of their own, which would read as
+ * borders between separate nodes. The container's arc, drawn over them with no fill, outlines the
+ * node as a whole; on the light background in a neutral ink, since it spans several states. */
+.sb-seg,
+:root:not(.dark) .sb-seg {
   stroke: none;
+}
+:root:not(.dark) .sb-arc.sb-stacked {
+  stroke: color-mix(in oklch, var(--muted-foreground), var(--foreground) 45%);
 }
 .sb-arc[data-state='empty'] {
   stroke: var(--muted-foreground);
