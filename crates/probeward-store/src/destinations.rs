@@ -24,7 +24,7 @@ impl DestinationKind {
         }
     }
 
-    fn parse(s: &str) -> Result<Self> {
+    pub(crate) fn parse(s: &str) -> Result<Self> {
         Ok(match s {
             "email" => DestinationKind::Email,
             "webhook" => DestinationKind::Webhook,
@@ -33,6 +33,29 @@ impl DestinationKind {
             other => return Err(Error::decode("destination kind", other)),
         })
     }
+}
+
+/// How many deliveries due at once an email, Telegram or Discord destination takes as separate
+/// messages before it sends them as one, unless its config says otherwise.
+pub const DEFAULT_GROUP_ABOVE: u32 = 5;
+/// The largest `group_above` a destination can be given.
+pub const MAX_GROUP_ABOVE: u32 = 100;
+
+/// The `group_above` of a destination of `kind` with `config`: `None` when it never groups (a
+/// webhook, or `group_above` set to 0), otherwise the number of messages it sends separately
+/// before grouping. A value that is missing or unusable means the default, so a destination
+/// written before the setting existed groups like a new one.
+pub fn group_above(kind: DestinationKind, config: &Value) -> Option<u32> {
+    if kind == DestinationKind::Webhook {
+        return None;
+    }
+    let above = config
+        .get("group_above")
+        .and_then(Value::as_u64)
+        .map_or(DEFAULT_GROUP_ABOVE, |n| {
+            n.min(u64::from(MAX_GROUP_ABOVE)) as u32
+        });
+    (above > 0).then_some(above)
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -108,6 +131,13 @@ fn check_config(config: &Value) -> Result<()> {
         Err(Error::Invalid(
             "destination config must be a JSON object".into(),
         ))
+    }
+}
+
+impl Destination {
+    /// See [`group_above`].
+    pub fn group_above(&self) -> Option<u32> {
+        group_above(self.kind, &self.config)
     }
 }
 

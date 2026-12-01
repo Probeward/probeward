@@ -4,6 +4,7 @@
 //! gets a delivery row that the delivery workers claim, attempt and record. Retries reuse the
 //! event id so receivers can deduplicate; an exhausted delivery stays visible.
 
+use crate::destinations::{DestinationKind, group_above};
 use crate::error::{Error, Result, on_foreign_key, on_unique};
 use crate::paging::{Visible, visible_predicate};
 use probeward_model::{DestinationId, EventId, IncidentId, Timestamp};
@@ -63,9 +64,122 @@ pub struct NotificationEvent {
     pub created_at: Timestamp,
 }
 
+/// The most deliveries one grouped message can stand for. A longer backlog goes out as
+/// several groups, so that one send never has to record thousands of rows.
+pub const MAX_GROUP_MEMBERS: usize = 500;
+
+/// How many due deliveries one claim looks at when it may group them. Deliveries of a
+/// destination are counted together, so this has to be far more than the free slots.
+const CANDIDATE_WINDOW: i64 = 5000;
+
+/// Held for the length of a claim, so that two workers never split a group between them.
+const CLAIM_LOCK: i64 = 0x5052_4f42_4e54_4659;
+
+/// Whether `due` deliveries found at once for a destination are sent as one message: more than
+/// `above` of them, where `above` is the destination's [`group_above`] and `None` means it never
+/// groups.
+pub fn should_group(due: usize, above: Option<u32>) -> bool {
+    above.is_some_and(|a| due > a as usize)
+}
+
+/// The group a delivery is sent in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct GroupRef {
+    pub id: Uuid,
+    /// How many deliveries the one message stands for.
+    pub size: u32,
+}
+
+/// A delivery that is due and not part of a group yet.
+struct Candidate {
+    event_id: Uuid,
+    destination_id: Uuid,
+    due: Timestamp,
+    /// Never attempted: the only kind that can join a new group, so that every member of a
+    /// group shares one attempt count and one retry budget.
+    fresh: bool,
+    /// The destination's `group_above`; `None` when it does not group.
+    above: Option<u32>,
+}
+
+/// What one send will carry.
+struct Unit {
+    due: Timestamp,
+    members: Vec<Candidate>,
+    group: bool,
+}
+
+/// Decide, for the deliveries due at `now`, what is sent and how. A destination's fresh
+/// deliveries are held while the oldest of them has waited less than `wait` (`None`: grouping
+/// is off, nothing is held); once released they form one group when [`should_group`] says so,
+/// and are sent one by one otherwise. Pure, so the decision is tested without a database.
+fn plan_units(
+    cands: Vec<Candidate>,
+    now: Timestamp,
+    wait: Option<chrono::Duration>,
+    slots: usize,
+) -> Vec<Unit> {
+    let mut units: Vec<Unit> = Vec::new();
+    let mut by_dest: Vec<(Uuid, Vec<Candidate>)> = Vec::new();
+    for c in cands {
+        match by_dest.iter_mut().find(|(d, _)| *d == c.destination_id) {
+            Some((_, v)) => v.push(c),
+            None => by_dest.push((c.destination_id, vec![c])),
+        }
+    }
+    for (_, list) in by_dest {
+        let (fresh, rest): (Vec<Candidate>, Vec<Candidate>) =
+            list.into_iter().partition(|c| c.fresh);
+        for c in rest {
+            units.push(Unit {
+                due: c.due,
+                members: vec![c],
+                group: false,
+            });
+        }
+        let above = fresh.first().and_then(|c| c.above);
+        let (Some(wait), Some(_)) = (wait, above) else {
+            for c in fresh {
+                units.push(Unit {
+                    due: c.due,
+                    members: vec![c],
+                    group: false,
+                });
+            }
+            continue;
+        };
+        if fresh.first().is_none_or(|c| c.due + wait > now) {
+            continue;
+        }
+        let mut rest = fresh;
+        // A backlog longer than a group can hold is cut into groups; what is left over when it
+        // no longer exceeds `group_above` goes out one by one.
+        while should_group(rest.len(), above) {
+            let tail = rest.split_off(MAX_GROUP_MEMBERS.min(rest.len()));
+            units.push(Unit {
+                due: rest[0].due,
+                members: std::mem::replace(&mut rest, tail),
+                group: true,
+            });
+        }
+        for c in rest {
+            units.push(Unit {
+                due: c.due,
+                members: vec![c],
+                group: false,
+            });
+        }
+    }
+    units.sort_by_key(|u| u.due);
+    units.truncate(slots);
+    units
+}
+
 /// A delivery a worker now owns until `lease_until`.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ClaimedDelivery {
+    /// Set for each member of a group: all of them are sent, retried and recorded together.
+    pub group: Option<GroupRef>,
     pub event_id: EventId,
     pub destination_id: DestinationId,
     /// 1 for the first attempt.
@@ -90,6 +204,8 @@ pub struct Delivery {
     pub last_error: Option<String>,
     pub delivered_at: Option<Timestamp>,
     pub created_at: Timestamp,
+    /// Set when this event went out in one message together with others.
+    pub group: Option<GroupRef>,
 }
 
 #[derive(FromRow)]
@@ -106,6 +222,8 @@ struct DeliveryRow {
     last_error: Option<String>,
     delivered_at: Option<Timestamp>,
     created_at: Timestamp,
+    group_id: Option<Uuid>,
+    group_size: Option<i32>,
 }
 
 impl TryFrom<DeliveryRow> for Delivery {
@@ -124,16 +242,28 @@ impl TryFrom<DeliveryRow> for Delivery {
             last_error: r.last_error,
             delivered_at: r.delivered_at,
             created_at: r.created_at,
+            group: r.group_id.map(|id| GroupRef {
+                id,
+                size: r.group_size.unwrap_or(0).max(0) as u32,
+            }),
         })
     }
 }
 
 const DELIVERY_SELECT: &str = "SELECT d.event_id, d.destination_id, dst.name AS destination_name, \
      e.event_type, e.incident_id, d.status, d.attempts, d.next_attempt_at, d.last_attempt_at, \
-     d.last_error, d.delivered_at, d.created_at \
+     d.last_error, d.delivered_at, d.created_at, d.group_id, d.group_size \
      FROM notification_deliveries d \
      JOIN notification_events e ON e.id = d.event_id \
      JOIN notification_destinations dst ON dst.id = d.destination_id";
+
+fn failure_status(retry_at: Option<Timestamp>) -> DeliveryStatus {
+    if retry_at.is_some() {
+        DeliveryStatus::Retrying
+    } else {
+        DeliveryStatus::Exhausted
+    }
+}
 
 pub struct Notifications<'a> {
     pool: &'a PgPool,
@@ -195,45 +325,159 @@ impl<'a> Notifications<'a> {
         })
     }
 
-    /// Claim up to `limit` deliveries that are due at `now`. Each claimed row's next attempt is
-    /// pushed to `now + lease`, so another worker will not take it unless this one dies and the
-    /// lease runs out. Concurrent claimers never receive the same row (`FOR UPDATE SKIP LOCKED`).
+    /// Claim up to `limit` deliveries that are due at `now`, each on its own, except that a
+    /// group formed earlier is claimed whole (see [`Notifications::claim_batch`]). Each claimed
+    /// row's next attempt is pushed to `now + lease`, so another worker will not take it unless
+    /// this one dies and the lease runs out. Concurrent claimers never receive the same row.
     pub async fn claim_due(
         &self,
         now: Timestamp,
         limit: usize,
         lease: Duration,
     ) -> Result<Vec<ClaimedDelivery>> {
-        /// `event_id, destination_id, attempts, event_type, incident_id, payload`
-        type ClaimRow = (Uuid, Uuid, i32, String, Option<Uuid>, Json<Value>);
+        self.claim_batch(now, limit, lease, None).await
+    }
+
+    /// Like [`Notifications::claim_due`], and with `group_wait: Some(..)` also the place where a
+    /// burst becomes one message. `limit` counts sends: a group is one.
+    ///
+    /// - A group formed earlier that is due again (a retry, or a lease that ran out) is claimed
+    ///   whole, with the members it had: a retry sends the same message.
+    /// - A delivery that has never been attempted, for a destination that groups (see
+    ///   [`group_above`]), is held until `group_wait` after it fell due, so that a burst the
+    ///   journal writes over a few seconds is found complete. Then, if more of them are due than
+    ///   the destination's `group_above`, they are claimed as a new group; otherwise one by one.
+    /// - Everything else, retries of single deliveries and all webhook deliveries, is claimed
+    ///   one by one, as ever.
+    ///
+    /// Claimers are serialised, so a group is never split between two of them.
+    pub async fn claim_batch(
+        &self,
+        now: Timestamp,
+        limit: usize,
+        lease: Duration,
+        group_wait: Option<Duration>,
+    ) -> Result<Vec<ClaimedDelivery>> {
         let lease_until = now
             + chrono::Duration::from_std(lease)
                 .map_err(|_| Error::Invalid("lease too long".into()))?;
-        let rows: Vec<ClaimRow> = sqlx::query_as(
-            "WITH due AS (
-                 SELECT event_id, destination_id FROM notification_deliveries
-                 WHERE status IN ('pending', 'retrying') AND next_attempt_at <= $1
-                 ORDER BY next_attempt_at, event_id, destination_id
-                 LIMIT $2
-                 FOR UPDATE SKIP LOCKED),
-             claimed AS (
-                 UPDATE notification_deliveries d
-                 SET attempts = d.attempts + 1, last_attempt_at = $1, next_attempt_at = $3
-                 FROM due WHERE d.event_id = due.event_id AND d.destination_id = due.destination_id
-                 RETURNING d.event_id, d.destination_id, d.attempts)
-             SELECT c.event_id, c.destination_id, c.attempts, e.event_type, e.incident_id, e.payload
-             FROM claimed c JOIN notification_events e ON e.id = c.event_id
-             ORDER BY e.created_at, c.event_id, c.destination_id",
+        let wait = match group_wait {
+            Some(w) => Some(
+                chrono::Duration::from_std(w)
+                    .map_err(|_| Error::Invalid("group wait too long".into()))?,
+            ),
+            None => None,
+        };
+        let mut tx = self.pool.begin().await?;
+        sqlx::query("SELECT pg_advisory_xact_lock($1)")
+            .bind(CLAIM_LOCK)
+            .execute(&mut *tx)
+            .await?;
+        // Everything claimed, to read back below.
+        let mut events: Vec<Uuid> = Vec::new();
+        let mut dests: Vec<Uuid> = Vec::new();
+
+        // Groups that are due again, whole.
+        let groups: Vec<Uuid> = sqlx::query_scalar(
+            "SELECT group_id FROM notification_deliveries
+             WHERE group_id IS NOT NULL AND status IN ('pending', 'retrying')
+               AND next_attempt_at <= $1
+             GROUP BY group_id ORDER BY min(next_attempt_at), group_id LIMIT $2",
         )
         .bind(now)
         .bind(limit as i64)
-        .bind(lease_until)
-        .fetch_all(self.pool)
+        .fetch_all(&mut *tx)
         .await?;
+        if !groups.is_empty() {
+            let rows: Vec<(Uuid, Uuid)> = sqlx::query_as(
+                "UPDATE notification_deliveries
+                 SET attempts = attempts + 1, last_attempt_at = $1, next_attempt_at = $2
+                 WHERE group_id = ANY($3) AND status IN ('pending', 'retrying')
+                 RETURNING event_id, destination_id",
+            )
+            .bind(now)
+            .bind(lease_until)
+            .bind(&groups)
+            .fetch_all(&mut *tx)
+            .await?;
+            for (e, d) in rows {
+                events.push(e);
+                dests.push(d);
+            }
+        }
+
+        // Single deliveries, and new groups.
+        let slots = limit.saturating_sub(groups.len());
+        if slots > 0 {
+            let cands = Self::due_candidates(&mut tx, now, slots, group_wait.is_some()).await?;
+            let units = plan_units(cands, now, wait, slots);
+            let mut e: Vec<Uuid> = Vec::new();
+            let mut d: Vec<Uuid> = Vec::new();
+            let mut g: Vec<Option<Uuid>> = Vec::new();
+            let mut n: Vec<Option<i32>> = Vec::new();
+            for unit in &units {
+                let group = unit.group.then(Uuid::now_v7);
+                for c in &unit.members {
+                    e.push(c.event_id);
+                    d.push(c.destination_id);
+                    g.push(group);
+                    n.push(group.map(|_| i32::try_from(unit.members.len()).unwrap_or(i32::MAX)));
+                }
+            }
+            if !e.is_empty() {
+                sqlx::query(
+                    "UPDATE notification_deliveries d
+                     SET attempts = d.attempts + 1, last_attempt_at = $1, next_attempt_at = $2,
+                         group_id = k.g, group_size = k.n
+                     FROM unnest($3::uuid[], $4::uuid[], $5::uuid[], $6::int[]) AS k(e, dst, g, n)
+                     WHERE d.event_id = k.e AND d.destination_id = k.dst",
+                )
+                .bind(now)
+                .bind(lease_until)
+                .bind(&e)
+                .bind(&d)
+                .bind(&g)
+                .bind(&n)
+                .execute(&mut *tx)
+                .await?;
+                events.extend(e);
+                dests.extend(d);
+            }
+        }
+
+        /// `event_id, destination_id, attempts, group_id, group_size, event_type, incident_id, payload`
+        type ClaimRow = (
+            Uuid,
+            Uuid,
+            i32,
+            Option<Uuid>,
+            Option<i32>,
+            String,
+            Option<Uuid>,
+            Json<Value>,
+        );
+        let rows: Vec<ClaimRow> = sqlx::query_as(
+            "SELECT d.event_id, d.destination_id, d.attempts, d.group_id, d.group_size,
+                    e.event_type, e.incident_id, e.payload
+             FROM notification_deliveries d
+             JOIN notification_events e ON e.id = d.event_id
+             JOIN unnest($1::uuid[], $2::uuid[]) AS k(e, dst)
+               ON d.event_id = k.e AND d.destination_id = k.dst
+             ORDER BY e.created_at, d.event_id, d.destination_id",
+        )
+        .bind(&events)
+        .bind(&dests)
+        .fetch_all(&mut *tx)
+        .await?;
+        tx.commit().await?;
         Ok(rows
             .into_iter()
             .map(
-                |(e, d, attempts, event_type, incident, payload)| ClaimedDelivery {
+                |(e, d, attempts, group, size, event_type, incident, payload)| ClaimedDelivery {
+                    group: group.map(|id| GroupRef {
+                        id,
+                        size: size.unwrap_or(0).max(0) as u32,
+                    }),
                     event_id: EventId(e),
                     destination_id: DestinationId(d),
                     attempt: attempts.max(0) as u32,
@@ -244,6 +488,53 @@ impl<'a> Notifications<'a> {
                 },
             )
             .collect())
+    }
+
+    /// The ungrouped deliveries due at `now`, oldest first. With grouping on, many more than
+    /// `slots` are read, because a destination's deliveries are counted together.
+    async fn due_candidates(
+        tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+        now: Timestamp,
+        slots: usize,
+        grouping: bool,
+    ) -> Result<Vec<Candidate>> {
+        type Row = (Uuid, Uuid, i32, String, Timestamp, String, Json<Value>);
+        let rows: Vec<Row> = sqlx::query_as(
+            "SELECT d.event_id, d.destination_id, d.attempts, d.status, d.next_attempt_at,
+                    dst.kind, dst.config
+             FROM notification_deliveries d
+             JOIN notification_destinations dst ON dst.id = d.destination_id
+             WHERE d.group_id IS NULL AND d.status IN ('pending', 'retrying')
+               AND d.next_attempt_at <= $1
+             ORDER BY d.next_attempt_at, d.event_id, d.destination_id
+             LIMIT $2",
+        )
+        .bind(now)
+        .bind(if grouping {
+            CANDIDATE_WINDOW
+        } else {
+            slots as i64
+        })
+        .fetch_all(&mut **tx)
+        .await?;
+        rows.into_iter()
+            .map(
+                |(event_id, destination_id, attempts, status, due, kind, config)| {
+                    let kind = DestinationKind::parse(&kind)?;
+                    Ok(Candidate {
+                        event_id,
+                        destination_id,
+                        due,
+                        fresh: status == "pending" && attempts == 0,
+                        above: if grouping {
+                            group_above(kind, &config.0)
+                        } else {
+                            None
+                        },
+                    })
+                },
+            )
+            .collect()
     }
 
     pub async fn record_delivered(
@@ -271,8 +562,16 @@ impl<'a> Notifications<'a> {
         claim: &ClaimedDelivery,
         at: Timestamp,
     ) -> Result<bool> {
-        self.record_claim(claim, at, DeliveryStatus::Delivered, None, None)
-            .await
+        Ok(self
+            .record_claims(
+                std::slice::from_ref(claim),
+                at,
+                DeliveryStatus::Delivered,
+                None,
+                None,
+            )
+            .await?
+            == 1)
     }
 
     /// Record a failed claimed attempt, only while the claim still holds (see
@@ -284,43 +583,77 @@ impl<'a> Notifications<'a> {
         error: &str,
         retry_at: Option<Timestamp>,
     ) -> Result<bool> {
-        let status = if retry_at.is_some() {
-            DeliveryStatus::Retrying
-        } else {
-            DeliveryStatus::Exhausted
-        };
-        self.record_claim(claim, at, status, Some(error), retry_at)
+        Ok(self
+            .record_claims(
+                std::slice::from_ref(claim),
+                at,
+                failure_status(retry_at),
+                Some(error),
+                retry_at,
+            )
+            .await?
+            == 1)
+    }
+
+    /// Record that the one message a group was sent in arrived, on every member whose claim
+    /// still holds. Returns how many were recorded; fewer than `claims` means a lease ran out
+    /// for the rest and the worker that took them over decides their outcome.
+    pub async fn record_group_delivered(
+        &self,
+        claims: &[ClaimedDelivery],
+        at: Timestamp,
+    ) -> Result<u64> {
+        self.record_claims(claims, at, DeliveryStatus::Delivered, None, None)
             .await
     }
 
-    async fn record_claim(
+    /// Record that a group's message failed, on every member (see
+    /// [`Notifications::record_group_delivered`]). `retry_at: None` exhausts them all.
+    pub async fn record_group_failure(
         &self,
-        claim: &ClaimedDelivery,
+        claims: &[ClaimedDelivery],
+        at: Timestamp,
+        error: &str,
+        retry_at: Option<Timestamp>,
+    ) -> Result<u64> {
+        self.record_claims(claims, at, failure_status(retry_at), Some(error), retry_at)
+            .await
+    }
+
+    async fn record_claims(
+        &self,
+        claims: &[ClaimedDelivery],
         at: Timestamp,
         status: DeliveryStatus,
         error: Option<&str>,
         retry_at: Option<Timestamp>,
-    ) -> Result<bool> {
-        let n = sqlx::query(
-            "UPDATE notification_deliveries
-             SET status = $3, last_attempt_at = $4,
-                 last_error = CASE WHEN $3 = 'delivered' THEN last_error ELSE $5 END,
-                 next_attempt_at = $6,
-                 delivered_at = CASE WHEN $3 = 'delivered' THEN $4 ELSE delivered_at END
-             WHERE event_id = $1 AND destination_id = $2 AND attempts = $7
-               AND status IN ('pending', 'retrying')",
+    ) -> Result<u64> {
+        let events: Vec<Uuid> = claims.iter().map(|c| c.event_id.0).collect();
+        let dests: Vec<Uuid> = claims.iter().map(|c| c.destination_id.0).collect();
+        let attempts: Vec<i32> = claims
+            .iter()
+            .map(|c| i32::try_from(c.attempt).unwrap_or(i32::MAX))
+            .collect();
+        Ok(sqlx::query(
+            "UPDATE notification_deliveries d
+             SET status = $1, last_attempt_at = $2,
+                 last_error = CASE WHEN $1 = 'delivered' THEN d.last_error ELSE $3 END,
+                 next_attempt_at = $4,
+                 delivered_at = CASE WHEN $1 = 'delivered' THEN $2 ELSE d.delivered_at END
+             FROM unnest($5::uuid[], $6::uuid[], $7::int[]) AS k(e, dst, a)
+             WHERE d.event_id = k.e AND d.destination_id = k.dst AND d.attempts = k.a
+               AND d.status IN ('pending', 'retrying')",
         )
-        .bind(claim.event_id.0)
-        .bind(claim.destination_id.0)
         .bind(status.as_str())
         .bind(at)
         .bind(error)
         .bind(retry_at)
-        .bind(i32::try_from(claim.attempt).unwrap_or(i32::MAX))
+        .bind(&events)
+        .bind(&dests)
+        .bind(&attempts)
         .execute(self.pool)
         .await?
-        .rows_affected();
-        Ok(n == 1)
+        .rows_affected())
     }
 
     /// Store an event whose single attempt per destination already happened (a test
@@ -377,12 +710,42 @@ impl<'a> Notifications<'a> {
 
     /// When the next waiting delivery falls due, if any is waiting.
     pub async fn next_due(&self) -> Result<Option<Timestamp>> {
-        Ok(sqlx::query_scalar(
-            "SELECT min(next_attempt_at) FROM notification_deliveries
-             WHERE status IN ('pending', 'retrying')",
+        self.next_due_with(None).await
+    }
+
+    /// Like [`Notifications::next_due`], for a worker that holds the never-attempted deliveries
+    /// of a destination that groups for `group_wait` (see [`Notifications::claim_batch`]).
+    pub async fn next_due_with(&self, group_wait: Option<Duration>) -> Result<Option<Timestamp>> {
+        let Some(wait) = group_wait else {
+            return Ok(sqlx::query_scalar(
+                "SELECT min(next_attempt_at) FROM notification_deliveries
+                 WHERE status IN ('pending', 'retrying')",
+            )
+            .fetch_one(self.pool)
+            .await?);
+        };
+        let wait = chrono::Duration::from_std(wait)
+            .map_err(|_| Error::Invalid("group wait too long".into()))?;
+        /// `kind, config, never attempted and not grouped, earliest due`
+        type Row = (String, Json<Value>, bool, Timestamp);
+        let rows: Vec<Row> = sqlx::query_as(
+            "SELECT dst.kind, dst.config,
+                    (d.group_id IS NULL AND d.status = 'pending' AND d.attempts = 0) AS fresh,
+                    min(d.next_attempt_at)
+             FROM notification_deliveries d
+             JOIN notification_destinations dst ON dst.id = d.destination_id
+             WHERE d.status IN ('pending', 'retrying') AND d.next_attempt_at IS NOT NULL
+             GROUP BY dst.id, dst.kind, dst.config, fresh",
         )
-        .fetch_one(self.pool)
-        .await?)
+        .fetch_all(self.pool)
+        .await?;
+        let mut next: Option<Timestamp> = None;
+        for (kind, config, fresh, due) in rows {
+            let held = fresh && group_above(DestinationKind::parse(&kind)?, &config.0).is_some();
+            let at = if held { due + wait } else { due };
+            next = Some(next.map_or(at, |n| n.min(at)));
+        }
+        Ok(next)
     }
 
     /// Deliveries that have been due for longer than `grace` without being claimed or
@@ -536,5 +899,117 @@ impl<'a> Notifications<'a> {
         .execute(self.pool)
         .await?
         .rows_affected())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use chrono::{Duration as Delta, TimeZone, Utc};
+
+    fn at(secs: i64) -> Timestamp {
+        Utc.with_ymd_and_hms(2026, 12, 1, 12, 0, 0)
+            .single()
+            .expect("time")
+            + Delta::seconds(secs)
+    }
+
+    fn cand(dest: u128, due: i64, fresh: bool, above: Option<u32>) -> Candidate {
+        Candidate {
+            event_id: Uuid::now_v7(),
+            destination_id: Uuid::from_u128(dest),
+            due: at(due),
+            fresh,
+            above,
+        }
+    }
+
+    fn burst(dest: u128, n: usize, above: Option<u32>) -> Vec<Candidate> {
+        (0..n).map(|_| cand(dest, 0, true, above)).collect()
+    }
+
+    #[test]
+    fn more_than_the_threshold_groups_and_equal_does_not() {
+        assert!(!should_group(5, Some(5)));
+        assert!(should_group(6, Some(5)));
+        assert!(!should_group(1000, None), "None never groups");
+    }
+
+    #[test]
+    fn group_above_reads_the_config_with_a_default_and_a_ceiling() {
+        use serde_json::json;
+        let g = |k, c: Value| group_above(k, &c);
+        assert_eq!(g(DestinationKind::Email, json!({})), Some(5));
+        assert_eq!(
+            g(DestinationKind::Email, json!({"group_above": 12})),
+            Some(12)
+        );
+        assert_eq!(g(DestinationKind::Discord, json!({"group_above": 0})), None);
+        assert_eq!(
+            g(DestinationKind::Telegram, json!({"group_above": 5000})),
+            Some(100)
+        );
+        assert_eq!(
+            g(DestinationKind::Telegram, json!({"group_above": "x"})),
+            Some(5)
+        );
+        assert_eq!(g(DestinationKind::Webhook, json!({"group_above": 3})), None);
+        assert_eq!(g(DestinationKind::Webhook, json!({})), None);
+    }
+
+    #[test]
+    fn a_burst_is_held_until_the_gather_time_has_passed() {
+        let wait = Some(Delta::seconds(5));
+        assert!(plan_units(burst(1, 8, Some(5)), at(4), wait, 10).is_empty());
+        let units = plan_units(burst(1, 8, Some(5)), at(5), wait, 10);
+        assert_eq!(units.len(), 1);
+        assert!(units[0].group);
+        assert_eq!(units[0].members.len(), 8);
+    }
+
+    #[test]
+    fn a_small_burst_goes_one_by_one_and_a_destination_that_does_not_group_is_never_held() {
+        let wait = Some(Delta::seconds(5));
+        let units = plan_units(burst(1, 5, Some(5)), at(5), wait, 10);
+        assert_eq!(units.len(), 5);
+        assert!(units.iter().all(|u| !u.group && u.members.len() == 1));
+        let units = plan_units(burst(2, 30, None), at(0), wait, 100);
+        assert_eq!(units.len(), 30, "a webhook is neither held nor grouped");
+    }
+
+    #[test]
+    fn only_deliveries_never_attempted_join_a_group_and_retries_are_not_held() {
+        let wait = Some(Delta::seconds(5));
+        let mut v = burst(1, 6, Some(5));
+        v.push(cand(1, -100, false, Some(5)));
+        let units = plan_units(v, at(5), wait, 10);
+        let groups: Vec<_> = units.iter().filter(|u| u.group).collect();
+        assert_eq!(groups.len(), 1);
+        assert_eq!(groups[0].members.len(), 6);
+        assert_eq!(units.len(), 2, "the retry goes by itself");
+        // Before the gather time ends the retry still goes, the fresh ones wait.
+        let mut v = burst(1, 6, Some(5));
+        v.push(cand(1, -100, false, Some(5)));
+        assert_eq!(plan_units(v, at(1), wait, 10).len(), 1);
+    }
+
+    #[test]
+    fn without_a_gather_time_nothing_groups() {
+        let units = plan_units(burst(1, 50, None), at(0), None, 100);
+        assert_eq!(units.len(), 50);
+    }
+
+    #[test]
+    fn a_group_counts_as_one_send_and_a_long_backlog_is_cut() {
+        let wait = Some(Delta::seconds(0));
+        let mut v = burst(1, 1203, Some(5));
+        v.extend(burst(2, 3, Some(5)));
+        let units = plan_units(v, at(0), wait, 100);
+        let sizes: Vec<usize> = units.iter().map(|u| u.members.len()).collect();
+        assert_eq!(sizes.iter().filter(|s| **s == 500).count(), 2);
+        assert!(sizes.contains(&203));
+        assert_eq!(sizes.iter().filter(|s| **s == 1).count(), 3);
+        let limited = plan_units(burst(1, 1203, Some(5)), at(0), wait, 2);
+        assert_eq!(limited.len(), 2);
     }
 }

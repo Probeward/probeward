@@ -14,7 +14,9 @@ use axum::extract::State;
 use axum::http::StatusCode;
 use chrono::{DateTime, Utc};
 use probeward_model::{CredentialId, DestinationId};
-use probeward_store::{Destination, DestinationKind, DestinationUpdate, NewDestination};
+use probeward_store::{
+    Destination, DestinationKind, DestinationUpdate, MAX_GROUP_ABOVE, NewDestination,
+};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use utoipa::ToSchema;
@@ -59,7 +61,9 @@ pub struct DestinationDto {
     pub name: String,
     pub kind: DestinationKindDto,
     /// Non-secret settings. email: `to` (list of addresses), `subject_prefix`;
-    /// telegram: `chat_id`; webhook and discord: none.
+    /// telegram: `chat_id`; webhook: `signing_credential_id`. Email, telegram and discord also
+    /// take `group_above` (0 to 100, default 5): when more notifications than that fall due at
+    /// once they are sent as one message; 0 never groups. Webhooks are never grouped.
     #[schema(value_type = HashMap<String, serde_json::Value>, example = json!({"to": ["ops@example.org"]}))]
     pub config: Value,
     /// The vault credential with the secret part: a `secret` credential holding the URL or bot
@@ -176,10 +180,10 @@ pub(crate) fn check_with(
         return Err(vec![FieldError::new("config", "must be a JSON object")]);
     };
     let allowed: &[&str] = match kind {
-        DestinationKind::Email => &["to", "subject_prefix"],
-        DestinationKind::Telegram => &["chat_id"],
+        DestinationKind::Email => &["to", "subject_prefix", "group_above"],
+        DestinationKind::Telegram => &["chat_id", "group_above"],
         DestinationKind::Webhook => &[crate::notify::SIGNING_CREDENTIAL_KEY],
-        DestinationKind::Discord => &[],
+        DestinationKind::Discord => &["group_above"],
     };
     for k in config.keys() {
         if !allowed.contains(&k.as_str()) {
@@ -190,6 +194,20 @@ pub(crate) fn check_with(
         }
     }
     let mut out = Map::new();
+    if kind != DestinationKind::Webhook {
+        match config.get("group_above") {
+            None | Some(Value::Null) => {}
+            Some(v) => match v.as_u64().filter(|n| *n <= u64::from(MAX_GROUP_ABOVE)) {
+                Some(n) => {
+                    out.insert("group_above".into(), Value::from(n));
+                }
+                None => e.push(FieldError::new(
+                    "config.group_above",
+                    format!("must be a whole number from 0 to {MAX_GROUP_ABOVE}; 0 never groups"),
+                )),
+            },
+        }
+    }
     match kind {
         DestinationKind::Email => {
             match config.get("to") {

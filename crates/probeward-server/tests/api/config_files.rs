@@ -381,7 +381,7 @@ pub async fn rich(app: &App) -> Rich {
         .await
         .expect("schedule");
     let d_mail = DestinationId::new();
-    store.destinations().create(&NewDestination { id: d_mail, name: "On-call email".into(), kind: DestinationKind::Email, config: json!({"to": ["ops@example.org", "noc@example.org"], "subject_prefix": "[PW] "}), credential_id: Some(creds["smtp"]), enabled: true }).await.expect("dest");
+    store.destinations().create(&NewDestination { id: d_mail, name: "On-call email".into(), kind: DestinationKind::Email, config: json!({"to": ["ops@example.org", "noc@example.org"], "subject_prefix": "[PW] ", "group_above": 12}), credential_id: Some(creds["smtp"]), enabled: true }).await.expect("dest");
     let d_hook = DestinationId::new();
     store.destinations().create(&NewDestination { id: d_hook, name: "Webhook".into(), kind: DestinationKind::Webhook, config: json!({probeward_server::notify::SIGNING_CREDENTIAL_KEY: creds["signing"].to_string()}), credential_id: Some(creds["hook"]), enabled: false }).await.expect("dest");
     let d_tg = DestinationId::new();
@@ -391,7 +391,7 @@ pub async fn rich(app: &App) -> Rich {
             id: d_tg,
             name: "Telegram".into(),
             kind: DestinationKind::Telegram,
-            config: json!({"chat_id": "-1001234567890"}),
+            config: json!({"chat_id": "-1001234567890", "group_above": 0}),
             credential_id: Some(creds["telegram"]),
             enabled: true,
         })
@@ -824,6 +824,9 @@ async fn the_rich_tree_exports_and_every_kind_is_covered() -> R {
     assert_eq!(files.len(), 1);
     let text = &files["probeward.yaml"];
     assert!(text.contains("Linux — ünïcödé"), "{text}");
+    // The grouping threshold of a destination is part of the files, including 0.
+    assert!(text.contains("group_above: 12"), "{text}");
+    assert!(text.contains("group_above: 0"), "{text}");
     // Operational state is not configuration: a pause and a one-off window stay out.
     assert!(
         !text.contains("One-off") && !text.contains("held"),

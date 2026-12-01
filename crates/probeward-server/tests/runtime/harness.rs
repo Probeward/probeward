@@ -179,6 +179,9 @@ pub struct Sent {
     pub attempt: u32,
     pub payload: Value,
     pub secret: Option<String>,
+    /// For a grouped message, the event ids of every notification it stands for; empty when
+    /// the message was for one event alone.
+    pub group: Vec<String>,
 }
 
 #[derive(Clone, Debug)]
@@ -231,6 +234,7 @@ impl Transport for FakeTransport {
             attempt: msg.attempt,
             payload: serde_json::from_slice(&msg.body).unwrap_or_default(),
             secret: target.secret.as_ref().map(|s| s.expose().to_owned()),
+            group: msg.group.iter().map(|p| p.event_id.to_string()).collect(),
         });
         let answer = self
             .answers

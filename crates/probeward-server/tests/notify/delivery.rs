@@ -67,6 +67,7 @@ fn config() -> DeliveryConfig {
         base_backoff: Duration::from_secs(10),
         max_backoff: Duration::from_secs(25),
         idle_poll: Duration::from_secs(5),
+        group_wait: Duration::ZERO,
     }
 }
 
@@ -290,6 +291,7 @@ async fn back_off_grows_exponentially_and_attempts_are_bounded() {
 async fn jitter_is_seeded_per_delivery() {
     let c = config();
     let claimed = |event: EventId, attempt: u32| probeward_store::ClaimedDelivery {
+        group: None,
         event_id: event,
         destination_id: DestinationId(Uuid::now_v7()),
         attempt,

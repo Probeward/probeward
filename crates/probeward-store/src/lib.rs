@@ -44,7 +44,8 @@ pub use calendars::{
 pub use channels::SensorChannels;
 pub use config_apply::{ApplyStats, ConfigApply, ConfigChanges, ProbeWrite, ScheduleWrite};
 pub use destinations::{
-    Destination, DestinationKind, DestinationUpdate, Destinations, NewDestination,
+    DEFAULT_GROUP_ABOVE, Destination, DestinationKind, DestinationUpdate, Destinations,
+    MAX_GROUP_ABOVE, NewDestination, group_above,
 };
 pub use discovery::{
     Discovery, DiscoveryJob, DiscoveryJobId, DiscoveryResult, DiscoveryStatus, NewDiscoveryJob,
@@ -58,7 +59,8 @@ pub use events::{SensorEvents, StoredEvent};
 pub use incidents::{Incident, IncidentCursor, IncidentSubject, Incidents, NewIncident};
 pub use ipnetwork;
 pub use notifications::{
-    ClaimedDelivery, Delivery, DeliveryStatus, NewEvent, NotificationEvent, Notifications,
+    ClaimedDelivery, Delivery, DeliveryStatus, GroupRef, MAX_GROUP_MEMBERS, NewEvent,
+    NotificationEvent, Notifications, should_group,
 };
 pub use oidc::{LoginAttempt, Oidc, TakenLogin};
 pub use paging::{Actor, LogCursor, Page, Scope, Visible};

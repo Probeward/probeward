@@ -11,6 +11,7 @@ mod harness;
 
 mod channels;
 mod delivery;
+mod grouping;
 
 use std::sync::{Arc, Mutex, OnceLock};
 

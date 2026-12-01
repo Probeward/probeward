@@ -5,6 +5,8 @@
 //! A simulated or test notification says so in the subject, in the first line of every body
 //! and in the Discord title, so nobody mistakes it for a real outage.
 
+pub mod group;
+
 use super::payload::{Payload, TriggerInfo, age_text, fmt_duration, fmt_number, trigger_text};
 use serde_json::{Value, json};
 
