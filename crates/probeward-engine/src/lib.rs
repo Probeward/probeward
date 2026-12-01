@@ -250,7 +250,7 @@ pub use config::{
 };
 pub use derived::{Evaluation, Reading, SourceState, UnreadableSource, evaluate};
 pub use engine::{
-    Engine, EngineError, RECENT_CHANGES_PER_DEVICE, STALE_AFTER_INTERVALS, SensorView,
+    CAUSE_WINDOW, Engine, EngineError, RECENT_CHANGES_PER_DEVICE, STALE_AFTER_INTERVALS, SensorView,
 };
 pub use inherit::{EffectiveSettings, NodeRef, Source, Sourced, resolve_settings};
 pub use schedule::poll_offset_ms;

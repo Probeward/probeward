@@ -98,6 +98,7 @@ struct SensorSpec {
     depends_on: Vec<SensorId>,
     push: Option<PushConfig>,
     derived: Option<DerivedSpec>,
+    restart_channel: Option<ChannelKey>,
 }
 
 /// Builds an [`EngineConfig`] from a tree with `NodeSettings` on every node, resolving
@@ -260,8 +261,17 @@ impl TreeBuilder {
             depends_on: Vec::new(),
             push: None,
             derived: None,
+            restart_channel: None,
         });
         id
+    }
+
+    /// Name the channel whose value above zero says the monitored system restarted, as the
+    /// sensor template does for the uptime sensors.
+    pub fn restart_channel(&mut self, sensor: SensorId, channel: &str) {
+        if let Some(s) = self.sensors.iter_mut().find(|s| s.id == sensor) {
+            s.restart_channel = Some(ChannelKey::new(channel));
+        }
     }
 
     /// Give a sensor a name other than its kind, for messages that name their sources.
@@ -440,6 +450,9 @@ impl TreeBuilder {
                 master_check: d.master,
                 depends_on: d.depends_on.clone(),
                 max_concurrent_polls: resolve(NodeRef::Device(d.id)).max_concurrent_polls.value,
+                settle: Duration::from_secs(
+                    resolve(NodeRef::Device(d.id)).settle_secs.value.into(),
+                ),
             })
             .collect();
         let sensors = self
@@ -463,6 +476,7 @@ impl TreeBuilder {
                     push: s.push,
                     monitoring_schedule: e.monitoring_schedule.value,
                     derived: s.derived.clone(),
+                    restart_channel: s.restart_channel.clone(),
                 }
             })
             .collect();

@@ -506,6 +506,18 @@ pub enum TimelineKind {
     AwaitingDependency {
         dependency: SensorId,
     },
+    /// A dependency is confirmed failing but does not explain this failure, because it had not
+    /// answered for longer than the cause window when the failure began (or never answered).
+    /// The sensor pages after its own failure count.
+    NotSuppressed {
+        dependency: SensorId,
+        reason: String,
+    },
+    /// The sensor is confirmed failing but its device is settling, so no incident opens yet. It
+    /// opens when settling ends, if the sensor is still failing.
+    HeldWhileSettling {
+        reason: String,
+    },
     Acknowledged {
         by: UserId,
         #[serde(default, skip_serializing_if = "Option::is_none")]

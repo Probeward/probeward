@@ -30,6 +30,20 @@ pub struct EngineState {
     pub(crate) sensors: Vec<SensorState>,
     pub(crate) probes: Vec<ProbeState>,
     pub(crate) recent_changes: Vec<DeviceChanges>,
+    /// Devices that are settling. Absent in snapshots from before settling existed.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) settling: Vec<SettleState>,
+}
+
+/// A device that is holding back new incidents after a recovery or a restart.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) struct SettleState {
+    pub device: DeviceId,
+    pub since: Timestamp,
+    pub until: Timestamp,
+    /// The sensor whose recovery or restart started it.
+    pub cause: SensorId,
+    pub restart: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -74,6 +88,19 @@ pub(crate) struct SensorState {
     pub missed: u64,
     pub next_due: Option<Timestamp>,
     pub interval_ms: i64,
+    /// When the last good poll (ok and not `Down`) started. A failing dependency only explains
+    /// failures that began soon after this. Absent in older snapshots.
+    #[serde(default)]
+    pub last_up: Option<Timestamp>,
+    /// When the first failing poll since the last good one started. Unlike `streak_started` it
+    /// is not reset when the failure count is counted afresh (a maintenance window ended, a
+    /// dependency recovered), so a dependency is judged against the outage as a whole.
+    #[serde(default)]
+    pub outage_started: Option<Timestamp>,
+    /// Confirmed failing but not paged because the device is settling. Only so that the
+    /// timeline says so once.
+    #[serde(default)]
+    pub held: bool,
     /// Added after the first release of the format: absent in older snapshots.
     #[serde(default)]
     pub maintenance: Option<MaintenanceHandling>,
@@ -127,6 +154,9 @@ impl SensorState {
             missed: 0,
             next_due: None,
             interval_ms: 0,
+            last_up: None,
+            outage_started: None,
+            held: false,
             maintenance: None,
             outside_schedule: None,
             scheduled: Vec::new(),

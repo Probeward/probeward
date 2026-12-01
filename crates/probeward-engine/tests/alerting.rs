@@ -1051,6 +1051,9 @@ fn snapshot_is_json_serialisable_and_versioned() {
 
 // ----- the dead-host race ---------------------------------------------------------------------
 
+/// Long enough for the slowest master in the dead-host scenarios to have a good poll.
+const WARM_UP_SECS: i64 = 1200;
+
 /// Runs a dead host in which the master check and its siblings have various intervals and
 /// failure counts, so that siblings are often polled first. Exactly one page, for the master.
 fn dead_host(
@@ -1079,7 +1082,9 @@ fn dead_host(
         sibs.push(x);
     }
     let mut sim = Sim::new(t.build(start()), start());
-    let death = start() + secs(death_at);
+    // The master answers for a while first: a dependency that never answered would not
+    // explain its siblings' failures (the cause window).
+    let death = start() + secs(WARM_UP_SECS + death_at);
     for x in std::iter::once(ping).chain(sibs.iter().copied()) {
         sim.script(
             x,

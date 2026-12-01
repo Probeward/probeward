@@ -89,6 +89,9 @@ pub struct DeviceConfig {
     pub depends_on: Vec<SensorId>,
     /// Concurrent polls allowed against this device (effective value at the device node).
     pub max_concurrent_polls: u32,
+    /// How long the device settles after its master check or something it depends on
+    /// recovers, or a sensor reports a restart. Zero turns settling off.
+    pub settle: Duration,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -121,6 +124,11 @@ pub struct SensorConfig {
     /// Set for a sensor whose result the engine computes from other sensors (a combined sensor
     /// or a business process). It is never polled; its interval is how often it is evaluated.
     pub derived: Option<DerivedSpec>,
+    /// The channel whose value above zero in a good sample says the monitored system has just
+    /// restarted. The engine does not know what any channel means: the sensor template names
+    /// this one (`restart_channel`), the caller copies it here, and a restart starts settling
+    /// on the device.
+    pub restart_channel: Option<ChannelKey>,
 }
 
 /// How the engine treats a sensor whose values are pushed to it ([`crate::Input::Pushed`]).
@@ -154,6 +162,7 @@ impl SensorConfig {
             push: None,
             monitoring_schedule: None,
             derived: None,
+            restart_channel: None,
         }
     }
 }

@@ -52,6 +52,8 @@ pub struct EffectiveSettings {
     pub repeat_interval_secs: Sourced<u32>,
     /// At least 1.
     pub max_concurrent_polls: Sourced<u32>,
+    /// 0 turns settling off.
+    pub settle_secs: Sourced<u32>,
     pub snmp_credential: Sourced<Option<CredentialId>>,
     pub ssh_credential: Sourced<Option<CredentialId>>,
     pub windows_credential: Sourced<Option<CredentialId>>,
@@ -187,6 +189,7 @@ pub fn resolve_settings(path: &[(NodeRef, &NodeSettings)], now: Timestamp) -> Ef
             value: max_concurrent.value.max(1),
             source: max_concurrent.source,
         },
+        settle_secs: pick(path, |s| s.settle_secs, NodeSettings::DEFAULT_SETTLE_SECS),
         snmp_credential: pick(path, |s| s.snmp_credential.map(Some), None),
         ssh_credential: pick(path, |s| s.ssh_credential.map(Some), None),
         windows_credential: pick(path, |s| s.windows_credential.map(Some), None),

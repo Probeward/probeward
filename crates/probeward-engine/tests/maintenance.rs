@@ -331,8 +331,10 @@ fn a_group_window_covers_a_device_whose_master_check_fails() {
     t.timing(NodeRef::Probe(probe), 60, 3, 300);
     t.once(NodeRef::Group(group), "ISP works", at(9, 0), at(9, 30));
     let mut sim = Sim::new(t.build(start()), start());
-    sim.script(ping, Script::failing(FailureKind::Unreachable));
-    sim.script(http, Script::failing(FailureKind::Unreachable));
+    // Both answer for the first minutes: a master check that never answered would not
+    // explain the failures behind it.
+    sim.script(ping, Script::fail_from(at(9, 3), FailureKind::Unreachable));
+    sim.script(http, Script::fail_from(at(9, 3), FailureKind::Unreachable));
 
     sim.run_until(at(9, 29));
     for s in [ping, http] {
@@ -379,8 +381,9 @@ fn two_devices(stop_polling: bool) -> (TreeBuilder, SensorId, SensorId) {
 fn a_failing_parent_in_maintenance_still_suppresses_its_dependants() {
     let (t, gw, http) = two_devices(false);
     let mut sim = Sim::new(t.build(start()), start());
-    sim.script(gw, Script::failing(FailureKind::Unreachable));
-    sim.script(http, Script::failing(FailureKind::Unreachable));
+    // The router answers for the first minutes, so that its failure explains the server's.
+    sim.script(gw, Script::fail_from(at(9, 3), FailureKind::Unreachable));
+    sim.script(http, Script::fail_from(at(9, 3), FailureKind::Unreachable));
     sim.run_until(at(9, 20));
     assert!(sim.notifications().is_empty());
     let v = sim.engine.sensor(http).unwrap();
