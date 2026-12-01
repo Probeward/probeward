@@ -101,7 +101,7 @@ Read by `crates/probeward-sensors/tests/db_live.rs`. The account only needs to r
 | `PROBEWARD_TEST_MSSQL_TLS` | `1` if the server insists on TLS | Optional | Off |
 | `PROBEWARD_TEST_MSSQL_WINDOWS_USER`, `_WINDOWS_PASSWORD` | A Windows account (`DOMAIN\user`) for the same server, for the Windows authentication test | Both, with `_ADDR` | Test prints a line and returns |
 
-`just ci` sets MySQL and MariaDB to the containers of `compose.dev.yml`; see [the justfile](../../justfile).
+`just ci` sets MySQL and MariaDB to the containers of `compose.dev.yml`; see [the justfile](https://github.com/Probeward/probeward/blob/main/justfile).
 
 ## Protocol services: mail, FTP, SFTP, LDAP, RADIUS, NTP, SIP, DHCP
 
