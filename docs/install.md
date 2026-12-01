@@ -33,14 +33,23 @@ Get the repository (a release checkout or a clone), then:
 
 ```sh
 cd probeward/deploy
-./install.sh
+./install.sh --domain "192.168.1.200"
 ```
 
-With a domain name, or non-default ports:
+`--domain` is the address you open Probeward at from your own machine: the server's IP address, as here, or
+its DNS name. Probeward usually runs on a server you reach over the network, so give it. Without it the address
+is `localhost`, which only works in a browser on the server itself.
+
+- **An IP address** (`192.168.1.200`) or **an internal name**: Caddy issues a certificate from its own local
+  authority, so the browser asks you to accept it once. For an internal name, also set `PROBEWARD_TLS=internal`
+  in `.env`.
+- **A public DNS name** (`monitor.example.org`): Caddy obtains and renews a real certificate; ports 80 and 443
+  must be reachable from the internet.
+
+With non-default ports:
 
 ```sh
-./install.sh --domain monitor.example.org
-./install.sh --domain 192.0.2.10 --https-port 8443 --http-port 8080
+./install.sh --domain "192.168.1.200" --https-port 8443 --http-port 8080
 ```
 
 With device templates converted from a LibreNMS release, which the installer downloads from GitHub
@@ -77,7 +86,7 @@ docker compose down            # stop, keep the data
 
 ## First-run setup
 
-Open the URL the installer printed (for the default install, `https://localhost`). A new instance shows the
+Open the URL the installer printed (`https://192.168.1.200` for the install above). A new instance shows the
 setup page: choose an administrator's user name and a password of at least 12 characters that does not contain
 the name. The page works once; when any user exists it is refused for good. Further users are added in
 Settings, Users.
