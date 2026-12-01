@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   ageOf,
   formatAge,
+  formatAxisNumber,
   formatBytes,
   formatDuration,
   formatNumber,
@@ -90,5 +91,24 @@ describe('formatSeconds', () => {
   it('calls zero off', () => {
     expect(formatSeconds(0)).toBe('off')
     expect(formatSeconds(60)).toBe('1 m')
+  })
+})
+
+describe('formatAxisNumber', () => {
+  it('tells ticks 0.1 apart near 150 from each other', () => {
+    const labels = [150, 150.1, 150.2, 150.3].map((v) => formatAxisNumber(v, 0.1))
+    expect(labels).toEqual(['150', '150.1', '150.2', '150.3'])
+  })
+
+  it('keeps the SI suffix and adds decimals only when the step needs them', () => {
+    expect(formatAxisNumber(3e6, 1e6)).toBe('3M')
+    expect(formatAxisNumber(4.5e6, 5e5)).toBe('4.5M')
+    expect(formatAxisNumber(2500, 500)).toBe('2.5k')
+  })
+
+  it('shows small steps and negatives', () => {
+    expect(formatAxisNumber(-0.5, 0.5)).toBe('-0.5')
+    expect(formatAxisNumber(0.002, 0.001)).toBe('0.002')
+    expect(formatAxisNumber(0, 0.1)).toBe('0')
   })
 })

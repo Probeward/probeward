@@ -6,9 +6,9 @@ import { GridComponent, MarkLineComponent, TooltipComponent } from 'echarts/comp
 import { CanvasRenderer } from 'echarts/renderers'
 import VChart from 'vue-echarts'
 import type { Limits } from '@/api/types'
-import { buildSeries, limitLines, yExtent, type SeriesPoint } from '@/lib/chartData'
+import { buildSeries, limitLines, niceAxis, yExtent, type SeriesPoint } from '@/lib/chartData'
 import { readPalette, type ChartPalette } from '@/lib/chartColours'
-import { formatNumber } from '@/lib/format'
+import { formatAxisNumber, formatNumber } from '@/lib/format'
 import { useThemeStore } from '@/stores/theme'
 
 // Only what the charts use is registered, so the rest of ECharts stays out of the bundle.
@@ -53,6 +53,7 @@ const option = computed(() => {
   const p = palette.value
   if (!p) return {}
   const ext = extent.value
+  const axis = ext ? niceAxis(ext.min, ext.max) : null
   const marks = [
     ...visibleLines.value.map((l) => ({
       yAxis: l.value,
@@ -90,9 +91,14 @@ const option = computed(() => {
     },
     yAxis: {
       type: 'value' as const,
-      min: ext?.min,
-      max: ext?.max,
-      axisLabel: { color: p.text, fontSize: 10, formatter: (v: number) => formatNumber(v) },
+      min: axis?.min,
+      max: axis?.max,
+      interval: axis?.interval,
+      axisLabel: {
+        color: p.text,
+        fontSize: 10,
+        formatter: (v: number) => (axis ? formatAxisNumber(v, axis.interval) : formatNumber(v)),
+      },
       splitLine: { lineStyle: { color: p.grid } },
     },
     tooltip: {

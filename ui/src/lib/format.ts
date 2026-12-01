@@ -90,6 +90,23 @@ export function formatNumber(v: number): string {
   return trim(v, 3)
 }
 
+/**
+ * An axis label with as many decimals as the tick step needs, so ticks 0.1 apart on a signal near
+ * 150 read `150.1`, `150.2` rather than `150` each time. Large values keep the SI suffix.
+ */
+export function formatAxisNumber(v: number, step: number): string {
+  if (!Number.isFinite(v)) return String(v)
+  if (v === 0) return '0'
+  let i = 0
+  while (Math.abs(v) / 1000 ** i >= 1000 && i < SI.length - 1) i++
+  const scaled = step / 1000 ** i
+  const decimals =
+    Number.isFinite(scaled) && scaled > 0
+      ? Math.min(9, Math.max(0, Math.ceil(-Math.log10(scaled) - 1e-9)))
+      : 2
+  return `${trim(v / 1000 ** i, decimals)}${SI[i]}`
+}
+
 function trim(v: number, digits: number): string {
   return Number(v.toFixed(digits)).toString()
 }

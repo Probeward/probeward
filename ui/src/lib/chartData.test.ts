@@ -5,6 +5,7 @@ import {
   formatAvailability,
   limitLines,
   limitState,
+  niceAxis,
   RANGES,
   resolutionLabel,
   toLocalInput,
@@ -137,5 +138,25 @@ describe('availability figure', () => {
 describe('custom range input', () => {
   it('formats a local date for a datetime-local input', () => {
     expect(toLocalInput(new Date(2026, 10, 28, 9, 5))).toBe('2026-11-28T09:05')
+  })
+})
+
+describe('niceAxis', () => {
+  it('puts both ends on a round step', () => {
+    expect(niceAxis(2.1e6, 6.3e6)).toEqual({ min: 2e6, max: 7e6, interval: 1e6 })
+  })
+
+  it('gives a narrow range near a large value small steps', () => {
+    const a = niceAxis(150.02, 150.58)
+    expect(a.interval).toBeCloseTo(0.1)
+    expect(a.min).toBeCloseTo(150)
+    expect(a.max).toBeCloseTo(150.6)
+  })
+
+  it('copes with a range of zero width', () => {
+    const a = niceAxis(5, 5)
+    expect(a.interval).toBe(1)
+    expect(a.min).toBeLessThanOrEqual(5)
+    expect(a.max).toBeGreaterThanOrEqual(5)
   })
 })

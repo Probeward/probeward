@@ -211,3 +211,28 @@ export function yExtent(series: ChartSeries, lines: LimitLine[]): YExtent | null
   const pad = hi - lo > 0 ? (hi - lo) * 0.08 : Math.max(Math.abs(hi) * 0.5, 1)
   return { min: lo - pad, max: hi + pad, offChart }
 }
+
+export interface YAxis {
+  min: number
+  max: number
+  /** The distance between ticks: 1, 2 or 5 times a power of ten. */
+  interval: number
+}
+
+/**
+ * Round ticks for an extent: about `ticks` steps of 1, 2 or 5 times a power of ten (the nearest to
+ * an even split), with both ends on a step. Left to itself the chart starts at the padded minimum,
+ * which gives labels such as `2.1M` under `3M`.
+ */
+export function niceAxis(min: number, max: number, ticks = 5): YAxis {
+  const span = max - min > 0 ? max - min : Math.max(Math.abs(max), 1)
+  const raw = span / ticks
+  const mag = 10 ** Math.floor(Math.log10(raw))
+  const r = raw / mag
+  const interval = (r < 1.5 ? 1 : r < 3 ? 2 : r < 7 ? 5 : 10) * mag
+  return {
+    min: Math.floor(min / interval) * interval,
+    max: Math.ceil(max / interval) * interval,
+    interval,
+  }
+}
