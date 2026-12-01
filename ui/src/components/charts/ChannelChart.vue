@@ -86,7 +86,10 @@ const option = computed(() => {
       min: props.from,
       max: props.to,
       axisLine: { lineStyle: { color: p.grid } },
-      axisLabel: { color: p.text, fontSize: 10 },
+      // A chart is a few hundred pixels wide: left to itself the time axis puts a label every five
+      // minutes and they run into each other.
+      splitNumber: 4,
+      axisLabel: { color: p.text, fontSize: 10, hideOverlap: true },
       splitLine: { show: false },
     },
     yAxis: {
