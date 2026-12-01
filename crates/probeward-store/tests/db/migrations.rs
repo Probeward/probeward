@@ -42,6 +42,7 @@ async fn migrations_apply_to_an_empty_database_and_are_idempotent() -> R {
         "sessions",
         "settings",
         "timeline",
+        "topology_scans",
         "user_recovery_codes",
         "users",
         "vault_keys",
