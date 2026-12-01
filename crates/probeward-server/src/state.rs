@@ -10,6 +10,7 @@ use crate::discovery::{DiscoveryRunner, NoDiscoveryRunner};
 use crate::events::EventBus;
 use crate::push::PushLimiter;
 use crate::spa::{AssetSource, EmbeddedAssets};
+use crate::topology::{NoTopologyRunner, TopologyRunner};
 use probeward_model::Timestamp;
 use probeward_store::Store;
 use probeward_store::metrics::PgMetricsStore;
@@ -32,6 +33,7 @@ pub struct AppState {
     pub catalog: Arc<dyn SensorCatalog>,
     pub control: Arc<dyn ControlPlane>,
     pub discovery: Arc<dyn DiscoveryRunner>,
+    pub topology_scans: Arc<dyn TopologyRunner>,
     pub events: EventBus,
     pub passwords: PasswordHashing,
     pub totp_replay: Arc<ReplayGuard>,
@@ -75,6 +77,7 @@ impl AppState {
             catalog: Arc::new(SensorsCatalog::new()?),
             control: Arc::new(NoRuntime),
             discovery: Arc::new(NoDiscoveryRunner),
+            topology_scans: Arc::new(NoTopologyRunner),
             events: EventBus::new(),
             passwords,
             totp_replay: Arc::new(ReplayGuard::default()),
@@ -111,6 +114,11 @@ impl AppState {
 
     pub fn with_discovery(mut self, discovery: Arc<dyn DiscoveryRunner>) -> Self {
         self.discovery = discovery;
+        self
+    }
+
+    pub fn with_topology_scans(mut self, runner: Arc<dyn TopologyRunner>) -> Self {
+        self.topology_scans = runner;
         self
     }
 

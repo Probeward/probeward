@@ -23,6 +23,7 @@ pub mod settings;
 pub mod setup;
 pub mod system;
 pub mod tokens;
+pub mod topology;
 pub mod tree;
 pub mod users;
 

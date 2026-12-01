@@ -110,6 +110,7 @@ struct World {
     incident_a: String,
     window_a: String,
     job_a: String,
+    scan_a: String,
     dep_a: String,
     cred_a: String,
     grant_a: String,
@@ -121,6 +122,7 @@ struct World {
     incident_b: String,
     window_b: String,
     job_b: String,
+    scan_b: String,
     dep_b: String,
     cred_b: String,
     grant_b: String,
@@ -265,6 +267,32 @@ async fn world(app: &App, a: &mut Client) -> World {
     let job_a = id(&created(a, "/api/v1/discovery/jobs", job(&q, &group_a)).await);
     let job_b = id(&created(a, "/api/v1/discovery/jobs", job(&p, &group_b)).await);
 
+    // Scans are stored directly: the branch's probe is a remote one, which the API does not scan.
+    let scan = |probe: &str, group: &str| {
+        let parse = |s: &str| s.parse::<uuid::Uuid>().unwrap_or_default();
+        probeward_store::NewTopologyScan {
+            id: probeward_store::TopologyScanId::new(),
+            probe_id: probeward_model::ProbeId(parse(probe)),
+            group_id: Some(probeward_model::GroupId(parse(group))),
+            root_device_id: None,
+            created_by: None,
+            created_at: app.state.now(),
+        }
+    };
+    let scans = app.state.store.topology_scans();
+    let scan_a = scans
+        .create(&scan(&q, &group_a))
+        .await
+        .expect("scan")
+        .id
+        .to_string();
+    let scan_b = scans
+        .create(&scan(&p, &group_b))
+        .await
+        .expect("scan")
+        .id
+        .to_string();
+
     let destination = id(&created(
         a,
         "/api/v1/destinations",
@@ -291,6 +319,7 @@ async fn world(app: &App, a: &mut Client) -> World {
         incident_a,
         window_a,
         job_a,
+        scan_a,
         dep_a,
         cred_a,
         grant_a,
@@ -302,6 +331,7 @@ async fn world(app: &App, a: &mut Client) -> World {
         incident_b,
         window_b,
         job_b,
+        scan_b,
         dep_b,
         cred_b,
         grant_b,
@@ -405,6 +435,7 @@ fn fill(template: &str, need: Need, w: &World, side: Side) -> Option<String> {
                 Locate::Incident => pick(&w.incident_a, &w.incident_b),
                 Locate::Window => pick(&w.window_a, &w.window_b),
                 Locate::DiscoveryJob => pick(&w.job_a, &w.job_b),
+                Locate::TopologyScan => pick(&w.scan_a, &w.scan_b),
                 Locate::Dependency => pick(&w.dep_a, &w.dep_b),
                 Locate::Node => unreachable!(),
             };
@@ -457,6 +488,10 @@ fn body(method: &Method, template: &str, w: &World, side: Side) -> Option<Value>
             "probe_id": pick(&w.q, &w.p),
             "target_group_id": pick(&w.group_a, &w.group_b),
             "ranges": ["192.0.2.64/30"],
+        }),
+        "/api/v1/topology/scans" => json!({
+            "probe_id": pick(&w.q, &w.p),
+            "group_id": pick(&w.group_a, &w.group_b),
         }),
         "/api/v1/maintenance-windows" => json!({
             "name": "matrix", "reason": "matrix",

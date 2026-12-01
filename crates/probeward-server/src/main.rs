@@ -743,7 +743,8 @@ async fn serve(config: ServerConfig, telemetry: Option<Telemetry>) -> Result<(),
         let rt = Runtime::start(state.clone(), opts).await?;
         state = state
             .with_control(rt.control())
-            .with_discovery(rt.discovery());
+            .with_discovery(rt.discovery())
+            .with_topology_scans(rt.topology_scans());
         Some(rt)
     } else {
         tracing::warn!("PROBEWARD_NO_RUNTIME is set: serving the API without monitoring");

@@ -275,6 +275,7 @@ pub enum Placed {
     Incident,
     MaintenanceWindow,
     DiscoveryJob,
+    TopologyScan,
     Dependency,
 }
 
@@ -299,6 +300,9 @@ impl Grants<'_> {
             }
             Placed::DiscoveryJob => {
                 "SELECT probe_id, target_group_id, NULL::uuid, NULL::uuid FROM discovery_jobs WHERE id = $1"
+            }
+            Placed::TopologyScan => {
+                "SELECT probe_id, group_id, NULL::uuid, NULL::uuid FROM topology_scans WHERE id = $1"
             }
             Placed::Dependency => {
                 "SELECT NULL::uuid, NULL::uuid, dependent_device_id, dependent_sensor_id

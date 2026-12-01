@@ -29,7 +29,7 @@ Pick the first need in this list that fits:
 | `Public`, `Pending` | Health, setup, login, the push endpoint, the second factor. | None, or a session waiting for its second factor. |
 
 `Locate` covers probe, group, device, sensor, any node by `{kind}/{id}`, incident, maintenance
-window, discovery job and dependency. A new kind of object that hangs on a node needs a new
+window, discovery job, topology scan and dependency. A new kind of object that hangs on a node needs a new
 `Locate` variant and a lookup in `locate()`, not a check in the handler.
 
 ### Handlers that decide for themselves

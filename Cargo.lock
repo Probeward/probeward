@@ -3114,6 +3114,7 @@ dependencies = [
  "chrono",
  "clap",
  "data-encoding",
+ "futures",
  "futures-util",
  "getrandom 0.4.3",
  "hmac 0.13.0",

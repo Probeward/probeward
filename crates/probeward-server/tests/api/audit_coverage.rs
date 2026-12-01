@@ -417,6 +417,60 @@ async fn every_changing_route_writes_an_audit_record() -> R {
     )
     .await;
 
+    // Topology: start a scan, and accept a proposal from one that finished.
+    t.call(
+        &mut a,
+        M::POST,
+        "/api/v1/topology/scans",
+        "/api/v1/topology/scans",
+        Some(json!({"group_id": g1_id})),
+    )
+    .await;
+    let scan = app
+        .state
+        .store
+        .topology_scans()
+        .create(&probeward_store::NewTopologyScan {
+            id: probeward_store::TopologyScanId::new(),
+            probe_id: probeward_model::ProbeId(probe["id"].as_str().unwrap_or_default().parse()?),
+            group_id: None,
+            root_device_id: None,
+            created_by: None,
+            created_at: app.state.now(),
+        })
+        .await?;
+    app.state
+        .store
+        .topology_scans()
+        .finish(
+            scan.id,
+            app.state.now(),
+            probeward_store::TopologyStatus::Finished,
+            None,
+            Some(&json!({
+                "root_device_id": d_id,
+                "root_basis": "chosen",
+                "root_note": "The root was chosen by you.",
+                "notes": [],
+                "not_read": [],
+                "proposals": [{
+                    "device_id": id(&d2.json), "device_name": "server", "address": "192.0.2.2",
+                    "read": false, "parent_id": d_id, "parent_name": "sw-1",
+                    "protocol": "lldp", "parent_port": "Gi1", "child_port": "eth0",
+                    "devices_on_port": 1, "note": null, "confidence": "high", "reason": null
+                }],
+            })),
+        )
+        .await?;
+    t.call(
+        &mut a,
+        M::POST,
+        "/api/v1/topology/scans/{id}/accept",
+        &format!("/api/v1/topology/scans/{}/accept", scan.id),
+        Some(json!({"device_ids": [id(&d2.json)]})),
+    )
+    .await;
+
     // Controls.
     for (tpl, action) in [
         ("/api/v1/sensors/{id}/scan-now", "scan-now"),
