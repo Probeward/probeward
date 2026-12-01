@@ -27,6 +27,26 @@ Three layers do the checking:
 | Notify rules changed while an incident is open: a destination no longer named (including an override to notify nobody, or a destination that no longer opts in to warnings) gets no further repeats and no recovery, also after a restart; a destination added is not told about the incident already open | `alerting.rs` `notifying_nobody_while_an_incident_is_open_stops_its_repeats_and_recovery`; `a_removed_destination_stops_hearing_and_an_added_one_waits_for_the_next_incident`; `a_warning_incident_stops_paging_a_destination_that_no_longer_opts_in`; `a_restart_applies_notify_rules_changed_during_the_downtime` | not covered | not covered |
 | A ping sensor gains the jitter channel with a warning-only default limit: high jitter shows as a warning and pages nobody unless a destination opts in to warnings; a poll that has no jitter (one reply of several) is not held against the sensor | `alerting.rs` `high_ping_jitter_is_a_warning_that_pages_nobody_by_default`; `a_poll_without_the_jitter_channel_is_not_held_against_the_sensor` | not covered | not covered |
 
+## Dependencies and settling
+
+The rules are in [dependencies and settling](dependencies-and-settling.md). Engine tests are in
+`crates/probeward-engine/tests/cause_window.rs` and `settling.rs`; the runtime test is in
+`crates/probeward-server/tests/runtime/settling.rs`.
+
+| Behaviour | Engine | Runtime and API | Browser |
+| :--- | :--- | :--- | :--- |
+| A master check that never answers does not suppress its siblings: both page after their own counts, and the timeline says why | `a_master_check_that_never_answers_does_not_suppress_its_siblings` | not covered separately | not covered |
+| A switch that has been down for an hour does not silence a server that starts failing now; it pages after its own count without waiting to verify the switch | `a_failure_long_after_the_switch_went_down_pages` | not covered separately | not covered |
+| A failure that began within 15 minutes of the switch going down is suppressed, and stays suppressed for hours of the same outage | `a_failure_within_the_window_is_suppressed_and_stays_suppressed` | not covered separately | not covered |
+| A restart keeps those suppressions and the time the switch last answered; a snapshot from before the cause window loads | `a_restart_keeps_suppressions_and_the_time_the_switch_last_answered`; `a_snapshot_from_before_the_cause_window_still_loads` | not covered | not covered |
+| A suppression that is tracked inside a maintenance window still holds after it, although the failure counts restart | `a_group_window_covers_a_device_whose_master_check_fails`; `a_failing_parent_in_maintenance_still_suppresses_its_dependants` (`maintenance.rs`; their dependencies now answer first) | not covered | not covered |
+| With a settling time, a failure that outlasts a recovery upstream pages once when settling ends, never before, with the reason on the timeline; with no settling time it pages at once | `a_failure_that_outlasts_the_switch_pages_once_when_settling_ends`; `without_settling_the_failure_pages_straight_away` | not covered separately | not covered |
+| The master check is never held | `the_master_check_is_never_held` | not covered | not covered |
+| A restart reported by the uptime sensor holds a new incident on the same device, and the uptime sensor itself is not held | `a_restart_reported_by_the_uptime_sensor_holds_a_new_incident_on_the_device` | `settling.rs` `the_settling_time_of_a_group_and_the_restart_channel_reach_the_engine` | not covered |
+| A restart of Probeward during settling keeps the hold, says it once and pages once | `a_restart_of_the_engine_mid_settling_keeps_the_hold_and_pages_once` | not covered | not covered |
+| Settling that ends inside a maintenance window pages after the window, once; a simulated error is never held; the engine asks to be woken when settling ends | `settling_that_ends_during_maintenance_pages_after_the_window`; `a_simulated_error_is_never_held`; `settling_ends_at_a_wakeup_the_engine_asks_for` | not covered | not covered |
+| The setting is range checked, exported and imported, and shown with its source | not applicable | `settling.rs`; `api/config_files.rs` (round trip); `api/config_schema.rs` | `inherit.test.ts` (settings form) |
+
 Related checks the scenarios rely on:
 
 - Simulated errors are labelled SIMULATED end to end: `incidents.rs` `a_simulated_error_is_marked_simulated_end_to_end`;

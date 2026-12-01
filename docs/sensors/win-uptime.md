@@ -23,6 +23,9 @@ The sensor's page after a few polls, watching a Windows Server domain controller
 | `last_boot` | Last boot (Unix time) | s | none |
 | `restarted` | Restarted since the previous poll | | 1 (Yes) is Warning |
 
+A restart also starts the device's settling time, when one is set: its other sensors, except the master check, do
+not open new incidents while the device comes back. See [dependencies and settling](../dependencies-and-settling.md).
+
 ## Parameters
 
 | Parameter | Default | Meaning |

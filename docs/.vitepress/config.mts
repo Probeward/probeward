@@ -248,6 +248,7 @@ export default defineConfig({
         text: 'Alerting',
         items: [
           { text: 'Schedules and maintenance', link: '/schedules-and-maintenance' },
+          { text: 'Dependencies and settling', link: '/dependencies-and-settling' },
           { text: 'Webhook', link: '/webhook' },
           { text: 'Acceptance tests', link: '/acceptance' },
         ],

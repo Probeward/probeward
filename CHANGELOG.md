@@ -11,6 +11,15 @@ Milestones M2 (first public release) and M3 (broader site support). The version 
 
 ### Added
 
+- A dependency explains a failure only if it last had a good poll within 15 minutes before the failure began (the
+  cause window). A check that never answers, or has been down for hours, no longer silences the sensors behind it
+  for ever; a sensor already suppressed stays suppressed for as long as the same dependency keeps failing, also
+  across a restart. The timeline says when a failing dependency was ignored and why.
+- Settling. The inherited setting `settle_secs` (0 to 3600, default 0 which is off) holds back new incidents on a
+  device's sensors other than its master check for that long after its master check or something it depends on
+  recovers, or one of its sensors reports a restart (the `restart_channel` of the SNMP and Windows uptime
+  templates). Failures are still counted and shown, the timeline says why no page went out, and a sensor still
+  failing when settling ends pages once. See [`docs/dependencies-and-settling.md`](docs/dependencies-and-settling.md).
 - MIB import. A user can give a device a MIB file (SMIv2, with the SMIv1 constructs still in use), see its scalars and
   tables, and have `snmp_custom_oid` and `snmp_custom_table` sensors made for the ones chosen, with names, units,
   scales and state names (with a health where the name says one) filled in from the MIB. Imports resolve against a

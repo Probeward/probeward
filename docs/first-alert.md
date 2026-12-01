@@ -130,7 +130,8 @@ notification goes to the destination. The notification carries the device, group
 failed, the last good reading, anything suppressed because of it, and links back to the incident.
 
 If the device's ping fails, its other sensors are suppressed instead of paging separately: one page for the
-device.
+device. A check that has been down for longer than 15 minutes, or that never answered, does not suppress what
+starts failing later; see [dependencies and settling](dependencies-and-settling.md).
 
 **Acknowledge** from the incident page, with a note if you like, to record that you own it and stop the repeats.
 The incident then shows who acknowledged it and when.

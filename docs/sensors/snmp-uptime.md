@@ -14,6 +14,9 @@ than at the previous poll, from the same source, means the device restarted.
 A restart gives a Warning, not an incident: it shows in the tree and the timeline and does not page unless a
 notification rule opts in to warnings.
 
+A restart also starts the device's settling time, when one is set: its other sensors, except the master check, do
+not open new incidents while the device comes back. See [dependencies and settling](../dependencies-and-settling.md).
+
 ## Parameters
 
 | Parameter | Default | Meaning |

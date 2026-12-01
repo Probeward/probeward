@@ -51,6 +51,15 @@ Engine::next_wakeup() -> Option<Timestamp>
 The runtime in `server` is a thin loop: sleep until `next_wakeup`, feed inputs, carry out effects.
 Scenario tests drive the same engine with a simulated clock and scripted poll results.
 
+Dependencies have two timing rules, both inside the engine. A failing dependency explains a dependant's failure
+only if it last had a good poll no earlier than `CAUSE_WINDOW` (15 minutes) before the failure began, so a check
+that never answers or has been down for days does not silence what is behind it. A device can also *settle*: for
+`settle_secs` after its master check or something it depends on recovers, or a sensor names a restart through its
+template's `restart_channel`, its sensors other than the master check do not open new incidents. The engine does not
+know what any channel means; the template names the channel and the server copies it into the resolved
+configuration. Settling is a wake on the engine's heap and part of the snapshot. See
+[dependencies and settling](dependencies-and-settling.md).
+
 Inheritance resolution (credentials, interval, notification rules, pause, concurrency limit,
 flowing `Probe → Group → Device → Sensor`, with the source of each effective value) is a pure
 function in the engine crate, used by both the runtime and the API.
