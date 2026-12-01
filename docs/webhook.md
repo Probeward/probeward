@@ -8,6 +8,10 @@ The machine-readable definition is [`webhook-payload.schema.json`](webhook-paylo
 (JSON Schema 2020-12). A test validates real payloads, produced by the running system, against
 it.
 
+Webhooks are never grouped. Email, Telegram and Discord destinations can send a burst of notifications as one
+message (see [first alert](first-alert.md#many-notifications-at-once)); a webhook destination always gets one
+request per event, with the payload and schema below, however many fall due at once.
+
 ## The request
 
 ```

@@ -614,6 +614,12 @@ pub struct DeliveryDto {
     pub last_error: Option<String>,
     pub delivered_at: Option<DateTime<Utc>>,
     pub created_at: DateTime<Utc>,
+    /// Set when this event went out in one message together with others, which is why no
+    /// message was sent for it alone. Every event of the group has the same id; the outcome
+    /// above is the outcome of that one message.
+    pub group_id: Option<Uuid>,
+    /// How many events the one message stood for.
+    pub group_size: Option<u32>,
 }
 
 impl From<&st::Delivery> for DeliveryDto {
@@ -631,6 +637,8 @@ impl From<&st::Delivery> for DeliveryDto {
             last_error: d.last_error.clone(),
             delivered_at: d.delivered_at,
             created_at: d.created_at,
+            group_id: d.group.map(|g| g.id),
+            group_size: d.group.map(|g| g.size),
         }
     }
 }

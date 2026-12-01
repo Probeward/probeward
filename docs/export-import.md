@@ -128,6 +128,8 @@ Only what an operator set is written.
   top of the export: destinations and schedules in full, credentials as name, kind and the settings that
   are not secret (for an SNMPv3 credential the security level and protocols, for a Windows credential the
   authentication method and domain, and for any credential its `allowed_ranges`), and never a value.
+  A destination's `config` is written as stored, so an email, Telegram or Discord destination carries its
+  `group_above` (see [first alert](first-alert.md#many-notifications-at-once)).
 - **Dependencies** are written on the object that depends: `depends_on` on a device suppresses the whole
   device, on a sensor just that sensor. The sensor depended on is given by `id` and by the `path` of names.
   It may be anywhere in the tree, including outside what you exported.

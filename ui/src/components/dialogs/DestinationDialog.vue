@@ -36,6 +36,7 @@ const cfg = (props.existing?.config ?? {}) as {
   subject_prefix?: string
   chat_id?: string
   signing_credential_id?: string
+  group_above?: number
 }
 const kind = ref<DestinationKind>(props.existing?.kind ?? 'email')
 const name = ref(props.existing?.name ?? '')
@@ -43,6 +44,8 @@ const enabled = ref(props.existing?.enabled ?? true)
 const to = ref((cfg.to ?? []).join('\n'))
 const prefix = ref(cfg.subject_prefix ?? '')
 const chatId = ref(cfg.chat_id ?? '')
+// Email, Telegram and Discord: more notifications than this at once go out as one message.
+const groupAbove = ref<string | number>(cfg.group_above ?? 5)
 const secret = ref('')
 const replaceSecret = ref(!props.existing)
 const smtpCredential = ref(props.existing?.credential_id ?? '')
@@ -93,17 +96,21 @@ async function submit() {
         signingId = undefined
       }
     }
+    const grouping = kind.value === 'webhook' ? {} : { group_above: Number(groupAbove.value) }
     const config =
       kind.value === 'email'
         ? {
             to: to.value.split(/[\s,;]+/).filter(Boolean),
             ...(prefix.value.trim() ? { subject_prefix: prefix.value.trim() } : {}),
+            ...grouping,
           }
         : kind.value === 'telegram'
-          ? { chat_id: chatId.value.trim() }
-          : kind.value === 'webhook' && signingId
-            ? { signing_credential_id: signingId }
-            : {}
+          ? { chat_id: chatId.value.trim(), ...grouping }
+          : kind.value === 'webhook'
+            ? signingId
+              ? { signing_credential_id: signingId }
+              : {}
+            : grouping
     if (props.existing) {
       const fresh = await api.get('/api/v1/destinations/{id}', { path: { id: props.existing.id } })
       return api.patch(
@@ -197,6 +204,24 @@ async function submit() {
         required
       >
         <AppInput :id="id" v-model="chatId" mono :invalid="invalid" placeholder="-1001234567890" />
+      </FormField>
+
+      <FormField
+        v-if="kind !== 'webhook'"
+        v-slot="{ id, invalid }"
+        label="Group above"
+        :error="form.field('group_above')"
+        hint="When more notifications than this fall due at once, they are sent as one message. 0 never groups. Webhooks are never grouped."
+      >
+        <AppInput
+          :id="id"
+          v-model="groupAbove"
+          type="number"
+          :min="0"
+          :max="100"
+          :invalid="invalid"
+          data-testid="group-above"
+        />
       </FormField>
 
       <template v-if="needsSecret">

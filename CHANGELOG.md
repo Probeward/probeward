@@ -20,6 +20,13 @@ Milestones M2 (first public release) and M3 (broader site support). The version 
   recovers, or one of its sensors reports a restart (the `restart_channel` of the SNMP and Windows uptime
   templates). Failures are still counted and shown, the timeline says why no page went out, and a sensor still
   failing when settling ends pages once. See [`docs/dependencies-and-settling.md`](docs/dependencies-and-settling.md).
+- Grouped notifications. An email, Telegram or Discord destination sends one message instead of one each when more
+  than its `group_above` (default 5, 0 never groups, at most 100) notifications fall due at once: a count in the
+  subject, the notifications listed by kind with their sensor, device, group path and incident link, at most 50 of
+  them and within the channel's limit, then "and N more". Each event keeps its own delivery, which shows it was sent
+  in a group of N; a group is retried, and taken over after a restart, as a whole. Notifications that have not been
+  tried yet are held `PROBEWARD_NOTIFY_GROUP_WAIT_SECS` (default 5, 0 to 60) so that a burst is found whole.
+  Webhooks are never grouped and their payload is unchanged.
 - MIB import. A user can give a device a MIB file (SMIv2, with the SMIv1 constructs still in use), see its scalars and
   tables, and have `snmp_custom_oid` and `snmp_custom_table` sensors made for the ones chosen, with names, units,
   scales and state names (with a health where the name says one) filled in from the MIB. Imports resolve against a

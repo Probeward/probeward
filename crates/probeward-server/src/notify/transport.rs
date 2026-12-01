@@ -85,9 +85,27 @@ pub struct Outgoing {
     pub body: Vec<u8>,
     pub attempt: u32,
     pub now: Timestamp,
+    /// For a grouped message, every notification it stands for (`payload` is the first of
+    /// them); empty for one sent alone. Only email, Telegram and Discord are given groups.
+    pub group: Vec<Payload>,
 }
 
 impl Outgoing {
+    /// One message for several notifications, in the order given; an empty list is refused.
+    pub fn grouped(
+        payloads: Vec<Payload>,
+        attempt: u32,
+        now: Timestamp,
+    ) -> Result<Self, SendError> {
+        let first = payloads
+            .first()
+            .cloned()
+            .ok_or_else(|| SendError::permanent("a group without notifications"))?;
+        let mut m = Outgoing::new(first, attempt, now)?;
+        m.group = payloads;
+        Ok(m)
+    }
+
     pub fn new(payload: Payload, attempt: u32, now: Timestamp) -> Result<Self, SendError> {
         let body = serde_json::to_vec(&payload)
             .map_err(|e| SendError::permanent(format!("cannot serialise the payload: {e}")))?;
@@ -97,6 +115,7 @@ impl Outgoing {
             body,
             attempt,
             now,
+            group: Vec::new(),
         })
     }
 }
@@ -429,7 +448,12 @@ impl Channels {
             let path = url.path().to_owned();
             url = http_url(&format!("{}{path}", base.trim_end_matches('/')), "test URL")?;
         }
-        let body = serde_json::to_vec(&render::discord(&msg.payload))
+        let rendered = if msg.group.is_empty() {
+            render::discord(&msg.payload)
+        } else {
+            render::group::discord(&msg.group)
+        };
+        let body = serde_json::to_vec(&rendered)
             .map_err(|e| SendError::permanent(format!("cannot serialise the message: {e}")))?;
         let resp = self
             .http
@@ -480,7 +504,11 @@ impl Channels {
         )?;
         let body = serde_json::to_vec(&serde_json::json!({
             "chat_id": chat_id,
-            "text": render::telegram(&msg.payload),
+            "text": if msg.group.is_empty() {
+                render::telegram(&msg.payload)
+            } else {
+                render::group::telegram(&msg.group)
+            },
             "disable_web_page_preview": true,
         }))
         .map_err(|e| SendError::permanent(format!("cannot serialise the message: {e}")))?;
@@ -549,7 +577,12 @@ async fn email(t: &Target, msg: &Outgoing) -> Result<(), SendError> {
     if to.is_empty() {
         return Err(SendError::permanent("the destination has no recipients"));
     }
-    let mut subject = render::email_subject(&msg.payload);
+    let grouped = !msg.group.is_empty();
+    let mut subject = if grouped {
+        render::group::email_subject(&msg.group)
+    } else {
+        render::email_subject(&msg.payload)
+    };
     if let Some(p) = t
         .destination
         .config
@@ -569,11 +602,19 @@ async fn email(t: &Target, msg: &Outgoing) -> Result<(), SendError> {
     for m in to {
         builder = builder.to(m);
     }
-    let message = builder
-        .multipart(MultiPart::alternative_plain_html(
+    let (text, html) = if grouped {
+        (
+            render::group::email_text(&msg.group),
+            render::group::email_html(&msg.group),
+        )
+    } else {
+        (
             render::email_text(&msg.payload),
             render::email_html(&msg.payload),
-        ))
+        )
+    };
+    let message = builder
+        .multipart(MultiPart::alternative_plain_html(text, html))
         .map_err(|e| SendError::permanent(format!("cannot build the message: {e}")))?;
     let host = smtp.host.as_str();
     let builder = match smtp.tls {

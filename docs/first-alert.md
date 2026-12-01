@@ -53,6 +53,30 @@ enter the chat id (`-1001234567890` or `@channel`).
 recipients' addresses (1 to 50) and an optional subject prefix. A destination can use its own SMTP login
 instead of the global one.
 
+### Many notifications at once
+
+When a switch fails, many incidents can open within seconds, and a whole site coming back closes as many. So
+that a person is not sent a message for each, an **email, Telegram or Discord** destination sends one message
+when more than its **Group above** setting of notifications fall due at once (default 5; 0 never groups; at
+most 100). The message says how many there are ("12 notifications: 9 opened, 3 recovered"), then lists them
+under Opened (Down), Opened (Warning), Reminder and Recovered, each with the device, the sensor, the group
+path and a link to the incident. It lists at most 50, or as many as fit the channel (4000 characters for
+Telegram, 1900 for Discord's 2000), and ends with "and N more" for the rest; a line is never cut in half.
+Simulated notifications stay marked `SIMULATED` on their own line and in the heading.
+
+To catch a burst that is written over a few seconds, a destination that groups holds a notification for
+`PROBEWARD_NOTIFY_GROUP_WAIT_SECS` (default 5) after it falls due. The journal stores each notification event as
+it is produced, in a transaction of its own, so a burst is not stored in one piece and this wait is what
+gathers it. A notification sent alone is therefore a few seconds later than it used to be; set the wait to 0
+to send as soon as it is due, or set a destination's setting to 0 to never group it. Retries of a notification
+that was already tried are not held.
+
+Every event keeps its own delivery. A grouped message is sent, retried and recorded as one: its outcome
+(delivered, retrying, gave up) is the outcome on each event, and the incident page shows "Sent in a group of 12"
+under each, so it is clear why no message was sent for that incident alone. A retry sends the same group again,
+and a group whose worker died is taken over whole. **Webhooks are never grouped**: a webhook destination gets
+exactly one request per event, with the payload described in [webhook](webhook.md).
+
 ## 3. Send a test
 
 On the destination, choose **Send test**. A test message is clearly labelled `TEST` in every channel and says
