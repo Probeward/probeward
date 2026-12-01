@@ -396,7 +396,9 @@ async fn a_dependency_added_while_running_suppresses_the_dependent() {
         .sensor(&app, "tcp_port", "HTTP", json!({"port": 80}))
         .await;
     t.start().await;
-    t.advance(5).await;
+    // The uplink answers at least once first: a check that never answered would not explain
+    // the failure behind it.
+    t.advance(70).await;
     let r = t
         .admin
         .post(
