@@ -136,34 +136,42 @@ test.describe('onboarding', () => {
     await expect(row).toContainText(`TCP port ${s.httpTargetPort}: worked`)
 
     // Selecting the address lists its sensors, ticked as proposed; they can be chosen one by
-    // one. None, then the two the later tests use: nothing else is created.
+    // one. None, then Ping alone: the TCP check is left out. The later scenarios add it again.
     await row.getByLabel('Select 127.0.0.1').check()
     const picks = row.getByTestId('sensor-picks')
-    await expect(picks).toBeVisible()
-    const proposed = await picks.getByTestId('sensor-pick').count()
-    expect(proposed).toBeGreaterThan(2)
-    await expect(picks).toContainText(`Sensors to add (${proposed} of ${proposed})`)
-    await picks.getByTestId('picks-none').click()
-    await expect(picks).toContainText(`Sensors to add (0 of ${proposed})`)
-    const pick = (name: string | RegExp) =>
+    await expect(picks).toContainText('Sensors to add (2 of 2)')
+    const pick = (name: string) =>
       picks.getByTestId('sensor-pick').filter({ hasText: name }).getByRole('checkbox')
-    await pick(/^\s*Ping/).check()
-    await pick(`TCP ${s.tcpTargetPort}`).check()
-    await expect(picks).toContainText(`Sensors to add (2 of ${proposed})`)
+    await expect(pick(`TCP ${s.tcpTargetPort}`)).toBeChecked()
+    await picks.getByTestId('picks-none').click()
+    await expect(picks).toContainText('Sensors to add (0 of 2)')
+    await pick('Ping').check()
+    await expect(picks).toContainText('Sensors to add (1 of 2)')
     await page.getByTestId('apply').click()
     await expect(page.getByTestId('applied')).toContainText('new device')
-    const tree = await treeOf(page.request)
-    const local = tree.devices.find((d) => d.address === '127.0.0.1')!
-    expect(
-      tree.sensors
-        .filter((x) => x.device_id === local.id)
-        .map((x) => x.name)
-        .sort(),
-    ).toEqual(['Ping', `TCP ${s.tcpTargetPort}`].sort())
+    const sensorsOf127 = async () => {
+      const tree = await treeOf(page.request)
+      const local = tree.devices.find((d) => d.address === '127.0.0.1')!
+      return tree.sensors.filter((x) => x.device_id === local.id).map((x) => x.name)
+    }
+    expect(await sensorsOf127()).toEqual(['Ping'])
     await expect(page.getByTestId('applied')).toContainText(
       'incidents now go to the destination chosen for this discovery',
     )
     await expect(row).toContainText('applied')
+
+    // Applying the address again with the defaults adds only what the device still lacks.
+    const jobId = new URL(page.url()).pathname.split('/').pop()!
+    const again = await page.request.post(`/api/v1/discovery/jobs/${jobId}/apply`, {
+      headers: CSRF,
+      data: { addresses: ['127.0.0.1'] },
+    })
+    expect(again.ok(), await again.text()).toBe(true)
+    expect((await again.json()).applied[0].sensors_created).toBe(1)
+    expect((await sensorsOf127()).sort()).toEqual(
+      expect.arrayContaining(['Ping', expect.stringContaining(`TCP ${s.tcpTargetPort}`)]),
+    )
+    expect(await sensorsOf127()).toHaveLength(2)
   })
 
   test('a web check added by hand reports live, without a reload', async ({ page }) => {
