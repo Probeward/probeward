@@ -12,6 +12,7 @@ import {
   TriangleAlert,
   Wrench,
 } from '@lucide/vue'
+import CommunityLinks from '@/components/shell/CommunityLinks.vue'
 import { useAlarmsStore } from '@/stores/alarms'
 import { useCatalogStore } from '@/stores/catalog'
 import { useLayoutStore } from '@/stores/layout'
@@ -147,6 +148,7 @@ const DemoLabel =
           </span>
         </RouterLink>
       </nav>
+      <CommunityLinks variant="sidebar" :collapsed="layout.collapsed" />
       <button
         class="text-muted-foreground hover:bg-sidebar-accent hover:text-foreground m-2 flex items-center gap-2.5 rounded-md px-2.5 py-1.5"
         :aria-label="layout.collapsed ? 'Expand the sidebar' : 'Collapse the sidebar'"

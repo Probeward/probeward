@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import CommunityLinks from '@/components/shell/CommunityLinks.vue'
 import ThemeToggle from '@/components/shell/ThemeToggle.vue'
 
 defineProps<{ title: string; subtitle?: string }>()
@@ -16,5 +17,6 @@ defineProps<{ title: string; subtitle?: string }>()
       <p v-if="subtitle" class="text-muted-foreground mt-1">{{ subtitle }}</p>
       <div class="mt-4"><slot /></div>
     </main>
+    <CommunityLinks variant="inline" />
   </div>
 </template>
