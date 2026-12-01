@@ -224,7 +224,7 @@ export interface YAxis {
  * an even split), with both ends on a step. Left to itself the chart starts at the padded minimum,
  * which gives labels such as `2.1M` under `3M`.
  */
-export function niceAxis(min: number, max: number, ticks = 5): YAxis {
+export function niceAxis(min: number, max: number, ticks = 4): YAxis {
   const span = max - min > 0 ? max - min : Math.max(Math.abs(max), 1)
   const raw = span / ticks
   const mag = 10 ** Math.floor(Math.log10(raw))
