@@ -13,6 +13,6 @@ export const COMMUNITY_LINKS: readonly CommunityLink[] = [
   {
     key: 'discord',
     label: 'Discord',
-    href: 'https://discord.com/oauth2/authorize?client_id=1577213315380154511&permissions=84992&scope=bot',
+    href: 'https://discord.gg/2xvpH5K9Kq',
   },
 ]
