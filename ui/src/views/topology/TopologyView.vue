@@ -36,6 +36,8 @@ const accepting = useSubmit()
 const scopes = computed(() => scopeOptions(tree.roots))
 const scopeValue = ref('')
 const rootId = ref('')
+const selected = ref<Set<string>>(new Set())
+const outcomes = ref<TopologyAcceptOutcome[] | null>(null)
 const scope = computed(() => scopes.value.find((s) => s.value === scopeValue.value) ?? null)
 const canRun = computed(() =>
   scope.value ? tree.may('probe', scope.value.probeId, 'configure') : false,
@@ -103,7 +105,6 @@ const withoutParent = computed(() => (result.value?.proposals ?? []).filter((p) 
 const acceptable = computed(() => withParent.value.filter((p) => whyNotAcceptable(p) === null))
 
 // Selection ------------------------------------------------------------------------------------
-const selected = ref<Set<string>>(new Set())
 function toggle(id: string, on: boolean) {
   const next = new Set(selected.value)
   if (on) next.add(id)
@@ -118,7 +119,6 @@ const selectedCount = computed(
 )
 
 // Accepting ------------------------------------------------------------------------------------
-const outcomes = ref<TopologyAcceptOutcome[] | null>(null)
 async function accept(ids: string[]) {
   if (!scan.value || ids.length === 0) return
   const id = scan.value.id
@@ -320,7 +320,7 @@ const loadError = computed<ApiError | null>(() => topology.error)
                 <th class="px-2 py-2 font-medium">Proposed parent</th>
                 <th class="px-2 py-2 font-medium">Evidence</th>
                 <th class="px-2 py-2 font-medium">Confidence</th>
-                <th class="px-2 py-2 font-medium">Dependency now</th>
+                <th class="px-2 py-2 font-medium whitespace-nowrap">Dependency now</th>
                 <th class="px-4 py-2"><span class="sr-only">Accept</span></th>
               </tr>
             </thead>
@@ -342,7 +342,7 @@ const loadError = computed<ApiError | null>(() => topology.error)
                     @change="toggle(p.device_id, ($event.target as HTMLInputElement).checked)"
                   />
                 </td>
-                <td class="px-2 py-2">
+                <td class="px-2 py-2 whitespace-nowrap">
                   <RouterLink
                     :to="{ name: 'device', params: { id: p.device_id } }"
                     class="font-medium hover:underline"
@@ -350,7 +350,7 @@ const loadError = computed<ApiError | null>(() => topology.error)
                   >
                   <div class="text-muted-foreground font-mono text-[0.8rem]">{{ p.address }}</div>
                 </td>
-                <td class="px-2 py-2">
+                <td class="px-2 py-2 whitespace-nowrap">
                   <RouterLink
                     v-if="p.parent_id"
                     :to="{ name: 'device', params: { id: p.parent_id } }"
