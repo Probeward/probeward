@@ -5,7 +5,7 @@ import LevelBadge from '@/components/status/LevelBadge.vue'
 import HandlingChips from '@/components/status/HandlingChips.vue'
 import { ageOf } from '@/lib/format'
 import { freshnessView, healthLevel, valueParts } from '@/lib/sensorView'
-import { handlingOf } from '@/lib/status'
+import { anomalyMark, handlingOf } from '@/lib/status'
 import type { SensorNode, TreeNode } from '@/lib/treeModel'
 import { suppressors } from '@/lib/treeModel'
 import { useNow } from '@/lib/useNow'
@@ -67,6 +67,7 @@ function by(s: SensorNode): string | null {
               <div class="flex flex-col gap-0.5">
                 <LevelBadge
                   :level="healthLevel(s.data.status)"
+                  :anomaly="anomalyMark(s.data.status)"
                   :label="s.data.status?.health ? undefined : 'No reading'"
                 />
                 <LevelBadge
