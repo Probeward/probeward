@@ -166,56 +166,79 @@ fn text<'a>(v: &'a Value, key: &str) -> Option<&'a str> {
 pub(crate) struct JobState {
     pub id: String,
     pub name: String,
+    /// The job's own status is `Running`. A run that is only starting shows in its session.
     pub running: bool,
+    /// Whether the job is disabled. Veeam gives a disabled job the status `Stopped` like any
+    /// other, so the states answer cannot say: this starts as what its `nextRunPolicy` says and
+    /// is replaced by the job's own `isDisabled` when that is read.
     pub disabled: bool,
+    /// The start of the last or current run, which is not its end.
     pub last_run: Option<Timestamp>,
+    /// `None` while the first run is going and for a job that never ran.
     pub last_result: Option<RunResult>,
+    /// How long the run that `last_result` belongs to took, as the state reports it.
+    pub duration_s: Option<f64>,
 }
 
-/// The one job named `name` among the answer to a name filter, which matches parts of names.
-pub(crate) fn pick_job(data: &Value, name: &str) -> Result<JobState, String> {
+/// `00:00:58` or `1.02:03:04` (days, hours, minutes, seconds), in seconds.
+fn clock_seconds(text: &str) -> Option<f64> {
+    let (days, rest) = match text.split_once('.') {
+        Some((d, rest)) if rest.contains(':') => (d.parse::<f64>().ok()?, rest),
+        _ => (0.0, text),
+    };
+    let mut parts = rest.split(':');
+    let h: f64 = parts.next()?.parse().ok()?;
+    let m: f64 = parts.next()?.parse().ok()?;
+    let s: f64 = parts.next()?.parse().ok()?;
+    parts
+        .next()
+        .is_none()
+        .then_some(days * 86_400.0 + h * 3600.0 + m * 60.0 + s)
+}
+
+/// The names of the jobs in a states answer, for telling a person what does exist.
+pub(crate) fn job_names(data: &Value) -> Vec<String> {
+    data.get("data")
+        .and_then(Value::as_array)
+        .map(Vec::as_slice)
+        .unwrap_or_default()
+        .iter()
+        .filter_map(|j| text(j, "name").map(str::to_owned))
+        .collect()
+}
+
+/// The one job named `name` in the answer to a name filter. Veeam's filter matches the whole
+/// name without regard to case, so this only guards against an answer with more in it.
+/// `Ok(None)` means there is no such job.
+pub(crate) fn pick_job(data: &Value, name: &str) -> Result<Option<JobState>, String> {
     let wanted = name.trim().to_lowercase();
-    let list = data
+    let exact: Vec<&Value> = data
         .get("data")
         .and_then(Value::as_array)
         .map(Vec::as_slice)
-        .unwrap_or_default();
-    let exact: Vec<&Value> = list
+        .unwrap_or_default()
         .iter()
         .filter(|j| text(j, "name").is_some_and(|n| n.to_lowercase() == wanted))
         .collect();
     match exact.as_slice() {
-        [] => {
-            let similar: Vec<&str> = list
-                .iter()
-                .filter_map(|j| text(j, "name"))
-                .take(5)
-                .collect();
-            Err(if similar.is_empty() {
-                format!("the Veeam server has no job named {name:?} (or the account cannot see it)")
-            } else {
-                format!(
-                    "the Veeam server has no job named {name:?}; jobs with a similar name: {}",
-                    similar
-                        .iter()
-                        .map(|n| format!("{n:?}"))
-                        .collect::<Vec<_>>()
-                        .join(", ")
-                )
-            })
-        }
+        [] => Ok(None),
         [j] => {
-            let status = text(j, "status").unwrap_or("").to_ascii_lowercase();
-            Ok(JobState {
+            let status = text(j, "status").unwrap_or("");
+            Ok(Some(JobState {
                 id: text(j, "id")
                     .ok_or_else(|| format!("the answer for job {name:?} has no id"))?
                     .to_owned(),
                 name: text(j, "name").unwrap_or(name).to_owned(),
-                running: status == "running",
-                disabled: status == "disabled",
+                running: status.eq_ignore_ascii_case("running"),
+                disabled: text(j, "nextRunPolicy")
+                    .is_some_and(|p| p.eq_ignore_ascii_case("<Disabled>")),
                 last_run: instant(j, "lastRun"),
                 last_result: text(j, "lastResult").and_then(RunResult::read),
-            })
+                duration_s: j
+                    .get("sessionProgress")
+                    .and_then(|p| text(p, "duration"))
+                    .and_then(clock_seconds),
+            }))
         }
         many => Err(format!(
             "{} jobs are named {name:?} (case aside); the sensor cannot tell which one is meant, \
@@ -234,6 +257,17 @@ pub(crate) struct Session {
     pub result: Option<RunResult>,
     pub canceled: bool,
     pub message: Option<String>,
+}
+
+/// Veeam's text for a run on one line, at most 200 characters.
+fn one_line(text: &str) -> String {
+    text.split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .chars()
+        .filter(|c| !c.is_control())
+        .take(200)
+        .collect()
 }
 
 pub(crate) fn read_sessions(doc: &Value, job_id: &str) -> Vec<Session> {
@@ -257,7 +291,8 @@ pub(crate) fn read_sessions(doc: &Value, job_id: &str) -> Vec<Session> {
                     .unwrap_or(false),
                 message: r
                     .and_then(|r| text(r, "message"))
-                    .map(|m| m.chars().filter(|c| !c.is_control()).take(160).collect()),
+                    .map(one_line)
+                    .filter(|m| !m.is_empty()),
             }
         })
         .collect()
@@ -268,7 +303,7 @@ pub(crate) fn read_sessions(doc: &Value, job_id: &str) -> Vec<Session> {
 pub(crate) struct Runs {
     /// Runs that failed, not counting the ones somebody cancelled.
     pub failed: u32,
-    /// Whether a run has started and not stopped.
+    /// Whether a run has started and not stopped (`Starting`, `Working` and the like).
     pub in_progress: bool,
     /// The run that stopped last.
     pub last: Option<Session>,
@@ -520,15 +555,26 @@ fn last_result(r: &Reading) -> Option<RunResult> {
         .or_else(|| r.runs.last.as_ref().and_then(|s| s.result))
 }
 
-/// When the last run ended: the end of the last stopped session, or else the job's `lastRun`.
+/// When the last run ended: the end of the last stopped session. The job's `lastRun` is the
+/// start of a run, and while the first run is going it is the start of that run, so it is a
+/// fallback only for a job whose last run has a result and no session in the window.
 fn last_end(r: &Reading) -> Option<Timestamp> {
-    r.runs.last.as_ref().and_then(|s| s.end).or(r.job.last_run)
+    r.runs
+        .last
+        .as_ref()
+        .and_then(|s| s.end)
+        .or_else(|| r.job.last_result.and(r.job.last_run))
 }
 
+/// How long the last run took: its session's end minus its start, else what the job state
+/// says about it (which is about the current run while one is going, so not then).
 fn last_duration(r: &Reading) -> Option<f64> {
-    let s = r.runs.last.as_ref()?;
-    let secs = (s.end? - s.start?).num_milliseconds() as f64 / 1000.0;
-    (secs >= 0.0).then_some(secs)
+    if let Some(s) = r.runs.last.as_ref() {
+        let secs = (s.end? - s.start?).num_milliseconds() as f64 / 1000.0;
+        return (secs >= 0.0).then_some(secs);
+    }
+    let running = r.job.running || r.runs.in_progress;
+    r.job.last_result.filter(|_| !running).and(r.job.duration_s)
 }
 
 pub(crate) fn judge(r: &Reading, now: Timestamp) -> (Vec<ChannelValue>, Option<Health>, String) {
@@ -554,6 +600,7 @@ pub(crate) fn judge(r: &Reading, now: Timestamp) -> (Vec<ChannelValue>, Option<H
     } else {
         None
     };
+    let mut why: Option<String> = None;
     let head = match (result, age) {
         (Some(res), Some(a)) => {
             let verb = match res {
@@ -561,19 +608,14 @@ pub(crate) fn judge(r: &Reading, now: Timestamp) -> (Vec<ChannelValue>, Option<H
                 RunResult::Warning => "finished with a warning",
                 RunResult::Failed => "failed",
             };
-            let took = duration.map_or(String::new(), |d| format!(", took {}", span(d)));
-            let why = r
+            why = r
                 .runs
                 .last
                 .as_ref()
                 .filter(|_| res != RunResult::Success)
-                .and_then(|s| s.message.as_deref())
-                .map_or(String::new(), |m| format!(" ({m})"));
-            format!(
-                "{} {verb} {} ago{took}{why}",
-                subject(&lead, name),
-                hours(a)
-            )
+                .and_then(|s| s.message.clone());
+            let took = duration.map_or(String::new(), |d| format!(", took {}", span(d)));
+            format!("{} {verb} {} ago{took}", subject(&lead, name), hours(a))
         }
         (None, Some(a)) => format!(
             "{} was {} ago, with no result recorded",
@@ -587,7 +629,11 @@ pub(crate) fn judge(r: &Reading, now: Timestamp) -> (Vec<ChannelValue>, Option<H
         0 => format!("no failed run in {} h", r.lookback_hours),
         n => format!("{n} failed run(s) in {} h", r.lookback_hours),
     };
-    let message = format!("{}{head}; {tail}", lead.unwrap_or_default());
+    let lead = lead.unwrap_or_default();
+    let message = match why {
+        Some(why) => format!("{lead}{head}: {why} ({tail})"),
+        None => format!("{lead}{head}; {tail}"),
+    };
 
     // A disabled job runs nothing: that is worth a warning, and the age limits take over if it
     // stays that way. A job with no run at all may simply be new.
@@ -655,7 +701,33 @@ async fn read_job(s: &mut Api<'_>, now: Timestamp) -> Result<(JobState, Runs), P
             percent_encode(s.p.job.trim())
         ))
         .await?;
-    let job = pick_job(&states, &s.p.job).map_err(ProtoError::protocol)?;
+    let Some(mut job) = pick_job(&states, &s.p.job).map_err(ProtoError::protocol)? else {
+        // The filter matches the whole name, so a near miss finds nothing. One more read says
+        // what the server does have.
+        let names = match s.get("/api/v1/jobs/states?limit=200").await {
+            Ok(all) => job_names(&all),
+            Err(_) => Vec::new(),
+        };
+        let name = &s.p.job;
+        return Err(ProtoError::protocol(if names.is_empty() {
+            format!("the Veeam server has no job named {name:?} (or the account cannot see it)")
+        } else {
+            let shown: Vec<String> = names.iter().take(10).map(|n| format!("{n:?}")).collect();
+            format!(
+                "the Veeam server has no job named {name:?}; the jobs it lists are: {}",
+                shown.join(", ")
+            )
+        }));
+    };
+    // The states say nothing certain about a disabled job, so the job itself is asked. If that
+    // read fails the hint in the states stays.
+    if let Ok(detail) = s
+        .get(&format!("/api/v1/jobs/{}", percent_encode(&job.id)))
+        .await
+        && let Some(disabled) = detail.get("isDisabled").and_then(Value::as_bool)
+    {
+        job.disabled = disabled;
+    }
     let since = now - Span::hours(i64::from(s.p.lookback_hours));
     let sessions = s
         .get(&format!(
@@ -691,6 +763,24 @@ mod tests {
             Some(1_796_202_000)
         );
         assert_eq!(instant(&j, "absent"), None);
+    }
+
+    #[test]
+    fn times_with_six_fraction_digits_and_an_offset_are_read() {
+        // As a real server writes them.
+        let j = json!({"lastRun": "2026-12-02T13:04:38.510495+01:00"});
+        let t = instant(&j, "lastRun").expect("parsed");
+        assert_eq!(t.timestamp(), 1_796_213_078);
+        assert_eq!(t.timestamp_subsec_micros(), 510_495);
+    }
+
+    #[test]
+    fn the_job_states_clock_is_read_with_and_without_days() {
+        assert_eq!(clock_seconds("00:00:58"), Some(58.0));
+        assert_eq!(clock_seconds("01:02:03"), Some(3723.0));
+        assert_eq!(clock_seconds("1.02:03:04"), Some(93_784.0));
+        assert_eq!(clock_seconds("58"), None);
+        assert_eq!(clock_seconds("a:b:c"), None);
     }
 
     #[test]

@@ -19,7 +19,7 @@ The sensor's page after a few polls, reading one backup job of a Veeam Backup & 
 
 Create or pick an account that Veeam knows (a Windows account of the backup server or of its domain, or a Veeam user)
 and give it the **Veeam Backup Viewer** role in the Veeam console (Users and Roles). That role reads jobs and their
-sessions and changes nothing. The sensor only reads; the one write it makes is the sign-in, which it undoes by signing
+sessions and changes nothing (it is enough for every read the sensor makes). The sensor only reads; the one write it makes is the sign-in, which it undoes by signing
 out at the end of every poll.
 
 Store the account as a `login` credential (user name and password) and assign it to the sensor, its device or a group
@@ -65,14 +65,14 @@ check off:
 
 | Parameter | Default | Meaning |
 | :--- | :--- | :--- |
-| `job` | required | The name of the job, as the Veeam console shows it. It is matched whole and without regard to case: the server's own filter also finds longer names, and the sensor ignores those. No job of that name, or two jobs of that name (case aside), is a failure that says so. |
+| `job` | required | The name of the job, as the Veeam console shows it. It is matched whole and without regard to case; a part of a name does not match. No job of that name, or two jobs of that name (case aside), is a failure that says so. |
 | `lookback_hours` | 48 | How far back failed runs are counted, 1 to 720. |
 | `port` | 9419 | REST API port. |
 | `verify_tls` | true | Check the API certificate. |
 | `tls_fingerprint` | none | Pin the API certificate. |
 | `api_version` | `1.3-rev1` | The REST API version sent in the `x-api-version` header of every request. A server refuses a version it does not know; set the newest one it supports (the server's own API reference lists it). |
 
-Credential: a `login` (user name and password). Suggested interval: 15 minutes. Each poll signs in, makes two reads and
+Credential: a `login` (user name and password). Suggested interval: 15 minutes. Each poll signs in, makes three reads and
 signs out, so a short interval does not pile up sessions on the server.
 
 ## Where the figures come from
@@ -82,18 +82,29 @@ One poll makes these requests:
 | Request | Used for |
 | :--- | :--- |
 | `POST /api/oauth2/token` | The sign-in. The user name and password go in the form body of this request and nowhere else; the answer's token is held in memory for the poll. |
-| `GET /api/v1/jobs/states?nameFilter=...` | The job's status (running, inactive or disabled), the result of its last run and the time of it. |
-| `GET /api/v1/sessions?jobIdFilter=...&createdAfterFilter=...` | The job's runs inside the look-back window, newest first (at most 200): which failed, when the last one ended and how long it took. |
+| `GET /api/v1/jobs/states?nameFilter=...` | The job's id, its status (`Running`, `Inactive`, `Stopped`), the result of its last run, the start of its last or current run, and its schedule text. Veeam's filter matches the **whole** name, without regard to case, and nothing less: a part of a name finds nothing. |
+| `GET /api/v1/jobs/{id}` | Whether the job is disabled (`isDisabled`). |
+| `GET /api/v1/sessions?jobIdFilter=...&createdAfterFilter=...` | The job's runs inside the look-back window, newest first (at most 200): which failed, why, when the last one ended and how long it took. |
 | `POST /api/oauth2/logout` | Ends the session. A failure here is ignored. |
+| `GET /api/v1/jobs/states?limit=200` | Only when no job has the name asked for: the names of the jobs the server lists, for the message. |
 
 What that means in practice:
 
-- **The result is the job's own account of its last run** (`Success`, `Warning`, `Failed`). When the job state has none,
-  the result of the last finished session is used.
-- **The age is the time since the end of the last run that finished** in the window. A job that last ran before the
-  window is aged from the `lastRun` time the job state gives, and its duration is then unknown.
+- **The result is the job's own account of its last run** (`Success`, `Warning`, `Failed`). While a run is going, Veeam
+  reports the job's result as `None`; the result of the last finished session is then used.
+- **The age is the time since the end of the last run that finished** (the end time of its session). The job state's
+  `lastRun` is the **start** of the last or current run, so it is used only for a job whose last run has a result but
+  no session in the window; the age is then that of the start of the run, a little too old, and the duration is the one
+  the job state reports.
+- **The duration is the end of the finished session minus its start.**
 - **A run in progress does not hide the last finished run**: the result, age and duration still describe the last run
-  that finished, and `running` says that another is under way.
+  that finished, and `running` says that another is under way. A job is running when its status is `Running` or any
+  session of the window has not stopped (`Starting`, `Working` and so on). A job whose status is `Inactive` is not
+  running by itself: right after a run starts, Veeam shows the job as `Inactive` with result `None` while its session
+  is `Starting`. A job on its first run reads as running with no finished run yet, and not as one that never ran.
+- **A disabled job is found from the job itself** (`isDisabled`), because Veeam gives a disabled job the status
+  `Stopped` like any other. If that read fails, a schedule text of `<Disabled>` in the job state is taken as the
+  answer. A job with no schedule (`<Not scheduled>`) is not disabled.
 - **A failed run is a finished session whose result is `Failed`.** Runs a person cancelled are not counted. Warnings
   are not failures. A job that runs more than 200 times inside the window has its oldest runs left out of the count.
 - A date in the year 1, which Veeam can use for a job that never ran, is read as no date.
@@ -105,8 +116,8 @@ What that means in practice:
 | `last_result` | Result of the last run | none | Success (1) is up, Warning (2) is a warning, Failed (0) is Down. Unknown when the job has never run. |
 | `last_run_age_h` | Age of the last run | h | warning above 26, error above 50. Unknown when the job has never run. |
 | `failed_runs` | Failed runs in the look-back window | none | warning above 0 |
-| `last_duration_s` | Duration of the last run | s | none. Unknown when the last run is outside the window. |
-| `running` | Run in progress | none | none. 1 while the job's status is running or a session has not stopped. |
+| `last_duration_s` | Duration of the last run | s | none. Unknown when the job has never run. |
+| `running` | Run in progress | none | none. 1 while the job's status is `Running` or a session has not stopped. |
 | `api_ms` | API response time | ms | none. The sum over the poll's requests. |
 
 The limits suit daily jobs: a run that is a little late is a warning (26 hours), a missed run is an error (50 hours).
@@ -114,16 +125,16 @@ Change them on the sensor for jobs that run weekly or several times a day.
 
 ## What it says
 
-For a healthy job: `last run of "Nightly DC" succeeded 3.1 h ago, took 4 min; no failed run in 48 h`.
+For a healthy job: `last run of "Nightly file share" succeeded 3.1 h ago, took 46 s; no failed run in 48 h`.
 
 | Situation | Sensor state | Message |
 | :--- | :--- | :--- |
-| Last run succeeded | Up (until the age limits say otherwise) | `last run of "Nightly DC" succeeded 3.1 h ago, took 4 min; no failed run in 48 h` |
-| Last run ended with a warning | Warning | `last run of "Nightly DC" finished with a warning 3.1 h ago, took 4 min (Veeam's reason); ...` |
-| Last run failed | Down | `last run of "Nightly DC" failed 3.1 h ago, took 2 min (Veeam's reason); 1 failed run(s) in 48 h` |
-| A run is in progress | as above | `"Nightly DC" is running; last run succeeded 3.1 h ago, ...` |
-| The job is disabled | Warning | `"Nightly DC" is disabled; last run succeeded 30.0 h ago, ...` |
-| The job has never run | Warning | `"Nightly DC" has never run; no failed run in 48 h` |
+| Last run succeeded | Up (until the age limits say otherwise) | `last run of "Nightly file share" succeeded 3.1 h ago, took 46 s; no failed run in 48 h` |
+| Last run ended with a warning | Warning | `last run of "Nightly file share" finished with a warning 3.1 h ago, took 46 s: <Veeam's reason> (no failed run in 48 h)` |
+| Last run failed | Down | `last run of "Archive share" failed 0.2 h ago, took 59 s: Processing \\backup.example.invalid\Projects Error: ... The network name cannot be found. (2 failed run(s) in 48 h)` |
+| A run is in progress | as above | `"Nightly file share" is running; last run succeeded 3.1 h ago, ...` |
+| The job is disabled | Warning | `"Archive share" is disabled; last run failed 0.2 h ago, ...` |
+| The job has never run | Warning | `"Nightly file share" has never run; no failed run in 48 h` |
 
 A **disabled job is a warning** and not Down: somebody switched it off, which is usually deliberate, so it should be
 seen but should not page. If it stays disabled, the age of its last run crosses the limits and the sensor becomes an
@@ -132,8 +143,8 @@ error by itself. Pause or delete the sensor when the job is retired for good.
 A job that **has never run** is also a warning: it may be new, and a job that is scheduled but not yet due is not
 broken. It becomes a normal job after its first run.
 
-The reason in brackets is the message Veeam records with the run, shortened to 160 characters. It is shown only for
-runs that did not succeed.
+The reason after the colon is the message Veeam records with the run, on one line and cut to 200 characters. It is
+shown only for runs that did not succeed.
 
 ## Failures
 
@@ -143,8 +154,8 @@ runs that did not succeed.
 | `Veeam denied the request (HTTP 403) ...: the account needs a role that can read jobs and sessions, such as Veeam Backup Viewer` | `auth_failed` | The account signed in but may not read jobs. |
 | `the Veeam server does not support the api_version "x" this sensor sends: ...` | `protocol` | The server answered 400 `NotImplemented`: it does not know that API version. Veeam's own text is quoted. Set `api_version` to one the server supports. |
 | `the licence of the Veeam server does not allow reading jobs and sessions through the REST API (this server runs the Community edition) ...` | `protocol` | See [the licence](#the-licence). |
-| `the Veeam server refused the request (HTTP 400): ...` | `protocol` | Any other 400, with the server's text. |
-| `the Veeam server has no job named "x"; jobs with a similar name: ...` | `protocol` | No job has exactly that name, or the account cannot see it. The similar names the server's filter found are listed. |
+| `the Veeam server refused the request (HTTP 400): ...` | `protocol` | Any other 400, with the server's text, for example `Requested value 'Nonsense' was not found.` for a query it does not accept. |
+| `the Veeam server has no job named "x"; the jobs it lists are: ...` | `protocol` | No job has exactly that name (case aside), or the account cannot see it. The job names the server lists are shown, so a misspelling is easy to see. |
 | `2 jobs are named "x" (case aside) ...` | `protocol` | The name is not unique. Rename one of the jobs. |
 | Connection, timeout and certificate failures | `unreachable`, `timeout` | The server did not answer, or its certificate is not the one trusted. |
 
