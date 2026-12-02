@@ -6,6 +6,7 @@
 #![cfg(unix)]
 
 mod backup;
+mod baselines;
 mod calendars;
 mod channels;
 mod discovery;
