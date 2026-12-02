@@ -251,6 +251,9 @@ pub(crate) mod oids {
     pub fn if_oper_status() -> Oid {
         oid("1.3.6.1.2.1.2.2.1.8")
     }
+    pub fn if_last_change() -> Oid {
+        oid("1.3.6.1.2.1.2.2.1.9")
+    }
     pub fn if_in_octets() -> Oid {
         oid("1.3.6.1.2.1.2.2.1.10")
     }
