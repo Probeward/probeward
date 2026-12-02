@@ -265,7 +265,7 @@ fn segment(s: &str) -> String {
         .collect()
 }
 
-fn hours(secs: f64) -> String {
+pub(crate) fn hours(secs: f64) -> String {
     let h = secs / 3600.0;
     if h < 48.0 {
         format!("{h:.1} h")

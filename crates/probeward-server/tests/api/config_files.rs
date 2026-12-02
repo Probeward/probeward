@@ -115,6 +115,9 @@ fn params_for(kind: &str) -> Value {
         "vmware_datastore" => json!({"datastore": "datastore1"}),
         "proxmox_storage" => json!({"node": "pve1", "storage": "local"}),
         "proxmox_backup" => json!({"node": "pve1", "exclude_vmids": [105]}),
+        "veeam_job" => {
+            json!({"job": "Nightly DC", "lookback_hours": 72, "api_version": "1.2-rev0"})
+        }
         "proxmox_cluster" => {
             json!({"tls_fingerprint": "AB:CD:EF:01:23:45:67:89:AB:CD:EF:01:23:45:67:89:AB:CD:EF:01:23:45:67:89:AB:CD:EF:01:23:45:67:89"})
         }

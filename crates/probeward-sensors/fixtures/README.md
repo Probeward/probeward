@@ -12,6 +12,7 @@ numbers, real host names, user names or addresses.
 | `winrm/` | Decrypted WS-Management responses | [WinRM responses](#winrm-responses) |
 | `proxmox/` | Proxmox VE API answers | [its own README](proxmox/README.md) |
 | `vmware/` | VMware vSphere API answers | [its own README](vmware/README.md) |
+| `veeam/` | Veeam REST API answers, written by hand until a real server has been recorded | [its own README](veeam/README.md) |
 | `docker/` | Docker Engine API answers: container inspection, statistics and the container list | [Docker answers](#docker-answers) |
 
 ## SNMP walks

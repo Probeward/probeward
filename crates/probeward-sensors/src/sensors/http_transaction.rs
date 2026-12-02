@@ -10,8 +10,8 @@ use super::http_content::compile;
 use super::mail_common::login_of;
 use super::rest_json::{parse_path, resolve};
 use super::web_common::{
-    Header, Scheme, apply_tls, base64, header_looks_secret, request_for, validate_fingerprint,
-    validate_header_name, validate_path,
+    Header, Scheme, apply_tls, base64, header_looks_secret, percent_encode, request_for,
+    validate_fingerprint, validate_header_name, validate_path,
 };
 use super::web_cookies::CookieJar;
 use super::web_html::{self, Token};
@@ -273,18 +273,6 @@ fn placeholders(text: &str) -> Result<Vec<(&str, bool)>, String> {
         rest = &after[j + 2..];
     }
     Ok(out)
-}
-
-fn percent_encode(s: &str) -> String {
-    let mut out = String::with_capacity(s.len());
-    for b in s.bytes() {
-        if b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b'~') {
-            out.push(char::from(b));
-        } else {
-            out.push_str(&format!("%{b:02X}"));
-        }
-    }
-    out
 }
 
 fn json_escape(s: &str) -> String {

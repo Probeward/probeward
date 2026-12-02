@@ -1,0 +1,6 @@
+{
+  "errorCode": "AccessDenied",
+  "message": "Unauthorized. Get bearer JWT token at /api/login",
+  "title": "Unauthorized. Get bearer JWT token at /api/login",
+  "status": 401
+}

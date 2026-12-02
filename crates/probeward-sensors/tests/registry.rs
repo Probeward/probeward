@@ -79,6 +79,7 @@ fn every_kind_with_its_credential_requirement() {
             "tcp_port_range",
             "tls_cert",
             "traceroute",
+            "veeam_job",
             "vmware_datastore",
             "vmware_host",
             "vmware_vm",
@@ -228,6 +229,7 @@ fn every_kind_with_its_credential_requirement() {
     assert_eq!(r.required_credential("snmp_trap"), Some(Cred::OptionalSnmp));
     assert_eq!(r.required_credential("syslog"), Some(Cred::None));
     assert_eq!(r.required_credential("mail_roundtrip"), Some(Cred::Login));
+    assert_eq!(r.required_credential("veeam_job"), Some(Cred::Login));
     assert_eq!(r.required_credential("nope"), None);
 }
 

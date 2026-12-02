@@ -1,0 +1,54 @@
+{
+  "data": [
+    {
+      "sessionType": "BackupJob",
+      "state": "Stopped",
+      "platformName": "UnstructuredData",
+      "id": "f395ecf3-f0ea-4f30-90d5-9191f9185c4c",
+      "name": "Archive share",
+      "jobId": "a39e7fdf-6f74-4ba5-87e2-b4fac26936a5",
+      "creationTime": "2026-12-02T13:04:38.510495+01:00",
+      "endTime": "2026-12-02T13:05:37.430551+01:00",
+      "progressPercent": 100,
+      "result": {
+        "result": "Failed",
+        "message": "Processing \\\\backup.example.invalid\\Projects Error: Agent: Failed to process method {NasMaster.CreateBackupProcessor}: The network name cannot be found.",
+        "isCanceled": false
+      },
+      "resourceId": "013b0c75-767a-4c18-b584-454cb32e3f0c",
+      "resourceReference": "/api/v1/backups/013b0c75-767a-4c18-b584-454cb32e3f0c",
+      "usn": 2019,
+      "platformId": "00000000-0000-0000-0000-000000000000",
+      "initiatedBy": "example\\backup-admin",
+      "relatedSessionId": "00000000-0000-0000-0000-000000000000"
+    },
+    {
+      "sessionType": "BackupJob",
+      "state": "Stopped",
+      "platformName": "UnstructuredData",
+      "id": "fd82c324-2d84-4506-9c3a-d9fc4df609da",
+      "name": "Archive share (Full)",
+      "jobId": "a39e7fdf-6f74-4ba5-87e2-b4fac26936a5",
+      "creationTime": "2026-12-02T12:32:08.806109+01:00",
+      "endTime": "2026-12-02T12:32:40.712754+01:00",
+      "progressPercent": 100,
+      "result": {
+        "result": "Failed",
+        "message": "Processing \\\\backup.example.invalid\\Projects Error: Agent: Failed to process method {NasMaster.CreateBackupProcessor}: The network name cannot be found.",
+        "isCanceled": false
+      },
+      "resourceId": "013b0c75-767a-4c18-b584-454cb32e3f0c",
+      "resourceReference": "/api/v1/backups/013b0c75-767a-4c18-b584-454cb32e3f0c",
+      "usn": 1574,
+      "platformId": "00000000-0000-0000-0000-000000000000",
+      "initiatedBy": "example\\backup-admin",
+      "relatedSessionId": "00000000-0000-0000-0000-000000000000"
+    }
+  ],
+  "pagination": {
+    "total": 2,
+    "count": 2,
+    "skip": 0,
+    "limit": 200
+  }
+}

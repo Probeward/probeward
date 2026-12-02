@@ -200,6 +200,30 @@ async fn the_json_sensors_and_proxmox_take_the_pin_too() {
     let (_, m) = failure(&wrong);
     assert!(m.contains("which is not the pinned 00:00:00"), "{m}");
     assert!(!m.contains("00000000-0000"));
+
+    // Veeam: the pinned certificate is accepted (the test server then answers the sign-in with
+    // something that is not a token), another one is refused with the fingerprint it showed.
+    let mut c = ctx();
+    c.credential = Some(probeward_model::Credential::Login {
+        username: "svc".into(),
+        password: "correct horse".into(),
+    });
+    let veeam = build(
+        "veeam_job",
+        json!({"job": "Nightly DC", "port": server.port, "tls_fingerprint": pin}),
+    )
+    .poll(&c, None)
+    .await;
+    assert!(!failure(&veeam).1.contains("TLS"), "{}", failure(&veeam).1);
+    let wrong = build(
+        "veeam_job",
+        json!({"job": "Nightly DC", "port": server.port, "tls_fingerprint": "00".repeat(32)}),
+    )
+    .poll(&c, None)
+    .await;
+    let (_, m) = failure(&wrong);
+    assert!(m.contains("which is not the pinned 00:00:00"), "{m}");
+    assert!(!m.contains("correct horse"));
 }
 
 #[test]
@@ -218,6 +242,7 @@ fn a_malformed_pin_is_refused_for_every_sensor_that_takes_one() {
         ),
         ("redfish", json!({})),
         ("proxmox_node", json!({"node": "pve"})),
+        ("veeam_job", json!({"job": "Nightly DC"})),
         ("proxmox_guest", json!({"vmid": 100})),
         (
             "proxmox_storage",

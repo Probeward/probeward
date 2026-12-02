@@ -257,6 +257,22 @@ that permission too. The wrong-secret test expects the endpoint to check signatu
 The same five variables are read by the [screenshots](sensor-screenshots.md) of the sensor, where `_PIN` is required: the
 picture run seeds the metrics it shows with `PutMetricData` first.
 
+## Veeam Backup & Replication
+
+Read by `crates/probeward-sensors/tests/veeam_live.rs`. The target is a Veeam Backup & Replication 13.x server with its
+REST API on TCP 9419. The tests only read, apart from the sign-in and sign-out of every poll.
+
+| Variable | Meaning | Needed | Default |
+| :--- | :--- | :--- | :--- |
+| `PROBEWARD_TEST_VEEAM_HOST` | Address of the backup server | Required | |
+| `PROBEWARD_TEST_VEEAM_USER`, `_PASSWORD` | An account with the Veeam Backup Viewer role | Required | |
+| `PROBEWARD_TEST_VEEAM_JOB` | The name of a job that has run at least once | Required | |
+| `PROBEWARD_TEST_VEEAM_FINGERPRINT` | SHA-256 fingerprint of the server's certificate | Optional | The certificate is not checked |
+| `PROBEWARD_TEST_VEEAM_RECORD_PATH` | An API path with its query, such as `/api/v1/jobs/states`, whose raw answer `record_raw` prints, for making fixtures | Optional | Nothing is recorded |
+
+The wrong-password test makes one refused sign-in. Veeam locks an account for 15 minutes after three, so do not run it
+repeatedly with an account that matters. The same variables are read by the [screenshots](sensor-screenshots.md) of the sensor, where `_JOB` is required.
+
 ## Receivers (`TRAP`, `SYSLOG`)
 
 Read by `crates/probeward-sensors/tests/live_receivers.rs`. The tests listen on the ports devices use and wait for a
@@ -319,6 +335,7 @@ says which. The list is the lab's host names, domains and account names, so keep
 | `PROBEWARD_TEST_WINRM_HIDE` | Names of the Windows machine, such as its host name and domain |
 | `PROBEWARD_TEST_VSPHERE_HIDE` | The ESXi host's and the machines' names. An entry is `name` or `name=shown instead` |
 | `PROBEWARD_TEST_PGQ_HIDE`, `_MYSQL_HIDE`, `_MSSQL_HIDE` | Names of a database server (only the SQL Server one is masked, and the address becomes `192.0.2.10`) |
+| `PROBEWARD_TEST_VEEAM_HIDE` | Names of the Veeam backup server, such as its host name and domain (the address becomes `192.0.2.30`) |
 | `PROBEWARD_TEST_NETSVC_HIDE` | Names of the protocol services machine: host, domain, organisation |
 | `PROBEWARD_TEST_NETSVC_ACCOUNTS` | The accounts of that machine |
 | `PROBEWARD_TEST_IOT_HIDE` | Names of the MQTT, Modbus and OPC UA machine |

@@ -1,0 +1,36 @@
+{
+  "data": [
+    {
+      "type": "FileBackup",
+      "status": "Stopped",
+      "lastResult": "Success",
+      "workload": "File",
+      "id": "c09c73e3-fef1-4e1c-9df1-ee9c794d284f",
+      "name": "Nightly file share",
+      "description": "Created by Powershell at 02/12/2026 12:30:55.",
+      "lastRun": "2026-12-02T13:03:51.403051+01:00",
+      "nextRunPolicy": "<Not scheduled>",
+      "repositoryId": "88788f9e-d8f5-4eb4-bc4f-9b3f5403bcec",
+      "repositoryName": "Default Backup Repository",
+      "objectsCount": 1,
+      "sessionId": "45ee5496-03f7-411a-b9a9-40d19f5e1b87",
+      "highPriority": false,
+      "progressPercent": 100,
+      "sessionProgress": {
+        "bottleneck": "Source",
+        "duration": "00:00:46",
+        "processingRate": "N/A",
+        "processedSize": 4000,
+        "readSize": 0,
+        "transferredSize": 0,
+        "progressPercent": 100
+      },
+      "isStorageSnapshot": false
+    }
+  ],
+  "pagination": {
+    "total": 1,
+    "count": 1,
+    "limit": 200
+  }
+}

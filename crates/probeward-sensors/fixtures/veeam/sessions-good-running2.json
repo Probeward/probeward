@@ -1,0 +1,74 @@
+{
+  "data": [
+    {
+      "sessionType": "BackupJob",
+      "state": "Working",
+      "platformName": "UnstructuredData",
+      "id": "2fb6efb5-76b9-4560-85b6-0583ccf01f16",
+      "name": "Nightly file share",
+      "jobId": "c09c73e3-fef1-4e1c-9df1-ee9c794d284f",
+      "creationTime": "2026-12-02T13:06:13.186559+01:00",
+      "progressPercent": 0,
+      "result": {
+        "result": "None",
+        "message": "",
+        "isCanceled": false
+      },
+      "resourceId": "1fe14e91-1b37-4edd-a3d9-a5a703e6015a",
+      "resourceReference": "/api/v1/backups/1fe14e91-1b37-4edd-a3d9-a5a703e6015a",
+      "usn": 2040,
+      "platformId": "00000000-0000-0000-0000-000000000000",
+      "initiatedBy": "example\\backup-admin"
+    },
+    {
+      "sessionType": "BackupJob",
+      "state": "Stopped",
+      "platformName": "UnstructuredData",
+      "id": "45ee5496-03f7-411a-b9a9-40d19f5e1b87",
+      "name": "Nightly file share",
+      "jobId": "c09c73e3-fef1-4e1c-9df1-ee9c794d284f",
+      "creationTime": "2026-12-02T13:03:51.403051+01:00",
+      "endTime": "2026-12-02T13:04:37.796839+01:00",
+      "progressPercent": 100,
+      "result": {
+        "result": "Success",
+        "message": "Success",
+        "isCanceled": false
+      },
+      "resourceId": "1fe14e91-1b37-4edd-a3d9-a5a703e6015a",
+      "resourceReference": "/api/v1/backups/1fe14e91-1b37-4edd-a3d9-a5a703e6015a",
+      "usn": 1888,
+      "platformId": "00000000-0000-0000-0000-000000000000",
+      "initiatedBy": "example\\backup-admin",
+      "relatedSessionId": "00000000-0000-0000-0000-000000000000"
+    },
+    {
+      "sessionType": "BackupJob",
+      "state": "Stopped",
+      "platformName": "UnstructuredData",
+      "id": "e05ab3f0-24a6-48f8-99ac-09f3f9a7e9ec",
+      "name": "Nightly file share (Full)",
+      "jobId": "c09c73e3-fef1-4e1c-9df1-ee9c794d284f",
+      "creationTime": "2026-12-02T12:31:22.173741+01:00",
+      "endTime": "2026-12-02T12:32:07.676303+01:00",
+      "progressPercent": 100,
+      "result": {
+        "result": "Success",
+        "message": "Success",
+        "isCanceled": false
+      },
+      "resourceId": "1fe14e91-1b37-4edd-a3d9-a5a703e6015a",
+      "resourceReference": "/api/v1/backups/1fe14e91-1b37-4edd-a3d9-a5a703e6015a",
+      "usn": 1462,
+      "platformId": "00000000-0000-0000-0000-000000000000",
+      "initiatedBy": "example\\backup-admin",
+      "relatedSessionId": "00000000-0000-0000-0000-000000000000"
+    }
+  ],
+  "pagination": {
+    "total": 3,
+    "count": 3,
+    "skip": 0,
+    "limit": 200
+  }
+}

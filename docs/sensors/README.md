@@ -67,6 +67,7 @@ the target, and what its failures mean. The pages follow the sensor's code and i
 | [`proxmox_node`, `proxmox_guest`, `proxmox_storage`](proxmox.md) | Proxmox VE node, VM or container, and storage | secret (API token) | 60 s, 60 s, 300 s |
 | [`proxmox_backup`](proxmox-backup.md) | Age and size of the newest Proxmox VE backup, and failed backup jobs | secret (API token) | 1 h |
 | [`proxmox_cluster`](proxmox-cluster.md) | Proxmox VE quorum and nodes online | secret (API token) | 60 s |
+| [`veeam_job`](veeam-job.md) | Result and age of the last run of one Veeam Backup & Replication job, its duration and failed runs | login (user name and password) | 15 min |
 | [`vmware_host`](vmware-host.md) | ESXi host (directly or through vCenter): connection, health, CPU, memory, uptime | vSphere | 60 s |
 | [`vmware_vm`](vmware-vm.md) | Virtual machine: power state, health, CPU, memory, disk space, disk and network rates | vSphere | 60 s |
 | [`vmware_datastore`](vmware-datastore.md) | Datastore: accessibility, capacity, free space, provisioned share | vSphere | 300 s |
@@ -158,6 +159,7 @@ The variables that point the live tests at a lab are listed in [live tests](../d
 | `ssh_memory`, `ssh_inodes`, `ssh_systemd`, `ssh_process` | Output recorded on a real Linux host (`/proc/meminfo`, `df -i` including btrfs, `systemctl show`, `ps`) and a real `sshd` running the commands, with hostile parameter values |
 | `proxmox_node`, `proxmox_guest`, `proxmox_storage` | Recordings of a real Proxmox VE 9.1 host, and live tests against it. Not seen: a cluster of several nodes, shared storage, an offline node. |
 | `proxmox_backup`, `proxmox_cluster` | Run against a real Proxmox VE 9.1 host: real `vzdump` runs (one alone, two in a job, one failing) recorded with their task logs. A single node's cluster status is recorded too; **a clustered status is written by hand**, and the tests say so. See each page's Verification section. |
+| `veeam_job` | Recordings of a real Veeam Backup & Replication 13.2 server: the sign-in and its refusals (wrong password, lockout, wrong API version), the Community Edition licence refusal, and, with an evaluation licence, two file backup jobs (one succeeding, one failing) through a run, a disabled job and a refused query, read as a Backup Viewer; a real local HTTPS server checks the certificate pin. Cases the recordings lack (a warning, a job that never ran, an ambiguous name) are made by changing a recorded field, and the tests say so. See [its page](veeam-job.md#verification). |
 | `vmware_host`, `vmware_vm`, `vmware_datastore` | Recordings of a real ESXi 8.0 Update 3 host (free edition, one datastore, one machine on and one off), and that host live, with the root account and with a read-only user; the vSphere simulator `vcsim` 0.56.2 in a container, as vCenter and as a single host, and discovery against it. Not seen: a real vCenter, a cluster, NFS or vSAN datastores, maintenance mode, a host vCenter lost. See [VMware vSphere](vmware.md#verification) |
 | `aws_cloudwatch` | AWS Emulator in a container (signatures are checked: a wrong secret and an unknown key id are refused), with its own seeded metrics, and a scripted service that recomputes every signature; the SigV4 signer against AWS's published test suite. **Not seen:** the real service, its error answers (written by hand), the region check, a VPC endpoint, temporary credentials. See [verification](aws-cloudwatch.md#verification) |
 | `redfish` | The DMTF Redfish mockup server (a mockup, not a real controller, in a container), scripted controllers for the failure cases and session login, and sushy-tools in front of a running libvirt virtual machine |
@@ -224,9 +226,9 @@ devices it finds.
 - **AWS** sensors need an `aws` credential (access key id, secret access key and, for temporary credentials, a session
   token), inherited through the AWS credential setting. The IAM policy needs `cloudwatch:GetMetricData` and
   `cloudwatch:ListMetrics` only. See [AWS CloudWatch](aws-cloudwatch.md#the-access-key).
-- **Login** sensors (mail, round trip, FTP and MQTT) take a `login` credential: a user name and password, inherited as the
+- **Login** sensors (mail, round trip, FTP, MQTT and Veeam) take a `login` credential: a user name and password, inherited as the
   **login credential** of the sensor, its device or a group above it. The SMTP, IMAP, POP3, FTP and MQTT sensors use it only
-  when told to sign in (`authenticate`, or not `anonymous`); the mail round trip always does. SFTP uses the SSH
+  when told to sign in (`authenticate`, or not `anonymous`); the mail round trip and the Veeam job sensor always do. SFTP uses the SSH
   credential. A login is never sent over an unprotected connection unless the sensor says so explicitly.
 - **Secret** sensors (Proxmox, Redfish, and optionally HTTP content, REST, Prometheus, LDAP and scripts) take a
   credential of kind `secret`: a token or a `user:password`, depending on the sensor. It is assigned the same
@@ -250,6 +252,7 @@ Credential values are stored encrypted and are never shown by the API; see [secu
 | DNS | UDP and TCP 53 of the resolver | answering the probe host |
 | HTTP content, REST, Prometheus | the port | a path that answers; for a secret, the token or login the sensor sends |
 | Proxmox VE | TCP 8006 | an API token with the `PVEAuditor` role |
+| Veeam Backup & Replication | TCP 9419 of the backup server | an account with the Veeam Backup Viewer role; see [Veeam backup job](veeam-job.md#the-account) |
 | VMware vSphere | TCP 443 of the ESXi host or vCenter | a read-only account; see [VMware vSphere](vmware.md#the-account) |
 | Docker | TCP 2376 of the Docker host | the daemon started with `--tlsverify`, and a client certificate its authority issued; see [Docker container](docker-container.md#on-the-target) |
 | AWS CloudWatch | TCP 443 of the regional endpoint, a VPC endpoint or an emulator | an IAM key with `cloudwatch:GetMetricData` and `cloudwatch:ListMetrics`; see [AWS CloudWatch](aws-cloudwatch.md#the-access-key) |

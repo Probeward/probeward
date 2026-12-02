@@ -244,6 +244,7 @@ impl Registry {
                 e::<sensors::proxmox::ProxmoxStorage>(),
                 e::<sensors::proxmox_backup::ProxmoxBackup>(),
                 e::<sensors::proxmox_cluster::ProxmoxCluster>(),
+                e::<sensors::veeam_job::VeeamJob>(),
                 e::<sensors::redfish::Redfish>(),
                 e::<sensors::http_push::HttpPush>(),
                 e::<sensors::win_services::WinServices>(),
