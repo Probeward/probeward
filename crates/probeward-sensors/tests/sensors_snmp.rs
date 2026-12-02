@@ -499,3 +499,163 @@ async fn an_agent_without_ifxtable_is_identified_by_description() {
     .await;
     assert_eq!(value(&out, "oper_status"), 1.0);
 }
+
+// ------------------------------------------------------------- flapping
+
+const IF_OPER: &str = "1.3.6.1.2.1.2.2.1.8";
+const IF_LAST_CHANGE: &str = "1.3.6.1.2.1.2.2.1.9";
+const SYS_UPTIME: &str = "1.3.6.1.2.1.1.3.0";
+
+fn set_oper(snmp: &FakeSnmp, idx: u32, oper: i64) {
+    snmp.set(&format!("{IF_OPER}.{idx}"), SnmpValue::Integer(oper));
+}
+fn set_last_change(snmp: &FakeSnmp, idx: u32, ticks: u32) {
+    snmp.set(
+        &format!("{IF_LAST_CHANGE}.{idx}"),
+        SnmpValue::TimeTicks(ticks),
+    );
+}
+fn set_uptime(snmp: &FakeSnmp, ticks: u32) {
+    snmp.set(SYS_UPTIME, SnmpValue::TimeTicks(ticks));
+}
+
+#[tokio::test]
+async fn the_first_poll_has_no_flap_baseline_and_later_polls_report_the_channel() {
+    let (f, snmp) = agent();
+    let p = iface(3, "wlan0");
+    set_uptime(&snmp, 100_000);
+    let first = poll("snmp_interface", p.clone(), &f, 0, None).await;
+    assert!(is_unknown(&first, "status_changes"));
+    assert_channels_declared("snmp_interface", &first);
+    let second = poll("snmp_interface", p.clone(), &f, 60, first.state).await;
+    assert_eq!(value(&second, "status_changes"), 0.0);
+    let third = poll("snmp_interface", p, &f, 120, second.state).await;
+    assert_eq!(value(&third, "status_changes"), 0.0);
+}
+
+#[tokio::test]
+async fn a_status_change_between_two_polls_counts_one() {
+    let (f, snmp) = agent();
+    let p = iface(3, "wlan0");
+    set_uptime(&snmp, 100_000);
+    set_last_change(&snmp, 3, 1_000);
+    let first = poll("snmp_interface", p.clone(), &f, 0, None).await;
+    set_oper(&snmp, 3, 2);
+    set_last_change(&snmp, 3, 6_000);
+    set_uptime(&snmp, 106_000);
+    let second = poll("snmp_interface", p, &f, 60, first.state).await;
+    assert_eq!(value(&second, "status_changes"), 1.0);
+}
+
+#[tokio::test]
+async fn a_down_and_up_between_polls_is_caught_by_if_last_change_and_counts_two() {
+    let (f, snmp) = agent();
+    let p = iface(3, "wlan0");
+    set_uptime(&snmp, 100_000);
+    set_last_change(&snmp, 3, 1_000);
+    let first = poll("snmp_interface", p.clone(), &f, 0, None).await;
+    set_last_change(&snmp, 3, 5_500);
+    set_uptime(&snmp, 106_000);
+    let second = poll("snmp_interface", p.clone(), &f, 60, first.state).await;
+    assert_eq!(value(&second, "oper_status"), 1.0);
+    assert_eq!(value(&second, "status_changes"), 2.0);
+    // Nothing moved since: the count stays, it does not grow.
+    set_uptime(&snmp, 112_000);
+    let third = poll("snmp_interface", p, &f, 120, second.state).await;
+    assert_eq!(value(&third, "status_changes"), 2.0);
+}
+
+#[tokio::test]
+async fn changes_older_than_fifteen_minutes_drop_out() {
+    let (f, snmp) = agent();
+    let p = iface(3, "wlan0");
+    set_uptime(&snmp, 100_000);
+    set_last_change(&snmp, 3, 1_000);
+    let first = poll("snmp_interface", p.clone(), &f, 0, None).await;
+    set_last_change(&snmp, 3, 5_500);
+    set_uptime(&snmp, 106_000);
+    let second = poll("snmp_interface", p.clone(), &f, 60, first.state).await;
+    assert_eq!(value(&second, "status_changes"), 2.0);
+    set_uptime(&snmp, 190_000);
+    let third = poll("snmp_interface", p.clone(), &f, 60 + 900, second.state).await;
+    assert_eq!(
+        value(&third, "status_changes"),
+        2.0,
+        "exactly 15 minutes old"
+    );
+    set_uptime(&snmp, 190_100);
+    let fourth = poll("snmp_interface", p, &f, 60 + 901, third.state).await;
+    assert_eq!(value(&fourth, "status_changes"), 0.0);
+}
+
+#[tokio::test]
+async fn a_device_restart_counts_nothing_and_clears_the_history() {
+    let (f, snmp) = agent();
+    let p = iface(3, "wlan0");
+    set_uptime(&snmp, 100_000);
+    set_last_change(&snmp, 3, 1_000);
+    let first = poll("snmp_interface", p.clone(), &f, 0, None).await;
+    set_oper(&snmp, 3, 2);
+    set_last_change(&snmp, 3, 5_000);
+    set_uptime(&snmp, 105_000);
+    let second = poll("snmp_interface", p.clone(), &f, 60, first.state).await;
+    assert_eq!(value(&second, "status_changes"), 1.0);
+    // The device restarts: uptime goes back, the status differs from before.
+    set_oper(&snmp, 3, 1);
+    set_uptime(&snmp, 3_000);
+    set_last_change(&snmp, 3, 2_000);
+    let third = poll("snmp_interface", p.clone(), &f, 120, second.state).await;
+    assert_eq!(value(&third, "status_changes"), 0.0);
+    // The new boot is the baseline from here on.
+    set_oper(&snmp, 3, 2);
+    set_uptime(&snmp, 9_000);
+    set_last_change(&snmp, 3, 8_000);
+    let fourth = poll("snmp_interface", p, &f, 180, third.state).await;
+    assert_eq!(value(&fourth, "status_changes"), 1.0);
+}
+
+#[tokio::test]
+async fn following_an_interface_to_a_new_index_resets_the_history() {
+    let (f, snmp) = agent();
+    let p = iface(3, "wlan0");
+    set_uptime(&snmp, 100_000);
+    set_last_change(&snmp, 3, 1_000);
+    let first = poll("snmp_interface", p.clone(), &f, 0, None).await;
+    set_oper(&snmp, 3, 2);
+    set_last_change(&snmp, 3, 5_000);
+    set_uptime(&snmp, 105_000);
+    let second = poll("snmp_interface", p.clone(), &f, 60, first.state).await;
+    assert_eq!(value(&second, "status_changes"), 1.0);
+    renumber(&snmp, 3, 40);
+    set_oper(&snmp, 40, 1);
+    set_uptime(&snmp, 110_000);
+    let third = poll("snmp_interface", p, &f, 120, second.state).await;
+    assert!(message(&third).contains("moved from ifIndex 3 to 40"));
+    assert_eq!(value(&third, "status_changes"), 0.0);
+}
+
+#[tokio::test]
+async fn an_agent_without_if_last_change_still_counts_status_changes() {
+    let (f, snmp) = agent();
+    let p = iface(3, "wlan0");
+    snmp.data
+        .lock()
+        .expect("lock")
+        .remove(&Oid::parse(&format!("{IF_LAST_CHANGE}.3")).expect("oid"));
+    let first = poll("snmp_interface", p.clone(), &f, 0, None).await;
+    set_oper(&snmp, 3, 2);
+    let second = poll("snmp_interface", p.clone(), &f, 60, first.state).await;
+    assert_eq!(value(&second, "status_changes"), 1.0);
+    set_oper(&snmp, 3, 1);
+    let third = poll("snmp_interface", p, &f, 120, second.state).await;
+    assert_eq!(value(&third, "status_changes"), 2.0);
+}
+
+#[tokio::test]
+async fn state_from_before_the_channel_existed_starts_a_baseline_without_counting() {
+    let (f, _snmp) = agent();
+    let p = iface(3, "wlan0");
+    let old_state = json!({"if_index": 3, "if_name": "wlan0", "samples": {}});
+    let out = poll("snmp_interface", p, &f, 60, Some(old_state)).await;
+    assert!(is_unknown(&out, "status_changes"));
+}

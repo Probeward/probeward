@@ -63,6 +63,10 @@ struct IfRow {
     descr: Option<String>,
     admin: Option<i64>,
     oper: Option<i64>,
+    /// ifLastChange, in TimeTicks of sysUpTime.
+    last_change: Option<u64>,
+    /// sysUpTime in TimeTicks, read in the same request as the interface.
+    uptime: Option<u64>,
     in_octets: Option<(u64, u8)>,
     out_octets: Option<(u64, u8)>,
     in_errors: Option<u64>,
@@ -99,6 +103,8 @@ async fn read_row(session: &dyn SnmpSession, idx: u32) -> Result<IfRow, crate::P
         oids::if_out_errors().child(&i),
         oids::if_in_discards().child(&i),
         oids::if_out_discards().child(&i),
+        oids::if_last_change().child(&i),
+        oids::sys_uptime(),
     ];
     let got = common::get_present(session, &list).await?;
     let text = |o: &Oid| got.get(o).and_then(|v| v.as_text());
@@ -120,6 +126,8 @@ async fn read_row(session: &dyn SnmpSession, idx: u32) -> Result<IfRow, crate::P
         out_errors: uint(&list[9]),
         in_discards: uint(&list[10]),
         out_discards: uint(&list[11]),
+        last_change: uint(&list[12]),
+        uptime: uint(&list[13]),
     })
 }
 
@@ -149,6 +157,87 @@ struct Prior {
     /// stays accepted.
     name: Option<String>,
     samples: BTreeMap<String, CounterSample>,
+    flaps: FlapState,
+}
+
+/// What the flap count needs to remember between polls.
+#[derive(Default, Clone, Debug)]
+struct FlapState {
+    oper: Option<i64>,
+    last_change: Option<u64>,
+    uptime: Option<u64>,
+    /// Poll times (Unix seconds) of counted changes, oldest first.
+    changes: Vec<i64>,
+}
+
+/// The window the `status_changes` channel counts over.
+const FLAP_WINDOW_SECS: i64 = 15 * 60;
+/// Bounds the state blob for an interface that flaps continuously.
+const FLAP_HISTORY_CAP: usize = 64;
+
+impl FlapState {
+    fn from_state(s: &Value) -> FlapState {
+        FlapState {
+            oper: s["oper"].as_i64(),
+            last_change: s["last_change"].as_u64(),
+            uptime: s["uptime"].as_u64(),
+            changes: s["changes"]
+                .as_array()
+                .map(|a| a.iter().filter_map(Value::as_i64).collect())
+                .unwrap_or_default(),
+        }
+    }
+
+    /// Fold this poll into the history and return the changes in the window. `None` while
+    /// there is no baseline (the first poll, or state from before the channel existed).
+    ///
+    /// `reset` is set when the interface was followed to another ifIndex: its history says
+    /// nothing about the new one.
+    fn observe(&mut self, row: &IfRow, now: Timestamp, reset: bool) -> Option<f64> {
+        let now_secs = now.timestamp();
+        let baseline = self.oper.is_some() && !reset;
+        // A device restart sets ifLastChange back too, so it is only a restart signal
+        // when sysUpTime is not there to say so.
+        let restarted = match (self.uptime, row.uptime) {
+            (Some(before), Some(after)) => after < before,
+            _ => matches!((self.last_change, row.last_change), (Some(a), Some(b)) if b < a),
+        };
+        if !baseline || restarted {
+            self.changes.clear();
+        } else if row.oper.is_some() {
+            let status_changed = self.oper != row.oper;
+            let moved = matches!(
+                (self.last_change, row.last_change),
+                (Some(a), Some(b)) if a != b
+            );
+            // ifLastChange moving with the same status means the interface went away and
+            // came back between two polls: two changes.
+            let counted = match (status_changed, moved) {
+                (true, _) => 1,
+                (false, true) => 2,
+                (false, false) => 0,
+            };
+            self.changes.extend(std::iter::repeat_n(now_secs, counted));
+        }
+        self.oper = row.oper;
+        self.last_change = row.last_change;
+        self.uptime = row.uptime;
+        self.changes.retain(|t| now_secs - t <= FLAP_WINDOW_SECS);
+        if self.changes.len() > FLAP_HISTORY_CAP {
+            let excess = self.changes.len() - FLAP_HISTORY_CAP;
+            self.changes.drain(..excess);
+        }
+        (baseline || reset).then_some(self.changes.len() as f64)
+    }
+
+    fn to_json(&self) -> Value {
+        json!({
+            "oper": self.oper,
+            "last_change": self.last_change,
+            "uptime": self.uptime,
+            "changes": self.changes,
+        })
+    }
 }
 
 impl Prior {
@@ -160,6 +249,7 @@ impl Prior {
             if_index: s["if_index"].as_u64().and_then(|v| u32::try_from(v).ok()),
             name: s["if_name"].as_str().map(str::to_owned),
             samples: BTreeMap::new(),
+            flaps: FlapState::from_state(&s["flaps"]),
         };
         if let Some(obj) = s["samples"].as_object() {
             for (k, v) in obj {
@@ -210,6 +300,7 @@ impl Sensor for InterfaceSensor {
         let mut prior = Prior::from_state(previous.as_ref());
         let mut idx = prior.if_index.unwrap_or(p.if_index);
         let mut notes: Vec<String> = Vec::new();
+        let mut renumbered = false;
 
         let mut row = match read_row(session.as_ref(), idx).await {
             Ok(r) => r,
@@ -229,6 +320,7 @@ impl Sensor for InterfaceSensor {
                         p.if_name
                     ));
                     idx = *new_idx;
+                    renumbered = true;
                     // Counters belong to the old index; start the rates afresh.
                     prior.samples.clear();
                     row = match read_row(session.as_ref(), idx).await {
@@ -314,6 +406,8 @@ impl Sensor for InterfaceSensor {
             chan("out_discards_ps", out_disc),
         ];
         channels.push(chan("oper_status", row.oper.map(|v| v as f64)));
+        let status_changes = prior.flaps.observe(&row, at, renumbered);
+        channels.push(chan("status_changes", status_changes));
 
         let (health, extra) = verdict(row.admin, row.oper);
         let mut message = match row.oper {
@@ -331,6 +425,7 @@ impl Sensor for InterfaceSensor {
             "if_index": idx,
             "if_name": row.name.clone().or(row.descr.clone()),
             "samples": samples,
+            "flaps": prior.flaps.to_json(),
         });
         PollOutput::ok(channels, health, Some(message), Some(state))
     }
