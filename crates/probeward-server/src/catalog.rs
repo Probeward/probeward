@@ -10,9 +10,11 @@
 //! Validation is strict: unknown parameters are refused, so a typo is an error rather than a
 //! setting that silently does nothing.
 
-use crate::dto::LimitsDto;
+use crate::dto::{AnomalySettingsDto, LimitsDto};
 use crate::error::FieldError;
-use probeward_model::{ChannelDescriptor, ChannelKey, Health, Limits};
+use probeward_model::{
+    AnomalyDirection, AnomalySettings, ChannelDescriptor, ChannelKey, Health, Limits,
+};
 use probeward_sensors::registry::CredentialRequirement as SensorCredential;
 use probeward_sensors::templates::{Templates, ValueMapEntry};
 use probeward_sensors::{ParamError, Registry};
@@ -55,6 +57,8 @@ pub struct ChannelMeta {
     pub unit: String,
     /// Default limits from the template. `null` means the channel never affects health.
     pub default_limits: Option<LimitsDto>,
+    /// Default anomaly detection of the kind. `null` means off.
+    pub default_anomaly: Option<AnomalySettingsDto>,
     /// Labels for channels whose numbers stand for states (e.g. interface status).
     pub value_map: Vec<ValueLabel>,
     /// Reported only when the sensor's parameters ask for it.
@@ -96,6 +100,18 @@ impl SensorKindInfo {
                 c.default_limits
                     .as_ref()
                     .map(|l| (ChannelKey::new(c.key.clone()), Limits::from(l)))
+            })
+            .collect()
+    }
+
+    /// Default anomaly settings keyed by channel; channels that are off are left out.
+    pub fn default_anomaly(&self) -> BTreeMap<ChannelKey, AnomalySettings> {
+        self.channels
+            .iter()
+            .filter_map(|c| {
+                c.default_anomaly
+                    .as_ref()
+                    .map(|a| (ChannelKey::new(c.key.clone()), AnomalySettings::from(a)))
             })
             .collect()
     }
@@ -310,6 +326,20 @@ fn credential_of(r: Option<SensorCredential>) -> Option<CredentialRequirement> {
     }
 }
 
+/// The anomaly detection a kind ships with, per channel. Everything not listed is off: a
+/// channel needs weeks of history and a steady rhythm to have a usable usual range, so it is
+/// switched on where that is the common case.
+fn default_anomaly_of(kind: &str, channel: &str) -> Option<AnomalySettings> {
+    match (kind, channel) {
+        ("snmp_interface", "in_bps" | "out_bps") => Some(AnomalySettings {
+            direction: AnomalyDirection::Both,
+            min_deviation: 1_000_000.0,
+            ..AnomalySettings::default()
+        }),
+        _ => None,
+    }
+}
+
 impl SensorsCatalog {
     /// Build from the embedded templates. Fails only if the binary was built with a broken
     /// template, which the sensors crate's own tests rule out.
@@ -345,6 +375,8 @@ impl SensorsCatalog {
                                     unit: c.unit.clone(),
                                     default_limits: (!c.limits.is_empty())
                                         .then(|| LimitsDto::from(&c.limits)),
+                                    default_anomaly: default_anomaly_of(kind, c.key.as_str())
+                                        .map(|a| AnomalySettingsDto::from(&a)),
                                     value_map: c.value_map.iter().map(value_label).collect(),
                                     optional: c.optional,
                                 })
@@ -581,6 +613,28 @@ mod tests {
         assert!(with_map, "some template channel has a value map");
         let ping = c.kind("ping").unwrap();
         assert!(!ping.default_limits().is_empty());
+    }
+
+    #[test]
+    fn interface_traffic_is_watched_by_default_and_nothing_else_is() {
+        let c = catalog();
+        let iface = c.kind("snmp_interface").unwrap().default_anomaly();
+        assert_eq!(
+            iface.keys().map(|k| k.as_str()).collect::<Vec<_>>(),
+            ["in_bps", "out_bps"]
+        );
+        for a in iface.values() {
+            assert_eq!(a.direction, AnomalyDirection::Both);
+            assert_eq!(a.sensitivity, probeward_model::Sensitivity::Medium);
+            assert_eq!(a.min_deviation, 1_000_000.0);
+            assert_eq!((a.persist_n, a.persist_m), (3, 5));
+        }
+        let others = c
+            .kinds()
+            .into_iter()
+            .filter(|k| k.kind != "snmp_interface")
+            .all(|k| k.default_anomaly().is_empty());
+        assert!(others);
     }
 
     #[test]

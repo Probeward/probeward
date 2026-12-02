@@ -12,6 +12,8 @@
 //!   [`next_pause_expiry`]).
 //! - Limits are the kind's default limits from the catalogue, with each channel overridden as
 //!   a whole by the sensor's `channel_limits` entry for that channel.
+//! - Anomaly settings are the kind's defaults with each channel overridden as a whole by the
+//!   sensor's `channel_anomaly` entry; only channels that are not `off` reach the engine.
 //! - Disabled sensors are left out entirely, and so is every reference to them: a dependency on
 //!   a disabled sensor and a master check that is disabled are dropped, because the engine
 //!   refuses unknown sensor references and a disabled sensor never polls.
@@ -29,7 +31,7 @@ use probeward_engine::{
     ScheduleConfig, SensorConfig, WindowConfig, resolve_settings,
 };
 use probeward_model::{
-    ChannelKey, DeviceId, GroupId, NodeSettings, NotifyRule, ProbeId, ScheduleId, SensorId,
+    AnomalySettings, ChannelKey, DeviceId, GroupId, NodeSettings, NotifyRule, ProbeId, ScheduleId, SensorId,
     Timestamp, WindowTiming,
 };
 use probeward_store::{Dependent, Device, Group, Probe, Sensor, Tree};
@@ -277,6 +279,23 @@ pub fn build_engine_config(
     }
 }
 
+/// The kind's default anomaly settings, each channel replaced as a whole by the sensor's own
+/// entry for it. An entry that is `off` stays in the result so callers can tell "turned off"
+/// from "never set"; the engine only gets the ones that are not off.
+pub fn effective_anomaly(
+    catalog: &dyn SensorCatalog,
+    s: &Sensor,
+) -> std::collections::BTreeMap<ChannelKey, AnomalySettings> {
+    let mut anomaly = catalog
+        .kind(&s.kind)
+        .map(|k| k.default_anomaly())
+        .unwrap_or_default();
+    for (channel, a) in &s.channel_anomaly {
+        anomaly.insert(channel.clone(), *a);
+    }
+    anomaly
+}
+
 fn sensor_config(
     index: &TreeIndex<'_>,
     catalog: &dyn SensorCatalog,
@@ -303,6 +322,10 @@ fn sensor_config(
         limits.insert(channel.clone(), *l);
     }
     c.limits = limits;
+    c.anomaly = effective_anomaly(catalog, s)
+        .into_iter()
+        .filter(|(_, a)| !a.is_off())
+        .collect();
     c.restart_channel = catalog
         .kind(&s.kind)
         .and_then(|k| k.restart_channel)
@@ -441,6 +464,8 @@ mod tests {
             template_version: None,
             discovery_key: None,
             channel_limits: Default::default(),
+            channel_anomaly: Default::default(),
+            anomaly_rebaseline_at: None,
             enabled: true,
             settings: NodeSettings::default(),
             position: 0,
@@ -606,6 +631,42 @@ mod tests {
         );
         let cpu = &c.sensors[1];
         assert_eq!(cpu.limits[&ChannelKey::new("cpu_pct")], over);
+    }
+
+    #[test]
+    fn anomaly_settings_are_defaults_overlaid_with_overrides_and_off_is_left_out() {
+        use probeward_model::{AnomalyDirection, AnomalySettings};
+        let mut tree = sample();
+        tree.sensors[1].kind = "snmp_interface".into();
+        let c = build_engine_config(&tree, &catalog(), t0());
+        let iface = &c.sensors[1];
+        assert_eq!(
+            iface.anomaly.keys().map(|k| k.as_str()).collect::<Vec<_>>(),
+            ["in_bps", "out_bps"]
+        );
+        assert!(c.sensors[0].anomaly.is_empty(), "ping has none by default");
+
+        let mine = AnomalySettings {
+            direction: AnomalyDirection::Above,
+            persist_n: 2,
+            persist_m: 4,
+            ..AnomalySettings::default()
+        };
+        let off = AnomalySettings::default();
+        tree.sensors[1]
+            .channel_anomaly
+            .insert(ChannelKey::new("in_bps"), mine);
+        tree.sensors[1]
+            .channel_anomaly
+            .insert(ChannelKey::new("out_bps"), off);
+        tree.sensors[0]
+            .channel_anomaly
+            .insert(ChannelKey::new("rtt_avg_ms"), mine);
+        let c = build_engine_config(&tree, &catalog(), t0());
+        let iface = &c.sensors[1];
+        assert_eq!(iface.anomaly.len(), 1, "an explicit off removes the default");
+        assert_eq!(iface.anomaly[&ChannelKey::new("in_bps")], mine);
+        assert_eq!(c.sensors[0].anomaly[&ChannelKey::new("rtt_avg_ms")], mine);
     }
 
     #[test]

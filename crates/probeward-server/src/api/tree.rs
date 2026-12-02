@@ -633,6 +633,11 @@ pub async fn get_tree(
         .chain(state.control.live_statuses().iter())
         .map(|s| (s.sensor_id.0, SensorStatusDto::from(s)))
         .collect();
+    for a in state.control.active_anomalies() {
+        if let Some(st) = status.get_mut(&a.sensor.0) {
+            st.anomalies.push((&a).into());
+        }
+    }
     let sensor_visible = |id: probeward_model::SensorId| az.sees(Node::Sensor(id));
     Ok(axum::Json(TreeResponse {
         revision: tree.revision,

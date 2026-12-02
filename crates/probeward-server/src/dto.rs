@@ -385,6 +385,147 @@ impl From<&LimitsDto> for m::Limits {
     }
 }
 
+/// Which side of the usual range counts as an anomaly.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+#[schema(as = AnomalyDirection)]
+pub enum AnomalyDirectionDto {
+    #[default]
+    Off,
+    Above,
+    Below,
+    Both,
+}
+
+/// How wide the usual range is: `high` is the narrowest, `low` the widest.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+#[schema(as = AnomalySensitivity)]
+pub enum SensitivityDto {
+    Low,
+    #[default]
+    Medium,
+    High,
+}
+
+/// Anomaly detection for one channel: a value outside the channel's learnt usual range is shown
+/// as an anomaly, never paged. See `docs/anomaly-detection.md`.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+#[schema(as = AnomalySettings)]
+pub struct AnomalySettingsDto {
+    #[serde(default)]
+    pub direction: AnomalyDirectionDto,
+    #[serde(default)]
+    pub sensitivity: SensitivityDto,
+    /// The band is never narrower than this on either side of the usual value, in the
+    /// channel's unit.
+    #[serde(default)]
+    pub min_deviation: f64,
+    /// An anomaly starts when `persist_n` of the last `persist_m` evaluated polls were outside
+    /// the band. `1 <= persist_n <= persist_m <= 20`.
+    #[serde(default = "default_persist_n")]
+    pub persist_n: u8,
+    #[serde(default = "default_persist_m")]
+    pub persist_m: u8,
+}
+
+fn default_persist_n() -> u8 {
+    3
+}
+
+fn default_persist_m() -> u8 {
+    5
+}
+
+impl From<&m::AnomalySettings> for AnomalySettingsDto {
+    fn from(a: &m::AnomalySettings) -> Self {
+        AnomalySettingsDto {
+            direction: match a.direction {
+                m::AnomalyDirection::Off => AnomalyDirectionDto::Off,
+                m::AnomalyDirection::Above => AnomalyDirectionDto::Above,
+                m::AnomalyDirection::Below => AnomalyDirectionDto::Below,
+                m::AnomalyDirection::Both => AnomalyDirectionDto::Both,
+            },
+            sensitivity: match a.sensitivity {
+                m::Sensitivity::Low => SensitivityDto::Low,
+                m::Sensitivity::Medium => SensitivityDto::Medium,
+                m::Sensitivity::High => SensitivityDto::High,
+            },
+            min_deviation: a.min_deviation,
+            persist_n: a.persist_n,
+            persist_m: a.persist_m,
+        }
+    }
+}
+
+impl From<&AnomalySettingsDto> for m::AnomalySettings {
+    fn from(a: &AnomalySettingsDto) -> Self {
+        m::AnomalySettings {
+            direction: match a.direction {
+                AnomalyDirectionDto::Off => m::AnomalyDirection::Off,
+                AnomalyDirectionDto::Above => m::AnomalyDirection::Above,
+                AnomalyDirectionDto::Below => m::AnomalyDirection::Below,
+                AnomalyDirectionDto::Both => m::AnomalyDirection::Both,
+            },
+            sensitivity: match a.sensitivity {
+                SensitivityDto::Low => m::Sensitivity::Low,
+                SensitivityDto::Medium => m::Sensitivity::Medium,
+                SensitivityDto::High => m::Sensitivity::High,
+            },
+            min_deviation: a.min_deviation,
+            persist_n: a.persist_n,
+            persist_m: a.persist_m,
+        }
+    }
+}
+
+/// Which side of its usual range a value fell on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+#[schema(as = AnomalyBreach)]
+pub enum BreachDto {
+    Above,
+    Below,
+}
+
+impl From<m::Breach> for BreachDto {
+    fn from(b: m::Breach) -> Self {
+        match b {
+            m::Breach::Above => BreachDto::Above,
+            m::Breach::Below => BreachDto::Below,
+        }
+    }
+}
+
+/// A channel of a sensor that is outside its usual range now.
+#[derive(Clone, Debug, PartialEq, Serialize, ToSchema)]
+#[schema(as = SensorAnomaly)]
+pub struct SensorAnomalyDto {
+    pub channel: String,
+    pub breach: BreachDto,
+    /// When the anomaly started.
+    pub since: DateTime<Utc>,
+}
+
+impl From<&crate::anomalies::ActiveAnomaly> for SensorAnomalyDto {
+    fn from(a: &crate::anomalies::ActiveAnomaly) -> Self {
+        SensorAnomalyDto {
+            channel: a.channel.0.clone(),
+            breach: a.breach.into(),
+            since: a.at,
+        }
+    }
+}
+
+/// The active anomalies of one sensor, from the runtime's list.
+pub fn anomalies_of(all: &[crate::anomalies::ActiveAnomaly], sensor: m::SensorId) -> Vec<SensorAnomalyDto> {
+    all.iter()
+        .filter(|a| a.sensor == sensor)
+        .map(SensorAnomalyDto::from)
+        .collect()
+}
+
 // Observation ---------------------------------------------------------------------------------
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
@@ -469,6 +610,8 @@ pub struct SensorStatusDto {
     /// Outside its monitoring schedule: not polled.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub outside_schedule: Option<OutsideScheduleDto>,
+    /// Channels outside their usual range now. Shown as a warning, never paged.
+    pub anomalies: Vec<SensorAnomalyDto>,
 }
 
 /// The maintenance window a sensor is in. With overlapping windows, the one that lasts
@@ -523,6 +666,7 @@ impl From<&st::SensorStatus> for SensorStatusDto {
                 name: o.name.clone(),
                 until: o.until,
             }),
+            anomalies: Vec::new(),
         }
     }
 }

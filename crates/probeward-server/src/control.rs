@@ -166,6 +166,11 @@ pub trait ControlPlane: Send + Sync + 'static {
         Vec::new()
     }
 
+    /// The anomalies active now, oldest first. Empty without a runtime.
+    fn active_anomalies(&self) -> Vec<crate::anomalies::ActiveAnomaly> {
+        Vec::new()
+    }
+
     fn health(&self) -> RuntimeHealth;
 }
 

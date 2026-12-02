@@ -737,7 +737,10 @@ pub async fn get_sensor(
         path,
         dependencies,
         channels,
-        status: status.as_ref().map(SensorStatusDto::from),
+        status: status.as_ref().map(|st| SensorStatusDto {
+            anomalies: crate::dto::anomalies_of(&state.control.active_anomalies(), s.id),
+            ..SensorStatusDto::from(st)
+        }),
     }))
 }
 

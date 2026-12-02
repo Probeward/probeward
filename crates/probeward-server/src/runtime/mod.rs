@@ -257,6 +257,7 @@ impl Runtime {
         );
         let (samples_tx, samples_rx) = mpsc::channel(opts.sample_queue.max(1));
         let status = Arc::new(StatusBuffer::default());
+        let anomalies = Arc::new(crate::anomalies::AnomalyBoard::default());
         let (journal_tx, journal_rx) = journal::channel(loop_health.clone());
         let saver = SnapshotSaver::new(store.clone(), loop_health.clone(), loaded_revision);
         let (snapshot_tx, snapshot_rx) = watch::channel(None);
@@ -299,6 +300,7 @@ impl Runtime {
             factory,
         );
         lp.hub = Some(hub.clone());
+        lp.anomalies = anomalies.clone();
         lp.apply(now, initial, None);
         for id in bundle.sensors.keys() {
             if let Some(v) = lp.engine.sensor(*id) {
@@ -391,6 +393,7 @@ impl Runtime {
             shared,
             transport,
             status,
+            anomalies,
         });
         tracing::info!(
             sensors = bundle.sensors.len(),
@@ -655,6 +658,7 @@ pub struct RuntimeControl {
     shared: Arc<Shared>,
     transport: Arc<dyn Transport>,
     status: Arc<StatusBuffer>,
+    anomalies: Arc<crate::anomalies::AnomalyBoard>,
 }
 
 impl RuntimeControl {
@@ -803,6 +807,10 @@ impl ControlPlane for RuntimeControl {
 
     fn live_statuses(&self) -> Vec<probeward_store::SensorStatus> {
         self.status.latest_all()
+    }
+
+    fn active_anomalies(&self) -> Vec<crate::anomalies::ActiveAnomaly> {
+        self.anomalies.all()
     }
 
     fn health(&self) -> RuntimeHealth {
