@@ -161,8 +161,18 @@ shown only for runs that did not succeed.
 
 ## Verification
 
-The tests replay scripted answers that follow the documented shape of the REST API (`crates/probeward-sensors/fixtures/veeam`):
-a succeeded, warned, failed, disabled, running and never-run job, a job whose last run is older than the look-back
-window, an unknown and an ambiguous job name, a refused password, an unsupported API version, a refused role and a
-certificate pin checked against a real local HTTPS server. The result of the run against a real Veeam Backup &
-Replication server is recorded here when it has been made.
+Run against a real Veeam Backup & Replication 13.2 server on Windows Server 2022, with the bundled PostgreSQL, read
+through the REST API (`1.3-rev1`) by a domain account that has only the Veeam Backup Viewer role. Two file share backup
+jobs were made and run: one succeeded, the other failed because its share had been removed. With **Community Edition**
+the sign-in worked but every read of jobs and sessions was refused with `License restrictions apply.`, which is how the
+licence section above came about. With a 30-day evaluation licence the sensor read the succeeded job (Up, with its age
+and duration), the failed one (Down, with Veeam's own reason), a run while it was starting and while it was working, and
+the failed job after it had been disabled (a warning that still names the failed run). The live tests also checked a
+wrong password (and Veeam's lockout after three), an API version the server does not know, an unknown job name (the
+message lists the jobs there are) and a name in another case, with the certificate pinned by its fingerprint. The same
+server showed that the account needs a user principal name, and that a Backup Viewer may not read `/api/v1/serverInfo`.
+
+The scripted tests replay those answers, scrubbed (`crates/probeward-sensors/fixtures/veeam`). Not seen on a real server:
+a run that ended with a warning, a run a person cancelled, and a job that has never run; the tests make those by
+changing one field of a recording. Only file share backup jobs were run; virtual machine and agent jobs report through
+the same job states and sessions, but were not seen.
