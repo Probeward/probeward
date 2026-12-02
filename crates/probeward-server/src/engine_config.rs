@@ -31,8 +31,8 @@ use probeward_engine::{
     ScheduleConfig, SensorConfig, WindowConfig, resolve_settings,
 };
 use probeward_model::{
-    AnomalySettings, ChannelKey, DeviceId, GroupId, NodeSettings, NotifyRule, ProbeId, ScheduleId, SensorId,
-    Timestamp, WindowTiming,
+    AnomalySettings, ChannelKey, DeviceId, GroupId, NodeSettings, NotifyRule, ProbeId, ScheduleId,
+    SensorId, Timestamp, WindowTiming,
 };
 use probeward_store::{Dependent, Device, Group, Probe, Sensor, Tree};
 use std::collections::{HashMap, HashSet};
@@ -664,7 +664,11 @@ mod tests {
             .insert(ChannelKey::new("rtt_avg_ms"), mine);
         let c = build_engine_config(&tree, &catalog(), t0());
         let iface = &c.sensors[1];
-        assert_eq!(iface.anomaly.len(), 1, "an explicit off removes the default");
+        assert_eq!(
+            iface.anomaly.len(),
+            1,
+            "an explicit off removes the default"
+        );
         assert_eq!(iface.anomaly[&ChannelKey::new("in_bps")], mine);
         assert_eq!(c.sensors[0].anomaly[&ChannelKey::new("rtt_avg_ms")], mine);
     }

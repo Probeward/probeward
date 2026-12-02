@@ -519,7 +519,10 @@ impl From<&crate::anomalies::ActiveAnomaly> for SensorAnomalyDto {
 }
 
 /// The active anomalies of one sensor, from the runtime's list.
-pub fn anomalies_of(all: &[crate::anomalies::ActiveAnomaly], sensor: m::SensorId) -> Vec<SensorAnomalyDto> {
+pub fn anomalies_of(
+    all: &[crate::anomalies::ActiveAnomaly],
+    sensor: m::SensorId,
+) -> Vec<SensorAnomalyDto> {
     all.iter()
         .filter(|a| a.sensor == sensor)
         .map(SensorAnomalyDto::from)

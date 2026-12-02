@@ -878,3 +878,49 @@ async fn permissions_that_hold_whatever_the_route_allows() -> R {
     );
     Ok(())
 }
+
+#[tokio::test]
+async fn invalid_anomaly_settings_in_a_file_are_refused_naming_the_channel() -> R {
+    let app = App::new().await;
+    let mut files = FileSet::new();
+    files.insert(
+        "probeward.yaml".into(),
+        "format: probeward-config
+format_version: 1
+layout: single
+scope:
+  kind: tree
+sites:
+  - local: true
+    name: Local probe
+    devices:
+      - name: sw-1
+        address: 192.0.2.1
+        sensors:
+          - name: Uplink
+            kind: ping
+            channel_anomaly:
+              rtt_avg_ms:
+                direction: both
+                persist_n: 9
+                persist_m: 5
+"
+        .into(),
+    );
+    match service::plan(&app.state, &files, &Options::default(), &admin())
+        .await
+        .expect("plan")
+    {
+        PlanResult::Invalid(p) => {
+            let all = p
+                .iter()
+                .map(ToString::to_string)
+                .collect::<Vec<_>>()
+                .join("\n");
+            assert!(all.contains("channel_anomaly.rtt_avg_ms"), "{all}");
+            assert!(all.contains("persist_n"), "{all}");
+        }
+        PlanResult::Plan(p) => panic!("{p:#?}"),
+    }
+    Ok(())
+}

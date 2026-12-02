@@ -301,6 +301,12 @@ impl Runtime {
         );
         lp.hub = Some(hub.clone());
         lp.anomalies = anomalies.clone();
+        // A restored snapshot can hold active anomalies; the engine does not announce them again.
+        for id in bundle.sensors.keys() {
+            for record in lp.engine.active_anomaly_records(*id) {
+                anomalies.start(record);
+            }
+        }
         lp.apply(now, initial, None);
         for id in bundle.sensors.keys() {
             if let Some(v) = lp.engine.sensor(*id) {
@@ -434,6 +440,13 @@ impl Runtime {
 
     pub fn shared(&self) -> Arc<Shared> {
         self.control.shared.clone()
+    }
+
+    /// Hand the engine an input the runtime would otherwise produce itself, such as the bands
+    /// of a slot. For tests that need an anomaly without waiting weeks for a band to be learnt.
+    #[doc(hidden)]
+    pub async fn feed(&self, input: probeward_engine::Input) -> Result<(), ControlError> {
+        self.control.control(input).await
     }
 
     /// Wait until every effect so far is handed on and the journal has written it.

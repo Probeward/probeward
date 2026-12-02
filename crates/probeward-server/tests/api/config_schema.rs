@@ -127,3 +127,30 @@ fn the_schema_lists_exactly_the_settings_the_model_exports() {
     exported.sort();
     assert_eq!(in_schema, exported, "update docs/export-import.schema.json");
 }
+
+#[test]
+fn the_schema_describes_channel_anomaly_as_the_importer_reads_it() {
+    let schema = schema();
+    let root = validator(&schema, "root");
+    let with = |anomaly: Value| {
+        json!({"format": "probeward-config", "format_version": 1, "layout": "single", "scope": {"kind": "tree"},
+        "sites": [{"name": "a", "devices": [{"name": "d", "address": "192.0.2.1",
+            "sensors": [{"name": "s", "kind": "snmp_interface", "channel_anomaly": {"in_bps": anomaly}}]}]}]})
+    };
+    assert!(root.is_valid(&with(json!({}))), "all fields have defaults");
+    assert!(root.is_valid(&with(json!({
+        "direction": "both", "sensitivity": "high", "min_deviation": 1000000, "persist_n": 3, "persist_m": 5
+    }))));
+    for (what, bad) in [
+        (
+            "an unknown field",
+            json!({"direction": "both", "colour": 1}),
+        ),
+        ("an unknown direction", json!({"direction": "sideways"})),
+        ("a negative deviation", json!({"min_deviation": -1})),
+        ("a zero persist_n", json!({"persist_n": 0})),
+        ("a persist_m over 20", json!({"persist_m": 21})),
+    ] {
+        assert!(!root.is_valid(&with(bad)), "{what} was accepted");
+    }
+}

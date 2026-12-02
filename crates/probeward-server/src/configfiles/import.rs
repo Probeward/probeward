@@ -1740,6 +1740,18 @@ impl<'a> Builder<'a> {
         for e in check_limits("limits", &limits_dto) {
             self.problem(o, &e.field, format!("{what}: {}", e.message));
         }
+        for (k, a) in &s.channel_anomaly {
+            if k.trim().is_empty() {
+                self.problem(
+                    o,
+                    "channel_anomaly",
+                    format!("{what}: channel keys must not be empty"),
+                );
+            }
+            if let Err(m) = probeward_model::AnomalySettings::from(a).validate() {
+                self.problem(o, &format!("channel_anomaly.{k}"), format!("{what}: {m}"));
+            }
+        }
         let settings = self.settings(
             &s.settings,
             existing.as_ref().and_then(|x| x.settings.pause.clone()),
@@ -1762,6 +1774,13 @@ impl<'a> Builder<'a> {
                 .filter(|(_, l)| !probeward_model::Limits::from(*l).is_empty())
                 .map(|(k, l)| (ChannelKey::new(k.clone()), l.into()))
                 .collect(),
+            channel_anomaly: s
+                .channel_anomaly
+                .iter()
+                .map(|(k, a)| (ChannelKey::new(k.clone()), a.into()))
+                .collect(),
+            // Operational state: an import neither sets nor clears it.
+            anomaly_rebaseline_at: existing.as_ref().and_then(|e| e.anomaly_rebaseline_at),
             enabled: s.enabled,
             settings,
             position: s.position,

@@ -9,9 +9,10 @@
 use crate::common::{App, R};
 use chrono::Utc;
 use probeward_model::{
-    ChannelKey, Credential, CredentialId, DestinationId, Limits, LocalTime, MaintenanceWindowId,
-    NodeSettings, NotifyRule, ScheduleChoice, ScheduleId, ScheduleSpec, SensorId, SnmpAuthProtocol,
-    SnmpPrivProtocol, SnmpV3Level, Weekday, WeeklyRange, WindowTiming, WindowsAuth,
+    AnomalyDirection, AnomalySettings, ChannelKey, Credential, CredentialId, DestinationId, Limits,
+    LocalTime, MaintenanceWindowId, NodeSettings, NotifyRule, ScheduleChoice, ScheduleId,
+    ScheduleSpec, Sensitivity, SensorId, SnmpAuthProtocol, SnmpPrivProtocol, SnmpV3Level, Weekday,
+    WeeklyRange, WindowTiming, WindowsAuth,
 };
 use probeward_server::configfiles::doc::Layout;
 use probeward_server::configfiles::export::Target;
@@ -564,6 +565,20 @@ pub async fn rich(app: &App) -> Rich {
                 },
             );
         }
+        if host % 2 == 0 {
+            s.channel_anomaly.insert(
+                ChannelKey::new("in_bps"),
+                AnomalySettings {
+                    direction: AnomalyDirection::Below,
+                    sensitivity: Sensitivity::High,
+                    min_deviation: 2_500_000.5,
+                    persist_n: 2,
+                    persist_m: 6,
+                },
+            );
+            s.channel_anomaly
+                .insert(ChannelKey::new("out_bps"), AnomalySettings::default());
+        }
         if host % 3 == 0 {
             s.settings = NodeSettings {
                 failure_count: Some(5),
@@ -837,4 +852,54 @@ async fn the_rich_tree_exports_and_every_kind_is_covered() -> R {
         println!("{text}");
     }
     Ok(())
+}
+
+#[tokio::test]
+async fn channel_anomaly_is_exported_and_survives_an_import() -> R {
+    use crate::config_roundtrip::show_diff;
+    use probeward_server::configfiles::import::Options;
+    use probeward_server::configfiles::service::ApplyResult;
+
+    let a = App::new().await;
+    rich(&a).await;
+    let files = export_all(&a, Layout::Single).await;
+    let text = &files["probeward.yaml"];
+    assert!(text.contains("channel_anomaly:"), "{text}");
+    assert!(text.contains("direction: below"), "{text}");
+    assert!(text.contains("persist_m: 6"), "{text}");
+
+    let b = App::new().await;
+    provide_credentials(&b, &files).await;
+    let opts = Options::default();
+    let plan = plan_of(&b, &files, &opts).await;
+    assert!(plan.applicable, "{:#?}", plan.blocked);
+    match apply_of(&b, &files, &opts, &plan.plan_id).await {
+        ApplyResult::Applied(..) => {}
+        other => panic!("not applied: {other:#?}"),
+    }
+    let again = export_all(&b, Layout::Single).await;
+    assert!(files == again, "{}", show_diff(&files, &again));
+
+    let (from_a, from_b) = (anomaly_overrides(&a).await, anomaly_overrides(&b).await);
+    assert!(!from_a.is_empty());
+    assert_eq!(from_a.len(), from_b.len());
+    assert!(from_a.iter().zip(&from_b).all(|(x, y)| x.1 == y.1));
+    Ok(())
+}
+
+async fn anomaly_overrides(
+    app: &App,
+) -> Vec<(
+    String,
+    std::collections::BTreeMap<ChannelKey, AnomalySettings>,
+)> {
+    let t = app.state.store.tree().load().await.expect("tree");
+    let mut v: Vec<_> = t
+        .sensors
+        .iter()
+        .filter(|s| !s.channel_anomaly.is_empty())
+        .map(|s| (s.name.clone(), s.channel_anomaly.clone()))
+        .collect();
+    v.sort_by(|x, y| x.0.cmp(&y.0));
+    v
 }

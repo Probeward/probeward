@@ -3,8 +3,8 @@
 use crate::auth::Ctx;
 use crate::authz::{Action, Authz, Node};
 use crate::dto::{
-    LimitsDto, NodeKind, NodeRefDto, NodeSettingsDto, NotifyRuleDto, ParentDto, PauseDto,
-    SensorStatusDto,
+    AnomalySettingsDto, LimitsDto, NodeKind, NodeRefDto, NodeSettingsDto, NotifyRuleDto, ParentDto,
+    PauseDto, SensorStatusDto,
 };
 use crate::error::ApiResult;
 use crate::state::AppState;
@@ -162,12 +162,38 @@ pub struct SensorDto {
     pub discovery_key: Option<String>,
     /// Operator overrides of the kind's default limits, by channel key.
     pub channel_limits: BTreeMap<String, LimitsDto>,
+    /// Operator overrides of the kind's anomaly detection, by channel key; an entry replaces the
+    /// default for that channel as a whole.
+    pub channel_anomaly: BTreeMap<String, AnomalySettingsDto>,
+    /// The kind's defaults with the overrides applied, by channel key. Only in answers that
+    /// describe the sensor as it is now (read, create, update).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub effective_anomaly: Option<BTreeMap<String, AnomalySettingsDto>>,
+    /// History before this moment is not used to learn the usual range.
+    pub anomaly_rebaseline_at: Option<DateTime<Utc>>,
     pub enabled: bool,
     pub settings: NodeSettingsDto,
     pub position: i32,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
     pub version: i64,
+}
+
+impl SensorDto {
+    /// Add the effective anomaly settings, which need the catalogue.
+    pub fn with_effective_anomaly(
+        mut self,
+        catalog: &dyn crate::catalog::SensorCatalog,
+        s: &Sensor,
+    ) -> Self {
+        self.effective_anomaly = Some(
+            crate::engine_config::effective_anomaly(catalog, s)
+                .iter()
+                .map(|(k, a)| (k.0.clone(), a.into()))
+                .collect(),
+        );
+        self
+    }
 }
 
 impl From<&Sensor> for SensorDto {
@@ -186,6 +212,13 @@ impl From<&Sensor> for SensorDto {
                 .iter()
                 .map(|(k, l)| (k.0.clone(), l.into()))
                 .collect(),
+            channel_anomaly: s
+                .channel_anomaly
+                .iter()
+                .map(|(k, a)| (k.0.clone(), a.into()))
+                .collect(),
+            effective_anomaly: None,
+            anomaly_rebaseline_at: s.anomaly_rebaseline_at,
             enabled: s.enabled,
             settings: (&s.settings).into(),
             position: s.position,

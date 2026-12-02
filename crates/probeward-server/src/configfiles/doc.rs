@@ -270,6 +270,54 @@ pub struct LimitsDoc {
     pub error_max: Option<f64>,
 }
 
+/// Anomaly detection for one channel, as `probeward_model::AnomalySettings`.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AnomalyDoc {
+    #[serde(default)]
+    pub direction: probeward_model::AnomalyDirection,
+    #[serde(default)]
+    pub sensitivity: probeward_model::Sensitivity,
+    #[serde(default)]
+    pub min_deviation: f64,
+    #[serde(default = "default_persist_n")]
+    pub persist_n: u8,
+    #[serde(default = "default_persist_m")]
+    pub persist_m: u8,
+}
+
+fn default_persist_n() -> u8 {
+    probeward_model::AnomalySettings::default().persist_n
+}
+
+fn default_persist_m() -> u8 {
+    probeward_model::AnomalySettings::default().persist_m
+}
+
+impl From<&AnomalyDoc> for probeward_model::AnomalySettings {
+    fn from(a: &AnomalyDoc) -> Self {
+        probeward_model::AnomalySettings {
+            direction: a.direction,
+            sensitivity: a.sensitivity,
+            min_deviation: a.min_deviation,
+            persist_n: a.persist_n,
+            persist_m: a.persist_m,
+        }
+    }
+}
+
+impl From<&probeward_model::AnomalySettings> for AnomalyDoc {
+    fn from(a: &probeward_model::AnomalySettings) -> Self {
+        AnomalyDoc {
+            direction: a.direction,
+            sensitivity: a.sensitivity,
+            min_deviation: a.min_deviation,
+            persist_n: a.persist_n,
+            persist_m: a.persist_m,
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SensorDoc {
@@ -294,6 +342,10 @@ pub struct SensorDoc {
     /// Limit overrides per channel key. A channel that is absent uses the template's limits.
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub limits: std::collections::BTreeMap<String, LimitsDoc>,
+    /// Anomaly detection overrides per channel key. A channel that is absent uses the sensor
+    /// kind's defaults; an entry replaces them as a whole.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub channel_anomaly: std::collections::BTreeMap<String, AnomalyDoc>,
     #[serde(default, skip_serializing_if = "is_empty_map")]
     pub settings: Settings,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]

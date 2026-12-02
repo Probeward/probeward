@@ -4,6 +4,7 @@ mod common;
 
 mod access;
 mod access_matrix;
+mod anomalies;
 mod audit_coverage;
 mod auth;
 mod calendars;

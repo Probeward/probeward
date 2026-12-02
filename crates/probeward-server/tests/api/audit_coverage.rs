@@ -476,6 +476,7 @@ async fn every_changing_route_writes_an_audit_record() -> R {
         ("/api/v1/sensors/{id}/scan-now", "scan-now"),
         ("/api/v1/sensors/{id}/simulate-error", "simulate-error"),
         ("/api/v1/sensors/{id}/clear-simulation", "clear-simulation"),
+        ("/api/v1/sensors/{id}/rebaseline", "rebaseline"),
     ] {
         t.call(
             &mut a,
