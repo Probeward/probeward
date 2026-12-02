@@ -470,6 +470,7 @@ impl TreeBuilder {
                     failure_count: e.failure_count.value,
                     repeat_interval: e.repeat_interval(),
                     limits: s.limits.clone(),
+                    anomaly: Default::default(),
                     notify: e.notify.value,
                     pause: e.pause.map(|p| p.value),
                     depends_on: s.depends_on.clone(),

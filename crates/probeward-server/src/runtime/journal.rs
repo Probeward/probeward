@@ -556,6 +556,28 @@ impl Journal {
                     }
                 ),
             ),
+            EK::AnomalyStarted {
+                channel,
+                breach,
+                value,
+                lower,
+                upper,
+                ..
+            } => (
+                TimelineKind::Anomaly,
+                format!(
+                    "{subject}: {} is {} its usual range ({value} against {lower} to {upper})",
+                    channel.as_str(),
+                    match breach {
+                        probeward_model::Breach::Above => "above",
+                        probeward_model::Breach::Below => "below",
+                    }
+                ),
+            ),
+            EK::AnomalyEnded { channel, reason } => (
+                TimelineKind::Anomaly,
+                format!("{subject}: {} anomaly ended: {reason}", channel.as_str()),
+            ),
             EK::SimulationStarted { .. } => (
                 TimelineKind::Simulation,
                 format!("SIMULATED error started on {subject} by {{user}}"),

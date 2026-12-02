@@ -431,6 +431,7 @@ impl Engine {
             Input::ProbeDisconnected { probe } => self.on_probe_disconnected(now, probe, &mut out),
             Input::ProbeConnected { probe } => self.on_probe_connected(now, probe, &mut out),
             Input::PollAbandoned { sensor, poll } => self.abandon_poll(now, sensor, poll, &mut out),
+            Input::Bands { .. } => {}
         }
         self.flush(now, &mut out);
         self.run_timers(now, &mut out);

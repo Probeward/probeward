@@ -2,9 +2,9 @@
 
 use crate::config::DependencyKind;
 use probeward_model::{
-    ChannelKey, ChannelValue, DestinationId, DeviceId, EventId, FailureKind, Freshness, GroupId,
-    Health, IncidentId, MaintenanceWindowId, PollOutcome, ProbeId, ScheduleId, SensorId, Timestamp,
-    UserId,
+    BandState, Breach, ChannelKey, ChannelValue, DestinationId, DeviceId, EventId, FailureKind,
+    Freshness, GroupId, Health, IncidentId, MaintenanceWindowId, PollOutcome, ProbeId, ScheduleId,
+    SensorId, Timestamp, UserId,
 };
 use serde::{Deserialize, Serialize};
 
@@ -122,6 +122,14 @@ pub enum Input {
     PollAbandoned {
         sensor: SensorId,
         poll: PollId,
+    },
+    /// The usual range of every watched channel for the 5-minute slot that starts at
+    /// `slot_start`. It replaces the bands given before: a channel that is not listed has no
+    /// band and is not evaluated. The runtime sends it at every slot boundary and after a
+    /// restart; bands are not part of the engine's snapshot.
+    Bands {
+        slot_start: Timestamp,
+        bands: Vec<(SensorId, ChannelKey, BandState)>,
     },
 }
 
@@ -550,6 +558,20 @@ pub enum TimelineKind {
     },
     /// A real failure was confirmed during a simulation, which ended it.
     SimulationEndedByRealFailure,
+    /// A channel left its usual range for enough recent polls. Shown, never paged.
+    AnomalyStarted {
+        channel: ChannelKey,
+        breach: Breach,
+        value: f64,
+        lower: f64,
+        usual: f64,
+        upper: f64,
+    },
+    /// The channel is back in range or no longer evaluated; `reason` says which.
+    AnomalyEnded {
+        channel: ChannelKey,
+        reason: String,
+    },
     ProbeDisconnected,
     ProbeConnected,
     /// The sensor was removed from the configuration. Its open incident, if any, was closed
@@ -660,6 +682,20 @@ pub struct PollRequest {
     pub deadline: Timestamp,
 }
 
+/// An anomaly as it started: the value that tipped it and the band it was measured against.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct AnomalyRecord {
+    pub sensor: SensorId,
+    pub device: DeviceId,
+    pub channel: ChannelKey,
+    pub at: Timestamp,
+    pub breach: Breach,
+    pub value: f64,
+    pub lower: f64,
+    pub usual: f64,
+    pub upper: f64,
+}
+
 /// Something for the runtime to carry out or persist, in the order given.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Effect {
@@ -711,6 +747,16 @@ pub enum Effect {
     },
     Notify(Box<NotificationEvent>),
     Timeline(TimelineEntry),
+    /// A channel has been outside its usual range for enough recent polls. Shown, never paged.
+    AnomalyStarted(AnomalyRecord),
+    /// The channel is back in range, or is no longer evaluated (settings off, learning, pause,
+    /// maintenance, sensor removed).
+    AnomalyEnded {
+        sensor: SensorId,
+        device: DeviceId,
+        channel: ChannelKey,
+        at: Timestamp,
+    },
     /// A control input could not be applied; nothing else changed.
     ControlRejected(Rejection),
 }
