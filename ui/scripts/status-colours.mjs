@@ -9,8 +9,8 @@
 // alone carries.
 import { readFileSync } from 'node:fs'
 
-const STATES = ['down', 'failure', 'warning', 'unknown', 'paused', 'up']
-const KEY = ['down', 'failure', 'warning']
+const STATES = ['down', 'failure', 'warning', 'anomaly', 'unknown', 'paused', 'up']
+const KEY = ['down', 'failure', 'warning', 'anomaly']
 const CVD = {
   protanopia: [
     [0.152286, 1.052583, -0.204868],

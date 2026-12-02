@@ -64,9 +64,13 @@
   /* Monitoring status. Warning is shifted towards yellow so it never reads as the amber
    * accent; down is a full red, apart from the softer destructive buttons, and collection
    * failure a violet, so neither can be taken for the other or for warning. Status is always
-   * shown with a shape or label as well, never by colour alone (ui/scripts/status-colours.mjs). */
+   * shown with a shape or label as well, never by colour alone (ui/scripts/status-colours.mjs).
+   * Anomaly is an orange between the red of down and the yellow of warning: more chroma than
+   * the amber accent, and 10 or more OKLab points (x 100) from down and warning in normal
+   * vision. Contrast on the page is 3.3 (light) and 8.3 (dark), in line with warning. */
   --status-up: var(--success);
   --status-warning: oklch(0.74 0.15 95);
+  --status-anomaly: oklch(0.65 0.19 47);
   --status-down: oklch(0.57 0.2 27);
   --status-failure: oklch(0.55 0.17 305);
   --status-unknown: var(--muted-foreground);
@@ -122,9 +126,13 @@
   /* Monitoring status. Warning is shifted towards yellow so it never reads as the amber
    * accent; down is a full red, apart from the softer destructive buttons, and collection
    * failure a violet, so neither can be taken for the other or for warning. Status is always
-   * shown with a shape or label as well, never by colour alone (ui/scripts/status-colours.mjs). */
+   * shown with a shape or label as well, never by colour alone (ui/scripts/status-colours.mjs).
+   * Anomaly is an orange between the red of down and the yellow of warning: more chroma than
+   * the amber accent, and 10 or more OKLab points (x 100) from down and warning in normal
+   * vision. Contrast on the page is 3.3 (light) and 8.3 (dark), in line with warning. */
   --status-up: var(--success);
   --status-warning: oklch(0.84 0.15 95);
+  --status-anomaly: oklch(0.77 0.19 52);
   --status-down: oklch(0.64 0.2 26);
   --status-failure: oklch(0.62 0.19 305);
   --status-unknown: var(--muted-foreground);
@@ -174,6 +182,7 @@
 
   --color-status-up: var(--status-up);
   --color-status-warning: var(--status-warning);
+  --color-status-anomaly: var(--status-anomaly);
   --color-status-down: var(--status-down);
   --color-status-failure: var(--status-failure);
   --color-status-unknown: var(--status-unknown);
