@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import type { ChannelDetail, Limits } from '@/api/types'
+import type { AnomalySettings, ChannelDetail, Limits } from '@/api/types'
+import AnomalyForm from '@/components/nodes/AnomalyForm.vue'
 import LevelBadge from '@/components/status/LevelBadge.vue'
 import AppButton from '@/components/ui/AppButton.vue'
 import AppInput from '@/components/ui/AppInput.vue'
+import { anomalySource, describeAnomaly, effectiveSettings } from '@/lib/anomaly'
 import { limitState } from '@/lib/chartData'
 import { formatValue } from '@/lib/format'
 import { valueLabel } from '@/lib/channelNames'
@@ -15,13 +17,19 @@ const props = defineProps<{
   canEdit: boolean
   busy: boolean
   error: string | null
+  /** The sensor's own anomaly settings by channel, and those in force (defaults overlaid). */
+  anomalyOverrides?: Record<string, AnomalySettings>
+  anomalyEffective?: Record<string, AnomalySettings>
 }>()
 const emit = defineEmits<{
   save: [key: string, limits: Limits]
   reset: [key: string]
+  'save-anomaly': [key: string, settings: AnomalySettings]
+  'reset-anomaly': [key: string]
 }>()
 
 const editing = ref<string | null>(null)
+const editingAnomaly = ref<string | null>(null)
 // A number input yields a number once it holds a valid one, so a field is text or a number.
 const draft = ref<Record<'error_min' | 'warn_min' | 'warn_max' | 'error_max', string | number>>({
   error_min: '',
@@ -97,7 +105,12 @@ const STATE_LABEL = {
   none: 'No value',
 } as const
 
-defineExpose({ stop: () => (editing.value = null) })
+defineExpose({
+  stop: () => {
+    editing.value = null
+    editingAnomaly.value = null
+  },
+})
 </script>
 
 <template>
@@ -111,6 +124,7 @@ defineExpose({ stop: () => (editing.value = null) })
             <th class="font-label px-2 py-2 font-normal">Last good value</th>
             <th class="font-label px-2 py-2 font-normal">Limit state</th>
             <th class="font-label px-2 py-2 font-normal">Limits</th>
+            <th class="font-label px-2 py-2 font-normal">Anomaly detection</th>
             <th class="px-2 py-2" />
           </tr>
         </thead>
@@ -138,10 +152,28 @@ defineExpose({ stop: () => (editing.value = null) })
                   {{ c.override_limits ? 'Overridden on this sensor' : 'Template default' }}
                 </span>
               </td>
+              <td class="px-2 py-2 align-top text-[0.9rem]" :data-testid="`anomaly-${c.key}`">
+                <span class="font-mono">{{
+                  describeAnomaly(effectiveSettings(c.key, anomalyEffective), c.unit)
+                }}</span>
+                <span class="text-muted-foreground block text-[0.82rem]">
+                  {{
+                    anomalySource(c.key, anomalyOverrides) === 'override'
+                      ? 'Overridden on this sensor'
+                      : 'Default'
+                  }}
+                </span>
+              </td>
               <td class="px-2 py-2 text-right align-top whitespace-nowrap">
                 <template v-if="canEdit && editing !== c.key">
                   <AppButton size="sm" :data-testid="`edit-limits-${c.key}`" @click="start(c)"
                     >Limits</AppButton
+                  >
+                  <AppButton
+                    size="sm"
+                    :data-testid="`edit-anomaly-${c.key}`"
+                    @click="editingAnomaly = c.key"
+                    >Anomaly</AppButton
                   >
                   <AppButton
                     v-if="c.override_limits"
@@ -155,8 +187,22 @@ defineExpose({ stop: () => (editing.value = null) })
                 </template>
               </td>
             </tr>
+            <tr v-if="editingAnomaly === c.key">
+              <td colspan="6" class="bg-muted/40 px-4 py-3">
+                <AnomalyForm
+                  :settings="effectiveSettings(c.key, anomalyEffective)"
+                  :source="anomalySource(c.key, anomalyOverrides)"
+                  :unit="c.unit"
+                  :busy="busy"
+                  :error="error"
+                  @save="(v) => emit('save-anomaly', c.key, v)"
+                  @reset="emit('reset-anomaly', c.key)"
+                  @cancel="editingAnomaly = null"
+                />
+              </td>
+            </tr>
             <tr v-if="editing === c.key">
-              <td colspan="5" class="bg-muted/40 px-4 py-3">
+              <td colspan="6" class="bg-muted/40 px-4 py-3">
                 <form class="flex flex-wrap items-end gap-3" @submit.prevent="save(c.key)">
                   <label v-for="[f, label] in FIELDS" :key="f" class="flex flex-col gap-1">
                     <span class="text-[0.88rem]"

@@ -35,7 +35,27 @@ export function sensorLevel(status: SensorStatus | null | undefined): Level {
   if (status.health === null || status.health === undefined || status.freshness === 'unknown') {
     return 'unknown'
   }
-  return 'up'
+  // An anomaly is a warning for display and ordering, so it surfaces in roll-ups; it never
+  // changes the measured health, which the engine keeps at Up.
+  return hasAnomaly(status) ? 'warning' : 'up'
+}
+
+/** Whether the sensor has an active anomaly on any channel. */
+export function hasAnomaly(status: SensorStatus | null | undefined): boolean {
+  return (status?.anomalies?.length ?? 0) > 0
+}
+
+/**
+ * How a badge shows anomalies: `orange` when the anomaly is the only reason for a warning
+ * (health is Up), so the badge is a Warning drawn in the anomaly colour; `marker` when the
+ * level has its own colour already (limit warning, down, collection failure) and the badge only
+ * gains the marker; `null` without anomalies.
+ */
+export type AnomalyMark = 'orange' | 'marker'
+
+export function anomalyMark(status: SensorStatus | null | undefined): AnomalyMark | null {
+  if (!hasAnomaly(status)) return null
+  return status?.health === 'up' ? 'orange' : 'marker'
 }
 
 export interface Counts {
@@ -121,6 +141,13 @@ export const LEVEL_PRESENT: Record<Level, Glyphed> = {
   warning: { glyph: 'TriangleAlert', label: 'Warning', colour: 'var(--status-warning)' },
   unknown: { glyph: 'CircleHelp', label: 'Unknown', colour: 'var(--status-unknown)' },
   up: { glyph: 'CircleCheck', label: 'Up', colour: 'var(--status-up)' },
+}
+
+/** The warning that is only an anomaly: orange, never to be taken for the yellow limit warning. */
+export const ANOMALY_PRESENT: Glyphed = {
+  glyph: 'TriangleAlert',
+  label: 'Warning',
+  colour: 'var(--status-anomaly)',
 }
 
 export const HANDLING_PRESENT = {

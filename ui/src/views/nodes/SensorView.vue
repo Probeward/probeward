@@ -3,7 +3,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 import { TabsContent, TabsList, TabsRoot, TabsTrigger } from 'reka-ui'
 import { api, ApiError } from '@/api/client'
-import { type Limits, type NodeSettingsResult, type Scan } from '@/api/types'
+import { type AnomalySettings, type Limits, type NodeSettingsResult, type Scan } from '@/api/types'
 import DerivedParamsForm from '@/components/forms/DerivedParamsForm.vue'
 import ParamsForm from '@/components/forms/ParamsForm.vue'
 import PushTokenCard from '@/components/forms/PushTokenCard.vue'
@@ -29,7 +29,7 @@ import { ageOf, formatDateTime, formatDuration } from '@/lib/format'
 import { isDerivedKind } from '@/lib/derivedParams'
 import { buildParams, fieldsFromSchema, type FormValues } from '@/lib/schemaForm'
 import { freshnessView, healthLevel } from '@/lib/sensorView'
-import { handlingOf } from '@/lib/status'
+import { anomalyMark, handlingOf } from '@/lib/status'
 import { nodeKey, suppressors } from '@/lib/treeModel'
 import { useDetail } from '@/lib/useDetail'
 import { useNow } from '@/lib/useNow'
@@ -240,6 +240,53 @@ async function setLimits(key: string, limits: Limits | null) {
   }
 }
 
+async function setAnomaly(key: string, settings: AnomalySettings | null) {
+  if (!data.value) return
+  const next = { ...data.value.sensor.channel_anomaly }
+  if (settings === null) delete next[key]
+  else next[key] = settings
+  const r = await limitsForm.run(() =>
+    api.patch(
+      '/api/v1/sensors/{id}',
+      { channel_anomaly: next, version: data.value?.sensor.version ?? 0 },
+      { path: { id: props.id } },
+    ),
+  )
+  if (r) {
+    toast.success(settings ? 'Anomaly settings saved.' : 'Anomaly settings reset to the default.')
+    channelsTable.value?.stop()
+    await reload()
+  }
+}
+
+// Re-baseline: forget the history the usual ranges were learnt from.
+const rebaselining = ref(false)
+async function rebaseline() {
+  const ok = await confirm.ask({
+    title: `Re-baseline ${data.value?.sensor.name ?? 'this sensor'}?`,
+    message:
+      'The usual ranges are learnt again from now. History before this moment is forgotten for anomaly detection, and every watched channel goes back to learning.',
+    details: [
+      'No anomaly is reported on a channel until it has learnt 7 days again.',
+      'Do this after a planned change that makes the old pattern meaningless, for example a server moved to another port.',
+      'Graphs and stored values are not touched.',
+    ],
+    confirmLabel: 'Re-baseline',
+    destructive: true,
+  })
+  if (!ok) return
+  rebaselining.value = true
+  try {
+    await api.post('/api/v1/sensors/{id}/rebaseline', undefined, { path: { id: props.id } })
+    toast.success('Re-baselined. The watched channels are learning again.')
+    await reload()
+  } catch (e) {
+    toast.fail(e)
+  } finally {
+    rebaselining.value = false
+  }
+}
+
 /** A dependency changed: reload this page and the tree. */
 function refresh() {
   void reload()
@@ -313,6 +360,7 @@ async function forgetState() {
           <p class="font-label mb-1.5">Health</p>
           <LevelBadge
             :level="healthLevel(status)"
+            :anomaly="anomalyMark(status)"
             :label="status?.health ? undefined : 'No reading'"
           />
           <p v-if="status?.message" class="text-muted-foreground mt-1 break-words">
@@ -426,13 +474,18 @@ async function forgetState() {
             :can-edit="canEdit"
             :busy="limitsForm.busy.value"
             :error="limitsForm.error.value?.message ?? null"
+            :anomaly-overrides="data.sensor.channel_anomaly"
+            :anomaly-effective="data.sensor.effective_anomaly"
             @save="(k, l) => setLimits(k, l)"
             @reset="(k) => setLimits(k, null)"
+            @save-anomaly="(k, a) => setAnomaly(k, a)"
+            @reset-anomaly="(k) => setAnomaly(k, null)"
           />
           <SensorGraphs
             :sensor-id="id"
             :channels="data.channels"
             :poll-stamp="status?.last_poll_at"
+            :anomaly="data.sensor.effective_anomaly"
           />
           <section class="bg-card border-border rounded-lg border" data-testid="scans">
             <header class="border-border border-b px-4 py-2.5">
@@ -564,6 +617,32 @@ async function forgetState() {
             </div>
             <p v-else class="text-muted-foreground text-[0.88rem]">
               Operators and administrators can forget it.
+            </p>
+          </section>
+          <section
+            class="bg-card border-border flex flex-col gap-2 rounded-lg border p-4"
+            data-testid="rebaseline"
+          >
+            <h2 class="font-label">Anomaly detection</h2>
+            <p class="text-muted-foreground max-w-prose">
+              Usual ranges are learnt from this sensor's own history. Set the direction and
+              sensitivity per channel in the channels table on the Overview tab. After a planned
+              change that makes the old pattern meaningless, re-baseline to forget the history and
+              learn again.
+            </p>
+            <div v-if="canEdit">
+              <AppButton :loading="rebaselining" data-testid="rebaseline-button" @click="rebaseline"
+                >Re-baseline</AppButton
+              >
+            </div>
+            <p
+              v-if="data.sensor.anomaly_rebaseline_at"
+              class="text-muted-foreground text-[0.88rem]"
+            >
+              Last re-baselined {{ formatDateTime(data.sensor.anomaly_rebaseline_at) }}.
+            </p>
+            <p v-if="!canEdit" class="text-muted-foreground text-[0.88rem]">
+              Operators and administrators can re-baseline.
             </p>
           </section>
           <p v-if="deviceNode" class="text-muted-foreground">

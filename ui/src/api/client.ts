@@ -17,7 +17,7 @@ type Op<P extends keyof paths, M extends Method> = paths[P] extends { [K in M]: 
 
 type SuccessBody<O> = O extends { responses: infer R }
   ? {
-      [K in keyof R]: K extends 200 | 201 | 202
+      [K in keyof R]: K extends 200 | 201 | 202 | 204
         ? R[K] extends { content: { 'application/json': infer B } }
           ? B
           : void

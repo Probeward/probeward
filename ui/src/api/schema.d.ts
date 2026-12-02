@@ -20,6 +20,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/anomalies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["anomalies_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/audit": {
         parameters: {
             query?: never;
@@ -1179,6 +1195,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/sensors/{id}/band": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["anomalies_band"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sensors/{id}/rebaseline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["anomalies_rebaseline"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/sensors/{id}/clear-simulation": {
         parameters: {
             query?: never;
@@ -1903,6 +1951,79 @@ export interface components {
             tables: components["schemas"]["MibTableDto"][];
             /** @description True when the lists were cut to keep the answer small. */
             truncated: boolean;
+        };
+        /** @description Active anomalies the caller may see, grouped by device, devices with the most first. */
+        AnomaliesResponse: {
+            devices: components["schemas"]["AnomalyDevice"][];
+        };
+        /** @enum {string} */
+        AnomalyDirection: "off" | "above" | "below" | "both";
+        AnomalyDevice: {
+            anomalies: components["schemas"]["ActiveAnomaly"][];
+            /** Format: uuid */
+            device_id: string;
+            device_name: string;
+            group_path: string[];
+        };
+        /** @description Anomaly detection for one channel. */
+        AnomalySettings: {
+            direction: components["schemas"]["AnomalyDirection"];
+            /** Format: double */
+            min_deviation: number;
+            /** Format: int32 */
+            persist_m: number;
+            /** Format: int32 */
+            persist_n: number;
+            sensitivity: components["schemas"]["Sensitivity"];
+        };
+        ActiveAnomaly: {
+            breach: components["schemas"]["Breach"];
+            channel: string;
+            channel_name: string;
+            /** Format: double */
+            lower: number;
+            /** Format: uuid */
+            sensor_id: string;
+            sensor_name: string;
+            /** Format: date-time */
+            since: string;
+            unit: string;
+            /** Format: double */
+            upper: number;
+            /** Format: double */
+            usual: number;
+            /** Format: double */
+            value: number;
+        };
+        BandPoint: {
+            /** Format: double */
+            lower: number;
+            /** Format: date-time */
+            t: string;
+            /** Format: double */
+            upper: number;
+            /** Format: double */
+            usual: number;
+        };
+        BandResponse: {
+            channel: string;
+            /** Format: int32 */
+            learned_days: number;
+            mode: components["schemas"]["BaselineMode"];
+            points: components["schemas"]["BandPoint"][];
+        };
+        /** @enum {string} */
+        BaselineMode: "weekly" | "daily" | "learning";
+        /** @enum {string} */
+        Breach: "above" | "below";
+        /** @enum {string} */
+        Sensitivity: "low" | "medium" | "high";
+        /** @description An active anomaly in a sensor's state. */
+        SensorAnomaly: {
+            breach: components["schemas"]["Breach"];
+            channel: string;
+            /** Format: date-time */
+            since: string;
         };
         ChangePassword: {
             current_password: string;
@@ -3868,6 +3989,16 @@ export interface components {
             type: "table";
         };
         Sensor: {
+            /** Format: date-time */
+            anomaly_rebaseline_at?: string | null;
+            /** @description Operator overrides of the kind's anomaly settings, by channel key. */
+            channel_anomaly?: {
+                [key: string]: components["schemas"]["AnomalySettings"];
+            };
+            /** @description The kind's defaults overlaid with the overrides, by channel key. */
+            effective_anomaly?: {
+                [key: string]: components["schemas"]["AnomalySettings"];
+            };
             /** @description Operator overrides of the kind's default limits, by channel key. */
             channel_limits: {
                 [key: string]: components["schemas"]["Limits"];
@@ -3975,6 +4106,8 @@ export interface components {
          */
         SensorStatus: {
             acknowledged: boolean;
+            /** @description Active anomalies; absent or empty when there are none. */
+            anomalies?: components["schemas"]["SensorAnomaly"][];
             /** Format: int32 */
             consecutive_failures: number;
             freshness: components["schemas"]["Freshness"];
@@ -4606,6 +4739,10 @@ export interface components {
             version: number;
         };
         UpdateSensor: {
+            /** @description Replaces all anomaly overrides. */
+            channel_anomaly?: {
+                [key: string]: components["schemas"]["AnomalySettings"];
+            } | null;
             /** @description Replaces all overrides. */
             channel_limits?: {
                 [key: string]: components["schemas"]["Limits"];
@@ -11384,6 +11521,146 @@ export interface operations {
             };
             /** @description No runtime attached */
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    anomalies_band: {
+        parameters: {
+            query?: {
+                /** @description The channel key. */
+                channel: string;
+                /** @description Inclusive start, RFC 3339. */
+                from: string;
+                /** @description Exclusive end, RFC 3339; at most 31 days after `from`. */
+                to: string;
+            };
+            header?: never;
+            path: {
+                /** @description Sensor id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BandResponse"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    anomalies_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnomaliesResponse"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    anomalies_rebaseline: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Sensor id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
