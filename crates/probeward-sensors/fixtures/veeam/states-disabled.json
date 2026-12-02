@@ -1,0 +1,25 @@
+{
+  "data": [
+    {
+      "id": "00000000-0000-4000-8000-000000000001",
+      "name": "Nightly DC",
+      "type": "Backup",
+      "description": "",
+      "status": "disabled",
+      "nextRun": "2027-01-16T05:50:00+01:00",
+      "lastResult": "Success",
+      "workload": "Vm",
+      "repositoryId": "00000000-0000-4000-8000-0000000000a1",
+      "repositoryName": "Default Backup Repository",
+      "objectsCount": 3,
+      "sessionId": "00000000-0000-4000-8000-0000000000b1",
+      "lastRun": "2027-01-14T05:50:00+01:00"
+    }
+  ],
+  "pagination": {
+    "total": 1,
+    "count": 1,
+    "skip": 0,
+    "limit": 200
+  }
+}

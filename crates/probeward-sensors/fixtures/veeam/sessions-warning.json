@@ -1,0 +1,46 @@
+{
+  "data": [
+    {
+      "id": "00000000-0000-4000-8000-000000000103",
+      "name": "Nightly DC",
+      "jobId": "00000000-0000-4000-8000-000000000001",
+      "sessionType": "Job",
+      "creationTime": "2027-01-15T04:50:00Z",
+      "state": "Stopped",
+      "progressPercent": 100,
+      "result": {
+        "result": "Warning",
+        "message": "Application-aware processing skipped for one machine",
+        "isCanceled": false
+      },
+      "resourceId": "00000000-0000-4000-8000-000000000001",
+      "resourceReference": "/api/v1/jobs/00000000-0000-4000-8000-000000000001",
+      "usn": 1003,
+      "endTime": "2027-01-15T04:54:00Z"
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000102",
+      "name": "Nightly DC",
+      "jobId": "00000000-0000-4000-8000-000000000001",
+      "sessionType": "Job",
+      "creationTime": "2027-01-14T04:50:00Z",
+      "state": "Stopped",
+      "progressPercent": 100,
+      "result": {
+        "result": "Success",
+        "message": "",
+        "isCanceled": false
+      },
+      "resourceId": "00000000-0000-4000-8000-000000000001",
+      "resourceReference": "/api/v1/jobs/00000000-0000-4000-8000-000000000001",
+      "usn": 1002,
+      "endTime": "2027-01-14T04:55:00Z"
+    }
+  ],
+  "pagination": {
+    "total": 2,
+    "count": 2,
+    "skip": 0,
+    "limit": 200
+  }
+}

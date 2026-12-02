@@ -1,0 +1,39 @@
+id: sensor.veeam_job
+version: 1
+kind: veeam_job
+name: Veeam backup job
+description: >-
+  Reads one job of a Veeam Backup & Replication server through its REST API with a read-only
+  account: how its last run ended, how long ago that was, how long it took, how many runs failed in
+  the look-back window and whether a run is in progress. A failed last run is Down, a warning is a
+  warning, and a disabled job or one that has never run is a warning.
+failure: >-
+  The API did not answer, refused the account or the API version, or has no single job of that
+  name. A failed last run makes the sensor Down; a last run that is too old is judged by the age
+  limits.
+suggested_interval_secs: 900
+channels:
+  - key: last_result
+    name: Result of the last run
+    unit: ""
+    value_map:
+      - { value: 1, label: Success, health: up }
+      - { value: 2, label: Warning, health: warning }
+      - { value: 0, label: Failed, health: down }
+  - key: last_run_age_h
+    name: Age of the last run
+    unit: h
+    limits: { warn_max: 26, error_max: 50 }
+  - key: failed_runs
+    name: Failed runs in the look-back window
+    unit: ""
+    limits: { warn_max: 0 }
+  - key: last_duration_s
+    name: Duration of the last run
+    unit: s
+  - key: running
+    name: Run in progress
+    unit: ""
+  - key: api_ms
+    name: API response time
+    unit: ms

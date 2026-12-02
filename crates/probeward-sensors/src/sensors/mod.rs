@@ -61,6 +61,7 @@ pub mod snmp_hardware;
 pub mod snmp_printer;
 pub mod snmp_ups;
 pub mod ssh_linux;
+pub mod veeam_job;
 pub mod vmware;
 
 pub mod dhcp;

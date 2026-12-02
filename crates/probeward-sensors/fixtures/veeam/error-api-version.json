@@ -1,0 +1,4 @@
+{
+  "errorCode": "BadRequest",
+  "message": "The specified API version is not supported."
+}
