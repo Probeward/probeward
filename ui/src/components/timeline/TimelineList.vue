@@ -11,6 +11,7 @@ import {
   Mail,
   Radar,
   SlidersHorizontal,
+  TrendingUp,
   Wrench,
 } from '@lucide/vue'
 import type { TimelineEntry } from '@/api/types'
@@ -26,6 +27,7 @@ const ICONS = {
   delivery: Mail,
   discovery: Radar,
   simulation: FlaskConical,
+  anomaly: TrendingUp,
   maintenance: Wrench,
   schedule: CalendarOff,
   held: BellOff,
@@ -34,6 +36,11 @@ const ICONS = {
 
 function icon(e: TimelineEntry) {
   return ICONS[entryGroup(e) as keyof typeof ICONS] ?? Cable
+}
+
+/** Anomaly entries are drawn in the anomaly colour, label and icon, so they read as warnings. */
+function isAnomaly(e: TimelineEntry): boolean {
+  return e.kind === 'anomaly'
 }
 
 function simulated(e: TimelineEntry): boolean {
@@ -58,7 +65,9 @@ function simulated(e: TimelineEntry): boolean {
         {{ formatDateTime(e.at) }}
       </time>
       <span
-        class="text-muted-foreground flex w-32 shrink-0 items-start gap-1.5 font-mono text-[0.85rem]"
+        class="flex w-32 shrink-0 items-start gap-1.5 font-mono text-[0.85rem]"
+        :class="isAnomaly(e) ? '' : 'text-muted-foreground'"
+        :style="isAnomaly(e) ? { color: 'var(--status-anomaly)' } : undefined"
         data-testid="timeline-label"
       >
         <component :is="icon(e)" class="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
