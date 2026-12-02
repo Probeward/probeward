@@ -191,6 +191,23 @@ the store. No alerting behaviour changes: accepting writes an ordinary dependenc
 | A scan of a remote probe is refused; a bad root is refused | not applicable | `bad_requests_are_refused_plainly` | not covered |
 | The latest five scans of a scope are kept and survive a restart; a running one is never removed; deleting the group removes its scans | not applicable | `probeward-store/tests/db/topology.rs` (three tests) | the page shows the stored scan after a reload |
 
+## Anomaly detection
+
+A channel outside its learnt usual range for enough recent polls is shown as an anomaly and never pages; the design is in
+[anomaly detection](anomaly-detection.md). The engine tests are in `crates/probeward-engine/tests/anomaly.rs`; the
+learning, the stored bands and the API are covered by other layers.
+
+| Behaviour | Engine | Runtime and API | Browser |
+| :--- | :--- | :--- | :--- |
+| A spike shorter than `persist_n` of `persist_m` polls is not an anomaly | `anomaly.rs` `a_short_spike_is_not_an_anomaly` | not covered | not covered |
+| A sustained spike starts one anomaly carrying the value and the band, and it ends with the reason "back in range" when fewer polls breach; the sensor can be asked for its active anomalies | `anomaly.rs` `a_sustained_spike_starts_with_its_value_and_ends_when_back_in_range`; `an_active_anomaly_is_visible_to_the_reader` | not covered | not covered |
+| A busy port going quiet is a "below" anomaly under direction both or below, and nothing under above | `anomaly.rs` `a_busy_port_going_quiet_is_a_below_anomaly_under_both`; `a_busy_port_going_quiet_is_a_below_anomaly_under_below`; `a_busy_port_going_quiet_is_nothing_under_above` | not covered | not covered |
+| An anomaly never changes health, opens an incident, counts as a failure, changes the sensor's state or notifies, not even a destination that opts in to warnings | `anomaly.rs` `an_anomaly_never_pages_even_to_a_destination_that_wants_warnings` | not covered | not covered |
+| A learning or missing band is never evaluated; a band withdrawn while an anomaly is active ends it as "learning again" and clears the window | `anomaly.rs` `a_learning_band_is_never_evaluated`; `a_channel_without_a_band_is_never_evaluated`; `a_withdrawn_band_ends_the_anomaly_as_learning_again`; `a_band_missing_from_the_next_slot_ends_the_anomaly_as_learning_again` | not covered | not covered |
+| A failed poll, a sample without the channel and a replayed sample leave the window as it is | `anomaly.rs` `a_failed_poll_leaves_the_window_as_it_is`; `a_sample_without_the_channel_leaves_the_window_as_it_is`; `replayed_samples_are_never_evaluated` | not covered | not covered |
+| Pause, a maintenance window, turning the settings off and removing the sensor end an active anomaly with the reasons "paused", "maintenance", "settings changed" and "removed", and nothing is evaluated while paused or in maintenance | `anomaly.rs` `pausing_ends_an_active_anomaly_and_clears_the_window`; `a_maintenance_window_ends_an_active_anomaly_and_blocks_evaluation`; `turning_the_settings_off_ends_the_anomaly_as_settings_changed`; `removing_the_sensor_ends_its_anomaly_as_removed` | not covered | not covered |
+| A restart keeps an active anomaly without announcing it again, and a snapshot from before anomaly detection loads with none | `anomaly.rs` `a_snapshot_keeps_an_active_anomaly_and_does_not_announce_it_again`; `a_snapshot_from_before_anomaly_detection_still_loads` | not covered | not covered |
+
 ## Pilot exercises
 
 | Exercise | Covered by | What a test cannot tell |
