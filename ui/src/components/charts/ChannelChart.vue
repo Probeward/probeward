@@ -5,8 +5,9 @@ import { LineChart } from 'echarts/charts'
 import { GridComponent, MarkLineComponent, TooltipComponent } from 'echarts/components'
 import { CanvasRenderer } from 'echarts/renderers'
 import VChart from 'vue-echarts'
-import type { Limits } from '@/api/types'
+import type { BandResponse, Limits } from '@/api/types'
 import { buildSeries, limitLines, niceAxis, yExtent, type SeriesPoint } from '@/lib/chartData'
+import { bandExtent, bandSeries, learningNote } from '@/lib/anomalyBand'
 import { readPalette, type ChartPalette } from '@/lib/chartColours'
 import { formatAxisNumber, formatNumber } from '@/lib/format'
 import { useThemeStore } from '@/stores/theme'
@@ -24,6 +25,8 @@ const props = defineProps<{
   limits: Limits | null | undefined
   /** Timestamps (ms) of failed polls to mark. */
   failures: number[]
+  /** The usual range of the channel, when anomaly detection watches it. */
+  band?: BandResponse | null
 }>()
 
 const theme = useThemeStore()
@@ -40,7 +43,14 @@ watch(
 const series = computed(() => buildSeries(props.points, props.bucketSecs))
 const lines = computed(() => limitLines(props.limits))
 const empty = computed(() => series.value.avg.every((p) => p[1] === null))
-const extent = computed(() => yExtent(series.value, lines.value))
+const usual = computed(() => bandSeries(props.band?.points ?? []))
+const note = computed(() => learningNote(props.band))
+const extent = computed(() => {
+  const e = yExtent(series.value, lines.value)
+  const b = bandExtent(props.band?.points ?? [])
+  if (!e || !b) return e
+  return { ...e, min: Math.min(e.min, b.min), max: Math.max(e.max, b.max) }
+})
 const visibleLines = computed(() => lines.value.filter((l) => !extent.value?.offChart.includes(l)))
 
 function fmt(v: number | null | undefined): string {
@@ -123,6 +133,39 @@ const option = computed(() => {
       },
     },
     series: [
+      // The usual range sits behind the values: a faint shaded area between lower and upper
+      // with the usual value as a dashed line, in a colour the amber value line cannot be
+      // taken for.
+      {
+        name: 'usual lower',
+        type: 'line' as const,
+        data: usual.value.lower,
+        stack: 'usual',
+        symbol: 'none',
+        lineStyle: { opacity: 0 },
+        silent: true,
+        tooltip: { show: false },
+      },
+      {
+        name: 'usual range',
+        type: 'line' as const,
+        data: usual.value.width,
+        stack: 'usual',
+        symbol: 'none',
+        lineStyle: { opacity: 0 },
+        areaStyle: { color: p.usual, opacity: 0.14 },
+        silent: true,
+        tooltip: { show: false },
+      },
+      {
+        name: 'usual',
+        type: 'line' as const,
+        data: usual.value.usual,
+        symbol: 'none',
+        lineStyle: { color: p.usual, width: 1, type: 'dashed' as const, opacity: 0.5 },
+        silent: true,
+        tooltip: { show: false },
+      },
       {
         name: 'min',
         type: 'line' as const,
@@ -181,6 +224,20 @@ const label = computed(() => {
       data-testid="off-chart-limits"
     >
       Off the chart: {{ extent.offChart.map((l) => `${l.label} ${fmt(l.value)}`).join(', ') }}
+    </p>
+    <p
+      v-if="note"
+      class="text-muted-foreground px-4 font-mono text-[0.78rem]"
+      data-testid="learning-note"
+    >
+      Usual range: {{ note }}
+    </p>
+    <p
+      v-else-if="band && band.points.length"
+      class="text-muted-foreground px-4 font-mono text-[0.78rem]"
+      data-testid="band-legend"
+    >
+      Shaded: the usual range for this time ({{ band.mode }} pattern)
     </p>
     <div class="relative h-44 px-2 pb-2">
       <VChart

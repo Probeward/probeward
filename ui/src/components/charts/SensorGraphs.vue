@@ -1,9 +1,16 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { api, ApiError } from '@/api/client'
-import type { AvailabilityResponse, ChannelDetail, SeriesResponse } from '@/api/types'
+import type {
+  AnomalySettings,
+  AvailabilityResponse,
+  BandResponse,
+  ChannelDetail,
+  SeriesResponse,
+} from '@/api/types'
 import AppButton from '@/components/ui/AppButton.vue'
 import StateBlock from '@/components/ui/StateBlock.vue'
+import { bandWindow } from '@/lib/anomalyBand'
 import {
   CUSTOM_RANGE,
   failureMarks,
@@ -19,6 +26,8 @@ const props = defineProps<{
   channels: ChannelDetail[]
   /** Changes whenever the sensor was polled, so the graphs follow new data. */
   pollStamp: string | null | undefined
+  /** The sensor's effective anomaly settings by channel; a channel with detection on has a band. */
+  anomaly?: Record<string, AnomalySettings>
 }>()
 
 const rangeKey = ref('24h')
@@ -34,16 +43,48 @@ const customError = ref('')
 const series = ref<SeriesResponse | null>(null)
 const availability = ref<AvailabilityResponse | null>(null)
 const failures = ref<number[]>([])
+const bands = ref<Map<string, BandResponse>>(new Map())
 const error = ref<ApiError | null>(null)
 const loading = ref(true)
 const windowStart = ref(Date.now() - 24 * 3600_000)
 const windowEnd = ref(Date.now())
 let generation = 0
+let bandsFor = ''
+let bandsAt = 0
 
 function currentWindow(): { from: number; to: number } | null {
   if (isCustom.value) return applied.value
   const to = Date.now()
   return { from: to - range.value.hours * 3600_000, to }
+}
+
+/** The usual range of every watched channel; a channel that has none, or fails, just has no band. */
+async function loadBands(from: number, to: number): Promise<Map<string, BandResponse>> {
+  const w = bandWindow(from, to)
+  const watched = props.channels.filter(
+    (c) => props.anomaly?.[c.key] && props.anomaly[c.key]?.direction !== 'off',
+  )
+  const out = new Map<string, BandResponse>()
+  await Promise.all(
+    watched.map(async (c) => {
+      try {
+        out.set(
+          c.key,
+          await api.get('/api/v1/sensors/{id}/band', {
+            path: { id: props.sensorId },
+            query: {
+              channel: c.key,
+              from: new Date(w.from).toISOString(),
+              to: new Date(w.to).toISOString(),
+            },
+          }),
+        )
+      } catch {
+        /* the graph is still useful without its band */
+      }
+    }),
+  )
+  return out
 }
 
 async function load() {
@@ -65,6 +106,15 @@ async function load() {
         .get('/api/v1/sensors/{id}/availability', { path: { id: props.sensorId }, query })
         .catch(() => null),
     ])
+    if (mine !== generation) return
+    // The band only changes every 5 minutes; asking for it at every poll would move up to 31 days of
+    // points each time.
+    const bandKey = `${props.sensorId}|${rangeKey.value}|${applied.value?.from}|${JSON.stringify(props.anomaly ?? {})}`
+    if (bandKey !== bandsFor || Date.now() - bandsAt > 5 * 60_000) {
+      bands.value = await loadBands(w.from, w.to)
+      bandsFor = bandKey
+      bandsAt = Date.now()
+    }
     if (mine !== generation) return
     series.value = s
     availability.value = a
@@ -231,6 +281,7 @@ const availabilityDetail = computed(() => {
           :to="windowEnd"
           :limits="c.effective_limits"
           :failures="failures"
+          :band="bands.get(c.key) ?? null"
         />
       </div>
     </template>
