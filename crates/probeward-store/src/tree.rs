@@ -4,8 +4,8 @@ use crate::convert::{inet, ip};
 use crate::error::{Error, Result, on_foreign_key, on_unique};
 use ipnetwork::IpNetwork;
 use probeward_model::{
-    ChannelKey, CredentialId, DeviceId, GroupId, Limits, NodeSettings, ProbeId, SensorId,
-    Timestamp, WindowsTransport,
+    AnomalySettings, ChannelKey, CredentialId, DeviceId, GroupId, Limits, NodeSettings, ProbeId,
+    SensorId, Timestamp, WindowsTransport,
 };
 use serde_json::Value;
 use sqlx::types::Json;
@@ -99,6 +99,10 @@ pub struct Sensor {
     pub discovery_key: Option<String>,
     /// Operator overrides of the template's channel limits.
     pub channel_limits: BTreeMap<ChannelKey, Limits>,
+    /// Operator overrides of the kind's anomaly settings, per channel as a whole.
+    pub channel_anomaly: BTreeMap<ChannelKey, AnomalySettings>,
+    /// History before this moment is not used to learn the usual range.
+    pub anomaly_rebaseline_at: Option<Timestamp>,
     pub enabled: bool,
     pub settings: NodeSettings,
     pub position: i32,
@@ -280,6 +284,7 @@ pub struct NewSensor {
     pub template_version: Option<String>,
     pub discovery_key: Option<String>,
     pub channel_limits: BTreeMap<ChannelKey, Limits>,
+    pub channel_anomaly: BTreeMap<ChannelKey, AnomalySettings>,
     pub enabled: bool,
     pub settings: NodeSettings,
     pub position: i32,
@@ -297,6 +302,7 @@ impl NewSensor {
             template_version: None,
             discovery_key: None,
             channel_limits: BTreeMap::new(),
+            channel_anomaly: BTreeMap::new(),
             enabled: true,
             settings: NodeSettings::default(),
             position: 0,
@@ -311,6 +317,7 @@ pub struct SensorUpdate {
     pub template_id: Option<String>,
     pub template_version: Option<String>,
     pub channel_limits: BTreeMap<ChannelKey, Limits>,
+    pub channel_anomaly: BTreeMap<ChannelKey, AnomalySettings>,
     pub enabled: bool,
     pub settings: NodeSettings,
     pub position: i32,
@@ -324,6 +331,7 @@ impl From<&Sensor> for SensorUpdate {
             template_id: s.template_id.clone(),
             template_version: s.template_version.clone(),
             channel_limits: s.channel_limits.clone(),
+            channel_anomaly: s.channel_anomaly.clone(),
             enabled: s.enabled,
             settings: s.settings.clone(),
             position: s.position,
@@ -444,6 +452,8 @@ struct SensorRow {
     template_version: Option<String>,
     discovery_key: Option<String>,
     channel_limits: Json<BTreeMap<ChannelKey, Limits>>,
+    channel_anomaly: Json<BTreeMap<ChannelKey, AnomalySettings>>,
+    anomaly_rebaseline_at: Option<Timestamp>,
     enabled: bool,
     settings: Json<NodeSettings>,
     position: i32,
@@ -464,6 +474,8 @@ impl From<SensorRow> for Sensor {
             template_version: r.template_version,
             discovery_key: r.discovery_key,
             channel_limits: r.channel_limits.0,
+            channel_anomaly: r.channel_anomaly.0,
+            anomaly_rebaseline_at: r.anomaly_rebaseline_at,
             enabled: r.enabled,
             settings: r.settings.0,
             position: r.position,
@@ -507,7 +519,8 @@ const DEVICE_COLS: &str = "id, probe_id, group_id, name, address, hostname, wind
      protocol, template_id, \
      template_version, master_sensor_id, settings, position, created_at, updated_at, version";
 const SENSOR_COLS: &str = "id, device_id, kind, name, params, template_id, template_version, \
-     discovery_key, channel_limits, enabled, settings, position, created_at, updated_at, version";
+     discovery_key, channel_limits, channel_anomaly, anomaly_rebaseline_at, enabled, settings, \
+     position, created_at, updated_at, version";
 const DEPENDENCY_COLS: &str =
     "id, dependent_sensor_id, dependent_device_id, health_check_sensor_id, created_at";
 
@@ -1004,8 +1017,8 @@ impl<'a> TreeRepo<'a> {
     pub async fn create_sensor(&self, s: &NewSensor) -> Result<Sensor> {
         let row = sqlx::query_as::<_, SensorRow>(&format!(
             "INSERT INTO sensors (id, device_id, kind, name, params, template_id, template_version,
-                                  discovery_key, channel_limits, enabled, settings, position)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) RETURNING {SENSOR_COLS}"
+                                  discovery_key, channel_limits, channel_anomaly, enabled, settings, position)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) RETURNING {SENSOR_COLS}"
         ))
         .bind(s.id.0)
         .bind(s.device_id.0)
@@ -1016,6 +1029,7 @@ impl<'a> TreeRepo<'a> {
         .bind(&s.template_version)
         .bind(&s.discovery_key)
         .bind(json(&s.channel_limits)?)
+        .bind(json(&s.channel_anomaly)?)
         .bind(s.enabled)
         .bind(json(&s.settings)?)
         .bind(s.position)
@@ -1042,8 +1056,8 @@ impl<'a> TreeRepo<'a> {
         };
         let created = sqlx::query_as::<_, SensorRow>(&format!(
             "INSERT INTO sensors (id, device_id, kind, name, params, template_id, template_version,
-                                  discovery_key, channel_limits, enabled, settings, position)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+                                  discovery_key, channel_limits, channel_anomaly, enabled, settings, position)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
              ON CONFLICT (device_id, discovery_key) DO NOTHING RETURNING {SENSOR_COLS}"
         ))
         .bind(s.id.0)
@@ -1055,6 +1069,7 @@ impl<'a> TreeRepo<'a> {
         .bind(&s.template_version)
         .bind(key)
         .bind(json(&s.channel_limits)?)
+        .bind(json(&s.channel_anomaly)?)
         .bind(s.enabled)
         .bind(json(&s.settings)?)
         .bind(s.position)
@@ -1112,7 +1127,8 @@ impl<'a> TreeRepo<'a> {
     ) -> Result<Sensor> {
         let row = sqlx::query_as::<_, SensorRow>(&format!(
             "UPDATE sensors SET name = $3, params = $4, template_id = $5, template_version = $6,
-                    channel_limits = $7, enabled = $8, settings = $9, position = $10,
+                    channel_limits = $7, channel_anomaly = $11, enabled = $8, settings = $9,
+                    position = $10,
                     version = version + 1, updated_at = now()
              WHERE id = $1 AND version = $2 RETURNING {SENSOR_COLS}"
         ))
@@ -1126,6 +1142,7 @@ impl<'a> TreeRepo<'a> {
         .bind(u.enabled)
         .bind(json(&u.settings)?)
         .bind(u.position)
+        .bind(json(&u.channel_anomaly)?)
         .fetch_optional(self.pool)
         .await?;
         match row {
@@ -1134,6 +1151,21 @@ impl<'a> TreeRepo<'a> {
                 .missing_or_conflict("sensors", "sensor", id.0, expected_version)
                 .await),
         }
+    }
+
+    /// Forget the history before `at` when learning the usual range of the sensor's channels.
+    /// Returns the updated sensor.
+    pub async fn set_anomaly_rebaseline(&self, id: SensorId, at: Timestamp) -> Result<Sensor> {
+        let row = sqlx::query_as::<_, SensorRow>(&format!(
+            "UPDATE sensors SET anomaly_rebaseline_at = $2, version = version + 1, updated_at = now()
+             WHERE id = $1 RETURNING {SENSOR_COLS}"
+        ))
+        .bind(id.0)
+        .bind(at)
+        .fetch_optional(self.pool)
+        .await?;
+        row.map(Into::into)
+            .ok_or_else(|| Error::not_found("sensor", id.0))
     }
 
     // Settings on any node ----------------------------------------------------------------------
@@ -1426,8 +1458,8 @@ impl<'a> TreeRepo<'a> {
             };
             let row = sqlx::query_as::<_, SensorRow>(&format!(
                 "INSERT INTO sensors (id, device_id, kind, name, params, template_id, template_version,
-                                      discovery_key, channel_limits, enabled, settings, position)
-                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+                                      discovery_key, channel_limits, channel_anomaly, enabled, settings, position)
+                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
                  ON CONFLICT (device_id, discovery_key) DO NOTHING RETURNING {SENSOR_COLS}"
             ))
             .bind(s.id.0)
@@ -1439,6 +1471,7 @@ impl<'a> TreeRepo<'a> {
             .bind(&s.template_version)
             .bind(key)
             .bind(json(&s.channel_limits)?)
+        .bind(json(&s.channel_anomaly)?)
             .bind(s.enabled)
             .bind(json(&s.settings)?)
             .bind(s.position)

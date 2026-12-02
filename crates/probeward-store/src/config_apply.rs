@@ -217,14 +217,15 @@ impl<'a> ConfigApply<'a> {
             sqlx::query(
                 "INSERT INTO sensors (id, device_id, kind, name, params, template_id,
                                       template_version, discovery_key, channel_limits, enabled,
-                                      settings, position)
-                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+                                      settings, position, channel_anomaly)
+                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
                  ON CONFLICT (id) DO UPDATE SET device_id = EXCLUDED.device_id,
                      name = EXCLUDED.name, params = EXCLUDED.params,
                      template_id = EXCLUDED.template_id,
                      template_version = EXCLUDED.template_version,
                      discovery_key = EXCLUDED.discovery_key,
-                     channel_limits = EXCLUDED.channel_limits, enabled = EXCLUDED.enabled,
+                     channel_limits = EXCLUDED.channel_limits,
+                     channel_anomaly = EXCLUDED.channel_anomaly, enabled = EXCLUDED.enabled,
                      settings = EXCLUDED.settings, position = EXCLUDED.position,
                      version = sensors.version + 1, updated_at = now()",
             )
@@ -240,6 +241,7 @@ impl<'a> ConfigApply<'a> {
             .bind(s.enabled)
             .bind(Json(&s.settings))
             .bind(s.position)
+            .bind(Json(&s.channel_anomaly))
             .execute(&mut *tx)
             .await?;
         }

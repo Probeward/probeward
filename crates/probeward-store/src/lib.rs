@@ -7,6 +7,7 @@
 
 mod access;
 mod audit;
+mod baselines_read;
 mod calendars;
 mod channels;
 mod config_apply;
@@ -38,6 +39,7 @@ pub use access::{Grant, GrantNode, GrantSource, Grants, OidcGrant, Placed, Place
 pub use audit::{
     AuditEntry, AuditLog, AuditQuery, NewAuditEntry, append_with as append_audit_with,
 };
+pub use baselines_read::{BaselinesRead, StoredBaseline};
 pub use calendars::{
     MaintenanceWindow, MaintenanceWindowUpdate, MaintenanceWindows, NewMaintenanceWindow,
     NewSchedule, Schedule, ScheduleUser, Schedules,
@@ -200,6 +202,10 @@ impl Store {
     pub fn sensor_statuses(&self) -> SensorStatuses<'_> {
         SensorStatuses::new(&self.pool)
     }
+    pub fn baselines_read(&self) -> BaselinesRead<'_> {
+        BaselinesRead::new(&self.pool)
+    }
+
     pub fn sensor_channels(&self) -> SensorChannels<'_> {
         SensorChannels::new(&self.pool)
     }

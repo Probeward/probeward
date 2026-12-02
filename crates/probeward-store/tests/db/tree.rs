@@ -1,5 +1,7 @@
 use crate::{R, db, small_tree};
-use probeward_model::{ChannelKey, Limits, NodeSettings, SensorId};
+use probeward_model::{
+    AnomalyDirection, AnomalySettings, BaselineMode, ChannelKey, Limits, NodeSettings, SensorId,
+};
 use probeward_store::{
     Dependent, DeviceUpdate, Error, GroupUpdate, NewDevice, NewGroup, NewSensor, NodeRef,
     ParentRef, SensorUpdate,
@@ -593,5 +595,77 @@ async fn discovery_held_to_one_device_refuses_any_other_and_changes_nothing() ->
         .await?;
     assert_eq!(ok.device_id, there.id);
     assert!(!ok.device_created && ok.master_set);
+    Ok(())
+}
+
+#[tokio::test]
+async fn anomaly_settings_round_trip_and_bump_the_revision() -> R {
+    let db = db().await;
+    let store = db.store();
+    let tree = store.tree();
+    let s = small_tree(store).await;
+
+    let before = tree.revision().await?;
+    let mut upd = SensorUpdate::from(&tree.sensor(s.http).await?);
+    let settings = AnomalySettings {
+        direction: AnomalyDirection::Both,
+        min_deviation: 1_000_000.0,
+        ..AnomalySettings::default()
+    };
+    upd.channel_anomaly
+        .insert(ChannelKey::new("in_bps"), settings);
+    let sensor = tree.update_sensor(s.http, 1, &upd).await?;
+    assert_eq!(sensor, tree.sensor(s.http).await?);
+    assert_eq!(
+        sensor.channel_anomaly.get(&ChannelKey::new("in_bps")),
+        Some(&settings)
+    );
+    assert_eq!(sensor.anomaly_rebaseline_at, None);
+    assert!(tree.revision().await? > before);
+
+    // An update from the stored sensor keeps the overrides; the re-baseline moment is set apart.
+    let at = crate::t0();
+    let before = tree.revision().await?;
+    let rebased = tree.set_anomaly_rebaseline(s.http, at).await?;
+    assert_eq!(rebased.anomaly_rebaseline_at, Some(at));
+    assert_eq!(rebased.channel_anomaly, sensor.channel_anomaly);
+    assert!(rebased.version > sensor.version);
+    assert!(tree.revision().await? > before);
+    let again = tree
+        .update_sensor(s.http, rebased.version, &SensorUpdate::from(&rebased))
+        .await?;
+    assert_eq!(again.anomaly_rebaseline_at, Some(at));
+
+    let missing = tree.set_anomaly_rebaseline(SensorId::new(), at).await;
+    assert!(
+        matches!(missing, Err(Error::NotFound { .. })),
+        "{missing:?}"
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn stored_baselines_are_read_back_and_a_missing_one_is_none() -> R {
+    let db = db().await;
+    let store = db.store();
+    let s = small_tree(store).await;
+    let read = store.baselines_read();
+    assert_eq!(read.get(s.http, "in_bps").await?, None);
+
+    sqlx::query(
+        "INSERT INTO channel_baselines (sensor_id, channel_key, mode, learned_days, computed_at,
+                                        lower, usual, upper)
+         VALUES ($1, 'in_bps', 'weekly', 30, now(),
+                 array_fill(1::real, ARRAY[2016]), array_fill(5::real, ARRAY[2016]),
+                 array_fill(9::real, ARRAY[2016]))",
+    )
+    .bind(s.http.0)
+    .execute(db.pool())
+    .await?;
+    let got = read.get(s.http, "in_bps").await?.expect("stored");
+    assert_eq!(got.mode, BaselineMode::Weekly);
+    assert_eq!(got.learned_days, 30);
+    assert_eq!(got.usual.len(), 2016);
+    assert_eq!(got.upper[7], 9.0);
     Ok(())
 }
