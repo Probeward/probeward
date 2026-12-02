@@ -337,6 +337,8 @@ fn server_message(body: &[u8], secrets: &[&str]) -> Option<String> {
         return None;
     }
     let one: String = raw.chars().filter(|c| !c.is_control()).take(240).collect();
+    // Veeam ends its sentences with a full stop, and the text is quoted inside one of ours.
+    let one = one.trim().trim_end_matches('.').to_owned();
     (!one.is_empty()).then_some(one)
 }
 

@@ -573,7 +573,7 @@ async fn a_session_query_the_server_refuses_shows_its_reason() {
     assert_eq!(k, FailureKind::Protocol);
     assert!(m.contains("HTTP 400"), "{m}");
     assert!(
-        m.contains("Requested value 'Nonsense' was not found."),
+        m.contains("Requested value 'Nonsense' was not found"),
         "{m}"
     );
 }
