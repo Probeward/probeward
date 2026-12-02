@@ -964,6 +964,50 @@ export const TARGETS: Record<TargetName, Target> = {
       ]
     },
   },
+  // A Veeam Backup & Replication server, from the variables the live Rust tests read:
+  // `PROBEWARD_TEST_VEEAM_HOST`, `_USER`, `_PASSWORD`, `_JOB`, optionally `_FINGERPRINT` (without
+  // it the certificate is not checked) and `_HIDE`, a comma-separated list of names that would
+  // give the lab away, such as the server's host name.
+  veeam: {
+    unavailable() {
+      const missing = ['HOST', 'USER', 'PASSWORD', 'JOB'].filter(
+        (k) => !process.env[`PROBEWARD_TEST_VEEAM_${k}`],
+      )
+      return missing.length
+        ? `the Veeam server is not configured (PROBEWARD_TEST_VEEAM_${missing.join(', _')} not set)`
+        : null
+    },
+    group: 'Backup servers',
+    intervalSecs: 10,
+    timeoutSecs: 12,
+    device: () => ({ name: 'Backup server', address: process.env.PROBEWARD_TEST_VEEAM_HOST! }),
+    sensorParams: () =>
+      process.env.PROBEWARD_TEST_VEEAM_FINGERPRINT
+        ? { tls_fingerprint: process.env.PROBEWARD_TEST_VEEAM_FINGERPRINT }
+        : { verify_tls: false },
+    credential: () => ({
+      kind: 'login',
+      username: process.env.PROBEWARD_TEST_VEEAM_USER!,
+      password: process.env.PROBEWARD_TEST_VEEAM_PASSWORD!,
+    }),
+    credentialSetting: { key: 'login_credential', name: 'Veeam monitoring account' },
+    hide() {
+      const host = process.env.PROBEWARD_TEST_VEEAM_HOST ?? ''
+      // `DOMAIN\user` is hidden as the bare account name.
+      const user = (process.env.PROBEWARD_TEST_VEEAM_USER ?? '').replace(/^.*\\/, '')
+      const word = (w: string) => `(?<![\\w-])${escape(w)}(?![\\w-])`
+      const dns = (w: string) => `(?<![\\w-])${escape(w)}(?:\\.[a-z0-9-]+)*(?![\\w-])`
+      const names = (process.env.PROBEWARD_TEST_VEEAM_HIDE ?? '')
+        .split(',')
+        .map((n) => n.trim())
+        .filter(Boolean)
+      return [
+        ...names.map((n) => ({ pattern: dns(n), replacement: 'backup-server' })),
+        { pattern: `${escape(host)}(?!\\d)`, replacement: '192.0.2.30' },
+        { pattern: word(user), replacement: 'monitor' },
+      ]
+    },
+  },
   // The lab's protocol server: mail, FTP and SFTP. Everything comes from the environment the Rust
   // live tests use (`PROBEWARD_TEST_MAIL_*`, `PROBEWARD_TEST_SFTP_*`).
   snmpsim_nas: snmpsimTarget('dsm_ds214se-dsm7', 'Network storage', 'NAS'),

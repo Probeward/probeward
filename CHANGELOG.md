@@ -11,6 +11,11 @@ Milestones M2 (first public release) and M3 (broader site support). The version 
 
 ### Added
 
+- Sensor `veeam_job`: the result and age of the last run of one Veeam Backup & Replication job, read from its REST API
+  (version 13.x) with a read-only account, with the duration of the last run, the failed runs in a look-back window
+  and whether a run is in progress. A failed last run is Down; a disabled job, or one that never ran, is a warning.
+  It takes a `login` credential, pins the server's self-signed certificate with `tls_fingerprint`, and sends the
+  `api_version` parameter as `x-api-version`. See [`docs/sensors/veeam-job.md`](docs/sensors/veeam-job.md).
 - A dependency explains a failure only if it last had a good poll within 15 minutes before the failure began (the
   cause window). A check that never answers, or has been down for hours, no longer silences the sensors behind it
   for ever; a sensor already suppressed stays suppressed for as long as the same dependency keeps failing, also

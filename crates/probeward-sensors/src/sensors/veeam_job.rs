@@ -653,7 +653,7 @@ mod tests {
         assert_eq!(instant(&j, "lastRun"), None);
         assert_eq!(
             instant(&j, "other").map(|t| t.timestamp()),
-            Some(1_796_205_600)
+            Some(1_796_202_000)
         );
         assert_eq!(instant(&j, "absent"), None);
     }

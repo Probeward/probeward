@@ -41,6 +41,7 @@ export type TargetName =
   | 'hyperv'
   | 'vsphere'
   | 'aws'
+  | 'veeam'
   | 'postgres'
   | 'mysql'
   | 'mssql'
@@ -378,6 +379,14 @@ export const SENSOR_SHOTS: SensorShot[] = [
     kind: 'vmware_datastore',
     target: 'vsphere',
     params: () => ({ datastore: process.env.PROBEWARD_TEST_VSPHERE_DATASTORE ?? 'datastore1' }),
+  },
+
+  // A Veeam Backup & Replication server. The job is named by the environment.
+  {
+    kind: 'veeam_job',
+    target: 'veeam',
+    params: () => ({ job: process.env.PROBEWARD_TEST_VEEAM_JOB }),
+    needs: ['PROBEWARD_TEST_VEEAM_JOB'],
   },
 
   // A CloudWatch-compatible endpoint (AWS Emulator). The target seeds its own metrics.
