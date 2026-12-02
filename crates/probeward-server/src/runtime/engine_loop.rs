@@ -13,8 +13,9 @@ use super::journal::{JournalItem, JournalTx};
 use super::poller::{PollDone, Poller};
 use super::probes::ProbeHub;
 use super::writers::{SnapshotJob, StatusBuffer};
+use crate::anomalies::AnomalyBoard;
 use crate::clock::Clock;
-use crate::dto::SensorStatusDto;
+use crate::dto::{SensorStatusDto, anomalies_of};
 use crate::events::{EventBus, ServerEvent};
 use chrono::TimeDelta;
 use probeward_engine::{
@@ -93,6 +94,8 @@ pub struct EngineLoop {
     descriptors_seen: HashMap<SensorId, HashMap<ChannelKey, (String, String)>>,
     /// Remote probes. Polls of sensors on them go here instead of to the poller.
     pub hub: Option<Arc<ProbeHub>>,
+    /// The anomalies active now, for the API.
+    pub anomalies: Arc<AnomalyBoard>,
     /// While set, samples of these sensors are collected here instead of queued for the writer.
     capture: Option<(HashSet<SensorId>, Vec<Scan>)>,
 }
@@ -136,6 +139,7 @@ impl EngineLoop {
             published: HashMap::new(),
             descriptors_seen: HashMap::new(),
             hub: None,
+            anomalies: Arc::new(AnomalyBoard::default()),
             capture: None,
         }
     }
@@ -401,6 +405,20 @@ impl EngineLoop {
                     changed.insert(sensor);
                 }
                 Effect::ControlRejected(_) => {}
+                // Shown, never paged: the board and the status event are all an anomaly
+                // reaches. The timeline entry comes separately as `Effect::Timeline`.
+                Effect::AnomalyStarted(rec) => {
+                    touched.insert(rec.sensor);
+                    changed.insert(rec.sensor);
+                    self.anomalies.start(rec);
+                }
+                Effect::AnomalyEnded {
+                    sensor, channel, ..
+                } => {
+                    touched.insert(sensor);
+                    changed.insert(sensor);
+                    self.anomalies.end(sensor, &channel);
+                }
                 Effect::IncidentOpened(inc) => {
                     if let probeward_engine::IncidentSubject::Sensor { sensor, .. } = inc.subject {
                         touched.insert(sensor);
@@ -411,6 +429,11 @@ impl EngineLoop {
                 other => self.journal.push(JournalItem::Effect(Box::new(other))),
             }
         }
+        let active = if touched.is_empty() {
+            Vec::new()
+        } else {
+            self.anomalies.all()
+        };
         for s in touched {
             if let Some(view) = self.engine.sensor(s) {
                 let row = status_row(&view, now);
@@ -420,7 +443,10 @@ impl EngineLoop {
                 let news = changed.contains(&s) || self.published.get(&s) != Some(&head);
                 let event = news.then(|| ServerEvent::SensorStatusChanged {
                     sensor_id: s.0,
-                    status: SensorStatusDto::from(&row),
+                    status: SensorStatusDto {
+                        anomalies: anomalies_of(&active, s),
+                        ..SensorStatusDto::from(&row)
+                    },
                 });
                 if news {
                     self.published.insert(s, head);

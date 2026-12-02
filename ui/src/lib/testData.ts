@@ -7,6 +7,7 @@ export function status(over: Partial<SensorStatus> = {}): SensorStatus {
     health: 'up',
     freshness: 'fresh',
     acknowledged: false,
+    anomalies: [],
     paused: false,
     suppressed: false,
     simulated: false,

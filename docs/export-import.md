@@ -118,6 +118,10 @@ Only what an operator set is written.
   A key that is absent inherits; a key that is present is an override, even when its value equals the
   built-in default. `notify: []` means "notify nobody below here" and is different from no `notify` key.
   Clearing an override means deleting its line.
+- **Anomaly detection** overrides are the sensor's `channel_anomaly`, by channel key, each with `direction`,
+  `sensitivity`, `min_deviation`, `persist_n` and `persist_m` (see [anomaly detection](anomaly-detection.md)). An
+  entry replaces the kind's default for that channel as a whole. The moment an operator asked to learn afresh
+  is operational state and is not exported.
 - **Everything that is not inherited** (`enabled`, `position`, a sensor's `params`) is written when it
   differs from the default and left out when it is the default.
 - **Settings are exported as the product stores them**, not from a list in the exporter, so a setting

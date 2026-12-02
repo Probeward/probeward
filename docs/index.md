@@ -32,6 +32,10 @@ features:
     details: Email, webhook, Discord and Telegram, with notification schedules and maintenance windows.
     link: /schedules-and-maintenance
     linkText: Schedules and maintenance
+  - title: Anomaly detection
+    details: Each port learns what is usual for its time of the week; a value outside it is shown, never paged.
+    link: /anomaly-detection
+    linkText: Anomaly detection
   - title: Access for a team
     details: Single sign-on with OpenID Connect, and roles scoped to a part of the tree, for people and API tokens alike.
     link: /access-control

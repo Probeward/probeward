@@ -3,6 +3,7 @@
 //! This crate is the contract between the engine, the sensors, the store and the server.
 //! It has no I/O and no async. Keep it small: types that only one crate needs live in that crate.
 
+mod anomaly;
 mod calendar;
 mod channel;
 mod credential;
@@ -15,6 +16,10 @@ mod poll;
 mod settings;
 mod status;
 
+pub use anomaly::{
+    AnomalyDirection, AnomalySettings, BandState, BaselineMode, Breach, SLOTS_PER_WEEK,
+    Sensitivity, breach,
+};
 pub use calendar::{
     LocalTime, MaintenanceAdjustment, MonthDay, ScheduleChoice, ScheduleSpec, WeekOfMonth, Weekday,
     WeeklyRange, WindowTiming,

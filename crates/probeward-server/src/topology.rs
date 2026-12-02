@@ -359,6 +359,8 @@ mod tests {
                 template_version: None,
                 discovery_key: None,
                 channel_limits: BTreeMap::new(),
+                channel_anomaly: BTreeMap::new(),
+                anomaly_rebaseline_at: None,
                 enabled: true,
                 settings: settings.clone(),
                 position: 0,

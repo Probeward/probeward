@@ -5,8 +5,9 @@ name: SNMP interface traffic
 description: >-
   Reads one network interface over SNMP: traffic in and out in bits per second (64-bit
   counters where the device has them), errors and discards per second, and the operational
-  status. An interface that an operator switched off is not an error; one that should be
-  up and is not, is. Rates are unknown for the first poll and after a counter reset.
+  status, plus how often that status changed in the last 15 minutes (changes between two
+  polls are caught through ifLastChange). An interface that an operator switched off is not
+  an error; one that should be up and is not, is. Rates are unknown for the first poll and after a counter reset.
 failure: >-
   The device did not answer, or the interface can no longer be identified (renamed,
   renumbered ambiguously or removed) and needs review.
@@ -15,9 +16,11 @@ channels:
   - key: in_bps
     name: Traffic in
     unit: bit/s
+    anomaly: { direction: both, sensitivity: medium, min_deviation: 1000000, persist_n: 3, persist_m: 5 }
   - key: out_bps
     name: Traffic out
     unit: bit/s
+    anomaly: { direction: both, sensitivity: medium, min_deviation: 1000000, persist_n: 3, persist_m: 5 }
   - key: in_errors_ps
     name: Errors in
     unit: errors/s
@@ -45,3 +48,7 @@ channels:
       - { value: 5, label: Dormant, health: warning }
       - { value: 6, label: Not present, health: down }
       - { value: 7, label: Lower layer down, health: down }
+  - key: status_changes
+    name: Status changes (15 min)
+    unit: ""
+    limits: { warn_max: 3 }

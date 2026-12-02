@@ -1,13 +1,13 @@
 /** How a sensor's aspects are put into words for rows and pages. Pure. */
 import type { SensorKindInfo, SensorStatus } from '@/api/types'
 import { channelMeta, formatChannelValue, type ChannelNames } from './channelNames'
-import type { Level } from './status'
+import { hasAnomaly, type Level } from './status'
 
 /** The health aspect as a display level. `null` health (never read) is Unknown. */
 export function healthLevel(status: SensorStatus | null | undefined): Level {
   switch (status?.health) {
     case 'up':
-      return 'up'
+      return hasAnomaly(status) ? 'warning' : 'up'
     case 'warning':
       return 'warning'
     case 'down':

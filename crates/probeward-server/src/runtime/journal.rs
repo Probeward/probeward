@@ -476,6 +476,30 @@ impl Journal {
         e
     }
 
+    /// The display name and unit of a channel for a timeline line. It cannot wait for the
+    /// database, so channels only a poll reported show by key until a notification or incident
+    /// has loaded them.
+    fn channel_label(
+        &self,
+        bundle: &Bundle,
+        sensor: Option<SensorId>,
+        channel: &ChannelKey,
+    ) -> (String, String) {
+        let fallback = (channel.as_str().to_owned(), String::new());
+        let Some(spec) = sensor.and_then(|s| bundle.sensors.get(&s)) else {
+            return fallback;
+        };
+        let kind = self.catalog.kind(&spec.kind);
+        let declared = self.catalog.declared_channels(&spec.kind, &spec.params);
+        let reported = sensor
+            .and_then(|s| self.reported.get(&s))
+            .map_or(&[][..], Vec::as_slice);
+        resolve_channel_names(kind.as_ref(), &declared, reported)
+            .into_iter()
+            .find(|c| c.key == channel.as_str())
+            .map_or(fallback, |c| (c.name, c.unit))
+    }
+
     fn timeline_entry(&self, bundle: &Bundle, t: &TimelineEntry) -> NewTimelineEntry {
         let s = t.sensor.map(|s| sensor_label(bundle, s));
         let subject = s.clone().unwrap_or_else(|| {
@@ -556,6 +580,36 @@ impl Journal {
                     }
                 ),
             ),
+            EK::AnomalyStarted {
+                channel,
+                breach,
+                value,
+                lower,
+                upper,
+                ..
+            } => {
+                let (name, unit) = self.channel_label(bundle, t.sensor, channel);
+                (
+                    TimelineKind::Anomaly,
+                    format!(
+                        "{subject}: {name} is {} its usual range ({} against {} to {})",
+                        match breach {
+                            probeward_model::Breach::Above => "above",
+                            probeward_model::Breach::Below => "below",
+                        },
+                        payload::with_unit(*value, &unit),
+                        payload::fmt_number(*lower),
+                        payload::with_unit(*upper, &unit),
+                    ),
+                )
+            }
+            EK::AnomalyEnded { channel, reason } => {
+                let (name, _) = self.channel_label(bundle, t.sensor, channel);
+                (
+                    TimelineKind::Anomaly,
+                    format!("{subject}: {name} anomaly ended: {reason}"),
+                )
+            }
             EK::SimulationStarted { .. } => (
                 TimelineKind::Simulation,
                 format!("SIMULATED error started on {subject} by {{user}}"),

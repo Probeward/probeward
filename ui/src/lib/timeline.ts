@@ -5,6 +5,7 @@ export const KIND_LABEL: Record<string, string> = {
   delivery: 'Delivery',
   discovery: 'Discovery',
   simulation: 'Simulation',
+  anomaly: 'Anomaly',
 }
 
 export const TIMELINE_KINDS = Object.keys(KIND_LABEL)

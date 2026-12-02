@@ -3,8 +3,9 @@
 use crate::calendar::{CompiledSchedule, CompiledWindow};
 use crate::inherit::NodeRef;
 use probeward_model::{
-    ChannelKey, DerivedSpec, DeviceId, GroupId, Limits, MaintenanceAdjustment, MaintenanceWindowId,
-    NotifyRule, Pause, ProbeId, ScheduleId, ScheduleSpec, SensorId, WindowTiming,
+    AnomalySettings, ChannelKey, DerivedSpec, DeviceId, GroupId, Limits, MaintenanceAdjustment,
+    MaintenanceWindowId, NotifyRule, Pause, ProbeId, ScheduleId, ScheduleSpec, SensorId,
+    WindowTiming,
 };
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fmt;
@@ -110,6 +111,10 @@ pub struct SensorConfig {
     pub repeat_interval: Duration,
     /// Limits per channel. Channels without an entry never affect health.
     pub limits: BTreeMap<ChannelKey, Limits>,
+    /// Anomaly detection per channel. Only channels whose direction is not `off` are listed.
+    /// Anomalies are shown but never change `health`, never page and never reach derived
+    /// sensors; see `docs/anomaly-detection.md`.
+    pub anomaly: BTreeMap<ChannelKey, AnomalySettings>,
     pub notify: Vec<NotifyRule>,
     /// The effective pause (the longest-lasting active pause on the sensor's path), if any.
     /// A pause whose `until` has passed is ignored; the engine tracks expiry itself.
@@ -156,6 +161,7 @@ impl SensorConfig {
             failure_count: N::DEFAULT_FAILURE_COUNT,
             repeat_interval: Duration::from_secs(N::DEFAULT_REPEAT_INTERVAL_SECS.into()),
             limits: BTreeMap::new(),
+            anomaly: BTreeMap::new(),
             notify: Vec::new(),
             pause: None,
             depends_on: Vec::new(),

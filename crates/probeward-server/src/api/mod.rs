@@ -1,6 +1,7 @@
 //! Handlers of `/api/v1`, one module per resource.
 
 pub mod access;
+pub mod anomalies;
 pub mod auth;
 pub mod calendars;
 pub mod config_files;

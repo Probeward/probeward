@@ -67,6 +67,17 @@
         "error_max": { "type": "number" }
       }
     },
+    "anomaly": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "direction": { "enum": ["off", "above", "below", "both"], "default": "off" },
+        "sensitivity": { "enum": ["low", "medium", "high"], "default": "medium" },
+        "min_deviation": { "type": "number", "minimum": 0, "default": 0 },
+        "persist_n": { "type": "integer", "minimum": 1, "maximum": 20, "default": 3 },
+        "persist_m": { "type": "integer", "minimum": 1, "maximum": 20, "default": 5 }
+      }
+    },
     "notify_rule": {
       "type": "object",
       "additionalProperties": false,
@@ -194,6 +205,11 @@
           "type": "object",
           "description": "Limit overrides by channel key.",
           "additionalProperties": { "$ref": "#/$defs/limits" }
+        },
+        "channel_anomaly": {
+          "type": "object",
+          "description": "Anomaly detection overrides by channel key. An entry replaces the sensor kind's default for that channel as a whole.",
+          "additionalProperties": { "$ref": "#/$defs/anomaly" }
         },
         "settings": { "$ref": "#/$defs/settings" },
         "maintenance_windows": { "$ref": "#/$defs/windows" },

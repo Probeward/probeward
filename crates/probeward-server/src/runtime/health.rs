@@ -50,6 +50,11 @@ pub struct LoopHealth {
     pub snapshot_conflict: AtomicBool,
     /// A snapshot waits in the journal queue for what was produced before it to be written.
     pub snapshot_queued: AtomicBool,
+    /// The slot start (milliseconds) of the bands last handed to the engine, how many bands
+    /// there were, and how many times bands were handed over.
+    pub bands_slot_ms: AtomicI64,
+    pub bands_count: AtomicU64,
+    pub bands_sent: AtomicU64,
     last_write_error: Mutex<Option<String>>,
 }
 

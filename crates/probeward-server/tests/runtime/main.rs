@@ -5,6 +5,8 @@
 #[path = "../api/common.rs"]
 mod common;
 
+mod anomalies;
+mod baselines;
 mod calendars;
 mod collection;
 mod crash;

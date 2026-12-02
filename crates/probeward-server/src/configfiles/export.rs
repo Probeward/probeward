@@ -8,9 +8,9 @@
 //! model has a field that is not listed.
 
 use super::doc::{
-    CredentialDoc, DestinationDoc, DeviceDoc, GroupDoc, Layout, LimitsDoc, ParentRef, RangeDoc,
-    Root, ScheduleDoc, Scope, ScopeKind, SensorDoc, SensorRef, Settings, SiteDoc, TemplateRef,
-    TimingDoc, WindowDoc,
+    AnomalyDoc, CredentialDoc, DestinationDoc, DeviceDoc, GroupDoc, Layout, LimitsDoc, ParentRef,
+    RangeDoc, Root, ScheduleDoc, Scope, ScopeKind, SensorDoc, SensorRef, Settings, SiteDoc,
+    TemplateRef, TimingDoc, WindowDoc,
 };
 use probeward_model::{
     Credential, CredentialId, DestinationId, NodeSettings, ScheduleId, WindowTiming,
@@ -131,6 +131,11 @@ pub const SENSOR_FIELDS: &[(&str, Treatment)] = &[
     ("template_version", Treatment::Elsewhere("template.version")),
     ("discovery_key", Treatment::Plain),
     ("channel_limits", Treatment::Elsewhere("limits")),
+    ("channel_anomaly", Treatment::Plain),
+    (
+        "anomaly_rebaseline_at",
+        Treatment::NotConfiguration("operational state: when an operator asked to learn afresh"),
+    ),
     ("enabled", Treatment::Plain),
     ("settings", Treatment::Plain),
     ("position", Treatment::Plain),
@@ -618,6 +623,11 @@ impl<'a> Pass<'a> {
                 .iter()
                 .filter(|(_, l)| !l.is_empty())
                 .map(|(k, l)| (k.as_str().to_owned(), LimitsDoc::from(l)))
+                .collect(),
+            channel_anomaly: s
+                .channel_anomaly
+                .iter()
+                .map(|(k, a)| (k.as_str().to_owned(), AnomalyDoc::from(a)))
                 .collect(),
             settings: self.settings(&s.settings, &ctx)?,
             maintenance_windows: self.windows(NodeRef::Sensor(s.id)),

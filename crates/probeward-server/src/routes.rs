@@ -343,6 +343,27 @@ pub fn routes() -> Vec<(RouteSpec, MethodRouter<AppState>)> {
         r!(
             post,
             "POST",
+            "/api/v1/sensors/{id}/rebaseline",
+            On(Configure, Locate::Sensor),
+            api::anomalies::rebaseline
+        ),
+        r!(
+            get,
+            "GET",
+            "/api/v1/sensors/{id}/band",
+            On(Read, Locate::Sensor),
+            api::anomalies::band
+        ),
+        r!(
+            get,
+            "GET",
+            "/api/v1/anomalies",
+            Listing,
+            api::anomalies::active
+        ),
+        r!(
+            post,
+            "POST",
             "/api/v1/sensors/{id}/acknowledge",
             On(Control, Locate::Sensor),
             controls::acknowledge_sensor

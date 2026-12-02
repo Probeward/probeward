@@ -432,6 +432,7 @@ const KEY_ORDER: &[&str] = &[
     "to",
     "params",
     "limits",
+    "channel_anomaly",
     "settings",
     "ranges",
     "exceptions",

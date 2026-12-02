@@ -37,6 +37,7 @@
 //! `PROBEWARD_PROBE_PAIRING_TOKEN`, `PROBEWARD_PROBE_BUFFER_MAX_MB` and `PROBEWARD_PROBE_AUTO_UPDATE`;
 //! see `docs/probes.md`.
 
+pub mod anomalies;
 pub mod api;
 pub mod audit;
 pub mod auth;

@@ -108,6 +108,21 @@ impl ApiError {
         e
     }
 
+    /// 422 with the invalid fields named, for settings that parse but make no sense.
+    pub fn unprocessable_fields(fields: Vec<FieldError>) -> Self {
+        let message = match fields.as_slice() {
+            [one] => format!("{}: {}", one.field, one.message),
+            _ => format!("{} fields are invalid", fields.len()),
+        };
+        let mut e = ApiError::new(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "validation_failed",
+            message,
+        );
+        e.detail.fields = Some(fields);
+        e
+    }
+
     pub fn field(field: impl Into<String>, message: impl Into<String>) -> Self {
         ApiError::validation(vec![FieldError::new(field, message)])
     }

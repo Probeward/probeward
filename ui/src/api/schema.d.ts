@@ -20,6 +20,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/anomalies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["metrics_active"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/audit": {
         parameters: {
             query?: never;
@@ -1179,6 +1195,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/sensors/{id}/band": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["metrics_band"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/sensors/{id}/clear-simulation": {
         parameters: {
             query?: never;
@@ -1221,6 +1253,23 @@ export interface paths {
         get: operations["push_token_status"];
         put?: never;
         post: operations["push_issue_token"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sensors/{id}/rebaseline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Forget the history before now when learning the usual range of the sensor's channels; they go back to learning. Use it after a planned change that makes the old pattern meaningless. Audited as `sensor.rebaseline` and recorded on the timeline. */
+        post: operations["controls_rebaseline"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1733,6 +1782,78 @@ export interface components {
             /** @description Discovery keys already monitored; left alone with their overrides and history. */
             unchanged: string[];
         };
+        AnomaliesResponse: {
+            /** @description Devices with the most anomalies first. */
+            devices: components["schemas"]["AnomalyDevice"][];
+        };
+        /**
+         * @description Which side of its usual range a value fell on.
+         * @enum {string}
+         */
+        AnomalyBreach: "above" | "below";
+        AnomalyDevice: {
+            anomalies: components["schemas"]["AnomalyItem"][];
+            /** Format: uuid */
+            device_id: string;
+            device_name: string;
+            /** @description Names of the groups the device is in, outermost first; empty when it hangs on a probe. */
+            group_path: string[];
+        };
+        /**
+         * @description Which side of the usual range counts as an anomaly.
+         * @enum {string}
+         */
+        AnomalyDirection: "off" | "above" | "below" | "both";
+        /** @description One active anomaly with the names a person reads. */
+        AnomalyItem: {
+            breach: components["schemas"]["AnomalyBreach"];
+            channel: string;
+            channel_name: string;
+            /** Format: double */
+            lower: number;
+            /** Format: uuid */
+            sensor_id: string;
+            sensor_name: string;
+            /** Format: date-time */
+            since: string;
+            unit: string;
+            /** Format: double */
+            upper: number;
+            /** Format: double */
+            usual: number;
+            /**
+             * Format: double
+             * @description The value that tipped it.
+             */
+            value: number;
+        };
+        /**
+         * @description How wide the usual range is: `high` is the narrowest, `low` the widest.
+         * @enum {string}
+         */
+        AnomalySensitivity: "low" | "medium" | "high";
+        /**
+         * @description Anomaly detection for one channel: a value outside the channel's learnt usual range is shown
+         *     as an anomaly, never paged. See `docs/anomaly-detection.md`.
+         */
+        AnomalySettings: {
+            direction?: components["schemas"]["AnomalyDirection"];
+            /**
+             * Format: double
+             * @description The band is never narrower than this on either side of the usual value, in the
+             *     channel's unit.
+             */
+            min_deviation?: number;
+            /** Format: int32 */
+            persist_m?: number;
+            /**
+             * Format: int32
+             * @description An anomaly starts when `persist_n` of the last `persist_m` evaluated polls were outside
+             *     the band. `1 <= persist_n <= persist_m <= 20`.
+             */
+            persist_n?: number;
+            sensitivity?: components["schemas"]["AnomalySensitivity"];
+        };
         /** @description An API token as listed. The secret is never part of it. */
         ApiToken: {
             /** @description The actions it is limited to; absent for every action of its role. */
@@ -1895,6 +2016,32 @@ export interface components {
             /** Format: int64 */
             warning: number;
         };
+        BandPoint: {
+            /** Format: double */
+            lower: number;
+            /**
+             * Format: date-time
+             * @description Start of the 5-minute slot.
+             */
+            t: string;
+            /** Format: double */
+            upper: number;
+            /** Format: double */
+            usual: number;
+        };
+        BandResponse: {
+            channel: string;
+            /**
+             * Format: int32
+             * @description Days of usable history learnt so far.
+             */
+            learned_days: number;
+            mode: components["schemas"]["BaselineMode"];
+            /** @description One point per 5-minute slot; none while the channel is learning. */
+            points: components["schemas"]["BandPoint"][];
+        };
+        /** @enum {string} */
+        BaselineMode: "weekly" | "daily" | "learning";
         CatalogueDto: {
             /** @description The names of the built-in standard modules. */
             builtin_modules: string[];
@@ -1929,6 +2076,7 @@ export interface components {
         };
         /** @description One channel of a sensor kind. */
         ChannelMeta: {
+            default_anomaly?: components["schemas"]["AnomalySettings"] | null;
             default_limits?: components["schemas"]["Limits"] | null;
             /** @description Stable channel key; history is keyed by it. */
             key: string;
@@ -2092,6 +2240,9 @@ export interface components {
             spec: components["schemas"]["ScheduleSpec"];
         };
         CreateSensor: {
+            channel_anomaly?: {
+                [key: string]: components["schemas"]["AnomalySettings"];
+            } | null;
             channel_limits?: {
                 [key: string]: components["schemas"]["Limits"];
             } | null;
@@ -3868,6 +4019,18 @@ export interface components {
             type: "table";
         };
         Sensor: {
+            /**
+             * Format: date-time
+             * @description History before this moment is not used to learn the usual range.
+             */
+            anomaly_rebaseline_at?: string | null;
+            /**
+             * @description Operator overrides of the kind's anomaly detection, by channel key; an entry replaces the
+             *     default for that channel as a whole.
+             */
+            channel_anomaly: {
+                [key: string]: components["schemas"]["AnomalySettings"];
+            };
             /** @description Operator overrides of the kind's default limits, by channel key. */
             channel_limits: {
                 [key: string]: components["schemas"]["Limits"];
@@ -3877,6 +4040,13 @@ export interface components {
             /** Format: uuid */
             device_id: string;
             discovery_key?: string | null;
+            /**
+             * @description The kind's defaults with the overrides applied, by channel key. Only in answers that
+             *     describe the sensor as it is now (read, create, update).
+             */
+            effective_anomaly?: {
+                [key: string]: components["schemas"]["AnomalySettings"];
+            } | null;
             enabled: boolean;
             /** Format: uuid */
             id: string;
@@ -3897,6 +4067,16 @@ export interface components {
             updated_at: string;
             /** Format: int64 */
             version: number;
+        };
+        /** @description A channel of a sensor that is outside its usual range now. */
+        SensorAnomaly: {
+            breach: components["schemas"]["AnomalyBreach"];
+            channel: string;
+            /**
+             * Format: date-time
+             * @description When the anomaly started.
+             */
+            since: string;
         };
         /** @description The channel names and units of one sensor that its kind's template does not give. */
         SensorChannelNames: {
@@ -3975,6 +4155,8 @@ export interface components {
          */
         SensorStatus: {
             acknowledged: boolean;
+            /** @description Channels outside their usual range now. Shown as a warning, never paged. */
+            anomalies: components["schemas"]["SensorAnomaly"][];
             /** Format: int32 */
             consecutive_failures: number;
             freshness: components["schemas"]["Freshness"];
@@ -4606,6 +4788,10 @@ export interface components {
             version: number;
         };
         UpdateSensor: {
+            /** @description Replaces all anomaly overrides. Invalid settings are a 422 naming the channel. */
+            channel_anomaly?: {
+                [key: string]: components["schemas"]["AnomalySettings"];
+            } | null;
             /** @description Replaces all overrides. */
             channel_limits?: {
                 [key: string]: components["schemas"]["Limits"];
@@ -4784,6 +4970,44 @@ export interface operations {
             };
             /** @description Not allowed */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Unexpected server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    metrics_active: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The channels outside their usual range now, on the devices the caller can see */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnomaliesResponse"];
+                };
+            };
+            /** @description Not logged in, or the session expired */
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -10714,6 +10938,81 @@ export interface operations {
             };
         };
     };
+    metrics_band: {
+        parameters: {
+            query: {
+                /** @description The channel key. */
+                channel: string;
+                /** @description Inclusive start; default 24 hours before `to`. */
+                from?: string;
+                /** @description Exclusive end; default now. At most 31 days after `from`. */
+                to?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Sensor id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BandResponse"];
+                };
+            };
+            /** @description The request is invalid; `fields` names each problem */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not logged in, or the session expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The caller's grants do not allow this, or the CSRF header is missing */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No such sensor, or the channel is not watched for anomalies */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Unexpected server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     controls_clear_simulation: {
         parameters: {
             query?: never;
@@ -10982,6 +11281,63 @@ export interface operations {
             };
             /** @description Not a push sensor */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Unexpected server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    controls_rebaseline: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Sensor id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Re-baselined */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not logged in, or the session expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The caller's grants do not allow this, or the CSRF header is missing */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

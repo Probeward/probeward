@@ -20,8 +20,8 @@ use crate::auth::Ctx;
 use crate::authz::{Action, Authz, Node};
 use crate::catalog::resolve_channel_names;
 use crate::dto::{
-    LimitsDto, NodeKind, NodeRefDto, NodeSettingsDto, ParentDto, PauseDto, SensorStatusDto,
-    WindowsTransportDto,
+    AnomalySettingsDto, LimitsDto, NodeKind, NodeRefDto, NodeSettingsDto, ParentDto, PauseDto,
+    SensorStatusDto, WindowsTransportDto,
 };
 use crate::engine_config::{build_engine_config, derived_spec};
 use crate::error::{ApiError, ApiResult, ErrorBody, FieldError};
@@ -372,6 +372,32 @@ pub(crate) fn check_limits(prefix: &str, limits: &BTreeMap<String, LimitsDto>) -
         }
     }
     e
+}
+
+/// Anomaly settings are checked as limits are: empty channel keys, then each channel's own
+/// settings, named by channel.
+pub(crate) fn check_anomaly(
+    prefix: &str,
+    settings: &BTreeMap<String, AnomalySettingsDto>,
+) -> Vec<FieldError> {
+    let mut e = Vec::new();
+    for (k, a) in settings {
+        if k.trim().is_empty() {
+            e.push(FieldError::new(prefix, "channel keys must not be empty"));
+        }
+        if let Err(m) = probeward_model::AnomalySettings::from(a).validate() {
+            e.push(FieldError::new(format!("{prefix}.{k}"), m));
+        }
+    }
+    e
+}
+
+pub(crate) fn to_anomaly(
+    m: &BTreeMap<String, AnomalySettingsDto>,
+) -> BTreeMap<ChannelKey, probeward_model::AnomalySettings> {
+    m.iter()
+        .map(|(k, a)| (ChannelKey::new(k.clone()), a.into()))
+        .collect()
 }
 
 pub(crate) fn to_limits(m: &BTreeMap<String, LimitsDto>) -> BTreeMap<ChannelKey, Limits> {
@@ -732,12 +758,15 @@ pub async fn get_sensor(
     }
     Ok(axum::Json(SensorDetail {
         actions: az.actions(Node::Sensor(s.id)).list(),
-        sensor: (&s).into(),
+        sensor: SensorDto::from(&s).with_effective_anomaly(state.catalog.as_ref(), &s),
         effective,
         path,
         dependencies,
         channels,
-        status: status.as_ref().map(SensorStatusDto::from),
+        status: status.as_ref().map(|st| SensorStatusDto {
+            anomalies: crate::dto::anomalies_of(&state.control.active_anomalies(), s.id),
+            ..SensorStatusDto::from(st)
+        }),
     }))
 }
 
@@ -1371,6 +1400,8 @@ pub struct CreateSensor {
     pub params: Option<Value>,
     #[serde(default)]
     pub channel_limits: Option<BTreeMap<String, LimitsDto>>,
+    #[serde(default)]
+    pub channel_anomaly: Option<BTreeMap<String, AnomalySettingsDto>>,
     /// Defaults to true.
     #[serde(default)]
     pub enabled: Option<bool>,
@@ -1393,6 +1424,9 @@ pub struct UpdateSensor {
     /// Replaces all overrides.
     #[serde(default)]
     pub channel_limits: Option<BTreeMap<String, LimitsDto>>,
+    /// Replaces all anomaly overrides. Invalid settings are a 422 naming the channel.
+    #[serde(default)]
+    pub channel_anomaly: Option<BTreeMap<String, AnomalySettingsDto>>,
     #[serde(default)]
     pub enabled: Option<bool>,
     #[serde(default)]
@@ -1472,6 +1506,8 @@ async fn check_derived_sources(
                 template_version: None,
                 discovery_key: None,
                 channel_limits: BTreeMap::new(),
+                channel_anomaly: BTreeMap::new(),
+                anomaly_rebaseline_at: None,
                 enabled: true,
                 settings: NodeSettings::default(),
                 position: 0,
@@ -1523,10 +1559,16 @@ pub async fn create_sensor(
     }
     let limits = body.channel_limits.unwrap_or_default();
     errors.extend(check_limits("channel_limits", &limits));
+    let anomaly = body.channel_anomaly.unwrap_or_default();
+    let anomaly_errors = check_anomaly("channel_anomaly", &anomaly);
     let Some(name) = name else {
+        errors.extend(anomaly_errors);
         return Err(ApiError::validation(errors));
     };
     fail(errors)?;
+    if !anomaly_errors.is_empty() {
+        return Err(ApiError::unprocessable_fields(anomaly_errors));
+    }
     check_derived_sources(
         &state,
         &ctx,
@@ -1544,6 +1586,7 @@ pub async fn create_sensor(
     let mut s = NewSensor::new(device.id, body.kind, name);
     s.params = params;
     s.channel_limits = to_limits(&limits);
+    s.channel_anomaly = to_anomaly(&anomaly);
     s.enabled = body.enabled.unwrap_or(true);
     s.position = body.position.unwrap_or(0);
     s.settings = settings;
@@ -1559,7 +1602,12 @@ pub async fn create_sensor(
     .write(&state, &ctx)
     .await?;
     publish_tree_changed(&state).await;
-    Ok((StatusCode::CREATED, axum::Json((&created).into())))
+    Ok((
+        StatusCode::CREATED,
+        axum::Json(
+            SensorDto::from(&created).with_effective_anomaly(state.catalog.as_ref(), &created),
+        ),
+    ))
 }
 
 #[utoipa::path(patch, path = "/api/v1/sensors/{id}", tag = "tree", request_body = UpdateSensor,
@@ -1597,6 +1645,13 @@ pub async fn update_sensor(
         u.channel_limits = to_limits(l);
     }
     fail(errors)?;
+    if let Some(a) = &body.channel_anomaly {
+        let anomaly_errors = check_anomaly("channel_anomaly", a);
+        if !anomaly_errors.is_empty() {
+            return Err(ApiError::unprocessable_fields(anomaly_errors));
+        }
+        u.channel_anomaly = to_anomaly(a);
+    }
     if params_changed {
         check_derived_sources(
             &state,
@@ -1631,7 +1686,9 @@ pub async fn update_sensor(
     .write(&state, &ctx)
     .await?;
     publish_tree_changed(&state).await;
-    Ok(axum::Json((&after).into()))
+    Ok(axum::Json(
+        SensorDto::from(&after).with_effective_anomaly(state.catalog.as_ref(), &after),
+    ))
 }
 
 // Settings, pause, delete on any node -------------------------------------------------------------

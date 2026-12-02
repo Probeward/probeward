@@ -250,6 +250,7 @@ export default defineConfig({
         items: [
           { text: 'Schedules and maintenance', link: '/schedules-and-maintenance' },
           { text: 'Dependencies and settling', link: '/dependencies-and-settling' },
+          { text: 'Anomaly detection', link: '/anomaly-detection' },
           { text: 'Webhook', link: '/webhook' },
           { text: 'Acceptance tests', link: '/acceptance' },
         ],

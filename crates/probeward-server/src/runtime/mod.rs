@@ -13,6 +13,7 @@
 //! database or the network runs on other tasks, so a slow or absent database never stalls
 //! timers or polls. See [`writers`] and [`journal`] for what happens when it is.
 
+pub mod baselines;
 pub mod bundle;
 pub mod discovery;
 pub mod engine_loop;
@@ -68,6 +69,8 @@ pub struct RuntimeOptions {
     pub config_poll_every: Duration,
     pub heartbeat: bool,
     pub housekeeping: bool,
+    /// Learn the usual range of watched channels and feed it to the engine.
+    pub anomaly_baselines: bool,
     pub discovery_concurrency: usize,
     /// Remote probes: the listener and its timings.
     pub probes: probes::ProbeOptions,
@@ -87,6 +90,7 @@ impl Default for RuntimeOptions {
             config_poll_every: Duration::from_secs(5),
             heartbeat: true,
             housekeeping: true,
+            anomaly_baselines: true,
             discovery_concurrency: 64,
             probes: probes::ProbeOptions::default(),
         }
@@ -257,6 +261,7 @@ impl Runtime {
         );
         let (samples_tx, samples_rx) = mpsc::channel(opts.sample_queue.max(1));
         let status = Arc::new(StatusBuffer::default());
+        let anomalies = Arc::new(crate::anomalies::AnomalyBoard::default());
         let (journal_tx, journal_rx) = journal::channel(loop_health.clone());
         let saver = SnapshotSaver::new(store.clone(), loop_health.clone(), loaded_revision);
         let (snapshot_tx, snapshot_rx) = watch::channel(None);
@@ -299,6 +304,13 @@ impl Runtime {
             factory,
         );
         lp.hub = Some(hub.clone());
+        lp.anomalies = anomalies.clone();
+        // A restored snapshot can hold active anomalies; the engine does not announce them again.
+        for id in bundle.sensors.keys() {
+            for record in lp.engine.active_anomaly_records(*id) {
+                anomalies.start(record);
+            }
+        }
         lp.apply(now, initial, None);
         for id in bundle.sensors.keys() {
             if let Some(v) = lp.engine.sensor(*id) {
@@ -375,6 +387,15 @@ impl Runtime {
                 stop_rx.clone(),
             )));
         }
+        if opts.anomaly_baselines {
+            others.push(tokio::spawn(baselines::run(
+                state.clone(),
+                bundle_rx.clone(),
+                cmd_tx.clone(),
+                loop_health.clone(),
+                stop_rx.clone(),
+            )));
+        }
         let discovery = discovery::Discoverer::new(
             state.clone(),
             discovery_clients,
@@ -391,6 +412,7 @@ impl Runtime {
             shared,
             transport,
             status,
+            anomalies,
         });
         tracing::info!(
             sensors = bundle.sensors.len(),
@@ -655,6 +677,7 @@ pub struct RuntimeControl {
     shared: Arc<Shared>,
     transport: Arc<dyn Transport>,
     status: Arc<StatusBuffer>,
+    anomalies: Arc<crate::anomalies::AnomalyBoard>,
 }
 
 impl RuntimeControl {
@@ -803,6 +826,10 @@ impl ControlPlane for RuntimeControl {
 
     fn live_statuses(&self) -> Vec<probeward_store::SensorStatus> {
         self.status.latest_all()
+    }
+
+    fn active_anomalies(&self) -> Vec<crate::anomalies::ActiveAnomaly> {
+        self.anomalies.all()
     }
 
     fn health(&self) -> RuntimeHealth {

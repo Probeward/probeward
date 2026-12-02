@@ -23,9 +23,9 @@ use crate::{
 };
 use chrono::{TimeDelta, TimeZone, Utc};
 use probeward_model::{
-    ChannelKey, ChannelValue, DerivedSpec, DestinationId, DeviceId, FailureKind, GroupId, Health,
-    Limits, LocalTime, MaintenanceWindowId, NodeSettings, NotifyRule, PollOutcome, ProbeId,
-    ScheduleId, ScheduleSpec, SensorId, Timestamp, Weekday, WeeklyRange, WindowTiming,
+    AnomalySettings, ChannelKey, ChannelValue, DerivedSpec, DestinationId, DeviceId, FailureKind,
+    GroupId, Health, Limits, LocalTime, MaintenanceWindowId, NodeSettings, NotifyRule, PollOutcome,
+    ProbeId, ScheduleId, ScheduleSpec, SensorId, Timestamp, Weekday, WeeklyRange, WindowTiming,
 };
 use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::time::Duration;
@@ -95,6 +95,7 @@ struct SensorSpec {
     kind: String,
     device: DeviceId,
     limits: BTreeMap<ChannelKey, Limits>,
+    anomaly: BTreeMap<ChannelKey, AnomalySettings>,
     depends_on: Vec<SensorId>,
     push: Option<PushConfig>,
     derived: Option<DerivedSpec>,
@@ -258,6 +259,7 @@ impl TreeBuilder {
             kind: kind.into(),
             device,
             limits: BTreeMap::new(),
+            anomaly: BTreeMap::new(),
             depends_on: Vec::new(),
             push: None,
             derived: None,
@@ -336,6 +338,17 @@ impl TreeBuilder {
     pub fn limits(&mut self, sensor: SensorId, channel: &str, limits: Limits) {
         if let Some(s) = self.sensors.iter_mut().find(|s| s.id == sensor) {
             s.limits.insert(ChannelKey::new(channel), limits);
+        }
+    }
+
+    /// Watch a channel for anomalies; an `off` direction removes it again.
+    pub fn anomaly(&mut self, sensor: SensorId, channel: &str, settings: AnomalySettings) {
+        if let Some(s) = self.sensors.iter_mut().find(|s| s.id == sensor) {
+            if settings.is_off() {
+                s.anomaly.remove(&ChannelKey::new(channel));
+            } else {
+                s.anomaly.insert(ChannelKey::new(channel), settings);
+            }
         }
     }
 
@@ -470,6 +483,7 @@ impl TreeBuilder {
                     failure_count: e.failure_count.value,
                     repeat_interval: e.repeat_interval(),
                     limits: s.limits.clone(),
+                    anomaly: s.anomaly.clone(),
                     notify: e.notify.value,
                     pause: e.pause.map(|p| p.value),
                     depends_on: s.depends_on.clone(),

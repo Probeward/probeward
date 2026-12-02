@@ -47,6 +47,9 @@ pub struct ChannelTemplate {
     pub unit: String,
     #[serde(default, skip_serializing_if = "Limits::is_empty")]
     pub limits: Limits,
+    /// Anomaly detection this kind ships with for the channel; absent means off.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub anomaly: Option<probeward_model::AnomalySettings>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub value_map: Vec<ValueMapEntry>,
     /// The sensor reports this channel only when its parameters ask for it.
@@ -528,6 +531,10 @@ impl Templates {
                     return Err(err(&at, format!("duplicate channel key {}", c.key)));
                 }
                 check_limits(&c.limits).map_err(|m| err(&at, format!("channel {}: {m}", c.key)))?;
+                if let Some(a) = &c.anomaly {
+                    a.validate()
+                        .map_err(|m| err(&at, format!("channel {}: anomaly: {m}", c.key)))?;
+                }
                 let mut values = BTreeSet::new();
                 for e in &c.value_map {
                     if !values.insert(e.value) {

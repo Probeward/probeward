@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
+import { healthLevel } from './sensorView'
 import {
+  anomalyMark,
   countSensor,
   emptyCounts,
   handlingOf,
@@ -99,5 +101,36 @@ describe('handlingOf', () => {
     expect(handlingOf(status(), true)).toEqual(['paused'])
     expect(handlingOf(null, true)).toEqual(['paused'])
     expect(handlingOf(null)).toEqual([])
+  })
+})
+
+describe('anomalies in the status', () => {
+  const anomalies = [{ channel: 'in_bps', breach: 'above' as const, since: '2026-12-01T10:00:00Z' }]
+
+  it('counts a sensor that is up with an anomaly as a warning, and one without as up', () => {
+    expect(sensorLevel(status({ health: 'up', anomalies }))).toBe('warning')
+    expect(sensorLevel(status({ health: 'up', anomalies: [] }))).toBe('up')
+    expect(sensorLevel(status({ health: 'up' }))).toBe('up')
+  })
+
+  it('leaves a worse level as it is', () => {
+    expect(sensorLevel(status({ health: 'down', anomalies }))).toBe('down')
+    expect(sensorLevel(status({ health: 'up', freshness: 'collection_failure', anomalies }))).toBe(
+      'failure',
+    )
+  })
+
+  it('marks a warning that is only an anomaly as orange, and adds the marker to the rest', () => {
+    expect(anomalyMark(status({ health: 'up', anomalies }))).toBe('orange')
+    expect(anomalyMark(status({ health: 'warning', anomalies }))).toBe('marker')
+    expect(anomalyMark(status({ health: 'down', anomalies }))).toBe('marker')
+    expect(anomalyMark(status({ health: 'up' }))).toBeNull()
+    expect(anomalyMark(null)).toBeNull()
+  })
+
+  it('shows health as Warning for an anomaly, while the measured health stays Up', () => {
+    const s = status({ health: 'up', anomalies })
+    expect(healthLevel(s)).toBe('warning')
+    expect(s.health).toBe('up')
   })
 })

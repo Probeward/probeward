@@ -1,5 +1,7 @@
 use crate::{R, db, small_tree};
-use probeward_model::{ChannelKey, Limits, NodeSettings, SensorId};
+use probeward_model::{
+    AnomalyDirection, AnomalySettings, ChannelKey, Limits, NodeSettings, SensorId,
+};
 use probeward_store::{
     Dependent, DeviceUpdate, Error, GroupUpdate, NewDevice, NewGroup, NewSensor, NodeRef,
     ParentRef, SensorUpdate,
@@ -593,5 +595,51 @@ async fn discovery_held_to_one_device_refuses_any_other_and_changes_nothing() ->
         .await?;
     assert_eq!(ok.device_id, there.id);
     assert!(!ok.device_created && ok.master_set);
+    Ok(())
+}
+
+#[tokio::test]
+async fn anomaly_settings_round_trip_and_bump_the_revision() -> R {
+    let db = db().await;
+    let store = db.store();
+    let tree = store.tree();
+    let s = small_tree(store).await;
+
+    let before = tree.revision().await?;
+    let mut upd = SensorUpdate::from(&tree.sensor(s.http).await?);
+    let settings = AnomalySettings {
+        direction: AnomalyDirection::Both,
+        min_deviation: 1_000_000.0,
+        ..AnomalySettings::default()
+    };
+    upd.channel_anomaly
+        .insert(ChannelKey::new("in_bps"), settings);
+    let sensor = tree.update_sensor(s.http, 1, &upd).await?;
+    assert_eq!(sensor, tree.sensor(s.http).await?);
+    assert_eq!(
+        sensor.channel_anomaly.get(&ChannelKey::new("in_bps")),
+        Some(&settings)
+    );
+    assert_eq!(sensor.anomaly_rebaseline_at, None);
+    assert!(tree.revision().await? > before);
+
+    // An update from the stored sensor keeps the overrides; the re-baseline moment is set apart.
+    let at = crate::t0();
+    let before = tree.revision().await?;
+    let rebased = tree.set_anomaly_rebaseline(s.http, at).await?;
+    assert_eq!(rebased.anomaly_rebaseline_at, Some(at));
+    assert_eq!(rebased.channel_anomaly, sensor.channel_anomaly);
+    assert!(rebased.version > sensor.version);
+    assert!(tree.revision().await? > before);
+    let again = tree
+        .update_sensor(s.http, rebased.version, &SensorUpdate::from(&rebased))
+        .await?;
+    assert_eq!(again.anomaly_rebaseline_at, Some(at));
+
+    let missing = tree.set_anomaly_rebaseline(SensorId::new(), at).await;
+    assert!(
+        matches!(missing, Err(Error::NotFound { .. })),
+        "{missing:?}"
+    );
     Ok(())
 }

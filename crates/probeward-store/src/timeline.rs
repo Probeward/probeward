@@ -19,6 +19,7 @@ pub enum TimelineKind {
     Delivery,
     Discovery,
     Simulation,
+    Anomaly,
 }
 
 impl TimelineKind {
@@ -30,6 +31,7 @@ impl TimelineKind {
             TimelineKind::Delivery => "delivery",
             TimelineKind::Discovery => "discovery",
             TimelineKind::Simulation => "simulation",
+            TimelineKind::Anomaly => "anomaly",
         }
     }
 
@@ -41,6 +43,7 @@ impl TimelineKind {
             "delivery" => TimelineKind::Delivery,
             "discovery" => TimelineKind::Discovery,
             "simulation" => TimelineKind::Simulation,
+            "anomaly" => TimelineKind::Anomaly,
             other => return Err(Error::decode("timeline kind", other)),
         })
     }

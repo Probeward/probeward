@@ -38,6 +38,8 @@ export function tokenColour(token: string): string {
 export interface ChartPalette {
   line: string
   band: string
+  /** The usual range of an anomaly-watched channel. */
+  usual: string
   grid: string
   text: string
   warn: string
@@ -52,6 +54,7 @@ export function readPalette(): ChartPalette {
   return {
     line,
     band: line,
+    usual: tokenColour('--info'),
     grid: tokenColour('--border'),
     text: tokenColour('--muted-foreground'),
     warn: tokenColour('--status-warning'),

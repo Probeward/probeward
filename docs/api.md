@@ -135,6 +135,44 @@ counts by health per bucket, for rolled-up levels). `level=` forces a level. The
 poll counts by health and `availability_percent`, the share of polls that found the sensor up or warning. See
 [storage](storage.md#rollups) for how the level is chosen and what the percentage means.
 
+### Anomalies [viewer, operator to change]
+
+An [anomaly](anomaly-detection.md) is a channel outside its learnt usual range. It is shown and never paged.
+
+```sh
+# The anomalies active now on the devices you can see, grouped by device, the busiest device first.
+curl -fsS -H "Authorization: Bearer $TOKEN" "$PW/api/v1/anomalies"
+
+# The usual range of one channel for a graph: one point per 5-minute slot, at most 31 days.
+curl -fsS -H "Authorization: Bearer $TOKEN" \
+  "$PW/api/v1/sensors/$SENSOR/band?channel=in_bps&from=2026-11-27T00:00:00Z&to=2026-11-28T00:00:00Z"
+
+# Override the settings of a channel (replaces all overrides of the sensor) and learn afresh.
+curl -fsS -X PATCH -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -d '{"version": 4, "channel_anomaly": {"in_bps": {"direction": "both", "sensitivity": "high", "min_deviation": 5000000, "persist_n": 3, "persist_m": 5}}}' \
+  "$PW/api/v1/sensors/$SENSOR"
+curl -fsS -X POST -H "Authorization: Bearer $TOKEN" "$PW/api/v1/sensors/$SENSOR/rebaseline"
+```
+
+- `GET /api/v1/anomalies` answers `{"devices": [{"device_id", "device_name", "group_path", "anomalies": [...]}]}`.
+  `group_path` is the names of the groups the device is in, outermost first. Each anomaly has `sensor_id`,
+  `sensor_name`, `channel`, `channel_name`, `unit`, `breach` (`above` or `below`), `since`, `value` (the value that
+  started it) and the band it was measured against, `lower`, `usual` and `upper`. The list is kept by the running
+  server; it holds only what the caller may read.
+- `GET /api/v1/sensors/{id}/band` takes `channel`, and `from` and `to` (default: the last 24 hours; at most 31 days,
+  else 400). It answers `{"channel", "mode", "learned_days", "points": [{"t", "lower", "usual", "upper"}]}`. `mode` is
+  `weekly`, `daily` or `learning`; a learning channel has no points. A channel that is not watched is 404.
+- `channel_anomaly` on a sensor is the operator's overrides by channel key: `direction` (`off`, `above`, `below`,
+  `both`), `sensitivity` (`low`, `medium`, `high`), `min_deviation` (zero or more, in the channel's unit), `persist_n`
+  and `persist_m` (`1 <= n <= m <= 20`). An entry replaces the kind's default for that channel as a whole. Settings that
+  make no sense answer 422 `validation_failed` and name the channel, for example `channel_anomaly.in_bps`. `GET`,
+  `POST` and `PATCH` of a sensor answer with `channel_anomaly`, `effective_anomaly` (the defaults with the overrides
+  applied) and `anomaly_rebaseline_at` inside the `sensor` object.
+- `POST /api/v1/sensors/{id}/rebaseline` answers 204 and needs the right to configure the sensor. It is audited
+  as `sensor.rebaseline`.
+- A sensor's `status` in the tree and in the sensor answer has `anomalies`, a list of `{"channel", "breach",
+  "since"}`. A sensor kind's channels in `GET /api/v1/sensor-kinds` have `default_anomaly`, `null` when it is off.
+
 ### Settings and retention [admin]
 
 ```sh

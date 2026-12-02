@@ -7,6 +7,7 @@
 
 mod access;
 mod audit;
+pub mod baselines;
 mod calendars;
 mod channels;
 mod config_apply;
@@ -217,6 +218,9 @@ impl Store {
     }
     pub fn topology_scans(&self) -> Topology<'_> {
         Topology::new(&self.pool)
+    }
+    pub fn baselines(&self) -> baselines::ChannelBaselines<'_> {
+        baselines::ChannelBaselines::new(&self.pool)
     }
     pub fn probes(&self) -> Probes<'_> {
         Probes::new(&self.pool)
