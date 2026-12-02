@@ -1,5 +1,6 @@
 //! The engine: a synchronous, deterministic state machine.
 
+mod anomalies;
 mod calendars;
 
 use crate::config::{
@@ -15,9 +16,9 @@ use crate::state::{
 };
 use crate::types::*;
 use probeward_model::{
-    ChannelValue, DerivedSpec, DestinationId, DeviceId, EventId, FailureKind, Freshness, GroupId,
-    Health, IncidentId, Limits, NotifyRule, Pause, PollOutcome, ProbeId, ScheduleId, SensorId,
-    Timestamp, UserId, evaluate_limits,
+    BandState, ChannelKey, ChannelValue, DerivedSpec, DestinationId, DeviceId, EventId,
+    FailureKind, Freshness, GroupId, Health, IncidentId, Limits, NotifyRule, Pause, PollOutcome,
+    ProbeId, ScheduleId, SensorId, Timestamp, UserId, evaluate_limits,
 };
 use std::cmp::{Ordering, Reverse};
 use std::collections::{BTreeMap, BTreeSet, BinaryHeap, HashMap, HashSet, VecDeque};
@@ -201,6 +202,9 @@ pub struct Engine {
     cal: calendars::CalendarRt,
     /// Devices that hold back new incidents after a recovery or a restart.
     settling: BTreeMap<DeviceId, SettleState>,
+    /// The usual range of each watched channel for the current slot. Not persisted: the runtime
+    /// sends it again after a restart.
+    bands: HashMap<(SensorId, ChannelKey), BandState>,
 }
 
 fn health_trigger(
@@ -341,6 +345,7 @@ impl Engine {
             derived_dirty: BTreeSet::new(),
             cal: calendars::CalendarRt::default(),
             settling: BTreeMap::new(),
+            bands: HashMap::new(),
         };
         let mut restored_sensors = HashMap::new();
         let mut restored_probes = HashMap::new();
@@ -431,7 +436,7 @@ impl Engine {
             Input::ProbeDisconnected { probe } => self.on_probe_disconnected(now, probe, &mut out),
             Input::ProbeConnected { probe } => self.on_probe_connected(now, probe, &mut out),
             Input::PollAbandoned { sensor, poll } => self.abandon_poll(now, sensor, poll, &mut out),
-            Input::Bands { .. } => {}
+            Input::Bands { bands, .. } => self.set_bands(now, bands, &mut out),
         }
         self.flush(now, &mut out);
         self.run_timers(now, &mut out);
@@ -907,7 +912,9 @@ impl Engine {
         let removed = std::mem::replace(&mut self.sensors, sensors);
         let mut removed: Vec<(SensorId, SensorRt)> = removed.into_iter().collect();
         removed.sort_by_key(|(id, _)| *id);
-        for (id, rt) in removed {
+        for (id, mut rt) in removed {
+            let anomalies = std::mem::take(&mut rt.st.anomalies);
+            self.anomalies_removed(now, id, Some(rt.cfg.device), Some(rt.probe), anomalies, out);
             if let Some(r) = rt.running {
                 out.push(Effect::CancelPoll {
                     sensor: id,
@@ -919,6 +926,7 @@ impl Engine {
         let mut leftovers: Vec<SensorState> = restored_sensors.into_values().collect();
         leftovers.sort_by_key(|s| s.id);
         for st in leftovers {
+            self.anomalies_removed(now, st.id, None, None, st.anomalies, out);
             if let Some(inc) = st.incident {
                 let (device, probe) = match inc.subject {
                     IncidentSubject::Sensor { device, probe, .. } => (Some(device), Some(probe)),
@@ -1035,6 +1043,7 @@ impl Engine {
 
         // Pauses, then dependency decisions under the new graph.
         for id in self.sensor_order.clone() {
+            self.sync_anomaly_settings(now, id, out);
             self.sync_pause(now, id, out);
         }
         self.sync_all_calendars(now, out);
@@ -1950,6 +1959,9 @@ impl Engine {
             self.success_decision(now, id, out);
         }
         self.process_reeval(now, out);
+        if let PollOutcome::Ok { channels, .. } = &outcome {
+            self.evaluate_anomalies(now, id, channels, out);
+        }
     }
 
     // ----- alerting -----------------------------------------------------------------------
@@ -3002,6 +3014,7 @@ impl Engine {
     fn start_pause(&mut self, now: Timestamp, id: SensorId, p: Pause, out: &mut Vec<Effect>) {
         let was_blocking = self.blocks(id);
         self.cancel_poll(now, id, out);
+        self.clear_anomalies(now, id, "paused", |_| true, out);
         self.touch(id);
         if let Some(s) = self.sensors.get_mut(&id) {
             s.st.paused = Some(PauseState {

@@ -621,6 +621,7 @@ impl Engine {
             }
         }
         if !was_quiet && now_quiet {
+            self.clear_anomalies(now, id, "maintenance", |_| true, out);
             self.set_awaiting(now, id, None, out);
         }
         if was_quiet && !now_quiet {
