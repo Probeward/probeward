@@ -24,6 +24,7 @@ and scan history all live there. The only file outside the database is the vault
 | History | `scans` (partitioned by day), `channel_sets` |
 | Channel names | `sensor_channels` |
 | Rollups | `rollup_5m` (by day), `rollup_1h` (by month), `rollup_state`, `rollup_dirty` |
+| Anomaly baselines | `channel_baselines` |
 | Tokens | `api_tokens`, `push_tokens` |
 | Global | `settings` |
 
@@ -356,6 +357,37 @@ all. The 5-minute level at 90 days costs about as much as raw at 30 days; shorte
 
 The cost of the job itself, the replay of a probe's buffer and the series queries are in
 [capacity](capacity.md#rollups).
+
+### Anomaly baselines
+
+The usual range of a watched channel (see [anomaly detection](anomaly-detection.md)) is learnt from the 5-minute
+rollups and kept in `channel_baselines`, one row per sensor and channel:
+
+```
+channel_baselines(sensor_id uuid, channel_key text, mode text, learned_days int4, computed_at timestamptz,
+                  lower real[], usual real[], upper real[], PRIMARY KEY (sensor_id, channel_key))
+```
+
+`mode` is `weekly`, `daily` or `learning`. The three arrays hold 2016 values, one per 5-minute slot of the UTC week
+(slot 0 is Monday 00:00 UTC); a daily profile repeats its 288 values for every day, and a learning row has empty
+arrays. The runtime reads one slot of every row (`lower[i]`, `usual[i]`, `upper[i]`) at each slot boundary, so only
+three numbers per channel leave the database. A sensor's rows go with the sensor.
+
+**Reading.** The job reads the channel through the same series code as the graphs, at the 5-minute level, over the
+last 8 weeks up to the last complete bucket: at most 16,128 rows, once a day per channel. A bucket is used when it has
+polls, none failed, none `Down`, a mean for the channel, a start at or after the sensor's re-baseline, and no overlap
+with a maintenance window that applies to the sensor. The windows come from the `maintenance_windows` table, because
+the resolved configuration leaves out one-off windows that have ended. A window that was deleted or edited since is
+not known, so what it covered stays in the learning input.
+
+**Cost.** Three `real` arrays of 2016 values are about 24 kB per channel before compression, so 10,000 watched
+channels are about 240 MB. Each channel is recomputed once a day at a moment fixed by its sensor id, and promptly
+after its settings or re-baseline change; at most 25 channels are learnt per 30-second tick, so a first start with
+many watched channels spreads the reads out.
+
+**Retention.** Learning can only use what the 5-minute level still holds. With `rollup_5m_retention_days` below 56,
+fewer weeks are used: below 21 days no channel can reach a weekly profile, and below 7 none leaves learning. The
+default of 90 days keeps all 8 weeks.
 
 ## Receiver events
 

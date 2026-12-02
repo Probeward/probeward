@@ -13,6 +13,7 @@
 //! database or the network runs on other tasks, so a slow or absent database never stalls
 //! timers or polls. See [`writers`] and [`journal`] for what happens when it is.
 
+pub mod baselines;
 pub mod bundle;
 pub mod discovery;
 pub mod engine_loop;
@@ -68,6 +69,8 @@ pub struct RuntimeOptions {
     pub config_poll_every: Duration,
     pub heartbeat: bool,
     pub housekeeping: bool,
+    /// Learn the usual range of watched channels and feed it to the engine.
+    pub anomaly_baselines: bool,
     pub discovery_concurrency: usize,
     /// Remote probes: the listener and its timings.
     pub probes: probes::ProbeOptions,
@@ -87,6 +90,7 @@ impl Default for RuntimeOptions {
             config_poll_every: Duration::from_secs(5),
             heartbeat: true,
             housekeeping: true,
+            anomaly_baselines: true,
             discovery_concurrency: 64,
             probes: probes::ProbeOptions::default(),
         }
@@ -372,6 +376,15 @@ impl Runtime {
         if opts.housekeeping {
             others.push(tokio::spawn(housekeeping::run(
                 state.clone(),
+                stop_rx.clone(),
+            )));
+        }
+        if opts.anomaly_baselines {
+            others.push(tokio::spawn(baselines::run(
+                state.clone(),
+                bundle_rx.clone(),
+                cmd_tx.clone(),
+                loop_health.clone(),
                 stop_rx.clone(),
             )));
         }
