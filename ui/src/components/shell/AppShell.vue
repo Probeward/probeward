@@ -10,11 +10,13 @@ import {
   Network,
   Radar,
   Settings,
+  TrendingUp,
   TriangleAlert,
   Wrench,
 } from '@lucide/vue'
 import CommunityLinks from '@/components/shell/CommunityLinks.vue'
 import { useAlarmsStore } from '@/stores/alarms'
+import { useAnomaliesStore } from '@/stores/anomalies'
 import { useCatalogStore } from '@/stores/catalog'
 import { useLayoutStore } from '@/stores/layout'
 import { useLiveStore } from '@/stores/live'
@@ -35,6 +37,7 @@ const layout = useLayoutStore()
 const live = useLiveStore()
 const tree = useTreeStore()
 const alarms = useAlarmsStore()
+const anomalies = useAnomaliesStore()
 const system = useSystemStore()
 const catalog = useCatalogStore()
 const session = useSessionStore()
@@ -45,6 +48,7 @@ const toast = useToastStore()
 onMounted(() => {
   tree.start()
   alarms.start()
+  anomalies.start()
   system.start()
   catalog.start()
   maintenance.start()
@@ -55,6 +59,7 @@ onBeforeUnmount(() => {
   live.stop()
   tree.reset()
   alarms.reset()
+  anomalies.reset()
   system.reset()
   catalog.reset()
   maintenance.reset()
@@ -69,6 +74,14 @@ const nav = computed(() =>
       match: ['/tree', '/probes', '/groups', '/devices', '/sensors'],
     },
     { to: '/alarms', label: 'Alarms', icon: Bell, match: ['/alarms'], count: alarms.openCount },
+    {
+      to: '/anomalies',
+      label: 'Anomalies',
+      icon: TrendingUp,
+      match: ['/anomalies'],
+      count: anomalies.count,
+      tone: 'anomaly',
+    },
     { to: '/timeline', label: 'Timeline', icon: History, match: ['/timeline'] },
     { to: '/discovery', label: 'Discovery', icon: Radar, match: ['/discovery'] },
     { to: '/topology', label: 'Topology', icon: Network, match: ['/topology'] },
@@ -143,8 +156,13 @@ const DemoLabel =
           <span v-else class="sr-only">{{ n.label }}</span>
           <span
             v-if="n.count && !layout.collapsed"
-            class="bg-status-down/15 text-status-down rounded-full px-1.5 font-mono text-[0.85rem]"
-            data-testid="nav-alarm-count"
+            class="rounded-full px-1.5 font-mono text-[0.85rem]"
+            :class="
+              n.tone === 'anomaly'
+                ? 'bg-status-anomaly/15 text-status-anomaly'
+                : 'bg-status-down/15 text-status-down'
+            "
+            :data-testid="n.tone === 'anomaly' ? 'nav-anomaly-count' : 'nav-alarm-count'"
           >
             {{ n.count }}
           </span>

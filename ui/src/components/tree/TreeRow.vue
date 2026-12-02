@@ -11,7 +11,7 @@ import { ageOf } from '@/lib/format'
 import type { ActionId } from '@/lib/nodeActions'
 import { freshnessView, healthLevel, valueSummary } from '@/lib/sensorView'
 import { connectionView } from '@/lib/probes'
-import { handlingOf, LEVEL_PRESENT, worstLevel, type HandlingKey } from '@/lib/status'
+import { anomalyMark, handlingOf, LEVEL_PRESENT, worstLevel, type HandlingKey } from '@/lib/status'
 import type { Row } from '@/lib/treeModel'
 import { subjectOf, targetOf, type ActionTarget } from '@/lib/useNodeActions'
 import NodeMenu from './NodeMenu.vue'
@@ -200,6 +200,7 @@ const containerIcon = computed(() => {
         <template v-if="node.kind === 'sensor'">
           <LevelBadge
             :level="healthLevel(status)"
+            :anomaly="anomalyMark(status)"
             :label="status?.health ? undefined : 'No reading'"
           />
           <LevelBadge

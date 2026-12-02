@@ -12,9 +12,7 @@
 
 use crate::dto::{AnomalySettingsDto, LimitsDto};
 use crate::error::FieldError;
-use probeward_model::{
-    AnomalyDirection, AnomalySettings, ChannelDescriptor, ChannelKey, Health, Limits,
-};
+use probeward_model::{AnomalySettings, ChannelDescriptor, ChannelKey, Health, Limits};
 use probeward_sensors::registry::CredentialRequirement as SensorCredential;
 use probeward_sensors::templates::{Templates, ValueMapEntry};
 use probeward_sensors::{ParamError, Registry};
@@ -326,20 +324,6 @@ fn credential_of(r: Option<SensorCredential>) -> Option<CredentialRequirement> {
     }
 }
 
-/// The anomaly detection a kind ships with, per channel. Everything not listed is off: a
-/// channel needs weeks of history and a steady rhythm to have a usable usual range, so it is
-/// switched on where that is the common case.
-fn default_anomaly_of(kind: &str, channel: &str) -> Option<AnomalySettings> {
-    match (kind, channel) {
-        ("snmp_interface", "in_bps" | "out_bps") => Some(AnomalySettings {
-            direction: AnomalyDirection::Both,
-            min_deviation: 1_000_000.0,
-            ..AnomalySettings::default()
-        }),
-        _ => None,
-    }
-}
-
 impl SensorsCatalog {
     /// Build from the embedded templates. Fails only if the binary was built with a broken
     /// template, which the sensors crate's own tests rule out.
@@ -375,7 +359,9 @@ impl SensorsCatalog {
                                     unit: c.unit.clone(),
                                     default_limits: (!c.limits.is_empty())
                                         .then(|| LimitsDto::from(&c.limits)),
-                                    default_anomaly: default_anomaly_of(kind, c.key.as_str())
+                                    default_anomaly: c
+                                        .anomaly
+                                        .filter(|a| !a.is_off())
                                         .map(|a| AnomalySettingsDto::from(&a)),
                                     value_map: c.value_map.iter().map(value_label).collect(),
                                     optional: c.optional,
@@ -624,7 +610,7 @@ mod tests {
             ["in_bps", "out_bps"]
         );
         for a in iface.values() {
-            assert_eq!(a.direction, AnomalyDirection::Both);
+            assert_eq!(a.direction, probeward_model::AnomalyDirection::Both);
             assert_eq!(a.sensitivity, probeward_model::Sensitivity::Medium);
             assert_eq!(a.min_deviation, 1_000_000.0);
             assert_eq!((a.persist_n, a.persist_m), (3, 5));

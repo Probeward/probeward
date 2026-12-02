@@ -13,6 +13,7 @@
 //! database or the network runs on other tasks, so a slow or absent database never stalls
 //! timers or polls. See [`writers`] and [`journal`] for what happens when it is.
 
+pub mod baselines;
 pub mod bundle;
 pub mod discovery;
 pub mod engine_loop;
@@ -68,6 +69,8 @@ pub struct RuntimeOptions {
     pub config_poll_every: Duration,
     pub heartbeat: bool,
     pub housekeeping: bool,
+    /// Learn the usual range of watched channels and feed it to the engine.
+    pub anomaly_baselines: bool,
     pub discovery_concurrency: usize,
     /// Remote probes: the listener and its timings.
     pub probes: probes::ProbeOptions,
@@ -87,6 +90,7 @@ impl Default for RuntimeOptions {
             config_poll_every: Duration::from_secs(5),
             heartbeat: true,
             housekeeping: true,
+            anomaly_baselines: true,
             discovery_concurrency: 64,
             probes: probes::ProbeOptions::default(),
         }
@@ -383,6 +387,15 @@ impl Runtime {
                 stop_rx.clone(),
             )));
         }
+        if opts.anomaly_baselines {
+            others.push(tokio::spawn(baselines::run(
+                state.clone(),
+                bundle_rx.clone(),
+                cmd_tx.clone(),
+                loop_health.clone(),
+                stop_rx.clone(),
+            )));
+        }
         let discovery = discovery::Discoverer::new(
             state.clone(),
             discovery_clients,
@@ -440,13 +453,6 @@ impl Runtime {
 
     pub fn shared(&self) -> Arc<Shared> {
         self.control.shared.clone()
-    }
-
-    /// Hand the engine an input the runtime would otherwise produce itself, such as the bands
-    /// of a slot. For tests that need an anomaly without waiting weeks for a band to be learnt.
-    #[doc(hidden)]
-    pub async fn feed(&self, input: probeward_engine::Input) -> Result<(), ControlError> {
-        self.control.control(input).await
     }
 
     /// Wait until every effect so far is handed on and the journal has written it.

@@ -3,28 +3,24 @@
 //! the API, the sensor's status and the timeline show it.
 
 use crate::harness::{Behave, Rt};
-use probeward_engine::Input;
-use probeward_model::{BandState, BaselineMode, ChannelKey, SensorId};
 use serde_json::{Value, json};
 
-async fn feed_band(t: &Rt, sensor: &str) {
+/// A stored usual range for the whole week: 0 to 1 around 0.5, as the baseline job would have
+/// learnt it. Written after the sensor's last edit so the job takes it as current.
+async fn seed_band(t: &Rt, sensor: &str) {
     let id: uuid::Uuid = sensor.parse().expect("sensor id");
-    t.runtime()
-        .feed(Input::Bands {
-            slot_start: t.app.clock.now(),
-            bands: vec![(
-                SensorId(id),
-                ChannelKey::new("response_time"),
-                BandState::Band {
-                    mode: BaselineMode::Weekly,
-                    lower: 0.0,
-                    usual: 0.5,
-                    upper: 1.0,
-                },
-            )],
-        })
-        .await
-        .expect("bands accepted");
+    let fill = |v: f32| format!("array_fill({v}::real, ARRAY[2016])");
+    sqlx::query(&format!(
+        "INSERT INTO channel_baselines (sensor_id, channel_key, mode, learned_days, computed_at, lower, usual, upper)
+         VALUES ($1, 'response_time', 'weekly', 30, now(), {}, {}, {})",
+        fill(0.0),
+        fill(0.5),
+        fill(1.0)
+    ))
+    .bind(id)
+    .execute(t.app.db.pool())
+    .await
+    .expect("seed band");
 }
 
 async fn anomalies(t: &mut Rt) -> Vec<Value> {
@@ -32,8 +28,6 @@ async fn anomalies(t: &mut Rt) -> Vec<Value> {
     assert!(r.status.is_success(), "{}", r.text);
     r.json["devices"].as_array().cloned().unwrap_or_default()
 }
-
-use probeward_server::clock::Clock;
 
 #[tokio::test]
 async fn an_anomaly_is_shown_but_never_pages_even_a_destination_that_wants_warnings() {
@@ -62,10 +56,10 @@ async fn an_anomaly_is_shown_but_never_pages_even_a_destination_that_wants_warni
         )
         .await;
     assert!(r.status.is_success(), "{}", r.text);
+    seed_band(&t, &s).await;
     t.script.set("192.0.2.10", "tcp_port", Behave::Up(0.5));
     t.start().await;
     t.caught_up().await;
-    feed_band(&t, &s).await;
 
     // In range: nothing.
     t.advance(130).await;

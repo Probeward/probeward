@@ -72,6 +72,12 @@ const routes: RouteRecordRaw[] = [
         props: true,
       },
       {
+        path: 'anomalies',
+        name: 'anomalies',
+        component: () => import('@/views/anomalies/AnomaliesView.vue'),
+        meta: { title: 'Anomalies' },
+      },
+      {
         path: 'timeline',
         name: 'timeline',
         component: () => import('@/views/timeline/TimelineView.vue'),

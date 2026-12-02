@@ -1,6 +1,6 @@
 use crate::{R, db, small_tree};
 use probeward_model::{
-    AnomalyDirection, AnomalySettings, BaselineMode, ChannelKey, Limits, NodeSettings, SensorId,
+    AnomalyDirection, AnomalySettings, ChannelKey, Limits, NodeSettings, SensorId,
 };
 use probeward_store::{
     Dependent, DeviceUpdate, Error, GroupUpdate, NewDevice, NewGroup, NewSensor, NodeRef,
@@ -641,31 +641,5 @@ async fn anomaly_settings_round_trip_and_bump_the_revision() -> R {
         matches!(missing, Err(Error::NotFound { .. })),
         "{missing:?}"
     );
-    Ok(())
-}
-
-#[tokio::test]
-async fn stored_baselines_are_read_back_and_a_missing_one_is_none() -> R {
-    let db = db().await;
-    let store = db.store();
-    let s = small_tree(store).await;
-    let read = store.baselines_read();
-    assert_eq!(read.get(s.http, "in_bps").await?, None);
-
-    sqlx::query(
-        "INSERT INTO channel_baselines (sensor_id, channel_key, mode, learned_days, computed_at,
-                                        lower, usual, upper)
-         VALUES ($1, 'in_bps', 'weekly', 30, now(),
-                 array_fill(1::real, ARRAY[2016]), array_fill(5::real, ARRAY[2016]),
-                 array_fill(9::real, ARRAY[2016]))",
-    )
-    .bind(s.http.0)
-    .execute(db.pool())
-    .await?;
-    let got = read.get(s.http, "in_bps").await?.expect("stored");
-    assert_eq!(got.mode, BaselineMode::Weekly);
-    assert_eq!(got.learned_days, 30);
-    assert_eq!(got.usual.len(), 2016);
-    assert_eq!(got.upper[7], 9.0);
     Ok(())
 }

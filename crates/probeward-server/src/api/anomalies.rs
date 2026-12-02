@@ -14,7 +14,8 @@ use axum::extract::State;
 use axum::http::StatusCode;
 use chrono::{DateTime, TimeDelta, Utc};
 use probeward_model::{BaselineMode, ChannelKey, SLOTS_PER_WEEK, SensorId};
-use probeward_store::{NewTimelineEntry, NodeRef, StoredBaseline, TimelineKind};
+use probeward_store::baselines::compute::Baseline;
+use probeward_store::{NewTimelineEntry, NodeRef, TimelineKind};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use utoipa::{IntoParams, ToSchema};
@@ -72,7 +73,7 @@ pub fn slot_of(t: DateTime<Utc>) -> usize {
 }
 
 /// One point per 5-minute slot boundary in `[from, to)`, read from the weekly profile.
-pub fn expand(b: &StoredBaseline, from: DateTime<Utc>, to: DateTime<Utc>) -> Vec<BandPoint> {
+pub fn expand(b: &Baseline, from: DateTime<Utc>, to: DateTime<Utc>) -> Vec<BandPoint> {
     if b.lower.len() != SLOTS_PER_WEEK
         || b.usual.len() != SLOTS_PER_WEEK
         || b.upper.len() != SLOTS_PER_WEEK
@@ -135,8 +136,8 @@ pub async fn band(
     }
     let stored = state
         .store
-        .baselines_read()
-        .get(sensor.id, &p.channel)
+        .baselines()
+        .get(sensor.id, &ChannelKey::new(p.channel.clone()))
         .await?;
     let response = match stored {
         None => BandResponse {
@@ -145,7 +146,8 @@ pub async fn band(
             learned_days: 0,
             points: Vec::new(),
         },
-        Some(b) => {
+        Some(stored) => {
+            let b = stored.baseline;
             let (mode, points) = match b.mode {
                 BaselineMode::Learning => (BandMode::Learning, Vec::new()),
                 BaselineMode::Weekly => (BandMode::Weekly, expand(&b, from, to)),
@@ -334,12 +336,11 @@ mod tests {
     use super::*;
     use chrono::TimeZone;
 
-    fn profile() -> StoredBaseline {
+    fn profile() -> Baseline {
         let ramp = |base: f32| (0..SLOTS_PER_WEEK).map(|i| base + i as f32).collect();
-        StoredBaseline {
+        Baseline {
             mode: BaselineMode::Weekly,
             learned_days: 30,
-            computed_at: Utc::now(),
             lower: ramp(0.0),
             usual: ramp(10_000.0),
             upper: ramp(20_000.0),

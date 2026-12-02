@@ -8,6 +8,9 @@ The look is fixed by `src/assets/tokens.css`. Use the tokens; do not introduce n
   primary action and the current selection only. Everything else is neutral.
 - **Status colours are separate from the accent** (`--status-*`): up green, warning yellow,
   down red, collection failure violet, unknown grey, paused blue, simulated a lighter violet.
+  Anomaly is orange (`--status-anomaly`): a warning that never pages. It shows a sensor that is
+  up but outside its learnt usual range as "Warning" in orange with an "anomaly" marker; a limit
+  warning or worse keeps its own colour and gets the marker added.
   Down has its own red, apart from the softer `--destructive` used for buttons.
   Status is never carried by colour alone: every status has its own glyph and a text label.
 - **Type.** Instrument Sans for text; JetBrains Mono for labels, counts, keys, addresses,

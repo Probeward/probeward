@@ -8,7 +8,7 @@ import LevelBadge from '@/components/status/LevelBadge.vue'
 import type { ChannelNameIndex } from '@/lib/channelNames'
 import { ageOf } from '@/lib/format'
 import { freshnessView, healthLevel, valueSummary } from '@/lib/sensorView'
-import { handlingOf, LEVEL_PRESENT, worstLevel, type HandlingKey } from '@/lib/status'
+import { anomalyMark, handlingOf, LEVEL_PRESENT, worstLevel, type HandlingKey } from '@/lib/status'
 import type { TreeNode } from '@/lib/treeModel'
 import type { ArcState } from '@/lib/sunburst/layout'
 import { KIND_LABEL, STATE_PRESENT, subtreeFacts } from '@/lib/sunburst/present'
@@ -80,6 +80,7 @@ const reason = computed(() => {
       <template v-if="node.kind === 'sensor'">
         <LevelBadge
           :level="healthLevel(status)"
+          :anomaly="anomalyMark(status)"
           :label="status?.health ? undefined : 'No reading'"
         />
         <LevelBadge
