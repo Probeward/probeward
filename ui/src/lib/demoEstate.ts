@@ -398,6 +398,7 @@ export function demoEstate(now: Date = new Date()): DemoEstate {
       health: 'up',
       freshness: 'fresh',
       acknowledged: false,
+      anomalies: [],
       paused: Boolean(spec.paused),
       suppressed: false,
       simulated: false,

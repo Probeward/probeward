@@ -26,6 +26,7 @@ import FormField from '@/components/ui/FormField.vue'
 import StateBlock from '@/components/ui/StateBlock.vue'
 import { formatChannelValue, metaOfDetail } from '@/lib/channelNames'
 import { ageOf, formatDateTime, formatDuration } from '@/lib/format'
+import { settingsByChannel } from '@/lib/anomaly'
 import { isDerivedKind } from '@/lib/derivedParams'
 import { buildParams, fieldsFromSchema, type FormValues } from '@/lib/schemaForm'
 import { freshnessView, healthLevel } from '@/lib/sensorView'
@@ -474,8 +475,8 @@ async function forgetState() {
             :can-edit="canEdit"
             :busy="limitsForm.busy.value"
             :error="limitsForm.error.value?.message ?? null"
-            :anomaly-overrides="data.sensor.channel_anomaly"
-            :anomaly-effective="data.sensor.effective_anomaly"
+            :anomaly-overrides="settingsByChannel(data.sensor.channel_anomaly)"
+            :anomaly-effective="settingsByChannel(data.sensor.effective_anomaly)"
             @save="(k, l) => setLimits(k, l)"
             @reset="(k) => setLimits(k, null)"
             @save-anomaly="(k, a) => setAnomaly(k, a)"
@@ -485,7 +486,7 @@ async function forgetState() {
             :sensor-id="id"
             :channels="data.channels"
             :poll-stamp="status?.last_poll_at"
-            :anomaly="data.sensor.effective_anomaly"
+            :anomaly="settingsByChannel(data.sensor.effective_anomaly)"
           />
           <section class="bg-card border-border rounded-lg border" data-testid="scans">
             <header class="border-border border-b px-4 py-2.5">

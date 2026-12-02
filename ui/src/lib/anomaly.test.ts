@@ -8,6 +8,7 @@ import {
   effectiveSettings,
   foldedLabel,
   OFF_SETTINGS,
+  settingsByChannel,
   totalAnomalies,
 } from './anomaly'
 
@@ -106,5 +107,14 @@ describe('device summary', () => {
   it('counts every channel on every device', () => {
     expect(totalAnomalies([device('a', 3), device('b', 2)])).toBe(5)
     expect(totalAnomalies([])).toBe(0)
+  })
+})
+
+describe('settings from the server', () => {
+  it('fills fields the schema calls optional and keeps absence as absence', () => {
+    expect(settingsByChannel(null)).toBeUndefined()
+    expect(settingsByChannel({ in_bps: { direction: 'both' } })).toEqual({
+      in_bps: { ...OFF_SETTINGS, direction: 'both' },
+    })
   })
 })

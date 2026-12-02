@@ -36,6 +36,17 @@ export const OFF_SETTINGS: AnomalySettings = {
 
 export const MAX_PERSIST = 20
 
+/**
+ * Settings by channel as the server sends them, every field filled. The schema marks the fields
+ * optional because a request may leave them out, so the gaps are filled from the off settings.
+ */
+export function settingsByChannel(
+  rec: Record<string, Partial<AnomalySettings>> | null | undefined,
+): Record<string, AnomalySettings> | undefined {
+  if (!rec) return undefined
+  return Object.fromEntries(Object.entries(rec).map(([k, v]) => [k, { ...OFF_SETTINGS, ...v }]))
+}
+
 /** Whether the value on a channel is the template's default or this sensor's own override. */
 export type AnomalySource = 'default' | 'override'
 
