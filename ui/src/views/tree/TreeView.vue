@@ -59,7 +59,7 @@ function choose(v: TreeViewMode) {
   shared.setView(v)
 }
 
-const LEVEL_ORDER: Level[] = ['down', 'failure', 'warning', 'unknown', 'up']
+const LEVEL_ORDER: Level[] = ['down', 'failure', 'warning', 'anomaly', 'unknown', 'up']
 
 const filtering = computed(() => filterActive(shared.filter))
 

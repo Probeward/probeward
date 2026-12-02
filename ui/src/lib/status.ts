@@ -7,13 +7,14 @@
  */
 import type { SensorStatus } from '@/api/types'
 
-export type Level = 'down' | 'failure' | 'warning' | 'unknown' | 'up'
+export type Level = 'down' | 'failure' | 'warning' | 'anomaly' | 'unknown' | 'up'
 
 /** Higher is worse. */
 export const LEVEL_RANK: Record<Level, number> = {
-  down: 5,
-  failure: 4,
-  warning: 3,
+  down: 6,
+  failure: 5,
+  warning: 4,
+  anomaly: 3,
   unknown: 2,
   up: 1,
 }
@@ -22,6 +23,7 @@ export const LEVEL_LABEL: Record<Level, string> = {
   down: 'Down',
   failure: 'Collection failure',
   warning: 'Warning',
+  anomaly: 'Anomaly',
   unknown: 'Unknown',
   up: 'Up',
 }
@@ -35,9 +37,9 @@ export function sensorLevel(status: SensorStatus | null | undefined): Level {
   if (status.health === null || status.health === undefined || status.freshness === 'unknown') {
     return 'unknown'
   }
-  // An anomaly is a warning for display and ordering, so it surfaces in roll-ups; it never
-  // changes the measured health, which the engine keeps at Up.
-  return hasAnomaly(status) ? 'warning' : 'up'
+  // An anomaly has its own level so roll-ups, the tree and the sunburst show it apart from a
+  // limit warning. It ranks below one because it never pages; the measured health stays Up.
+  return hasAnomaly(status) ? 'anomaly' : 'up'
 }
 
 /** Whether the sensor has an active anomaly on any channel. */
@@ -62,6 +64,7 @@ export interface Counts {
   down: number
   failure: number
   warning: number
+  anomaly: number
   unknown: number
   up: number
   total: number
@@ -83,6 +86,7 @@ export function emptyCounts(): Counts {
     down: 0,
     failure: 0,
     warning: 0,
+    anomaly: 0,
     unknown: 0,
     up: 0,
     total: 0,
@@ -121,7 +125,7 @@ export function mergeCounts(into: Counts, from: Counts): void {
 /** The worst level present, or `null` for a node with no sensors. */
 export function worstLevel(c: Counts): Level | null {
   if (c.total === 0) return null
-  for (const l of ['down', 'failure', 'warning', 'unknown'] as const) {
+  for (const l of ['down', 'failure', 'warning', 'anomaly', 'unknown'] as const) {
     if (c[l] > 0) return l
   }
   return 'up'
@@ -139,13 +143,15 @@ export const LEVEL_PRESENT: Record<Level, Glyphed> = {
   down: { glyph: 'CircleX', label: 'Down', colour: 'var(--status-down)' },
   failure: { glyph: 'Unplug', label: 'Collection failure', colour: 'var(--status-failure)' },
   warning: { glyph: 'TriangleAlert', label: 'Warning', colour: 'var(--status-warning)' },
+  // Its own glyph as well as its own colour, the one the Anomalies page and timeline use.
+  anomaly: { glyph: 'TrendingUp', label: 'Anomaly', colour: 'var(--status-anomaly)' },
   unknown: { glyph: 'CircleHelp', label: 'Unknown', colour: 'var(--status-unknown)' },
   up: { glyph: 'CircleCheck', label: 'Up', colour: 'var(--status-up)' },
 }
 
 /** The warning that is only an anomaly: orange, never to be taken for the yellow limit warning. */
 export const ANOMALY_PRESENT: Glyphed = {
-  glyph: 'TriangleAlert',
+  glyph: 'TrendingUp',
   label: 'Warning',
   colour: 'var(--status-anomaly)',
 }

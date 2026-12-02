@@ -11,6 +11,9 @@ The look is fixed by `src/assets/tokens.css`. Use the tokens; do not introduce n
   Anomaly is orange (`--status-anomaly`): a warning that never pages. It shows a sensor that is
   up but outside its learnt usual range as "Warning" in orange with an "anomaly" marker; a limit
   warning or worse keeps its own colour and gets the marker added.
+  In roll-ups it is a level of its own, "Anomaly", with the trend glyph: it ranks below a limit
+  warning (it never pages) and above unknown, and has its own count chip, tree filter and sunburst
+  fill (stripes the opposite way from warning).
   Down has its own red, apart from the softer `--destructive` used for buttons.
   Status is never carried by colour alone: every status has its own glyph and a text label.
 - **Type.** Instrument Sans for text; JetBrains Mono for labels, counts, keys, addresses,
