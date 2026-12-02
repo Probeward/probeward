@@ -305,6 +305,21 @@ fn server_message(body: &[u8], secrets: &[&str]) -> Option<String> {
     (!one.is_empty()).then_some(one)
 }
 
+/// The `errorCode` of an error answer. It is a word in most answers and a number in some.
+fn error_code(body: &[u8]) -> Option<String> {
+    let doc: Value = serde_json::from_slice(body).ok()?;
+    match doc.get("errorCode")? {
+        Value::String(c) => Some(c.trim().to_owned()),
+        Value::Number(n) => Some(n.to_string()),
+        _ => None,
+    }
+}
+
+/// What a server answers a read with when its licence does not include the REST API reads.
+fn is_license_refusal(body: &[u8]) -> bool {
+    server_message(body, &[]).is_some_and(|m| m.to_lowercase().contains("license restrictions"))
+}
+
 struct Api<'a> {
     ctx: &'a PollContext,
     p: &'a VeeamJobParams,
@@ -377,26 +392,15 @@ impl Api<'_> {
         let resp = self.send(req).await?;
         match resp.status {
             200..=299 => {}
-            401 => return Err(ProtoError::auth(BAD_LOGIN)),
-            400 => {
-                // OAuth answers a wrong password with `invalid_grant`. Any other 400 is the
-                // server refusing the request, most often the API version.
-                let grant = serde_json::from_slice::<Value>(&resp.body)
-                    .ok()
-                    .and_then(|d| text(&d, "error").map(str::to_owned))
-                    .is_some_and(|e| e == "invalid_grant");
-                return Err(if grant {
-                    ProtoError::auth(BAD_LOGIN)
-                } else {
-                    ProtoError::protocol(format!(
-                        "the Veeam server refused the request (HTTP 400){}; if this is about \
-                         the API version, set api_version to one it supports (this sensor sends \
-                         {:?})",
-                        self.detail(&resp),
-                        self.p.api_version
-                    ))
-                });
+            401 => {
+                return Err(ProtoError::auth(format!(
+                    "Veeam refused the sign-in{}. Every poll with a wrong password counts towards \
+                     Veeam's lockout of the account (three refused sign-ins lock it for 15 \
+                     minutes), so fix the credential or pause the sensor",
+                    self.detail(&resp)
+                )));
             }
+            400 => return Err(self.bad_request(&resp)),
             403 => {
                 return Err(ProtoError::auth(format!(
                     "Veeam denied the sign-in (HTTP 403){}",
@@ -430,17 +434,51 @@ impl Api<'_> {
                  jobs and sessions, such as Veeam Backup Viewer",
                 self.detail(&resp)
             ))),
-            400 => Err(ProtoError::protocol(format!(
-                "the Veeam server refused the request (HTTP 400){}; if this is about the API \
-                 version, set api_version to one it supports (this sensor sends {:?})",
-                self.detail(&resp),
-                self.p.api_version
-            ))),
+            400 if is_license_refusal(&resp.body) => Err(self.license_failure().await),
+            400 => Err(self.bad_request(&resp)),
             s => Err(ProtoError::protocol(format!(
                 "the Veeam server answered HTTP {s}{}",
                 self.detail(&resp)
             ))),
         }
+    }
+
+    /// A 400: Veeam answers `NotImplemented` for an API version it does not know, and the
+    /// text of anything else is passed on.
+    fn bad_request(&self, resp: &WebResponse) -> ProtoError {
+        if error_code(&resp.body).is_some_and(|c| c.eq_ignore_ascii_case("NotImplemented")) {
+            return ProtoError::protocol(format!(
+                "the Veeam server does not support the api_version {:?} this sensor sends{}; set \
+                 api_version to one it supports",
+                self.p.api_version,
+                self.detail(resp)
+            ));
+        }
+        ProtoError::protocol(format!(
+            "the Veeam server refused the request (HTTP 400){}",
+            self.detail(resp)
+        ))
+    }
+
+    /// The licence does not allow the read. The edition is looked up to say which one it is;
+    /// if that fails the message simply leaves it out.
+    async fn license_failure(&mut self) -> ProtoError {
+        let edition = match self.request(WebMethod::Get, "/api/v1/license") {
+            Ok(req) => match self.send(req).await {
+                Ok(r) if (200..300).contains(&r.status) => Self::json(&r).ok().and_then(|d| {
+                    text(&d, "edition").map(|e| e.chars().take(40).collect::<String>())
+                }),
+                _ => None,
+            },
+            Err(_) => None,
+        };
+        ProtoError::protocol(format!(
+            "the licence of the Veeam server does not allow reading jobs and sessions through the \
+             REST API{}; the Community edition does not, a licensed or evaluation edition is needed",
+            edition.map_or(String::new(), |e| format!(
+                " (this server runs the {e} edition)"
+            ))
+        ))
     }
 
     /// Give the session back so the server does not keep one per poll. A failure is of no
@@ -454,9 +492,6 @@ impl Api<'_> {
         }
     }
 }
-
-const BAD_LOGIN: &str = "Veeam refused the user name or password of the credential (or the account may not use the \
-     REST API)";
 
 // ------------------------------------------------------------------------------ judging
 
@@ -667,6 +702,17 @@ mod tests {
             Some("user alice has no access")
         );
         assert_eq!(server_message(b"not json", &[]), None);
+    }
+
+    #[test]
+    fn an_error_code_may_be_a_word_or_a_number() {
+        assert_eq!(
+            error_code(br#"{"errorCode":"AccessDenied"}"#).as_deref(),
+            Some("AccessDenied")
+        );
+        assert_eq!(error_code(br#"{"errorCode":1}"#).as_deref(), Some("1"));
+        assert_eq!(error_code(br#"{"message":"x"}"#), None);
+        assert_eq!(error_code(b"nope"), None);
     }
 
     #[test]

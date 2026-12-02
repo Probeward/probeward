@@ -1,0 +1,6 @@
+{
+  "errorCode": "AccessDenied",
+  "message": "Unable to perform authorization: Too many attempts. Try again in 14 minutes.",
+  "title": "Unable to perform authorization: Too many attempts. Try again in 14 minutes.",
+  "status": 401
+}

@@ -26,7 +26,29 @@ Store the account as a `login` credential (user name and password) and assign it
 above it, as the **login credential**. Write the user name as Veeam expects it at the console, for example
 `DOMAIN\monitor` or `monitor`. The sensor fails with kind `config` when the credential is missing or is of another kind.
 
+A **domain account needs a `userPrincipalName`**. Veeam 13's identity service looks the property up, and when the account
+has none it fails with `Failed to get 'userPrincipalName' property` and refuses the sign-in as invalid credentials,
+although the password is right. Set the UPN on the account in Active Directory, or use a local account of the backup
+server. The Veeam Backup Viewer role is enough.
+
 The REST API is part of the backup server and listens on **TCP 9419** over HTTPS. The probe host must reach that port.
+
+## The lockout
+
+Veeam locks an account after **three refused sign-ins, for 15 minutes**, and does so per Veeam account, so it also
+locks out the person or the other tool that uses the same account. This sensor signs in on every poll: a wrong or
+expired password counts towards the lockout at every poll. When a sign-in is refused the message says so and quotes
+Veeam's text (`Too many attempts. Try again in 14 minutes.`). Fix the credential, or pause the sensor, before the
+next poll; use an account of its own for monitoring.
+
+## The licence
+
+On Veeam Backup & Replication **Community Edition** the REST API signs in and answers `/api/v1/license`, but refuses
+every read of jobs and sessions with `License restrictions apply.` (HTTP 400), whatever the account's role. The sensor
+cannot work there. It then fails, with kind `protocol`, with a message that says that the licence does not allow the
+read and, when the server's licence can be read, which edition it runs: `this server runs the Community edition`. A
+licensed or evaluation edition is needed. The sensor reports a failure and no channel values, so it is not mistaken for
+a healthy job.
 
 ## The certificate
 
@@ -117,9 +139,11 @@ runs that did not succeed.
 
 | Message | Kind | Meaning |
 | :--- | :--- | :--- |
-| `Veeam refused the user name or password of the credential ...` | `auth_failed` | The sign-in was refused. The message never contains the user name or the password. |
+| `Veeam refused the sign-in: <Veeam's text>. Every poll with a wrong password counts towards Veeam's lockout ...` | `auth_failed` | The sign-in was refused, for example `The provided user credentials are invalid.` or `Too many attempts. Try again in 14 minutes.` The message never contains the user name or the password. See [the lockout](#the-lockout). |
 | `Veeam denied the request (HTTP 403) ...: the account needs a role that can read jobs and sessions, such as Veeam Backup Viewer` | `auth_failed` | The account signed in but may not read jobs. |
-| `the Veeam server refused the request (HTTP 400): ...; if this is about the API version, set api_version ...` | `protocol` | The server answered 400, most often because it does not know the `api_version` sent. The server's own text is shown. |
+| `the Veeam server does not support the api_version "x" this sensor sends: ...` | `protocol` | The server answered 400 `NotImplemented`: it does not know that API version. Veeam's own text is quoted. Set `api_version` to one the server supports. |
+| `the licence of the Veeam server does not allow reading jobs and sessions through the REST API (this server runs the Community edition) ...` | `protocol` | See [the licence](#the-licence). |
+| `the Veeam server refused the request (HTTP 400): ...` | `protocol` | Any other 400, with the server's text. |
 | `the Veeam server has no job named "x"; jobs with a similar name: ...` | `protocol` | No job has exactly that name, or the account cannot see it. The similar names the server's filter found are listed. |
 | `2 jobs are named "x" (case aside) ...` | `protocol` | The name is not unique. Rename one of the jobs. |
 | Connection, timeout and certificate failures | `unreachable`, `timeout` | The server did not answer, or its certificate is not the one trusted. |

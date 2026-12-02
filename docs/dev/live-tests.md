@@ -270,7 +270,8 @@ REST API on TCP 9419. The tests only read, apart from the sign-in and sign-out o
 | `PROBEWARD_TEST_VEEAM_FINGERPRINT` | SHA-256 fingerprint of the server's certificate | Optional | The certificate is not checked |
 | `PROBEWARD_TEST_VEEAM_RECORD_PATH` | An API path with its query, such as `/api/v1/jobs/states`, whose raw answer `record_raw` prints, for making fixtures | Optional | Nothing is recorded |
 
-The same variables are read by the [screenshots](sensor-screenshots.md) of the sensor, where `_JOB` is required.
+The wrong-password test makes one refused sign-in. Veeam locks an account for 15 minutes after three, so do not run it
+repeatedly with an account that matters. The same variables are read by the [screenshots](sensor-screenshots.md) of the sensor, where `_JOB` is required.
 
 ## Receivers (`TRAP`, `SYSLOG`)
 

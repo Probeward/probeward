@@ -301,51 +301,151 @@ async fn two_jobs_of_one_name_are_refused() {
     assert!(m.contains("2 jobs are named"), "{m}");
 }
 
+const LICENSE_URL: &str = "https://192.0.2.10:9419/api/v1/license";
+
+fn refused_sign_in(body: &str, status: u16) -> Fakes {
+    fakes(FakeWeb::default().route(TOKEN_URL, Ok(web_response(status, body))))
+}
+
 #[tokio::test]
-async fn wrong_credentials_are_an_authentication_failure_that_never_repeats_them() {
-    for (status, body) in [
-        (401, String::new()),
-        (400, fixture("veeam/error-bad-grant.json")),
-    ] {
-        let f = fakes(FakeWeb::default().route(TOKEN_URL, Ok(web_response(status, &body))));
-        let (k, m) = failure(&poll(nightly(), &f, Some(login())).await);
-        assert_eq!(k, FailureKind::AuthFailed, "{status}");
-        assert!(m.contains("user name or password"), "{m}");
-        assert!(!m.contains(PASSWORD) && !m.contains("svc-probeward"), "{m}");
-        // No session was opened, so none is closed.
-        assert_eq!(f.web.requests().len(), 1);
-    }
+async fn wrong_credentials_are_an_authentication_failure_that_warns_of_the_lockout() {
+    let f = refused_sign_in(&fixture("veeam/error-bad-credentials.json"), 401);
+    let (k, m) = failure(&poll(nightly(), &f, Some(login())).await);
+    assert_eq!(k, FailureKind::AuthFailed);
+    assert!(
+        m.contains("The provided user credentials are invalid."),
+        "{m}"
+    );
+    assert!(m.contains("counts towards Veeam's lockout"), "{m}");
+    assert!(m.contains("15 minutes"), "{m}");
+    assert!(!m.contains(PASSWORD) && !m.contains("svc-probeward"), "{m}");
+    // No session was opened, so none is closed.
+    assert_eq!(f.web.requests().len(), 1);
+    // An answer with no text still says what happened.
+    let (k, m) = failure(&poll(nightly(), &refused_sign_in("", 401), Some(login())).await);
+    assert_eq!(k, FailureKind::AuthFailed);
+    assert!(m.contains("refused the sign-in"), "{m}");
+}
+
+#[tokio::test]
+async fn a_locked_out_account_says_how_long_it_stays_locked() {
+    let f = refused_sign_in(&fixture("veeam/error-locked-out.json"), 401);
+    let (k, m) = failure(&poll(nightly(), &f, Some(login())).await);
+    assert_eq!(k, FailureKind::AuthFailed);
+    assert!(
+        m.contains("Too many attempts. Try again in 14 minutes."),
+        "{m}"
+    );
+    assert!(m.contains("counts towards Veeam's lockout"), "{m}");
 }
 
 #[tokio::test]
 async fn an_error_text_that_repeats_the_login_is_not_passed_on() {
-    let body = r#"{"message":"user svc-probeward is locked out"}"#;
-    let f = fakes(FakeWeb::default().route(TOKEN_URL, Ok(web_response(400, body))));
-    let (_, m) = failure(&poll(nightly(), &f, Some(login())).await);
-    assert!(!m.contains("svc-probeward"), "{m}");
+    let body = r#"{"errorCode":"AccessDenied","message":"user svc-probeward is locked out"}"#;
+    for status in [400, 401] {
+        let (_, m) = failure(&poll(nightly(), &refused_sign_in(body, status), Some(login())).await);
+        assert!(!m.contains("svc-probeward"), "{status}: {m}");
+    }
 }
 
 #[tokio::test]
-async fn an_api_version_the_server_refuses_says_so() {
-    let f = fakes(FakeWeb::default().route(
-        TOKEN_URL,
-        Ok(web_response(400, &fixture("veeam/error-api-version.json"))),
-    ));
+async fn an_api_version_the_server_does_not_support_says_so() {
+    let f = refused_sign_in(&fixture("veeam/error-api-version.json"), 400);
     let (k, m) = failure(
         &poll(
-            json!({"job": "Nightly DC", "api_version": "9.9"}),
+            json!({"job": "Nightly DC", "api_version": "9.9-rev9"}),
             &f,
             Some(login()),
         )
         .await,
     );
     assert_eq!(k, FailureKind::Protocol);
-    assert!(m.contains("HTTP 400"), "{m}");
     assert!(
-        m.contains("The specified API version is not supported."),
+        m.contains("does not support the api_version \"9.9-rev9\""),
         "{m}"
     );
-    assert!(m.contains("api_version") && m.contains("\"9.9\""), "{m}");
+    assert!(
+        m.contains("does not support the API version '9.9-rev9'"),
+        "{m}"
+    );
+    assert!(m.contains("set api_version"), "{m}");
+}
+
+fn licence_refused(with_license_call: bool) -> Fakes {
+    let mut web = FakeWeb::default()
+        .ok(TOKEN_URL, &fixture("veeam/token.json"))
+        .route(
+            STATES_URL,
+            Ok(web_response(400, &fixture("veeam/error-license.json"))),
+        )
+        .ok(LOGOUT_URL, &fixture("veeam/logout.json"));
+    if with_license_call {
+        web = web.ok(LICENSE_URL, &fixture("veeam/license-community.json"));
+    }
+    fakes(web)
+}
+
+#[tokio::test]
+async fn a_licence_that_does_not_allow_the_read_names_the_edition() {
+    let f = licence_refused(true);
+    let (k, m) = failure(&poll(nightly(), &f, Some(login())).await);
+    assert_eq!(k, FailureKind::Protocol);
+    assert!(
+        m.contains("does not allow reading jobs and sessions"),
+        "{m}"
+    );
+    assert!(m.contains("this server runs the Community edition"), "{m}");
+    assert!(m.contains("licensed or evaluation edition"), "{m}");
+    let urls: Vec<String> = f.web.requests().into_iter().map(|r| r.url).collect();
+    assert_eq!(urls, [TOKEN_URL, STATES_URL, LICENSE_URL, LOGOUT_URL]);
+}
+
+#[tokio::test]
+async fn a_licence_refusal_is_still_clear_when_the_edition_cannot_be_read() {
+    let f = licence_refused(false);
+    let (k, m) = failure(&poll(nightly(), &f, Some(login())).await);
+    assert_eq!(k, FailureKind::Protocol);
+    assert!(
+        m.contains("does not allow reading jobs and sessions"),
+        "{m}"
+    );
+    assert!(!m.contains("edition)"), "{m}");
+    assert_eq!(
+        f.web.requests().last().map(|r| r.url.as_str()),
+        Some(LOGOUT_URL)
+    );
+}
+
+#[tokio::test]
+async fn a_refused_session_is_an_authentication_failure_whatever_the_error_code_type() {
+    // After a sign-out the code is a number, and without a token it is a word.
+    for body in [
+        "veeam/error-token-after-logout.json",
+        "veeam/error-no-token.json",
+    ] {
+        let f = fakes(
+            FakeWeb::default()
+                .ok(TOKEN_URL, &fixture("veeam/token.json"))
+                .route(STATES_URL, Ok(web_response(401, &fixture(body))))
+                .ok(LOGOUT_URL, "{}"),
+        );
+        let (k, m) = failure(&poll(nightly(), &f, Some(login())).await);
+        assert_eq!(k, FailureKind::AuthFailed, "{body}");
+        assert!(m.contains("refused the session"), "{m}");
+    }
+}
+
+#[tokio::test]
+async fn a_logout_answer_of_empty_braces_is_fine() {
+    let f = fakes(
+        FakeWeb::default()
+            .ok(TOKEN_URL, &fixture("veeam/token.json"))
+            .ok(STATES_URL, &fixture("veeam/states-success.json"))
+            .ok(SESSIONS_URL, &fixture("veeam/sessions-success.json"))
+            .ok(LOGOUT_URL, &fixture("veeam/logout.json")),
+    );
+    let out = poll(nightly(), &f, Some(login())).await;
+    assert_eq!(value(&out, "last_result"), 1.0);
 }
 
 #[tokio::test]
