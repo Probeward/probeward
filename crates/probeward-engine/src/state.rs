@@ -1,12 +1,12 @@
 //! The serialisable engine state used to survive restarts.
 
 use crate::types::{
-    GoodSample, Incident, LastResult, MaintenanceHandling, OutsideScheduleHandling,
+    AnomalyRecord, GoodSample, Incident, LastResult, MaintenanceHandling, OutsideScheduleHandling,
     StateChangeSummary, Trigger, UnknownReason,
 };
 use probeward_model::{
-    DestinationId, DeviceId, Freshness, Health, IncidentId, ProbeId, ScheduleId, SensorId,
-    Timestamp, UserId,
+    Breach, ChannelKey, DestinationId, DeviceId, Freshness, Health, IncidentId, ProbeId,
+    ScheduleId, SensorId, Timestamp, UserId,
 };
 use serde::{Deserialize, Serialize};
 
@@ -110,6 +110,19 @@ pub(crate) struct SensorState {
     /// schedule is open. Entries for any other incident are stale and ignored.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub scheduled: Vec<ScheduledDelivery>,
+    /// Anomaly windows and active anomalies per watched channel. Absent in older snapshots.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub anomalies: Vec<AnomalyChannelState>,
+}
+
+/// The recent evaluations of one watched channel and the anomaly that is active on it, if any.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub(crate) struct AnomalyChannelState {
+    pub channel: ChannelKey,
+    /// The last `persist_m` evaluations, oldest first: the side that breached, or `None`.
+    pub window: Vec<Option<Breach>>,
+    #[serde(default)]
+    pub active: Option<AnomalyRecord>,
 }
 
 /// One destination of an incident that is notified only while its schedule is open.
@@ -160,6 +173,7 @@ impl SensorState {
             maintenance: None,
             outside_schedule: None,
             scheduled: Vec::new(),
+            anomalies: Vec::new(),
         }
     }
 }
