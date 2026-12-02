@@ -238,6 +238,27 @@ describe('stacked arcs', () => {
       expect(a.segments[i]!.f0).toBeCloseTo(a.segments[i - 1]!.f1, 10)
   }
 
+  it('gives anomalies their own segment, after warnings and before the healthy', () => {
+    const anomalous = () =>
+      status({ anomalies: [{ channel: 'in_bps', breach: 'below', since: '2026-12-01T10:00:00Z' }] })
+    const { l } = layout(
+      [
+        {
+          name: 'G',
+          children: [
+            { name: 'a', sensors: [...ups(30), warn(), anomalous(), anomalous()] },
+            { name: 'b', sensors: [...ups(30), anomalous()] },
+          ],
+        },
+      ],
+      { maxRings: 2 },
+    )
+    const g = arcOf(l, 'group:G')
+    expect(arcStateOf(g.node!)).toBe('warning')
+    expect(segs(g)).toEqual(['warning', 'anomaly', 'up'])
+    contiguous(g)
+  })
+
   it('splits a container by state, sized by sensors, summing to its span', () => {
     // Two rings, so the devices are not drawn and the group's segments come from its counts.
     const { l } = layout(

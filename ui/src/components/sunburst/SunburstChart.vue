@@ -713,11 +713,12 @@ const hubParts = computed(() => {
     down: c.down - c.suppressedDown,
     failure: c.failure - c.suppressedFailure,
     warning: c.warning,
+    anomaly: c.anomaly,
     unknown: c.unknown,
     suppressed: c.suppressedDown + c.suppressedFailure,
     up: c.up,
   }
-  return (['down', 'failure', 'warning', 'unknown', 'suppressed', 'up'] as const)
+  return (['down', 'failure', 'warning', 'anomaly', 'unknown', 'suppressed', 'up'] as const)
     .filter((l) => n[l] > 0)
     .map((l) => ({
       level: l,
@@ -1086,7 +1087,8 @@ const treeLabel = computed(() =>
   .sb-label:is([data-on='up'], [data-on='warning'], [data-on='paused'], [data-on='empty']) {
   --sb-halo: var(--sb-colour);
 }
-:root:not(.dark) .sb-label:is([data-on='unknown'], [data-on='down'], [data-on='failure']) {
+:root:not(.dark)
+  .sb-label:is([data-on='unknown'], [data-on='down'], [data-on='failure'], [data-on='anomaly']) {
   --sb-ink: var(--background);
   --sb-halo: var(--sb-colour);
 }

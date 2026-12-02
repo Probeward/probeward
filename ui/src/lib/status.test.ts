@@ -107,14 +107,15 @@ describe('handlingOf', () => {
 describe('anomalies in the status', () => {
   const anomalies = [{ channel: 'in_bps', breach: 'above' as const, since: '2026-12-01T10:00:00Z' }]
 
-  it('counts a sensor that is up with an anomaly as a warning, and one without as up', () => {
-    expect(sensorLevel(status({ health: 'up', anomalies }))).toBe('warning')
+  it('gives a sensor that is up with an anomaly its own level, and one without up', () => {
+    expect(sensorLevel(status({ health: 'up', anomalies }))).toBe('anomaly')
     expect(sensorLevel(status({ health: 'up', anomalies: [] }))).toBe('up')
     expect(sensorLevel(status({ health: 'up' }))).toBe('up')
   })
 
   it('leaves a worse level as it is', () => {
     expect(sensorLevel(status({ health: 'down', anomalies }))).toBe('down')
+    expect(sensorLevel(status({ health: 'warning', anomalies }))).toBe('warning')
     expect(sensorLevel(status({ health: 'up', freshness: 'collection_failure', anomalies }))).toBe(
       'failure',
     )
@@ -132,5 +133,20 @@ describe('anomalies in the status', () => {
     const s = status({ health: 'up', anomalies })
     expect(healthLevel(s)).toBe('warning')
     expect(s.health).toBe('up')
+  })
+
+  it('rolls up apart from warnings, below a limit warning and above unknown', () => {
+    const c = emptyCounts()
+    countSensor(c, status({ health: 'up', anomalies }))
+    countSensor(c, status({ health: 'up' }))
+    expect(c.anomaly).toBe(1)
+    expect(c.warning).toBe(0)
+    expect(worstLevel(c)).toBe('anomaly')
+    countSensor(c, status({ freshness: 'unknown' }))
+    expect(worstLevel(c)).toBe('anomaly')
+    countSensor(c, status({ health: 'warning' }))
+    expect(worstLevel(c)).toBe('warning')
+    expect(LEVEL_RANK.warning).toBeGreaterThan(LEVEL_RANK.anomaly)
+    expect(LEVEL_RANK.anomaly).toBeGreaterThan(LEVEL_RANK.unknown)
   })
 })

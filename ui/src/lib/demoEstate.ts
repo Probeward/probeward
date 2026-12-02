@@ -11,6 +11,8 @@
  */
 // Relative, so code outside src/ (the dev server, the e2e scenarios) can import it.
 import type {
+  AnomaliesResponse,
+  ActiveAnomaly,
   ChannelValue,
   Dependency,
   Incident,
@@ -238,6 +240,7 @@ type Problem =
   | { kind: 'down'; message: string; values?: Record<string, number> }
   | { kind: 'failure'; message: string; streak: number }
   | { kind: 'stale'; message: string }
+  | { kind: 'anomaly'; channel: string; breach: 'above' | 'below'; since: number }
 
 interface SensorSpec {
   kind: string
@@ -420,6 +423,9 @@ export function demoEstate(now: Date = new Date()): DemoEstate {
       status.consecutive_failures = p.streak
       status.last_good_at = ago(p.streak * 60 + 40)
       status.updated_at = ago(p.streak * 60 - 20)
+    } else if (p?.kind === 'anomaly') {
+      // Health stays Up: an anomaly is shown, never paged.
+      status.anomalies = [{ channel: p.channel, breach: p.breach, since: ago(p.since) }]
     } else if (p?.kind === 'stale') {
       status.freshness = 'unknown'
       status.freshness_reason = p.message
@@ -632,7 +638,16 @@ export function demoEstate(now: Date = new Date()): DemoEstate {
     'fw-ho-01',
     `${HO}.1`,
     'snmp',
-    router(['WAN fibre', 'WAN backup'], [port('LAN trunk'), port('DMZ')]),
+    router(
+      ['WAN fibre', 'WAN backup'],
+      [
+        port('LAN trunk'),
+        {
+          ...port('DMZ'),
+          problem: { kind: 'anomaly', channel: 'out_bps', breach: 'above', since: 2400 },
+        },
+      ],
+    ),
   )
   device(
     core,
@@ -1086,7 +1101,18 @@ export function demoEstate(now: Date = new Date()): DemoEstate {
     'snmp',
     router(['WAN fibre', 'WAN 4G backup'], [port('LAN trunk')]),
   )
-  device(hbNet, 'sw-hb-core', `${HB}.130`, 'snmp', sw(accessPorts(6)))
+  // Two ports that are busy at this hour have gone quiet with their links still up.
+  device(
+    hbNet,
+    'sw-hb-core',
+    `${HB}.130`,
+    'snmp',
+    sw(accessPorts(6)).map((s): SensorSpec =>
+      s.name === 'Port 3' || s.name === 'Port 4'
+        ? { ...s, problem: { kind: 'anomaly', channel: 'in_bps', breach: 'below', since: 1500 } }
+        : s,
+    ),
+  )
   for (let i = 1; i <= 3; i++)
     device(hbNet, `sw-hb-acc-0${i}`, `${HB}.${130 + i}`, 'snmp', sw(accessPorts(6)))
   for (let i = 1; i <= 8; i++) device(hbNet, `ap-hb-0${i}`, `${HB}.${140 + i}`, 'snmp', ap())
@@ -1305,6 +1331,44 @@ const DEMO_USER = {
  * The API as far as the demo goes: the calls the shell, the overview, the list and the alarms
  * make. Everything is read-only; other pages are told they are not part of the demo.
  */
+/**
+ * The Anomalies page of the demo, built from the sensors that carry anomalies: a port that is
+ * quiet against a busy usual range, or busy against a quiet one. The numbers are illustrative.
+ */
+function demoAnomalies(estate: DemoEstate): AnomaliesResponse {
+  const { devices, sensors } = estate.tree
+  const byDevice = new Map<string, ActiveAnomaly[]>()
+  for (const s of sensors)
+    for (const a of s.status?.anomalies ?? []) {
+      const below = a.breach === 'below'
+      const items = byDevice.get(s.device_id) ?? []
+      items.push({
+        sensor_id: s.id,
+        sensor_name: s.name,
+        channel: a.channel,
+        channel_name: a.channel === 'in_bps' ? 'Traffic in' : 'Traffic out',
+        unit: 'bit/s',
+        breach: a.breach,
+        since: a.since,
+        value: below ? 12_000 : 412_000_000,
+        lower: below ? 18_000_000 : 21_000_000,
+        usual: below ? 46_000_000 : 44_000_000,
+        upper: below ? 95_000_000 : 88_000_000,
+      })
+      byDevice.set(s.device_id, items)
+    }
+  return {
+    devices: [...byDevice]
+      .map(([id, anomalies]) => ({
+        device_id: id,
+        device_name: devices.find((d) => d.id === id)?.name ?? '',
+        group_path: [],
+        anomalies,
+      }))
+      .sort((x, y) => y.anomalies.length - x.anomalies.length),
+  }
+}
+
 export function demoAnswer(estate: DemoEstate, method: string, url: string): DemoAnswer {
   const path = new URL(url, 'http://demo.invalid').pathname
   if (method !== 'GET') {
@@ -1335,6 +1399,8 @@ export function demoAnswer(estate: DemoEstate, method: string, url: string): Dem
       return { status: 200, body: { items: estate.incidents, next_cursor: null } }
     case '/api/v1/maintenance-windows':
       return { status: 200, body: estate.windows }
+    case '/api/v1/anomalies':
+      return { status: 200, body: demoAnomalies(estate) }
     case '/api/v1/sensor-kinds':
       return { status: 200, body: estate.kinds }
     case '/api/v1/channel-names':

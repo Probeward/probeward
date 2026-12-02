@@ -9,7 +9,7 @@ import type { TreeNode } from '@/lib/treeModel'
 
 const props = defineProps<{ node: TreeNode | undefined }>()
 const children = computed(() => (props.node?.children ?? []).filter((c) => c.kind !== 'sensor'))
-const levels = ['down', 'failure', 'warning', 'unknown', 'up'] as const
+const levels = ['down', 'failure', 'warning', 'anomaly', 'unknown', 'up'] as const
 </script>
 
 <template>

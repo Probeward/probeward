@@ -36,13 +36,20 @@ export const STATE_ORDER: readonly ArcState[] = [
   'down',
   'failure',
   'warning',
+  'anomaly',
   'unknown',
   'paused',
   'up',
   'empty',
 ]
 
-const PROBLEMS: ReadonlySet<ArcState> = new Set(['down', 'failure', 'warning', 'unknown'])
+const PROBLEMS: ReadonlySet<ArcState> = new Set([
+  'down',
+  'failure',
+  'warning',
+  'anomaly',
+  'unknown',
+])
 
 /** Shortest arc, in pixels along its ring's middle, drawn on its own. */
 export const FOLD_PX = 6
@@ -64,7 +71,9 @@ export function isProblem(s: ArcState): boolean {
 /** Problems below this node that need attention: those a dependency does not explain. */
 export function loudProblems(n: TreeNode): number {
   const c = n.counts
-  return c.down + c.failure + c.warning + c.unknown - c.suppressedDown - c.suppressedFailure
+  return (
+    c.down + c.failure + c.warning + c.anomaly + c.unknown - c.suppressedDown - c.suppressedFailure
+  )
 }
 
 /**
@@ -280,6 +289,7 @@ function stateSegments(
     { state: 'down', quiet: false, n: c.down - c.suppressedDown },
     { state: 'failure', quiet: false, n: c.failure - c.suppressedFailure },
     { state: 'warning', quiet: false, n: c.warning },
+    { state: 'anomaly', quiet: false, n: c.anomaly },
     { state: 'unknown', quiet: false, n: c.unknown },
     { state: 'down', quiet: true, n: c.suppressedDown },
     { state: 'failure', quiet: true, n: c.suppressedFailure },

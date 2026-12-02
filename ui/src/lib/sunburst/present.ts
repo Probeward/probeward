@@ -19,6 +19,7 @@ export const STATE_PRESENT: Record<ArcState, StatePresent> = {
   down: LEVEL_PRESENT.down,
   failure: LEVEL_PRESENT.failure,
   warning: LEVEL_PRESENT.warning,
+  anomaly: LEVEL_PRESENT.anomaly,
   unknown: LEVEL_PRESENT.unknown,
   up: LEVEL_PRESENT.up,
   paused: { label: 'Paused', colour: 'var(--status-paused)', glyph: 'CirclePause' },
@@ -39,7 +40,7 @@ const PLURAL: Record<NodeType, string> = {
   sensor: 'sensors',
 }
 
-const COUNTED = ['down', 'failure', 'warning', 'unknown', 'up'] as const
+const COUNTED = ['down', 'failure', 'warning', 'anomaly', 'unknown', 'up'] as const
 
 /** "2 down, 1 warning, 40 up, 3 paused": the levels worst first, then the handling flags. */
 export function countsPhrase(c: Counts): string {

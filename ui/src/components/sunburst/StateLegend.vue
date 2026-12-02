@@ -18,6 +18,7 @@ const rows = computed(() => {
     down: c.down,
     failure: c.failure,
     warning: c.warning,
+    anomaly: c.anomaly,
     unknown: c.unknown,
     up: c.up,
     paused: c.paused,

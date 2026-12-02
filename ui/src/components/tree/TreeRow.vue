@@ -78,7 +78,7 @@ const worst = computed(() => worstLevel(node.value.counts))
 
 const counts = computed(() => {
   const c = node.value.counts
-  return (['down', 'failure', 'warning', 'unknown', 'up'] as const)
+  return (['down', 'failure', 'warning', 'anomaly', 'unknown', 'up'] as const)
     .filter((l) => c[l] > 0)
     .map((l) => ({ level: l, n: c[l], label: LEVEL_PRESENT[l].label }))
 })

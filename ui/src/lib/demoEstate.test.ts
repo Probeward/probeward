@@ -61,6 +61,11 @@ describe('the demo estate', () => {
       'prn-ho-02 Finance Toner black',
     ])
     expect(names((l) => l === 'unknown')).toEqual(['Backup jobs Nightly sql-01 transaction logs'])
+    expect(names((l) => l === 'anomaly').sort()).toEqual([
+      'fw-ho-01 DMZ',
+      'sw-hb-core Port 3',
+      'sw-hb-core Port 4',
+    ])
     expect(tree.sensors.filter((s) => s.paused).length).toBeGreaterThanOrEqual(2)
     expect(tree.sensors.filter((s) => s.status?.maintenance).length).toBeGreaterThan(5)
     expect(e.incidents.filter((i) => i.acknowledged_at)).toHaveLength(1)

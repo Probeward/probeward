@@ -96,6 +96,9 @@ channel for that slot. On each successful poll or push, for each channel with se
 - Status token `--status-anomaly` (orange, distinct from the amber accent and from the yellow warning), in both
   themes. A sensor whose health is `Up` with active anomalies shows "Warning" in orange with an "anomaly" marker; a
   limit warning or worse keeps its own colour and the marker is added.
+- Tree and sunburst: anomalies roll up as their own level, "Anomaly", in orange with a trend glyph, ranked below a
+  limit warning and above unknown. Groups and devices show an anomaly count, the tree can be filtered to anomalies,
+  and the sunburst draws them as their own segment, listed under "needs attention" and in the legend.
 - Channel graph: the band as a shaded area between `lower` and `upper` with `usual` as a faint line; learning
   channels say "learning, N of 7 days".
 - Sensor settings: per channel, the anomaly fields beside the limits, the source (default or override), and the

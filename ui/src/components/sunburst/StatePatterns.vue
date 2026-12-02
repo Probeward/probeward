@@ -2,7 +2,7 @@
 import { STATE_PRESENT } from '@/lib/sunburst/present'
 
 // One fill per state: the status colour, and for every state but up a pattern drawn in the
-// background colour, so down, warning, collection failure, unknown and paused differ in shape
+// background colour, so down, warning, anomaly, collection failure, unknown and paused differ in shape
 // as well as colour. Arcs and the legend's swatches refer to these by id.
 const S = STATE_PRESENT
 </script>
@@ -38,6 +38,17 @@ const S = STATE_PRESENT
     >
       <rect width="7" height="7" :style="{ fill: S.warning.colour }" />
       <path d="M0 0V7" class="sb-mark" stroke-width="2.6" />
+    </pattern>
+    <!-- Anomaly: stripes the other way from warning, which is the nearest in meaning. -->
+    <pattern
+      id="sb-fill-anomaly"
+      patternUnits="userSpaceOnUse"
+      width="7"
+      height="7"
+      patternTransform="rotate(45)"
+    >
+      <rect width="7" height="7" :style="{ fill: S.anomaly.colour }" />
+      <path d="M0 0V7" class="sb-mark" stroke-width="1.6" />
     </pattern>
     <!-- Unknown: short dashes. -->
     <pattern id="sb-fill-unknown" patternUnits="userSpaceOnUse" width="8" height="6">
