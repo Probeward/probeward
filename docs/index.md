@@ -28,6 +28,10 @@ features:
     details: Probes on Linux or Windows dial out to the core, poll sites behind NAT and buffer while cut off.
     link: /probes
     linkText: Remote probes
+  - title: A Warden for incidents
+    details: A separate process lets a coding harness investigate an incident over SSH through a broker that holds the credentials, and proposes a fix you approve.
+    link: /warden
+    linkText: The Warden
   - title: Alerting with calendars
     details: Email, webhook, Discord and Telegram, with notification schedules and maintenance windows.
     link: /schedules-and-maintenance
@@ -63,6 +67,7 @@ status.
 - **Adding devices:** the [sensor reference](sensors/README.md) and the target set-up for
   [SNMP](setup/snmp.md), [Linux over SSH](setup/linux-ssh.md) and Windows over
   [WinRM](setup/windows-winrm.md) or [native WMI](setup/windows-wmi.md).
+- **Having an incident looked into for you:** [the Warden](warden.md), after reading what it may and may not do.
 - **Scripting it:** the [API](api.md), described by OpenAPI at `/api/v1/openapi.json` on a running instance.
 
 ## Status

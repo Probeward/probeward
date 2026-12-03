@@ -84,6 +84,10 @@ const rangeList = (): string[] | null => {
   return l.length ? l : null
 }
 const replaceValue = ref(!props.existing)
+/** Only SSH credentials can go to a Warden, so other kinds send no field at all. */
+const wardenRelease = ref(props.existing?.warden_release ?? false)
+const isSsh = computed(() => kind.value === 'ssh_password' || kind.value === 'ssh_key')
+const releaseField = () => (isSsh.value ? { warden_release: wardenRelease.value } : {})
 
 const SECRET_LABEL = 'Secret value'
 
@@ -164,6 +168,7 @@ async function submit() {
           name: name.value.trim(),
           credential: replaceValue.value ? build() : null,
           allowed_ranges: rangeList(),
+          ...releaseField(),
         },
         { path: { id: props.existing.id } },
       )
@@ -172,6 +177,7 @@ async function submit() {
       name: name.value.trim(),
       credential: build(),
       allowed_ranges: rangeList(),
+      ...releaseField(),
     })
   })
   if (r) {
@@ -683,6 +689,22 @@ async function submit() {
           data-testid="allowed-ranges"
         />
       </FormField>
+      <div v-if="isSsh" class="flex flex-col gap-1" data-testid="warden-release">
+        <div class="flex items-center gap-2">
+          <input
+            id="warden-release"
+            v-model="wardenRelease"
+            type="checkbox"
+            class="accent-[var(--primary)]"
+          />
+          <label for="warden-release">May be released to a Warden</label>
+        </div>
+        <p class="text-muted-foreground text-[0.92rem]">
+          A Warden may be handed this login, sealed to a one-time key, for the hosts of one
+          maintenance session and only until it ends. Leave it off to keep the credential away from
+          every Warden.
+        </p>
+      </div>
     </form>
     <template #footer>
       <AppButton @click="open = false">Cancel</AppButton>

@@ -33,6 +33,7 @@ function effective(over: Partial<EffectiveSettings> = {}): EffectiveSettings {
     secret_credential: { ...defaults },
     login_credential: { ...defaults },
     monitoring_schedule: { ...defaults },
+    warden: { ...defaults },
     timeout_clamped: false,
     timeout_ms: { ...defaults, value: 10_000 },
     ...over,

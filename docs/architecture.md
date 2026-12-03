@@ -251,6 +251,14 @@ operator cannot make a sensor in their branch report the state or the values of 
   of their sensors that the engine starts, through the probe hub (`runtime/probes.rs`). While
   disconnected they poll on the engine's schedule and buffer; replayed samples go to history only, so
   the engine stays the single decider. See [probes](probes.md) and the [protocol](probe-protocol.md).
+- The Warden is a second process of the same binary (`probeward warden`, in `warden/`) with the core's side in
+  `wardens/` and `api/warden.rs`, `api/wardens.rs`. The core decides in pure functions of `now` whether an incident
+  gets a maintenance session and how long each state may last; the Warden polls for sessions over HTTPS with a
+  token of its own, receives a session's SSH credentials sealed to a one-time key, and runs a coding harness whose
+  only tools are the broker's. The broker holds the credentials and the SSH client behind a trait, composes every
+  command itself from a fixed catalogue or the session's playbook, and scrubs everything that leaves it; the core
+  scrubs again. Session types are in `probeward-model` (`warden.rs`) and the tables in migration 0015. See
+  [the Warden](warden.md).
 - Self-observability (`telemetry/`) is optional and off unless an OTLP endpoint is configured. A `tracing`
   layer turns the spans this crate creates with the target `probeward_otel` (the `otel_span!` macro) and
   the events the log filter lets through into OTLP messages and pushes them on bounded queues, dropping the

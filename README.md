@@ -45,6 +45,10 @@ The [sensor catalogue](docs/sensors/README.md) lists each one, what it reads and
 
 [Remote probes](docs/probes.md), on Linux or Windows, dial out to the core and poll sites behind NAT.
 
+The [Warden](docs/warden.md) is an optional process beside a probe: when an incident opens, a coding harness
+investigates the hosts over SSH through a broker that holds the credentials, writes a report and, if you allow it,
+proposes one action from your playbook for you to approve.
+
 [Topology](docs/topology.md) reads the LLDP, CDP and MAC tables of your switches over SNMP and proposes which device sits
 behind which, so an outage upstream pages once. You accept the proposals; nothing is applied by itself.
 
