@@ -18,6 +18,8 @@
 # Environment:
 #   SOURCE_DATE_EPOCH  the time stamped into the installer; default the last commit's time
 #   RUST_IMAGE, NODE_IMAGE, MSI_IMAGE  the images used; give digests to pin them
+#   PROBEWARD_BUILD_VERSION  the version the binary reports, when it is not the workspace version
+#   CARGO_BUILD_JOBS   parallel compiler jobs, to leave the machine usable while it builds
 set -eu
 
 here=$(cd "$(dirname "$0")" && pwd)
@@ -28,7 +30,7 @@ while [ $# -gt 0 ]; do
         --version) version=$2; shift 2 ;;
         --binary) binary=$2; shift 2 ;;
         --no-msi) msi=""; shift ;;
-        --help | -h) sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        --help | -h) sed -n '2,22p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
         *) echo "unknown option: $1" >&2; exit 2 ;;
     esac
 done
@@ -37,7 +39,7 @@ done
 sde=${SOURCE_DATE_EPOCH:-$(git -C "$repo" log -1 --format=%ct 2>/dev/null || true)}
 [ -n "$sde" ] || { echo "set SOURCE_DATE_EPOCH: there is no git history to take it from" >&2; exit 1; }
 build_args=""
-for v in RUST_IMAGE NODE_IMAGE MSI_IMAGE; do
+for v in RUST_IMAGE NODE_IMAGE MSI_IMAGE PROBEWARD_BUILD_VERSION CARGO_BUILD_JOBS; do
     eval "val=\${$v:-}"
     # shellcheck disable=SC2154 # val is set by the eval
     [ -z "$val" ] || build_args="$build_args --build-arg $v=$val"

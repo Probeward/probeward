@@ -14,6 +14,8 @@
 #   DEB_IMAGE          the Debian image the packages are assembled in; default debian:13
 #   RUST_IMAGE, NODE_IMAGE  the images the binary and the UI are built in; give digests to pin them
 #   BINARY_AMD64, BINARY_ARM64  use a prebuilt binary instead of building one (upgrade tests)
+#   PROBEWARD_BUILD_VERSION  the version the binaries report, when it is not the workspace version
+#   CARGO_BUILD_JOBS   parallel compiler jobs, to leave the machine usable while it builds
 set -eu
 
 here=$(cd "$(dirname "$0")" && pwd)
@@ -26,7 +28,7 @@ while [ $# -gt 0 ]; do
         --version) version=$2; shift 2 ;;
         --source) source_dir=$(cd "$2" && pwd); shift 2 ;;
         --arch) archs="$archs $2"; shift 2 ;;
-        --help | -h) sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        --help | -h) sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
         *) echo "unknown option: $1" >&2; exit 2 ;;
     esac
 done
@@ -42,6 +44,8 @@ deb_image=${DEB_IMAGE:-debian:13}
 build_args=""
 [ -z "${RUST_IMAGE:-}" ] || build_args="$build_args --build-arg RUST_IMAGE=$RUST_IMAGE"
 [ -z "${NODE_IMAGE:-}" ] || build_args="$build_args --build-arg NODE_IMAGE=$NODE_IMAGE"
+[ -z "${PROBEWARD_BUILD_VERSION:-}" ] || build_args="$build_args --build-arg PROBEWARD_BUILD_VERSION=$PROBEWARD_BUILD_VERSION"
+[ -z "${CARGO_BUILD_JOBS:-}" ] || build_args="$build_args --build-arg CARGO_BUILD_JOBS=$CARGO_BUILD_JOBS"
 
 dist=$here/../dist
 mkdir -p "$dist/build"

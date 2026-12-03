@@ -69,21 +69,25 @@ behind which, so an outage upstream pages once. You accept the proposals; nothin
 
 ## Quick start
 
-With Docker and the Compose plugin (v2.20 or later) on a Linux host:
+On a Linux host, as root. Add `--install-docker` if the host has no Docker yet:
 
 ```sh
-git clone https://github.com/Probeward/probeward.git
-cd probeward/deploy
-./install.sh --domain "192.168.1.200"
+curl -fsSL https://github.com/Probeward/probeward/releases/latest/download/install.sh \
+    | sudo sh -s -- --domain 192.168.1.200
 ```
 
 Give `--domain` the address you will open it at from your own machine: the server's IP address, as here,
-or its DNS name. The script writes `deploy/.env` with a random database password, builds the image, starts
-PostgreSQL, Probeward and Caddy, and prints the URL (here `https://192.168.1.200`). For an IP address or an
-internal name Caddy makes its own certificate, so the browser asks you to accept it once; a public DNS name
-gets a real certificate. Without `--domain` the address is `https://localhost`, which only works on the
-server itself. Open the URL, create the first administrator, and follow [your first alert](docs/first-alert.md).
-The first build takes several minutes.
+or its DNS name. The command downloads the release's Compose files into `/opt/probeward`, writes `.env` with
+a random database password, pulls the image, starts PostgreSQL, Probeward and Caddy, and prints the URL (here
+`https://192.168.1.200`). Nothing is built on the host. For an IP address or an internal name Caddy makes its
+own certificate, so the browser asks you to accept it once; a public DNS name gets a real certificate. Open
+the URL, create the first administrator, and follow [your first alert](docs/first-alert.md).
+
+Until the first release is tagged, use the builds of the main branch: the same command with
+`releases/download/edge/install.sh`. Running the command again updates; `--auto-update daily` makes the
+installation update itself, and `--probes` turns on the listener for [remote probes](docs/probes.md), which
+install with one command too. [Install](docs/install.md#quick-install) has the options, and how to build
+from a checkout instead.
 
 With the deb package on Debian 13 or Ubuntu 24.04, given a PostgreSQL 18 database:
 

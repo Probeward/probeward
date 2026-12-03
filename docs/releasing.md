@@ -1,8 +1,9 @@
 # Releasing
 
 For the maintainer. A release is a tag. Pushing the tag runs the CI gates, builds the artefacts in
-containers and attaches them to a GitHub release. Nothing here needs a secret beyond the token that
-GitHub Actions provides.
+containers, attaches them to a GitHub release and pushes the image to the registry. Between releases,
+every push to `main` that passes CI is published the same way on the [edge channel](#the-edge-channel).
+Nothing here needs a secret beyond the token that GitHub Actions provides.
 
 ## What a release contains
 
@@ -13,7 +14,10 @@ GitHub Actions provides.
 | `probeward-probe-<version>-x64.msi` | The Windows probe's installer ([Windows probes](probes-windows.md)), unsigned. |
 | `probeward-<version>-windows-x64.exe` | The Windows probe binary on its own, the one inside the MSI. |
 | `probeward-<version>-probe-binaries.tar.gz` | `manifest.json` and the binaries for every probe target, to unpack as the core's `PROBEWARD_PROBE_BINARIES_DIR` so that probes update themselves ([updating](probes.md#updating)). |
-| `probeward-<version>-image.tar.gz` | The container image of `deploy/Dockerfile`, as `docker save` writes it (`docker load < file`). |
+| `probeward-<version>-image.tar.gz` | The x86-64 container image, as `docker save` writes it (`docker load < file`), for hosts that cannot reach the registry. |
+| `probeward-<version>-deploy.tar.gz` | The Compose installation: the files of `deploy/` that a host needs, the installer as `get.sh`, and a `VERSION` file. The installer below downloads it. |
+| `install.sh` | The [online installer](install.md#quick-install), `deploy/get.sh`, set to follow the release it is attached to. |
+| `install-probe.sh`, `install-probe.ps1` | The probe installers for [Linux](probes.md#install-with-one-command) and [Windows](probes-windows.md#installing), `deploy/probe/install.sh` and `install.ps1`, set the same way. |
 | `SHA256SUMS` | The checksums of the files above. |
 | `SHA256SUMS.cosign.bundle` | The cosign signature of `SHA256SUMS`, added by the release workflow. See [Signing](#signing). |
 
@@ -21,10 +25,52 @@ The version is the workspace version in the root `Cargo.toml`. The binary prints
 `probeward version`, and the release recipe fails if that is not the version it was asked to
 package.
 
+The release workflow also pushes **the image** `ghcr.io/probeward/probeward`, for x86-64 and ARM64, tagged
+with the version, and for a release that is not a pre-release with its minor version (`0.3`) and `latest`
+as well. It is the `release` target of `deploy/Dockerfile`, assembled by `packaging/build-image.sh` from the
+static binaries above, so nothing is compiled a second time, and it holds the probe binaries of every
+platform, which is how [probes update themselves](probes.md#updating). The image is signed with cosign like
+the checksums: `cosign verify ghcr.io/probeward/probeward:<version>` with the identity shown under
+[Verifying a download](#verifying-a-download).
+
+**Which release an installer follows** is written into it when the artefacts are built
+(`packaging/release-artifacts.sh`): the installers of a release follow the latest release, those of a
+pre-release name their own version, and those of an edge build follow the edge channel. That is why
+`releases/latest/download/install.sh` installs the latest release and `releases/download/edge/install.sh`
+the newest build of `main`.
+
+## The edge channel
+
+`.github/workflows/edge.yml` runs when the `ci` workflow has passed for a push to `main`. It builds the same
+artefacts as a release, with one difference, the version: the workspace version with `-dev.` and the number
+of commits on `main`, for example `0.3.0-dev.412`. That sorts after every earlier build and before the
+release `0.3.0`, both as a semantic version, which is what probes compare, and as the Debian version
+`0.3.0~dev.412` the packages carry. The binary reports it (`probeward version`, Settings, System) because the
+build sets `PROBEWARD_BUILD_VERSION`.
+
+It then pushes the image as `ghcr.io/probeward/probeward:<version>` and `:edge`, signs it and the checksums,
+and replaces the files of the rolling pre-release `edge` (`packaging/publish-edge.sh`), moving the tag `edge`
+to the commit. A test installation made with the edge installer and `--auto-update hourly` therefore follows
+`main` by itself, its probes included, and nobody builds anything on that host.
+
+Two things follow for a release:
+
+- **After tagging a release, raise the workspace version** to the next one in the same commit that opens the
+  new `[Unreleased]` section. Otherwise the next edge build is `0.3.0-dev.N`, which is older than the `0.3.0`
+  just released, and installations on the edge channel stay where they are.
+- **The edge workflow is the release workflow's rehearsal.** A change that breaks `just release-artifacts` shows
+  up there on the next push to `main`, not on the day of the release.
+
+The first push of the image creates the package `probeward` in the organisation, and GitHub creates packages
+private. Once, an organisation owner opens the package's settings and sets its visibility to public;
+otherwise `docker pull`, and with it the installer, asks for a login.
+
 ## Cutting a release
 
 1. In `Cargo.toml` change `version` under `[workspace.package]`, and run `cargo check` so that
-   `Cargo.lock` follows. Also set `version` in `ui/package.json` if you keep the two together.
+   `Cargo.lock` follows. Also set `version` in `ui/package.json` if you keep the two together. Between
+   releases the version is already the next one (see [the edge channel](#the-edge-channel)), so this
+   step is usually a check.
 2. In `CHANGELOG.md` rename `[Unreleased]` to the new version with the date, add a fresh empty
    `[Unreleased]` above it, and fix the comparison links at the bottom. The release workflow uses that section
    as the text of the release and fails if there is none.
@@ -49,8 +95,10 @@ package.
 
 The workflow `.github/workflows/release.yml` then checks that the tag is `v` plus the version in
 `Cargo.toml` and that the changelog has a section for it, runs the same gates as every pull request
-(`ci.yml`), builds everything with `just release-artifacts`, lints the packages and creates the
-release. If a step fails, nothing is published; fix it, delete the tag and tag again.
+(`ci.yml`), builds everything with `just release-artifacts`, lints the packages, pushes the image and
+creates the release. If a step before the image fails, nothing is published; fix it, delete the tag and
+tag again. The image is pushed before the release is created, so that the installer never finds a release
+without its image.
 
 ## How the packages are built
 
@@ -138,7 +186,7 @@ An older build for an upgrade test: `BINARY_AMD64=/path/to/older/probeward packa
 
 ## Signing
 
-The release workflow signs `SHA256SUMS` with cosign, **keylessly**: the `publish` job asks GitHub for a
+The release workflow and the edge workflow sign `SHA256SUMS` and the image with cosign, **keylessly**: the `publish` job asks GitHub for a
 short-lived identity token (`id-token: write`), Sigstore issues a certificate for the workflow's
 identity, and the signature goes into the public transparency log. The result is
 `SHA256SUMS.cosign.bundle`, attached to the release. The signature covers `SHA256SUMS`, and the
@@ -162,6 +210,10 @@ cosign verify-blob \
     SHA256SUMS
 sha256sum --check --ignore-missing SHA256SUMS
 ```
+
+For an edge build the identity is
+`https://github.com/Probeward/probeward/.github/workflows/edge.yml@refs/heads/main`. The online installer
+runs this check itself when `cosign` is installed on the host.
 
 Use the tag of the release you downloaded. `Verified OK` means the checksum file was produced by that
 workflow of this repository at that tag; the second command then checks your files against it.

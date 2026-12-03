@@ -71,8 +71,9 @@ windows-build:
 windows-msi:
     packaging/windows/build.sh
 
-# Debs, static binaries, the Windows probe and its MSI, container image, probe update files and
-# SHA256SUMS in dist/release/
+# Debs, static binaries, the Windows probe and its MSI, container image, probe update files, the
+# Compose installation, the installers and SHA256SUMS in dist/release/. PROBEWARD_BUILD_VERSION
+# names a build that is not the workspace version (docs/releasing.md)
 release-artifacts:
     packaging/release-artifacts.sh
 

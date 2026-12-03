@@ -1,8 +1,8 @@
 name: release
 
-# Pushing a tag such as v0.2.0 runs the CI gates, builds the artefacts and attaches them to a GitHub
-# release. It uses only the token GitHub provides. Nothing is signed: docs/releasing.md says how
-# signing would be added.
+# Pushing a tag such as v0.2.0 runs the CI gates, builds the artefacts, attaches them to a GitHub
+# release and pushes the image to ghcr.io/probeward/probeward. It uses only the token GitHub
+# provides. The checksums and the image are signed without a key: docs/releasing.md.
 on:
   push:
     tags:
@@ -13,6 +13,7 @@ permissions:
 
 env:
   CARGO_TERM_COLOR: always
+  IMAGE: ghcr.io/probeward/probeward
 
 jobs:
   check-tag:
@@ -43,7 +44,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install --yes just
-      - name: Build the debs, binaries, Windows probe and MSI, image, probe update files and checksums
+      - name: Build the debs, binaries, Windows probe and MSI, image, installers and checksums
         run: just release-artifacts
       - name: Lint the packages
         run: just deb-lint
@@ -59,6 +60,7 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: write
+      packages: write
       # Keyless signing: the job asks GitHub for a short-lived identity token. No key or secret.
       id-token: write
     steps:
@@ -67,9 +69,29 @@ jobs:
         with:
           name: release
           path: release
+      # The ARM64 image runs two commands of its own (creating the user), which need emulation.
+      - uses: docker/setup-qemu-action@v3
+        with:
+          platforms: arm64
+      - name: Log in to the registry
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: echo "${GH_TOKEN}" | docker login ghcr.io --username "${GITHUB_ACTOR}" --password-stdin
+      # 0.3.0 is also 0.3 and latest; a pre-release (0.3.0-rc.1) is only itself.
+      - name: Push the image
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          set -- --tag "${IMAGE}:${version}"
+          case "${version}" in
+            *-*) ;;
+            *) set -- "$@" --tag "${IMAGE}:${version%.*}" --tag "${IMAGE}:latest" ;;
+          esac
+          packaging/build-image.sh --version "${version}" --from-release release --push "$@"
       - uses: sigstore/cosign-installer@v3
-      - name: Sign the checksums
-        run: SIGN_KEYLESS=1 packaging/sign-checksums.sh release
+      - name: Sign the image and the checksums
+        run: |
+          cosign sign --yes "${IMAGE}@$(cat dist/build/image/digest)"
+          SIGN_KEYLESS=1 packaging/sign-checksums.sh release
       - name: Create the release
         env:
           GH_TOKEN: ${{ github.token }}

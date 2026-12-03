@@ -25,6 +25,22 @@ listener. Nothing else: the binary needs no runtime besides what Windows has.
    `%ProgramData%\Probeward\logs\configure.log`: Windows Installer does not keep the program's output.
 3. The probe pairs within seconds and shows as connected, with platform **Windows**, on the Probes page.
 
+**Without downloading the MSI yourself.** The release also carries a PowerShell script that downloads the
+MSI, checks it against the release's `SHA256SUMS` and runs the same `msiexec` command. In an elevated
+PowerShell:
+
+```powershell
+[Net.ServicePointManager]::SecurityProtocol = 'Tls12'
+& ([scriptblock]::Create((New-Object Net.WebClient).DownloadString(
+    'https://github.com/Probeward/probeward/releases/latest/download/install-probe.ps1'))) `
+    -Core core.example.org:8443 -Token PWP1-...
+```
+
+`-Channel edge` or `-Version 0.3.0` choose another release; a core on the edge channel uses
+`releases/download/edge/install-probe.ps1`. What it leaves behind is exactly what the MSI installs. The script
+has been checked for what it downloads and verifies, but the project has not yet run it on a Windows machine
+from start to finish; the `msiexec` command above is the tested way.
+
 The installer is per machine and x64 only. It puts `probeward.exe`, `LICENSE.txt` and
 `THIRD-PARTY-LICENSES.txt` in `C:\Program Files\Probeward`, registers the service (automatic start, as
 LocalSystem), and runs `probeward.exe service configure` as LocalSystem before the service starts. That

@@ -219,7 +219,7 @@ pub async fn status(State(state): State<AppState>) -> ApiResult<axum::Json<Syste
         (false, false)
     };
     Ok(axum::Json(SystemStatus {
-        version: env!("CARGO_PKG_VERSION").into(),
+        version: crate::VERSION.into(),
         started_at: state.started_at,
         uptime_secs: (now - state.started_at).num_seconds().max(0),
         database_ok,

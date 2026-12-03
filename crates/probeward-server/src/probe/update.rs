@@ -8,6 +8,9 @@
 //!                                "aarch64-unknown-linux-musl": "probeward-aarch64"}}
 //! ```
 //!
+//! The published image has such a directory built in, with the binaries of its own version, and
+//! names it in the variable: a core started from it offers its probes the version it runs.
+//!
 //! A probe older than the manifest version, with auto-update on, is offered the file for its
 //! target with its size and SHA-256.
 //!

@@ -22,7 +22,7 @@ FROM ${NODE_IMAGE} AS ui
 ARG PNPM_VERSION=12.6.0
 RUN npm install --global pnpm@${PNPM_VERSION}
 WORKDIR /src/ui
-COPY ui/package.json ui/pnpm-lock.yaml ./
+COPY ui/package.json ui/pnpm-lock.yaml ui/pnpm-workspace.yaml ./
 RUN --mount=type=cache,id=probeward-pnpm,target=/root/.local/share/pnpm/store \
     pnpm install --frozen-lockfile
 COPY ui/ ./
@@ -48,9 +48,16 @@ COPY --from=ui /src/ui/dist ./ui/dist
 # Paths of the build machine must not end up in the binary. libgcc and libwinpthread are linked
 # statically so the program needs no DLL beyond those every Windows installation has.
 ENV RUSTFLAGS="--remap-path-prefix=/src=/build --remap-path-prefix=/usr/local/cargo=/cargo -C target-feature=+crt-static"
+# The version the binary reports when it is not the workspace version (a build from main between
+# two releases), and the number of parallel compiler jobs, for a build that must leave the machine
+# usable. Both are empty by default, which changes nothing.
+ARG PROBEWARD_BUILD_VERSION=
+ARG CARGO_BUILD_JOBS=
 RUN --mount=type=cache,id=probeward-cargo-registry,target=/usr/local/cargo/registry \
     --mount=type=cache,id=probeward-windows-target,target=/src/target \
-    cargo build --release --locked --target x86_64-pc-windows-gnu -p probeward-server --bin probeward \
+    { [ -n "$PROBEWARD_BUILD_VERSION" ] || unset PROBEWARD_BUILD_VERSION; } \
+    && { [ -n "$CARGO_BUILD_JOBS" ] || unset CARGO_BUILD_JOBS; } \
+    && cargo build --release --locked --target x86_64-pc-windows-gnu -p probeward-server --bin probeward \
     && install -D target/x86_64-pc-windows-gnu/release/probeward.exe /out/probeward.exe \
     && x86_64-w64-mingw32-objdump -p /out/probeward.exe | grep 'DLL Name' | sort -u > /out/imports.txt
 

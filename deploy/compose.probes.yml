@@ -9,10 +9,8 @@ services:
     environment:
       PROBEWARD_PROBE_LISTEN: 0.0.0.0:8443
       PROBEWARD_PROBE_GRACE_SECS: ${PROBEWARD_PROBE_GRACE_SECS:-60}
-      # Probe binaries and their manifest.json, for probe self-update. An empty directory offers
-      # no update.
-      PROBEWARD_PROBE_BINARIES_DIR: /var/lib/probeward/probe-binaries
-    volumes:
-      - ./probe-binaries:/var/lib/probeward/probe-binaries:ro
+    # Probes update themselves from the binaries in the published image, which names their
+    # directory in PROBEWARD_PROBE_BINARIES_DIR itself. An image built from a checkout has none
+    # and offers no update: see docs/probes.md (Updating) for giving it a directory.
     ports:
       - "${PROBEWARD_PROBE_BIND_ADDRESS:-0.0.0.0}:${PROBEWARD_PROBE_PORT:-8443}:8443"

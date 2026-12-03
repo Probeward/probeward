@@ -3,12 +3,87 @@
 There are two ways to install Probeward on a Linux host:
 
 - **Docker Compose**, the reference installation: PostgreSQL 18, Probeward and Caddy, which terminates
-  TLS, on one host. Allow about fifteen minutes, most of it for the first image build. This is the first
-  half of this page, down to [Troubleshooting](#troubleshooting).
+  TLS, on one host. One command installs it from a published release and takes a few minutes; nothing is
+  built on the host. This is the first half of this page, down to [Troubleshooting](#troubleshooting).
 - **The deb package** for Debian and Ubuntu runs Probeward as a systemd service and leaves PostgreSQL and
   the reverse proxy to you. See [Install with the deb package](#install-with-the-deb-package).
 
 Both run the same server. [Upgrade](upgrade.md) covers moving between releases.
+
+## Quick install
+
+On the server, as root, with the address you will open Probeward at:
+
+```sh
+curl -fsSL https://github.com/Probeward/probeward/releases/latest/download/install.sh \
+    | sudo sh -s -- --domain 192.168.1.200
+```
+
+On a host without Docker add `--install-docker`, which installs it with Docker's own script
+(`get.docker.com`). The command puts the installation in `/opt/probeward`, starts it and prints the address.
+Continue with [First-run setup](#first-run-setup).
+
+Until the first release is tagged there is no "latest release" and that address answers 404. The builds of
+the main branch are published on the **edge** channel, and its installer follows that channel:
+
+```sh
+curl -fsSL https://github.com/Probeward/probeward/releases/download/edge/install.sh \
+    | sudo sh -s -- --domain 192.168.1.200
+```
+
+Useful options, all of which can be combined:
+
+| Option | What it does |
+| :--- | :--- |
+| `--domain NAME` | The address you open Probeward at: the server's IP address or its DNS name. See [Install](#install) for what each means for TLS. |
+| `--https-port N`, `--http-port N` | Other host ports than 443 and 80. |
+| `--probes` | Turns on the listener [remote probes](probes.md) connect to, on port 8443 (`--probe-port N` for another). |
+| `--auto-update daily` | Installs a systemd timer that updates the installation by itself; `hourly` and `off` are the other values. See [upgrade](upgrade.md#automatic-updates). |
+| `--channel edge` | Follows the builds of the main branch and not the releases. For test installations. |
+| `--version 0.3.0` | Installs exactly that release and stays on it. |
+| `--install-docker` | Installs Docker first if the host has none. |
+| `--import DIR` | Takes over an installation made from a checkout: see [below](#moving-a-checkout-installation). |
+| `--dir DIR` | Another directory than `/opt/probeward`. |
+
+`sh -s -- --help`, or the top of [`deploy/get.sh`](https://github.com/Probeward/probeward/blob/main/deploy/get.sh),
+lists the rest.
+
+What the command does:
+
+1. Finds the newest release of the channel and downloads its Compose files
+   (`probeward-<version>-deploy.tar.gz`), checked against the release's `SHA256SUMS`. If `cosign` is installed
+   on the host it also verifies the signature of that file, as [releasing](releasing.md#verifying-a-download)
+   describes; without `cosign` it says that the signature was not verified.
+2. Puts them in `/opt/probeward` (mode 0700) and runs `./install.sh` there, which is described under
+   [Install](#install), with the image of that version from `ghcr.io/probeward/probeward`. The version is
+   written to `.env` as `PROBEWARD_IMAGE`, so the files and the image always belong together.
+3. Records what the installation follows in `install.conf`, and the version in `VERSION`.
+
+**Updating** is the same command again, or its installed copy, which remembers the channel:
+
+```sh
+sudo /opt/probeward/get.sh
+```
+
+It backs the installation up first. [Upgrade](upgrade.md#upgrade-the-compose-installation) has the details.
+
+Everything further down this page applies to an installation made this way: its directory is
+`/opt/probeward` where the text says `deploy/`.
+
+### Moving a checkout installation
+
+An installation that was made from a clone of the repository with `deploy/install.sh`, and builds its image
+on the host, moves to the published images with one command. Give it the checkout's `deploy` directory:
+
+```sh
+curl -fsSL https://github.com/Probeward/probeward/releases/latest/download/install.sh \
+    | sudo sh -s -- --import /root/probeward/deploy
+```
+
+It copies `.env` from there to `/opt/probeward`, backs the running installation up, and restarts it from the
+new directory with the published image. The containers and volumes keep their names, so the database, the
+vault key, the templates and Caddy's certificates carry on. Afterwards the checkout is no longer used and can
+be deleted; backups made earlier are in its `deploy/backups`.
 
 ## Requirements
 
@@ -18,8 +93,8 @@ Both run the same server. [Upgrade](upgrade.md) covers moving between releases.
   `docker compose up --wait`.
 - A user who may run `docker`.
 - Free ports 80 and 443, or others you choose (see [port clashes](#troubleshooting)).
-- Several gigabytes of free RAM and disk while the image builds (the Rust build is the heavy part), about 1 GB of
-  disk for the images afterwards, and disk for history. Raw scan history is kept 30 days by default; Settings,
+- About 1 GB of disk for the images, and disk for history. Building the image from a checkout instead needs
+  several gigabytes of free RAM and disk while it builds (the Rust build is the heavy part). Raw scan history is kept 30 days by default; Settings,
   System shows the current use and an estimate once polling has run for a day.
 - An accurate clock: use NTP (see [troubleshooting](#troubleshooting)).
 - For a public domain name: a DNS record pointing at the host, and ports 80 and 443 reachable from the
@@ -29,7 +104,8 @@ Both run the same server. [Upgrade](upgrade.md) covers moving between releases.
 
 ## Install
 
-Get the repository (a release checkout or a clone), then:
+The [quick install](#quick-install) above runs this step for you. To build the image from the source instead,
+get the repository (a release checkout or a clone), then:
 
 ```sh
 cd probeward/deploy
@@ -66,13 +142,14 @@ What `install.sh` does:
    when it creates the file; edit `.env` afterwards to change them.
 2. Pulls the PostgreSQL and Caddy images and builds the Probeward image from this repository: the web UI
    with Node and pnpm, then a statically linked Rust binary with the UI embedded, then a small Alpine
-   image running as an unprivileged user (uid 10001).
+   image running as an unprivileged user (uid 10001). Allow about fifteen minutes for the first build. With
+   `--image REF`, as the quick install runs it, it pulls that image and builds nothing.
 3. Starts the stack and waits until every service reports healthy.
 4. With `--with-librenms TAG`, downloads that LibreNMS release, converts its device definitions into
    templates in the `templates` volume and deletes the download.
 5. Prints the URL and the next step.
 
-It is safe to run again. Running it after `git pull` upgrades the installation.
+It is safe to run again. Running it after `git pull` upgrades an installation made from a checkout.
 
 Every setting is explained in [`deploy/.env.example`](https://github.com/Probeward/probeward/blob/main/deploy/.env.example) and in
 [configuration](configuration.md). To run the commands by hand, work from `deploy/`:
@@ -152,24 +229,29 @@ https URL with its port directly.
 
 ## Remote probes
 
-The listener that [remote probes](probes.md) connect to is off by default. To turn it on, uncomment this
-line in `deploy/.env` and apply it:
+The listener that [remote probes](probes.md) connect to is off by default. Turn it on with the installer:
+
+```sh
+sudo /opt/probeward/get.sh --probes        # or ./install.sh --probes in a checkout's deploy directory
+```
+
+That adds `compose.probes.yml` to `COMPOSE_FILE` in `.env` and applies it. By hand, it is this line in `.env`
+and `docker compose up -d --wait`:
 
 ```sh
 COMPOSE_FILE=compose.yml:compose.probes.yml
-```
-
-```sh
-docker compose up -d --wait
 ```
 
 `compose.probes.yml` sets `PROBEWARD_PROBE_LISTEN` in the container and publishes the listener on
 `PROBEWARD_PROBE_BIND_ADDRESS:PROBEWARD_PROBE_PORT` (default `0.0.0.0:8443`) directly from the `probeward`
 container, not through Caddy: probes authenticate with client certificates in that TLS session, so nothing
 may terminate it in between. Open the port inbound in the host firewall, from the remote sites only where you
-can. Binaries for probe self-update go in `deploy/probe-binaries/` (mounted read-only). Every
-`docker compose` command run from `deploy/`, `backup.sh` and `restore.sh` included, picks the extra file up
-from `.env`. For the probe hosts themselves see `deploy/probe/` and [probes](probes.md#systemd).
+can. Every `docker compose` command run from the installation directory, `backup.sh` and `restore.sh`
+included, picks the extra file up from `.env`.
+
+The published image carries the probe binaries of its own version for every platform, so probes update
+themselves when the core is updated: see [updating](probes.md#updating). An image built from a checkout has
+none. The probe hosts themselves are installed with one command too: [probes](probes.md#install-with-one-command).
 
 ## Device templates
 
@@ -196,19 +278,22 @@ The next discovery job reads it; no restart is needed.
 
 ## Upgrading
 
-Back up with `./backup.sh`, then `git pull` and run `./install.sh` again. [Upgrade](upgrade.md) has the whole
-procedure and rolling back.
+Run `sudo /opt/probeward/get.sh`, which backs up first; in a checkout, back up with `./backup.sh`, then
+`git pull` and run `./install.sh` again. [Upgrade](upgrade.md) has the whole procedure, automatic updates and
+rolling back.
 
 ## Uninstalling
 
 ```sh
-cd deploy
+cd /opt/probeward      # or the checkout's deploy directory
 ./backup.sh            # if you may want the data back
 docker compose down    # removes the containers, keeps the volumes
 docker compose down -v # also deletes the database, the vault key, the templates and Caddy's certificates
 ```
 
-`down -v` is permanent: without the key file, a database dump cannot be read for its credentials.
+`down -v` is permanent: without the key file, a database dump cannot be read for its credentials. If the
+installation updates itself, turn that off as well: `sudo /opt/probeward/get.sh --auto-update off` before
+`down`, or delete `/etc/systemd/system/probeward-update.timer` and `.service` afterwards.
 
 ## Troubleshooting
 

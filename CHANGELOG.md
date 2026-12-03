@@ -11,6 +11,21 @@ Milestones M2 (first public release) and M3 (broader site support). The version 
 
 ### Added
 
+- Installing from a published release with one command. `install.sh`, attached to every release, downloads the
+  release's Compose files into `/opt/probeward`, checks them against `SHA256SUMS` (and its signature, where `cosign`
+  is installed), and starts the stack with the image `ghcr.io/probeward/probeward`, which the release workflow now
+  pushes for x86-64 and ARM64. Nothing is built on the host. Running it again updates, after a backup;
+  `--auto-update daily` or `hourly` installs a systemd timer that does so by itself; `--import DIR` takes over an
+  installation made from a checkout; `--install-docker` installs Docker first. See
+  [`docs/install.md`](docs/install.md#quick-install) and [`docs/upgrade.md`](docs/upgrade.md#automatic-updates).
+- Installing a remote probe with one command: `install-probe.sh` for Linux (the static binary as the systemd service
+  `probeward-probe`, the pairing token left in a file the probe deletes) and `install-probe.ps1` for Windows (downloads
+  and checks the MSI). The pairing dialog shows the Linux command with the token and the core's address filled in.
+- The edge channel: every push to `main` that passes CI is published as version `<next>-dev.<commits>`, as the image
+  tag `edge` and the rolling pre-release `edge`, with the same files a release has. An installation made with the edge
+  installer follows it. See [`docs/releasing.md`](docs/releasing.md#the-edge-channel).
+- The published image carries the probe binaries of its own version for every platform and offers them to its probes,
+  so probes update themselves when the core is updated, with no directory to fill.
 - The Warden: a separate process, `probeward warden`, that runs beside a probe. When an incident opens on a sensor
   whose inherited `warden` policy asks for it, the core queues a maintenance session; the Warden takes it up, gets
   the session's SSH credentials sealed to a one-time key, and lets a coding harness (Claude Code or Codex)
@@ -308,6 +323,12 @@ Milestones M2 (first public release) and M3 (broader site support). The version 
 
 ### Changed
 
+- Settings, System and the status API report the version of the build (`0.3.0-dev.412` for a build of the main
+  branch) and no longer only the workspace version.
+- `compose.probes.yml` no longer mounts `deploy/probe-binaries` into the container: the published image has the
+  probe binaries built in. An installation that filled that directory by hand mounts it with an override file.
+- A pre-release deb package carries a Debian pre-release version (`0.3.0~rc.1`), which sorts before its release.
+
 - A new icon, an asymmetric green sunburst, replaces the amber rings as the favicon of the product and of
   the documentation site, and replaces the amber dot beside the name in the sidebar and on the sign-in pages.
 - A right click on the sunburst selects the piece as well as opening its menu.
@@ -356,6 +377,8 @@ Milestones M2 (first public release) and M3 (broader site support). The version 
 
 ### Fixed
 
+- The deb and Windows build containers install the UI's dependencies again: they did not copy `pnpm-workspace.yaml`,
+  whose overrides the lock file was made with, so `just release-artifacts` stopped with a lock file mismatch.
 - `snmp_ups` and discovery, checked against recordings of real UPSes: APC management cards that serve only the
   PowerNet MIB are read (they were refused, and discovery did not offer the sensor for them); the load of a
   three-phase UPS whose agent does not count its output lines is the busiest phase's, not the first's; a battery
