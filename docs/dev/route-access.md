@@ -27,9 +27,10 @@ Pick the first need in this list that fits:
 | `Listing` | Lists and aggregates: the tree, alarms, the timeline, series, deliveries, jobs. | Nothing before the handler. The handler must filter to what the caller can read, using `Authz::actions`, `sees`, `sees_everything` or a store `Scope`. |
 | `Session` | The caller's own account and tokens, and shared definitions every user reads (sensor kinds, schedules, time zones). | Any signed-in user. |
 | `Public`, `Pending` | Health, setup, login, the push endpoint, the second factor. | None, or a session waiting for its second factor. |
+| `Warden` | The Warden's own API, under `/api/v1/warden/` only. | Nothing before the handler, which authenticates the `pww_` token itself and answers 401 to anything else, a browser session or a `pwt_` token included. No CSRF check. |
 
 `Locate` covers probe, group, device, sensor, any node by `{kind}/{id}`, incident, maintenance
-window, discovery job, topology scan and dependency. A new kind of object that hangs on a node needs a new
+window, maintenance session, discovery job, topology scan and dependency. A new kind of object that hangs on a node needs a new
 `Locate` variant and a lookup in `locate()`, not a check in the handler.
 
 ### Handlers that decide for themselves

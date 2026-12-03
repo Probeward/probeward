@@ -102,6 +102,7 @@ The password must meet the policy: at least 12 characters, not containing the us
 | `heartbeat` | none | An `http` or `https` URL fetched with `GET` every `interval_secs` (10 to 86400; 60 is a good choice), with a 10 second timeout. It is sent only while Probeward can actually alert: the engine keeps up, the database answers and notification delivery works. Otherwise it is withheld, so a service watching for it (a dead man's switch) raises the alarm Probeward no longer can. Settings, System shows the last success and why one was withheld or failed. The URL often carries a secret token, so after it is saved it is only ever shown masked (`https://host/…`), to administrators too, and is scrubbed from errors and logs. The UI warns while no heartbeat is set. An administrator can hide that warning for everyone with **Don't show again**, and bring it back in Settings, Global. Saving a heartbeat also ends the choice, so removing it later is warned about again. |
 | `smtp` | none | Host, port, sender address, TLS mode (`none`, `start_tls` or `implicit`) and an optional `smtp` credential with the login, for email notifications. |
 | `public_url` | none | Overrides `PROBEWARD_PUBLIC_URL` for links in notifications. |
+| `wardens_enabled` | true | The switch for every Warden at once (`GET` and `PUT /api/v1/settings/warden`, administrators only). Off, no session is queued, a claim answers nothing, and every open session is cancelled. |
 
 Each node (probe, group, device, sensor) also carries inheritable settings, set in the UI on the node and shown
 with their source:
@@ -119,6 +120,7 @@ with their source:
 | `monitoring_schedule` | none | A schedule outside which nothing below is polled, or `always` to opt out of an inherited one. See [schedules](schedules-and-maintenance.md). |
 | `notify` | none | Notification rules: a destination, and whether Warning also notifies. A node that sets it replaces the inherited list. |
 | `pause` | none | A timed or open-ended pause. A sensor is paused when it or any ancestor is. |
+| `warden` | none | What the probe's Warden does when an incident opens below: `mode` (`off`, `report`, `propose` or `fix`), an optional `playbook` and an optional `harness`. A node that sets it replaces the inherited policy as a whole. Only administrators set it. Without a playbook that exists the Warden only reports. In export files the playbook is named by its name; playbooks themselves are not exported. A credential is handed to a Warden only when it is marked `warden_release`. |
 
 ## What the reference install sets
 

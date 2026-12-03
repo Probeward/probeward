@@ -59,6 +59,29 @@ makes is audited like any other, and the record names the owner and the token, f
 `olga via API token "nightly backup check" (0194…)`. The token itself appears in no log, audit record, event,
 export or error message: the request log never contains a header, and the push path is masked.
 
+### Warden tokens
+
+A Warden authenticates with its own token, `Authorization: Bearer pww_...`, made when an administrator
+registers the Warden for a probe (`POST /api/v1/wardens`) or rotates its token
+(`POST /api/v1/wardens/{id}/token`). The token is shown once, stored as its SHA-256 and compared in constant
+time, like an API token. It works only under `/api/v1/warden/`, and nothing else works there: a browser session
+or a `pwt_` token answers 401, and so does a Warden token anywhere else. No CSRF header is needed. Failures from
+one address are throttled as for API tokens. A disabled Warden, or every Warden while the switch in
+`/api/v1/settings/warden` is off, is handed nothing: a claim answers 204 and every open session is ended.
+
+| Method and path | What it does |
+| :--- | :--- |
+| `POST /api/v1/warden/hello` | Says the Warden's version, hostname and the harnesses it can start; answers whether it may work and how often to poll. |
+| `POST /api/v1/warden/sessions/claim` | Hands over the oldest waiting session (the incident, the playbook as it was, and the hosts with their addresses and credential ids), or 204 when none waits. |
+| `POST /api/v1/warden/sessions/{id}/credentials` | Takes an X25519 public key (base64, 32 bytes) and answers the credentials of the session's hosts that are marked for release, sealed to that key for that session. Once per step; 409 `already_released`, `session_not_held` or `session_over` otherwise. Every release and refused second release is audited with the credential ids, never a value. |
+| `POST /api/v1/warden/sessions/{id}/events` | Appends to the session's trail. Every credential value of the session is replaced by `[redacted]` before anything is stored. The answer's `stop` says the session is over. |
+| `POST /api/v1/warden/sessions/{id}/recovery` | Scans the incident's sensor now, waits up to 30 seconds, and says whether the incident is still open. |
+| `POST /api/v1/warden/sessions/{id}/finish` | Ends the step: a report, a proposal (propose mode), a fix (fix mode, or the execute step of an approved proposal), or a failure. What the mode does not allow is refused, recorded and turned into a report. |
+
+A session of another Warden answers 404. Administrators manage Wardens, playbooks and the switch, and approve,
+reject or cancel sessions, under `/api/v1/wardens`, `/api/v1/playbooks`, `/api/v1/settings/warden` and
+`/api/v1/maintenance-sessions`; whoever may read a sensor may read its sessions.
+
 ### Choosing the hash
 
 A token is 256 random bits. A password hash is slow and salted because people choose passwords from a small

@@ -214,6 +214,37 @@ learning, the stored bands and the API are covered by other layers.
 | Anomaly settings survive an export and import, and invalid ones in a file are refused naming the channel | not covered | `crates/probeward-server/tests/api/config_files.rs` `channel_anomaly_is_exported_and_survives_an_import`; `config_import.rs` `invalid_anomaly_settings_in_a_file_are_refused_naming_the_channel`; `config_schema.rs` `the_schema_describes_channel_anomaly_as_the_importer_reads_it` | not covered |
 | A watched channel is learnt from its rollups and the engine is handed the band of the current 5-minute slot, at start-up and at every slot boundary; too little history is sent as learning; a changed setting is learnt again within a minute; a re-baseline sends the channel back to learning; rows of channels no longer watched are deleted and the engine told; ended one-off maintenance windows are kept out of the learning input | not covered (store: `crates/probeward-store/tests/db/baselines.rs`, `src/baselines/compute.rs`) | `runtime/baselines.rs` `the_engine_gets_the_band_of_the_current_slot`; `a_channel_with_too_little_history_is_sent_as_learning`; `a_changed_setting_is_learnt_again_within_a_minute`; `a_rebaseline_sends_the_channel_back_to_learning`; `rows_of_channels_no_longer_watched_are_deleted_and_the_engine_told`; `a_maintenance_window_keeps_its_hours_out_of_the_band` | not covered |
 
+## Warden
+
+A Warden is a process on a probe's host that investigates an incident, and in some modes repairs it, with the
+credentials the core seals for it. The core side is tested here; the Warden process is not part of these tests.
+`warden.rs` below is `crates/probeward-server/tests/api/warden.rs`; the store tests are in
+`crates/probeward-store/tests/db/wardens.rs`; the pure decisions are unit tests in
+`crates/probeward-server/src/wardens/mod.rs`. Every time is a simulated `now`.
+
+| Behaviour | Engine and store | API | Browser |
+| :--- | :--- | :--- | :--- |
+| The `warden` setting is inherited whole, the nearest wins, and `off` below turns it off | `crates/probeward-engine/src/inherit.rs` `the_nearest_warden_policy_wins_as_a_whole_and_none_means_off` | `warden.rs` `the_policy_is_inherited_admin_only_and_falls_back_to_report` | not covered |
+| Only an administrator sets `warden` (403 `warden_admin_only`), and an unknown playbook is refused | not covered | `warden.rs` `the_policy_is_inherited_admin_only_and_falls_back_to_report` | not covered |
+| A policy with no playbook, or whose playbook is gone, works in report mode | `wardens/mod.rs` unit tests | `warden.rs` `the_policy_is_inherited_admin_only_and_falls_back_to_report` | not covered |
+| An incident under a policy queues one session; the Warden claims it, gets the incident, the playbook and the hosts, and nothing else waits | `wardens.rs` (store) | `warden.rs` `report_mode_investigates_reports_and_seals_exactly_the_hosts_credentials` | not covered |
+| The credentials are sealed to the Warden's key for the session and open to exactly the hosts' credentials marked for release, checked again at release time | `wardens.rs` (store) | `warden.rs` `report_mode_investigates_reports_and_seals_exactly_the_hosts_credentials`; `credentials_are_released_only_when_allowed` | not covered |
+| Credentials are refused before the claim, a second time in one step, past the deadline, after the finish, after a cancel, and to another Warden's token (404) | `wardens.rs` (store) | `warden.rs` `credentials_are_released_only_when_allowed`; `no_release_after_the_deadline_or_a_cancel`; `report_mode_investigates_reports_and_seals_exactly_the_hosts_credentials` | not covered |
+| No credential value, nor a line of a private key, reaches an answer, the session tables, the audit trail or the timeline, even when the Warden sends it back in events, a report, a proposal or a failure reason | `crates/probeward-server/src/wardens/scrub.rs` unit tests | `warden.rs` `canaries_sent_back_in_events_reports_and_failures_are_never_stored`, and the canary check at the end of the other tests | not covered |
+| Report mode refuses a fix and a proposal and records the refusal; fix mode may fix while investigating | `wardens/mod.rs` unit tests | `warden.rs` `fix_mode_may_fix_while_investigating_and_other_modes_may_not` | not covered |
+| Propose mode waits for an administrator (an operator gets 403), an approval is given once, and the approved action is claimed as an execute step with its own release | not covered | `warden.rs` `propose_mode_waits_for_approval_then_executes_the_action` | not covered |
+| A proposal for an action the playbook does not hold is refused and the session reports | not covered | `warden.rs` `a_proposal_for_an_action_not_in_the_playbook_is_refused` | not covered |
+| A busy device, three sessions for a device in an hour, and ten sessions waiting for a Warden each skip the session and say why on the timeline | `wardens/mod.rs` unit tests | `warden.rs` `a_busy_device_the_hourly_limit_and_a_full_queue_each_skip_and_say_why` | not covered |
+| Unclaimed after 10 minutes, undecided after 24 hours, investigating past 15 minutes, an approved action unclaimed after 10 minutes and executing past 5 minutes each end the session | `wardens.rs` (store) | `warden.rs` `every_deadline_expires_with_a_simulated_now` | not covered |
+| An incident that closes cancels a session not yet started and expires a proposal | not covered | `warden.rs` `closing_the_incident_cancels_what_has_not_started_and_expires_a_proposal` | not covered |
+| Switching every Warden off, or disabling one, ends its open sessions, tells a working Warden to stop and queues nothing new | not covered | `warden.rs` `the_switch_and_a_disabled_warden_stop_everything` | not covered |
+| A Warden's token works only on the Warden's API; a browser session and a `pwt_` token are refused there; a rotated token stops at once, and the token is in no list or audit record | not covered | `warden.rs` `a_warden_token_is_accepted_only_on_the_warden_api_and_nothing_else_there`; `access_matrix.rs` | not covered |
+| The setting survives an export and import, naming the playbook by name | not covered | `warden.rs` `export_and_import_carry_the_policy_by_playbook_name` | not covered |
+| Every administrative change is audited | not covered | `audit_coverage.rs` `every_changing_route_writes_an_audit_record` | not covered |
+
+Not covered: the Warden process itself, the browser, and the `maintenance_session_changed` event on the live
+stream. The event is sent, and filtered by sensor like the other events, but no test reads it.
+
 ## Pilot exercises
 
 | Exercise | Covered by | What a test cannot tell |
