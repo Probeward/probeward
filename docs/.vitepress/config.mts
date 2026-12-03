@@ -261,6 +261,7 @@ export default defineConfig({
           { text: 'Remote probes', link: '/probes' },
           { text: 'Windows probes', link: '/probes-windows' },
           { text: 'Probe protocol', link: '/probe-protocol' },
+          { text: 'The Warden', link: '/warden' },
         ],
       },
       {
