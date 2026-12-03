@@ -107,9 +107,42 @@ the TLS session the probes authenticate with.
 The token can also be left in a file `pairing-token` in the state directory, readable only by the probe;
 the probe deletes it once it has paired. The Windows installer does it this way.
 
+### Install with one command
+
+On a Linux host with systemd, x86-64 or ARM64, this installs the probe as a service and pairs it. The
+pairing dialog in Settings, Probes shows the command with the token and this core's address filled in:
+
+```sh
+curl -fsSL https://github.com/Probeward/probeward/releases/latest/download/install-probe.sh \
+    | sudo sh -s -- --core core.example.org:8443 --token PWP1-...
+```
+
+The dialog names the installer of the release the core runs, so that the probe starts out as the core's
+version; a core on the [edge channel](install.md#quick-install) names `releases/download/edge/install-probe.sh`.
+The script downloads the static binary for the machine, checks it against the release's `SHA256SUMS` and runs
+it once to see that it is the version it should be. Then it sets up exactly what the next section describes
+by hand: the user `probeward-probe`, the binary in `/opt/probeward-probe`, the settings in
+`/etc/probeward-probe/probe.env`, the state directory and the unit, enabled and started. Two things it does
+beyond that:
+
+- **The token goes into the file `pairing-token`** in the state directory, readable only by the probe, which
+  deletes it once it has paired. It is written to no unit and no settings file, so there is nothing to clean
+  up afterwards. It is on the command line while the script runs, and your shell may keep a history; `--token -`
+  asks for it on the terminal instead.
+- **Pings.** If `net.ipv4.ping_group_range` is the kernel's default `1 0`, which allows nobody, it writes
+  `/etc/sysctl.d/60-probeward-probe.conf` with `0 2147483647` and applies it. A range a distribution has set
+  already is left alone.
+
+Running it again replaces the binary and the unit and keeps the settings, the identity and the buffer; it
+needs no `--core` then. Normally there is no reason to: the probe is [updated by its core](#updating).
+`--uninstall` removes the service, the binary and the unit, and `--uninstall --purge` the settings, the state
+and the user as well. `--channel` and `--version` choose another release, as for the
+[core's installer](install.md#quick-install). The Windows counterpart is in
+[Windows probes](probes-windows.md#installing).
+
 ### systemd
 
-`deploy/probe/` holds a unit and an environment file for a remote Linux host:
+`deploy/probe/` holds a unit and an environment file for a remote Linux host, which the installer above uses:
 
 - `probeward-probe.service`: runs `/opt/probeward-probe/probeward probe` as the dedicated system user
   `probeward-probe`, with its state in `/var/lib/probeward-probe` (`StateDirectory`, mode 0700), settings
@@ -271,20 +304,35 @@ stops working as soon as the new pairing completes.
 
 ## Updating
 
-The core can update its probes. Put the probe binaries (static musl builds for Linux, the `.exe` for
-Windows) in a directory with a `manifest.json`, and point `PROBEWARD_PROBE_BINARIES_DIR` at it. Each
-release has the directory ready as `probeward-<version>-probe-binaries.tar.gz`:
+The core can update its probes. It offers them the binaries in the directory `PROBEWARD_PROBE_BINARIES_DIR`
+names, which holds one file per platform and a `manifest.json`.
+
+**The published image has that directory built in.** `ghcr.io/probeward/probeward` carries the probe binaries
+of its own version for Linux x86-64, Linux ARM64 and Windows in `/usr/share/probeward/probe-binaries`, and
+sets the variable to it. So a core installed with the [quick install](install.md#quick-install) needs no
+step here: when the core is updated, every connected probe with auto-update on is offered the same version
+and installs it within a minute. Together with the core's [automatic updates](upgrade.md#automatic-updates)
+the whole installation, probes included, follows its channel without anyone touching it.
+
+For the deb package, or an image built from a checkout, fill a directory yourself: static musl builds for
+Linux and the `.exe` for Windows, with a `manifest.json`, and point `PROBEWARD_PROBE_BINARIES_DIR` at it
+(in the Compose installation, mount it into the `probeward` container and set the variable in an override
+file). Each release has the directory ready as `probeward-<version>-probe-binaries.tar.gz`:
 
 ```json
 {
   "version": "0.2.0",
   "files": {
-    "x86_64-unknown-linux-musl": "probeward-x86_64",
-    "aarch64-unknown-linux-musl": "probeward-aarch64",
-    "x86_64-pc-windows-gnu": "probeward-x86_64.exe"
+    "x86_64-unknown-linux-musl": "probeward-x86_64-unknown-linux-musl",
+    "aarch64-unknown-linux-musl": "probeward-aarch64-unknown-linux-musl",
+    "x86_64-pc-windows-gnu": "probeward-x86_64-pc-windows-gnu.exe"
   }
 }
 ```
+
+Versions are compared as semantic versions. A build of the main branch is `0.3.0-dev.412`, the number being
+the count of commits: it is newer than every earlier build and older than the release `0.3.0`, so probes on
+the edge channel follow each build and then the release.
 
 A probe with auto-update on that runs an older version is offered the file for its target. It downloads
 it over the authenticated session, checks the size and SHA-256 the core announced, makes it executable and

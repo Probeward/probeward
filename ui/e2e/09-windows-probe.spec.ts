@@ -18,6 +18,9 @@ test.describe('a Windows probe and native WMI', () => {
     await page.getByLabel(/^Name/).fill('Branch Windows')
     await page.getByRole('button', { name: 'Create and get a pairing token' }).click()
     const dialog = page.getByRole('dialog')
+    await expect(dialog.getByTestId('linux-install-command')).toContainText(
+      /install-probe\.sh[\s\S]*--core \S+:8443 --token PWP1-/,
+    )
     await expect(dialog.getByTestId('windows-command')).toContainText('msiexec /i')
     await expect(dialog.getByTestId('windows-command')).toContainText(/TOKEN=PWP1-/)
     await dialog.getByRole('button', { name: 'Done' }).click()

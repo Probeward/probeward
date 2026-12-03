@@ -11,15 +11,17 @@ import FormError from '@/components/ui/FormError.vue'
 import FormField from '@/components/ui/FormField.vue'
 import StateBlock from '@/components/ui/StateBlock.vue'
 import { ageOf, formatBytes, formatDateTime } from '@/lib/format'
-import { connectionView } from '@/lib/probes'
+import { connectionView, linuxInstallCommand } from '@/lib/probes'
 import { useNow } from '@/lib/useNow'
 import { useSubmit } from '@/lib/useSubmit'
 import { useConfirmStore } from '@/stores/confirm'
 import { useLiveStore } from '@/stores/live'
 import { useSessionStore } from '@/stores/session'
+import { useSystemStore } from '@/stores/system'
 import { useToastStore } from '@/stores/toast'
 
 const session = useSessionStore()
+const system = useSystemStore()
 const toast = useToastStore()
 const confirm = useConfirmStore()
 const now = useNow()
@@ -87,6 +89,18 @@ async function newToken(p: ProbeInfo) {
   }
   await load()
 }
+
+// The installer of the version this core runs, from its release. Until the status has loaded
+// there is no version to name, and the command by hand below is all that is shown.
+const installCommand = computed(() =>
+  issued.value && system.status
+    ? linuxInstallCommand(
+        system.status.version,
+        window.location.hostname,
+        issued.value.pairing_token,
+      )
+    : '',
+)
 
 const command = computed(() =>
   issued.value
@@ -358,7 +372,20 @@ function lossText(p: ProbeInfo): string | null {
           token; it is needed on the first start only. The token also pins this core's certificate
           authority, so the probe trusts nothing else.
         </p>
-        <p class="text-muted-foreground">On Linux:</p>
+        <template v-if="installCommand">
+          <p class="text-muted-foreground">
+            On Linux, this installs the probe as a service and pairs it. It assumes the probe
+            listener is on port 8443 of the address you opened this page at; change it if yours
+            differs.
+          </p>
+          <pre
+            class="bg-muted border-border overflow-x-auto rounded border p-2 font-mono text-[0.82rem] whitespace-pre-wrap break-all"
+            data-testid="linux-install-command"
+            >{{ installCommand }}</pre>
+        </template>
+        <p class="text-muted-foreground">
+          {{ installCommand ? 'Or, with the binary already on the machine:' : 'On Linux:' }}
+        </p>
         <pre
           class="bg-muted border-border overflow-x-auto rounded border p-2 font-mono text-[0.82rem]"
           >{{ command }}</pre>
