@@ -75,11 +75,14 @@ def main():
         "shell_environment_policy.inherit",
         "mcp_servers.warden.command",
         "mcp_servers.warden.args",
+        "mcp_servers.warden.default_tools_approval_mode",
     ]
     if list(overrides) != want_keys:
         s.fail("the overrides are %r, expected %r" % (list(overrides), want_keys))
     if overrides["approval_policy"] != "never":
         s.fail("approvals are not off")
+    if overrides["mcp_servers.warden.default_tools_approval_mode"] != "approve":
+        s.fail("the Warden's tools are not approved in advance")
     if overrides["shell_environment_policy.inherit"] != "none":
         s.fail("the shell environment is inherited")
     command = overrides["mcp_servers.warden.command"]

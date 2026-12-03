@@ -142,6 +142,12 @@ pub fn codex_argv(bridge_exe: &str, conn_file: &str, workdir: &str) -> Vec<Strin
         toml_string("mcp-bridge"),
         toml_string(conn_file)
     ));
+    // With approvals off Codex refuses every MCP tool call unless the server's tools are approved
+    // in advance. The broker is the only server and decides for itself what each call may do.
+    v.push("-c".into());
+    v.push(format!(
+        "mcp_servers.{SERVER_NAME}.default_tools_approval_mode=\"approve\""
+    ));
     for f in CODEX_DISABLED_FEATURES {
         v.push("--disable".into());
         v.push(f.into());
@@ -443,6 +449,8 @@ mod tests {
                 "mcp_servers.warden.command=\"/usr/bin/probeward\"",
                 "-c",
                 "mcp_servers.warden.args=[\"warden\", \"mcp-bridge\", \"/s/broker.json\"]",
+                "-c",
+                "mcp_servers.warden.default_tools_approval_mode=\"approve\"",
                 "--disable",
                 "shell_tool",
                 "--disable",
