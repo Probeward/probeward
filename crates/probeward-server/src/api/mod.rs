@@ -27,6 +27,8 @@ pub mod tokens;
 pub mod topology;
 pub mod tree;
 pub mod users;
+pub mod warden;
+pub mod wardens;
 
 use crate::error::{ApiError, ApiResult};
 use crate::events::ServerEvent;

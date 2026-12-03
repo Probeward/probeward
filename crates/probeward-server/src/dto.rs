@@ -198,6 +198,266 @@ pub struct NodeSettingsDto {
     /// When the sensors below are polled. `"always"` here overrides a schedule set higher up.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub monitoring_schedule: Option<ScheduleChoiceDto>,
+    /// What a Warden may do about incidents below. Replaces the inherited policy as a whole;
+    /// only an administrator may set or change it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub warden: Option<WardenPolicyDto>,
+}
+
+/// What a Warden may do about an incident: `off` creates no session, `report` investigates
+/// read-only, `propose` adds at most one playbook action for a person to approve, `fix` also
+/// runs actions the playbook marks `auto`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+#[schema(as = WardenMode)]
+pub enum WardenModeDto {
+    #[default]
+    Off,
+    Report,
+    Propose,
+    Fix,
+}
+
+/// The coding harness a Warden starts for a session.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+#[schema(as = HarnessKind)]
+pub enum HarnessKindDto {
+    Claude,
+    Codex,
+}
+
+/// The `warden` node setting.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[schema(as = WardenPolicy)]
+pub struct WardenPolicyDto {
+    pub mode: WardenModeDto,
+    /// A playbook id. Without one, or once it is deleted, `propose` and `fix` run as `report`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub playbook: Option<Uuid>,
+    /// Without one the Warden starts the first harness it is configured with.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub harness: Option<HarnessKindDto>,
+}
+
+impl From<m::WardenMode> for WardenModeDto {
+    fn from(v: m::WardenMode) -> Self {
+        match v {
+            m::WardenMode::Off => WardenModeDto::Off,
+            m::WardenMode::Report => WardenModeDto::Report,
+            m::WardenMode::Propose => WardenModeDto::Propose,
+            m::WardenMode::Fix => WardenModeDto::Fix,
+        }
+    }
+}
+
+impl From<WardenModeDto> for m::WardenMode {
+    fn from(v: WardenModeDto) -> Self {
+        match v {
+            WardenModeDto::Off => m::WardenMode::Off,
+            WardenModeDto::Report => m::WardenMode::Report,
+            WardenModeDto::Propose => m::WardenMode::Propose,
+            WardenModeDto::Fix => m::WardenMode::Fix,
+        }
+    }
+}
+
+impl From<m::HarnessKind> for HarnessKindDto {
+    fn from(v: m::HarnessKind) -> Self {
+        match v {
+            m::HarnessKind::Claude => HarnessKindDto::Claude,
+            m::HarnessKind::Codex => HarnessKindDto::Codex,
+        }
+    }
+}
+
+impl From<HarnessKindDto> for m::HarnessKind {
+    fn from(v: HarnessKindDto) -> Self {
+        match v {
+            HarnessKindDto::Claude => m::HarnessKind::Claude,
+            HarnessKindDto::Codex => m::HarnessKind::Codex,
+        }
+    }
+}
+
+impl From<&m::WardenPolicy> for WardenPolicyDto {
+    fn from(p: &m::WardenPolicy) -> Self {
+        WardenPolicyDto {
+            mode: p.mode.into(),
+            playbook: p.playbook.map(|b| b.0),
+            harness: p.harness.map(Into::into),
+        }
+    }
+}
+
+impl From<&WardenPolicyDto> for m::WardenPolicy {
+    fn from(p: &WardenPolicyDto) -> Self {
+        m::WardenPolicy {
+            mode: p.mode.into(),
+            playbook: p.playbook.map(m::PlaybookId),
+            harness: p.harness.map(Into::into),
+        }
+    }
+}
+
+// Wardens -----------------------------------------------------------------------------------
+//
+// The Warden's types live in the model (`probeward_model::warden`) and are what the handlers
+// read and write; these mirrors describe them in the OpenAPI document. A test checks that each
+// one has exactly the model's shape.
+
+/// What a service consists of and what a Warden may do to it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+#[schema(as = Playbook)]
+pub struct PlaybookDto {
+    #[schema(example = "Shop")]
+    pub name: String,
+    /// Markdown for the harness: how the parts connect, what healthy looks like, what never to
+    /// do, whom to escalate to.
+    #[serde(default)]
+    pub body: String,
+    /// The hosts of the service besides the device the incident is on.
+    #[serde(default)]
+    pub hosts: Vec<PlaybookHostDto>,
+    /// Absolute paths the `log_tail` diagnostic may read.
+    #[serde(default)]
+    pub log_paths: Vec<String>,
+    #[serde(default)]
+    pub actions: Vec<PlaybookActionDto>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+#[schema(as = PlaybookHost)]
+pub struct PlaybookHostDto {
+    /// A short name such as `web`, `app` or `db`; `incident` is the incident's own device.
+    #[schema(example = "app")]
+    pub role: String,
+    pub device: Uuid,
+}
+
+/// One thing a Warden may change. The harness picks an action by id; it never supplies the
+/// command.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[schema(as = PlaybookAction)]
+pub struct PlaybookActionDto {
+    #[schema(example = "restart-app")]
+    pub id: String,
+    #[schema(example = "Restart the application")]
+    pub title: String,
+    /// The role of the host it runs on.
+    #[schema(example = "app")]
+    pub role: String,
+    #[serde(flatten)]
+    pub kind: ActionKindDto,
+    /// In `fix` mode, run without asking.
+    #[serde(default)]
+    pub auto: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+#[schema(as = ActionKind)]
+pub enum ActionKindDto {
+    RestartUnit {
+        unit: String,
+    },
+    ReloadUnit {
+        unit: String,
+    },
+    StartUnit {
+        unit: String,
+    },
+    /// A fixed command line, run as the administrator wrote it.
+    Command {
+        command: String,
+    },
+}
+
+/// One host of a maintenance session.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+#[schema(as = SessionHost)]
+pub struct SessionHostDto {
+    pub role: String,
+    pub device: Uuid,
+    pub name: String,
+    /// The address the device is polled at.
+    #[schema(example = "192.0.2.10")]
+    pub address: String,
+    #[serde(default = "default_ssh_port")]
+    pub ssh_port: u16,
+    /// The SSH credential the session may use on this host: only one an administrator marked
+    /// for release, of an SSH kind and allowed on the address. Its value is never shown.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub credential: Option<Uuid>,
+    /// The recorded SSH host key fingerprint, when a sensor recorded one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schema(example = "SHA256:47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU")]
+    pub host_key: Option<String>,
+}
+
+fn default_ssh_port() -> u16 {
+    22
+}
+
+/// A playbook action and why the Warden proposes it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+#[schema(as = Proposal)]
+pub struct ProposalDto {
+    #[schema(example = "restart-app")]
+    pub action: String,
+    pub reason: String,
+}
+
+/// Where a maintenance session is in its life.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+#[schema(as = SessionState)]
+pub enum SessionStateDto {
+    Queued,
+    Running,
+    AwaitingApproval,
+    Approved,
+    Executing,
+    Finished,
+    Failed,
+    Expired,
+    Cancelled,
+    Rejected,
+}
+
+/// How a maintenance session ended.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+#[schema(as = SessionOutcome)]
+pub enum SessionOutcomeDto {
+    Reported,
+    Proposed,
+    Fixed,
+    NotFixed,
+}
+
+/// What a line of a session's trail is about.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+#[schema(as = SessionEventKind)]
+pub enum SessionEventKindDto {
+    Harness,
+    Diagnostic,
+    Action,
+    Refused,
+    Note,
+}
+
+/// Convert between a model type and its mirror through their shared serde shape. The mirrors
+/// are checked to have the model's shape, so `None` means one drifted.
+pub fn mirror<A: Serialize, B: serde::de::DeserializeOwned>(a: &A) -> Option<B> {
+    serde_json::to_value(a)
+        .ok()
+        .and_then(|v| serde_json::from_value(v).ok())
 }
 
 /// A monitoring schedule setting: always monitored, or only while a schedule is open.
@@ -317,6 +577,7 @@ impl From<&m::NodeSettings> for NodeSettingsDto {
             secret_credential: s.secret_credential.map(|c| c.0),
             login_credential: s.login_credential.map(|c| c.0),
             monitoring_schedule: s.monitoring_schedule.map(Into::into),
+            warden: s.warden.as_ref().map(WardenPolicyDto::from),
         }
     }
 }
@@ -345,6 +606,7 @@ impl From<&NodeSettingsDto> for m::NodeSettings {
             secret_credential: s.secret_credential.map(m::CredentialId),
             login_credential: s.login_credential.map(m::CredentialId),
             monitoring_schedule: s.monitoring_schedule.map(Into::into),
+            warden: s.warden.as_ref().map(m::WardenPolicy::from),
         }
     }
 }
@@ -1257,7 +1519,7 @@ pub fn page_limit(limit: Option<u32>) -> usize {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     /// The mirrors must serialise exactly like the model types they stand for.
@@ -1292,6 +1554,11 @@ mod tests {
             monitoring_schedule: Some(m::ScheduleChoice::Schedule(m::ScheduleId(Uuid::from_u128(
                 12,
             )))),
+            warden: Some(m::WardenPolicy {
+                mode: m::WardenMode::Propose,
+                playbook: Some(m::PlaybookId(Uuid::from_u128(15))),
+                harness: Some(m::HarnessKind::Codex),
+            }),
         };
         let dto = NodeSettingsDto::from(&s);
         assert_eq!(
@@ -1313,6 +1580,103 @@ mod tests {
             serde_json::to_value(l).unwrap(),
             serde_json::to_value(LimitsDto::from(&l)).unwrap()
         );
+    }
+
+    /// The model value survives a trip through its mirror unchanged, both ways.
+    pub(crate) fn same_shape<M, D>(model: &M)
+    where
+        M: Serialize + serde::de::DeserializeOwned + PartialEq + std::fmt::Debug,
+        D: Serialize + serde::de::DeserializeOwned,
+    {
+        let v = serde_json::to_value(model).unwrap();
+        let dto: D = serde_json::from_value(v.clone()).unwrap();
+        assert_eq!(serde_json::to_value(&dto).unwrap(), v);
+        let back: M = serde_json::from_value(serde_json::to_value(&dto).unwrap()).unwrap();
+        assert_eq!(&back, model);
+    }
+
+    pub(crate) fn sample_playbook() -> m::Playbook {
+        m::Playbook {
+            name: "Shop".into(),
+            body: "nginx, app, db".into(),
+            hosts: vec![m::PlaybookHost {
+                role: "app".into(),
+                device: m::DeviceId(Uuid::from_u128(1)),
+            }],
+            log_paths: vec!["/var/log/nginx".into()],
+            actions: vec![
+                m::PlaybookAction {
+                    id: "restart-app".into(),
+                    title: "Restart".into(),
+                    role: "app".into(),
+                    kind: m::ActionKind::RestartUnit {
+                        unit: "shop.service".into(),
+                    },
+                    auto: true,
+                },
+                m::PlaybookAction {
+                    id: "flush".into(),
+                    title: "Flush".into(),
+                    role: "incident".into(),
+                    kind: m::ActionKind::Command {
+                        command: "/usr/local/bin/flush".into(),
+                    },
+                    auto: false,
+                },
+            ],
+        }
+    }
+
+    #[test]
+    fn warden_mirrors_have_the_model_shape() {
+        same_shape::<_, PlaybookDto>(&sample_playbook());
+        same_shape::<_, SessionHostDto>(&m::SessionHost {
+            role: "incident".into(),
+            device: m::DeviceId(Uuid::from_u128(2)),
+            name: "web-1".into(),
+            address: "192.0.2.10".into(),
+            ssh_port: 2222,
+            credential: Some(m::CredentialId(Uuid::from_u128(3))),
+            host_key: Some("SHA256:x".into()),
+        });
+        same_shape::<_, ProposalDto>(&m::Proposal {
+            action: "restart-app".into(),
+            reason: "it hangs".into(),
+        });
+        for s in [
+            m::SessionState::Queued,
+            m::SessionState::Running,
+            m::SessionState::AwaitingApproval,
+            m::SessionState::Approved,
+            m::SessionState::Executing,
+            m::SessionState::Finished,
+            m::SessionState::Failed,
+            m::SessionState::Expired,
+            m::SessionState::Cancelled,
+            m::SessionState::Rejected,
+        ] {
+            same_shape::<_, SessionStateDto>(&s);
+        }
+        for o in [
+            m::SessionOutcome::Reported,
+            m::SessionOutcome::Proposed,
+            m::SessionOutcome::Fixed,
+            m::SessionOutcome::NotFixed,
+        ] {
+            same_shape::<_, SessionOutcomeDto>(&o);
+        }
+        for k in [
+            m::SessionEventKind::Harness,
+            m::SessionEventKind::Diagnostic,
+            m::SessionEventKind::Action,
+            m::SessionEventKind::Refused,
+            m::SessionEventKind::Note,
+        ] {
+            same_shape::<_, SessionEventKindDto>(&k);
+        }
+        for h in [m::HarnessKind::Claude, m::HarnessKind::Codex] {
+            same_shape::<_, HarnessKindDto>(&h);
+        }
     }
 
     #[test]

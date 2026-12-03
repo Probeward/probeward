@@ -52,6 +52,15 @@ pub enum ServerEvent {
     /// The grants of `user_id` (of everyone, when `null`) changed. Sent only to the streams it
     /// concerns: reload the session's capabilities and the tree.
     AccessChanged { user_id: Option<Uuid> },
+    /// A Warden's maintenance session was created or changed state. Reload
+    /// `GET /api/v1/maintenance-sessions/{session_id}`.
+    MaintenanceSessionChanged {
+        session_id: Uuid,
+        incident_id: Uuid,
+        sensor_id: Uuid,
+        /// The new state, as in the session.
+        state: String,
+    },
 }
 
 impl ServerEvent {
@@ -69,6 +78,7 @@ impl ServerEvent {
             ServerEvent::Resync { .. } => "resync",
             ServerEvent::ProbeChanged { .. } => "probe_changed",
             ServerEvent::AccessChanged { .. } => "access_changed",
+            ServerEvent::MaintenanceSessionChanged { .. } => "maintenance_session_changed",
         }
     }
 }

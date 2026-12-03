@@ -25,6 +25,7 @@ mod topology;
 mod tree;
 mod users;
 mod vault;
+mod wardens;
 
 use chrono::TimeZone;
 use probeward_model::{DeviceId, ProbeId, SensorId, Timestamp};

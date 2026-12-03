@@ -1,4 +1,6 @@
-use crate::{CredentialId, DestinationId, ScheduleChoice, ScheduleId, Timestamp, UserId};
+use crate::{
+    CredentialId, DestinationId, ScheduleChoice, ScheduleId, Timestamp, UserId, WardenPolicy,
+};
 use serde::{Deserialize, Serialize};
 
 /// Settings that can be set on any tree node (probe, group, device, sensor) and are inherited
@@ -68,6 +70,10 @@ pub struct NodeSettings {
     /// no incident opens or repeats.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub monitoring_schedule: Option<ScheduleChoice>,
+    /// What a Warden may do about an incident below. A node that sets it replaces the inherited
+    /// policy as a whole; without one anywhere on the path no session is created.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub warden: Option<WardenPolicy>,
 }
 
 impl NodeSettings {

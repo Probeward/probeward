@@ -869,6 +869,170 @@ async fn every_changing_route_writes_an_audit_record() -> R {
     )
     .await;
 
+    // Wardens, the switch, playbooks and the decisions on maintenance sessions. The Warden's own
+    // API is left out below: its calls are recorded on the session, and the release of
+    // credentials writes its own record (see `warden.rs`).
+    let store = &app.state.store;
+    let local = store.tree().ensure_local_probe("Local probe").await?;
+    let created = t
+        .call(
+            &mut a,
+            M::POST,
+            "/api/v1/wardens",
+            "/api/v1/wardens",
+            Some(json!({"probe_id": local.id})),
+        )
+        .await;
+    let warden_id = created.json["warden"]["id"]
+        .as_str()
+        .unwrap_or_default()
+        .to_owned();
+    t.call(
+        &mut a,
+        M::PATCH,
+        "/api/v1/wardens/{id}",
+        &format!("/api/v1/wardens/{warden_id}"),
+        Some(json!({"name": "Audited Warden"})),
+    )
+    .await;
+    t.call(
+        &mut a,
+        M::POST,
+        "/api/v1/wardens/{id}/token",
+        &format!("/api/v1/wardens/{warden_id}/token"),
+        None,
+    )
+    .await;
+    t.call(
+        &mut a,
+        M::PUT,
+        "/api/v1/settings/warden",
+        "/api/v1/settings/warden",
+        Some(json!({"enabled": true})),
+    )
+    .await;
+    let book = json!({"name": "Audited playbook", "body": "nginx", "actions": [
+        {"id": "restart-web", "title": "Restart nginx", "role": "incident",
+         "kind": "restart_unit", "unit": "nginx.service"}]});
+    let pb = t
+        .call(
+            &mut a,
+            M::POST,
+            "/api/v1/playbooks",
+            "/api/v1/playbooks",
+            Some(book.clone()),
+        )
+        .await;
+    let pb_id = id(&pb.json);
+    let pb = t
+        .call(
+            &mut a,
+            M::PUT,
+            "/api/v1/playbooks/{id}",
+            &format!("/api/v1/playbooks/{pb_id}"),
+            Some(json!({"version": pb.json["version"], "playbook": book})),
+        )
+        .await;
+    let host = store
+        .tree()
+        .create_device(&probeward_store::NewDevice::new(
+            probeward_store::ParentRef::Probe(local.id),
+            "warden host",
+            "192.0.2.77".parse()?,
+        ))
+        .await?;
+    let playbook: probeward_model::Playbook = serde_json::from_value(pb.json["playbook"].clone())?;
+    let mut sessions = Vec::new();
+    for n in 0..3 {
+        let sensor = store
+            .tree()
+            .create_sensor(&probeward_store::NewSensor::new(
+                host.id,
+                "ping",
+                format!("Ping {n}"),
+            ))
+            .await?;
+        let inc = store
+            .incidents()
+            .open(&NewIncident {
+                id: IncidentId::new(),
+                subject: IncidentSubject::Sensor(sensor.id),
+                severity: "down".into(),
+                summary: "Ping failed".into(),
+                opened_at: app.state.now(),
+                simulated: false,
+                facts: json!({}),
+            })
+            .await?;
+        let s = store
+            .maintenance_sessions()
+            .create(&probeward_store::NewMaintenanceSession {
+                id: probeward_model::SessionId::new(),
+                incident_id: inc.id,
+                sensor_id: sensor.id,
+                device_id: host.id,
+                probe_id: local.id,
+                warden_id: probeward_model::WardenId(warden_id.parse()?),
+                mode: probeward_model::WardenMode::Propose,
+                harness: None,
+                playbook_id: Some(probeward_model::PlaybookId(pb_id.parse()?)),
+                playbook: Some(playbook.clone()),
+                hosts: vec![],
+                created_at: app.state.now(),
+                deadline_at: app.state.now() + TimeDelta::minutes(10),
+            })
+            .await?;
+        if n < 2 {
+            store
+                .maintenance_sessions()
+                .transition(
+                    s.id,
+                    &[probeward_model::SessionState::Queued],
+                    &probeward_store::SessionChange {
+                        state: Some(probeward_model::SessionState::AwaitingApproval),
+                        proposal: Some(probeward_model::Proposal {
+                            action: "restart-web".into(),
+                            reason: "nginx hangs".into(),
+                        }),
+                        deadline_at: Some(app.state.now() + TimeDelta::hours(24)),
+                        ..Default::default()
+                    },
+                )
+                .await?;
+        }
+        sessions.push(s.id);
+    }
+    for (verb, sid, body) in [
+        ("approve", sessions[0], None),
+        ("reject", sessions[1], Some(json!({"reason": "not now"}))),
+        ("cancel", sessions[2], Some(json!({}))),
+    ] {
+        t.call(
+            &mut a,
+            M::POST,
+            &format!("/api/v1/maintenance-sessions/{{id}}/{verb}"),
+            &format!("/api/v1/maintenance-sessions/{sid}/{verb}"),
+            body,
+        )
+        .await;
+    }
+    t.call(
+        &mut a,
+        M::DELETE,
+        "/api/v1/playbooks/{id}",
+        &format!("/api/v1/playbooks/{pb_id}?version={}", pb.json["version"]),
+        None,
+    )
+    .await;
+    t.call(
+        &mut a,
+        M::DELETE,
+        "/api/v1/wardens/{id}",
+        &format!("/api/v1/wardens/{warden_id}"),
+        None,
+    )
+    .await;
+
     // Finally delete a subtree.
     let g = a.get(&format!("/api/v1/groups/{g1_id}")).await;
     t.call(
@@ -886,8 +1050,13 @@ async fn every_changing_route_writes_an_audit_record() -> R {
         // push tests cover it.
         // Reading a MIB file is a computation on the text sent: nothing is stored, so nothing is
         // audited; the mibs tests check that, and the sensors made from it are audited as usual.
+        // The Warden's own calls are recorded on its session; releasing credentials writes its
+        // own record, checked in the Warden tests.
         .filter(|(m, p)| {
-            *m != Method::GET && !p.starts_with("/api/v1/push/") && !p.contains("/mib/")
+            *m != Method::GET
+                && !p.starts_with("/api/v1/push/")
+                && !p.contains("/mib/")
+                && !p.starts_with("/api/v1/warden/")
         })
         .map(|(m, p)| (m.to_string(), p.to_owned()))
         .collect();

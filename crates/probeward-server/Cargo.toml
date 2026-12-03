@@ -61,12 +61,15 @@ ring = "0.17"
 semver = "1"
 time = "0.3"
 saphyr-parser = "0.4.1"
+# The Warden's scrubber: the patterns of secrets in command output (already used by the sensors).
+regex = "1"
 # OTLP messages for the optional telemetry export, written out by hand (see telemetry/proto.rs).
 prost = { version = "0.14.6", default-features = false, features = ["derive", "std"] }
 
 [target.'cfg(unix)'.dependencies]
-# Free space of the database volume, shown on the system page.
-rustix = { version = "1.1.6", features = ["fs", "param"] }
+# Free space of the database volume, shown on the system page; the Warden kills a harness's
+# process group and checks the user it runs as.
+rustix = { version = "1.1.6", features = ["fs", "param", "process"] }
 
 [target.'cfg(windows)'.dependencies]
 # The service control dispatcher and the service's recovery settings, with a safe API.

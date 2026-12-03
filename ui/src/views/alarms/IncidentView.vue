@@ -4,6 +4,7 @@ import { RouterLink } from 'vue-router'
 import { FlaskConical } from '@lucide/vue'
 import { api } from '@/api/client'
 import DeliveryList from '@/components/alarms/DeliveryList.vue'
+import MaintenanceSessions from '@/components/alarms/MaintenanceSessions.vue'
 import NodeTimeline from '@/components/timeline/NodeTimeline.vue'
 import LevelBadge from '@/components/status/LevelBadge.vue'
 import AppButton from '@/components/ui/AppButton.vue'
@@ -263,6 +264,8 @@ function ack() {
           </ul>
         </template>
       </section>
+
+      <MaintenanceSessions :incident-id="inc.id" />
 
       <NodeTimeline :incident-id="inc.id" title="Incident timeline" />
     </template>

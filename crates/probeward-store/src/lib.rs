@@ -31,6 +31,7 @@ mod topology;
 mod tree;
 mod users;
 pub mod vault;
+mod wardens;
 
 #[cfg(feature = "testkit")]
 pub mod testkit;
@@ -81,6 +82,12 @@ pub use tree::{
 pub use users::{
     LoginThrottle, NewSession, NewUser, Role, Session, Sessions, ThrottleState, User, UserUpdate,
     Users,
+};
+pub use wardens::{
+    MaintenanceSession, MaintenanceSessions, NewMaintenanceSession, NewSessionEvent, NewWarden,
+    OPEN_STATES, PlaybookUse, Playbooks, Release, ReleaseRecord, SessionChange, SessionCursor,
+    SessionEvent, SessionQuery, SessionStepKind, StoredPlaybook, Warden, WardenHelloRecord,
+    Wardens,
 };
 
 use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
@@ -224,6 +231,15 @@ impl Store {
     }
     pub fn probes(&self) -> Probes<'_> {
         Probes::new(&self.pool)
+    }
+    pub fn wardens(&self) -> Wardens<'_> {
+        Wardens::new(&self.pool)
+    }
+    pub fn playbooks(&self) -> Playbooks<'_> {
+        Playbooks::new(&self.pool)
+    }
+    pub fn maintenance_sessions(&self) -> MaintenanceSessions<'_> {
+        MaintenanceSessions::new(&self.pool)
     }
     pub fn grants(&self) -> Grants<'_> {
         Grants::new(&self.pool)

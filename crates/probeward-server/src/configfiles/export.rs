@@ -13,7 +13,7 @@ use super::doc::{
     TemplateRef, TimingDoc, WindowDoc,
 };
 use probeward_model::{
-    Credential, CredentialId, DestinationId, NodeSettings, ScheduleId, WindowTiming,
+    Credential, CredentialId, DestinationId, NodeSettings, PlaybookId, ScheduleId, WindowTiming,
     WindowsTransport,
 };
 use probeward_store::{
@@ -41,6 +41,9 @@ pub enum Treatment {
     NotifyRules,
     /// `always` or a schedule id, written as `always` or the schedule's name.
     ScheduleChoice,
+    /// A Warden policy; its playbook id is written as the playbook's name. Playbooks are not
+    /// part of the files: the name must match one in the installation the files go to.
+    WardenPolicy,
     /// Written under another name or as part of another field; the string says where.
     Elsewhere(&'static str),
     /// Operational state, identity of the row or bookkeeping: not configuration.
@@ -72,6 +75,7 @@ pub const SETTINGS_FIELDS: &[(&str, Treatment)] = &[
     ("secret_credential", Treatment::CredentialName),
     ("login_credential", Treatment::CredentialName),
     ("monitoring_schedule", Treatment::ScheduleChoice),
+    ("warden", Treatment::WardenPolicy),
 ];
 
 const ROW_BOOKKEEPING: &str = "bookkeeping of the row, not set by an operator";
@@ -213,6 +217,13 @@ pub const CREDENTIAL_FIELDS: &[(&str, Treatment)] = &[
     ),
     ("created_at", Treatment::NotConfiguration(ROW_BOOKKEEPING)),
     ("updated_at", Treatment::NotConfiguration(ROW_BOOKKEEPING)),
+    (
+        "warden_release",
+        Treatment::NotConfiguration(
+            "whether a Warden may be handed it is decided by an administrator of the \
+             installation that holds the value, like the value itself",
+        ),
+    ),
 ];
 
 /// A credential as the export may describe it: name, kind and settings that are not secret.
@@ -343,6 +354,8 @@ pub struct ExportData<'a> {
     pub destinations: &'a [Destination],
     /// Every general credential. `details` may be empty on a first pass.
     pub credentials: &'a [CredentialInfo],
+    /// Every Warden playbook, by id and name.
+    pub playbooks: &'a [(PlaybookId, String)],
 }
 
 /// The result of one pass: the document, and the credentials it refers to.
@@ -355,6 +368,7 @@ struct Names<'a> {
     credentials: BTreeMap<CredentialId, &'a CredentialInfo>,
     destinations: BTreeMap<DestinationId, &'a Destination>,
     schedules: BTreeMap<ScheduleId, &'a str>,
+    playbooks: BTreeMap<PlaybookId, &'a str>,
 }
 
 struct Pass<'a> {
@@ -385,6 +399,11 @@ impl<'a> Pass<'a> {
                     .schedules
                     .iter()
                     .map(|s| (s.id, s.name.as_str()))
+                    .collect(),
+                playbooks: data
+                    .playbooks
+                    .iter()
+                    .map(|(id, n)| (*id, n.as_str()))
                     .collect(),
             },
             groups: data.tree.groups.iter().map(|g| (g.id, g)).collect(),
@@ -492,6 +511,20 @@ impl<'a> Pass<'a> {
                         other => other.clone(),
                     };
                     out.insert(key, rendered);
+                }
+                Treatment::WardenPolicy => {
+                    let Value::Object(mut policy) = value else {
+                        return Err(ExportError(format!("{where_} is not a Warden policy")));
+                    };
+                    if let Some(id) = policy.get("playbook").and_then(Self::uuid_of) {
+                        let n = self.names.playbooks.get(&PlaybookId(id)).ok_or_else(|| {
+                            ExportError(format!(
+                                "{where_} refers to a playbook that no longer exists ({id})"
+                            ))
+                        })?;
+                        policy.insert("playbook".into(), Value::String((*n).to_owned()));
+                    }
+                    out.insert(key, Value::Object(policy));
                 }
                 Treatment::Plain | Treatment::Elsewhere(_) => {
                     out.insert(key, value);

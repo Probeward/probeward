@@ -264,6 +264,9 @@ pub struct CredentialMeta {
     /// Node settings, sensor parameters, notification destinations and active discovery jobs
     /// that refer to this credential.
     pub in_use: i64,
+    /// An administrator allows handing it to a Warden for a maintenance session. Only SSH
+    /// credentials with this flag are ever released.
+    pub warden_release: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -559,31 +562,57 @@ impl Vault {
     }
 
     async fn metas(&self, id: Option<CredentialId>) -> Result<Vec<CredentialMeta>> {
-        let rows: Vec<(Uuid, String, String, Timestamp, Timestamp, i64)> =
-            sqlx::query_as(&format!(
-                "WITH {REFS_CTE}
+        type MetaRow = (Uuid, String, String, Timestamp, Timestamp, i64, bool);
+        let rows: Vec<MetaRow> = sqlx::query_as(&format!(
+            "WITH {REFS_CTE}
              SELECT c.id, c.name, c.kind, c.created_at, c.updated_at,
-                    (SELECT count(*) FROM refs r WHERE r.id = c.id)
+                    (SELECT count(*) FROM refs r WHERE r.id = c.id), c.warden_release
              FROM credentials c
              WHERE c.purpose = 'general' AND ($1::uuid IS NULL OR c.id = $1)
              ORDER BY lower(c.name), c.id"
-            ))
-            .bind(id.map(|i| i.0))
-            .fetch_all(&self.pool)
-            .await?;
+        ))
+        .bind(id.map(|i| i.0))
+        .fetch_all(&self.pool)
+        .await?;
         Ok(rows
             .into_iter()
             .map(
-                |(id, name, kind, created_at, updated_at, in_use)| CredentialMeta {
+                |(id, name, kind, created_at, updated_at, in_use, warden_release)| CredentialMeta {
                     id: CredentialId(id),
                     name,
                     kind,
                     created_at,
                     updated_at,
                     in_use,
+                    warden_release,
                 },
             )
             .collect())
+    }
+
+    /// Allow or stop handing a credential to a Warden. A credential that is not an SSH kind is
+    /// never released whatever this says; the flag can still be set so that changing the value
+    /// to an SSH kind later does not silently start releasing it.
+    pub async fn set_warden_release(
+        &self,
+        id: CredentialId,
+        release: bool,
+        now: Timestamp,
+    ) -> Result<CredentialMeta> {
+        let n = sqlx::query(
+            "UPDATE credentials SET warden_release = $2, updated_at = $3
+             WHERE id = $1 AND purpose = 'general'",
+        )
+        .bind(id.0)
+        .bind(release)
+        .bind(now)
+        .execute(&self.pool)
+        .await?
+        .rows_affected();
+        if n == 0 {
+            return Err(Error::not_found("credential", id));
+        }
+        self.meta(id).await
     }
 
     /// Decrypt a credential for use. This is the only way a value leaves the vault; callers

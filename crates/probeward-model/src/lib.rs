@@ -15,6 +15,7 @@ mod limits;
 mod poll;
 mod settings;
 mod status;
+mod warden;
 
 pub use anomaly::{
     AnomalyDirection, AnomalySettings, BandState, BaselineMode, Breach, SLOTS_PER_WEEK,
@@ -43,12 +44,13 @@ pub use event::{
 pub use hostname::{MAX_HOSTNAME_CHARS, check_hostname};
 pub use ids::{
     ChannelKey, CredentialId, DestinationId, DeviceId, EventId, GroupId, IncidentId,
-    MaintenanceWindowId, ProbeId, ScheduleId, SensorId, UserId,
+    MaintenanceWindowId, PlaybookId, ProbeId, ScheduleId, SensorId, SessionId, UserId, WardenId,
 };
 pub use limits::{Limits, evaluate_limits};
 pub use poll::{ChannelValue, FailureKind, PollOutcome, PollTarget};
 pub use settings::{NodeSettings, NotifyRule, Pause};
 pub use status::{Freshness, Health};
+pub use warden::*;
 
 /// All timestamps are UTC.
 pub type Timestamp = chrono::DateTime<chrono::Utc>;

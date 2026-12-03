@@ -1,0 +1,138 @@
+#!/usr/bin/env -S python3 -I
+"""A stand-in for `codex exec`, for the Warden's tests.
+
+It accepts exactly the arguments the Warden's adaptor produces and fails loudly on anything
+else, reads the prompt from standard input (the `-` argument), starts the MCP server configured
+through the `-c mcp_servers.warden.*` overrides, plays scenario.json through it and prints JSON
+events one per line the way `codex exec --json` does. See standin.py for what it records.
+"""
+
+import importlib.util
+import json
+import os
+import sys
+import tomllib
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+spec = importlib.util.spec_from_file_location("standin", os.path.join(HERE, "standin.py"))
+standin = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(standin)
+
+DISABLED = [
+    "shell_tool",
+    "hooks",
+    "plugins",
+    "apps",
+    "browser_use",
+    "computer_use",
+    "image_generation",
+]
+
+
+def toml_value(text):
+    return tomllib.loads("v = " + text)["v"]
+
+
+def main():
+    s = standin.Standin(HERE)
+    argv = sys.argv[1:]
+    s.observe(argv, sys.stdin.read())
+
+    head = [
+        "exec",
+        "--json",
+        "--color",
+        "never",
+        "--sandbox",
+        "read-only",
+        "--skip-git-repo-check",
+        "--ephemeral",
+        "--ignore-user-config",
+        "--ignore-rules",
+        "-C",
+    ]
+    if argv[: len(head)] != head:
+        s.fail("the arguments do not start as expected: %r" % argv)
+    rest = argv[len(head) :]
+    if len(rest) < 1 or os.path.realpath(rest[0]) != os.path.realpath(os.getcwd()):
+        s.fail("-C does not name the working directory")
+    rest = rest[1:]
+
+    overrides = {}
+    while rest and rest[0] == "-c":
+        if len(rest) < 2 or "=" not in rest[1]:
+            s.fail("a -c without key=value")
+        key, value = rest[1].split("=", 1)
+        if key in overrides:
+            s.fail("-c %s given twice" % key)
+        try:
+            overrides[key] = toml_value(value)
+        except tomllib.TOMLDecodeError as e:
+            s.fail("-c %s is not TOML: %s" % (key, e))
+        rest = rest[2:]
+    want_keys = [
+        "approval_policy",
+        "shell_environment_policy.inherit",
+        "mcp_servers.warden.command",
+        "mcp_servers.warden.args",
+        "mcp_servers.warden.default_tools_approval_mode",
+    ]
+    if list(overrides) != want_keys:
+        s.fail("the overrides are %r, expected %r" % (list(overrides), want_keys))
+    if overrides["approval_policy"] != "never":
+        s.fail("approvals are not off")
+    if overrides["mcp_servers.warden.default_tools_approval_mode"] != "approve":
+        s.fail("the Warden's tools are not approved in advance")
+    if overrides["shell_environment_policy.inherit"] != "none":
+        s.fail("the shell environment is inherited")
+    command = overrides["mcp_servers.warden.command"]
+    args = overrides["mcp_servers.warden.args"]
+    if not isinstance(command, str) or not os.path.isabs(command):
+        s.fail("the MCP command is not an absolute path")
+    if not isinstance(args, list) or args[:2] != ["warden", "mcp-bridge"] or len(args) != 3:
+        s.fail("the MCP server is not the Warden's bridge: %r" % args)
+    s.write_json("mcp-config.json", {"command": command, "args": args})
+
+    disabled = []
+    while rest and rest[0] == "--disable":
+        if len(rest) < 2:
+            s.fail("--disable without a feature")
+        disabled.append(rest[1])
+        rest = rest[2:]
+    if disabled != DISABLED:
+        s.fail("the disabled features are %r" % disabled)
+    if rest != ["-"]:
+        s.fail("the prompt must come from standard input (`-`), got %r" % rest)
+
+    def item(tool):
+        print(
+            json.dumps(
+                {
+                    "type": "item.completed",
+                    "item": {
+                        "id": "item_%d" % s.calls,
+                        "type": "mcp_tool_call",
+                        "server": "warden",
+                        "tool": tool,
+                        "status": "completed",
+                    },
+                }
+            ),
+            flush=True,
+        )
+
+    print(json.dumps({"type": "thread.started", "thread_id": "00000000-0000-0000-0000-000000000000"}), flush=True)
+    print(json.dumps({"type": "turn.started"}), flush=True)
+    s.run_mcp(command, args, on_call=item)
+    print(
+        json.dumps(
+            {
+                "type": "turn.completed",
+                "usage": {"input_tokens": 0, "cached_input_tokens": 0, "output_tokens": 0},
+            }
+        ),
+        flush=True,
+    )
+
+
+main()

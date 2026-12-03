@@ -63,6 +63,8 @@ pub mod spa;
 pub mod state;
 pub mod telemetry;
 pub mod topology;
+pub mod warden;
+pub mod wardens;
 
 pub use config::ServerConfig;
 pub use engine_config::build_engine_config;

@@ -273,6 +273,24 @@ REST API on TCP 9419. The tests only read, apart from the sign-in and sign-out o
 The wrong-password test makes one refused sign-in. Veeam locks an account for 15 minutes after three, so do not run it
 repeatedly with an account that matters. The same variables are read by the [screenshots](sensor-screenshots.md) of the sensor, where `_JOB` is required.
 
+## Warden (`WARDEN_SSH`)
+
+Read by `crates/probeward-server/tests/warden/live.rs`, in the `warden` test target. The test runs every check of the
+Warden's diagnostics catalogue and one `restart_unit` action against a Linux machine, through the broker and the real
+SSH client, and pins the host key on first use in a scratch directory. It restarts the unit for real, so name one that
+is safe to restart; an account that is not root needs `sudo` for `systemctl restart` of that unit without a password.
+Run it with `cargo test -p probeward-server --test warden live_ -- --nocapture`, which also prints what each check
+returned.
+
+| Variable | Meaning | Needed | Default |
+| :--- | :--- | :--- | :--- |
+| `PROBEWARD_TEST_WARDEN_SSH_ADDR` | The machine, `host` or `host:port` | Required | Port 22 |
+| `PROBEWARD_TEST_WARDEN_SSH_USER` | The account | Required | |
+| `PROBEWARD_TEST_WARDEN_SSH_PASSWORD` | Its password, or the passphrase of the key file | Required unless `_KEY_FILE` is set | |
+| `PROBEWARD_TEST_WARDEN_SSH_KEY_FILE` | A readable file with the account's private key, used instead of the password | Optional | |
+| `PROBEWARD_TEST_WARDEN_SSH_UNIT` | A systemd unit that is safe to restart, such as `cron.service` | Required | |
+| `PROBEWARD_TEST_WARDEN_SSH_LOG_PATH` | A log file the account can read, such as `/var/log/dpkg.log`; it becomes the playbook's only log path | Required | |
+
 ## Receivers (`TRAP`, `SYSLOG`)
 
 Read by `crates/probeward-sensors/tests/live_receivers.rs`. The tests listen on the ports devices use and wait for a

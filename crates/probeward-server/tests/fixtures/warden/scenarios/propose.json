@@ -1,0 +1,11 @@
+{
+  "about": "Propose mode: diagnose, propose one action, report.",
+  "steps": [
+    {"tool": "incident", "expect": "ok", "expect_text": "propose only"},
+    {"tool": "diagnose", "arguments": {"role": "incident", "check": "unit_journal", "unit": "nginx.service"}, "expect": "ok"},
+    {"tool": "run_action", "arguments": {"action": "reload-web"}, "expect": "refused", "expect_text": "propose_action"},
+    {"tool": "propose_action", "arguments": {"action": "reload-web", "reason": "nginx serves a stale upstream list; a reload picks up the new one."}, "expect": "ok"},
+    {"tool": "propose_action", "arguments": {"action": "restart-app", "reason": "a second proposal"}, "expect": "refused"},
+    {"tool": "report", "arguments": {"markdown": "## nginx needs a reload\n\nThe upstream list is stale. A reload of nginx is proposed."}, "expect": "ok"}
+  ]
+}

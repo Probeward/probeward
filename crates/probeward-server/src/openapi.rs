@@ -83,6 +83,14 @@ use utoipa::{Modify, OpenApi, ToSchema};
         api::access::delete_grant, api::access::user_grants,
         api::config_files::export, api::config_files::plan, api::config_files::apply,
         api::mibs::inspect, api::mibs::drafts,
+        api::warden::hello, api::warden::claim, api::warden::credentials, api::warden::events,
+        api::warden::recovery, api::warden::finish,
+        api::wardens::list, api::wardens::create, api::wardens::update, api::wardens::delete,
+        api::wardens::rotate_token, api::wardens::get_switch, api::wardens::put_switch,
+        api::wardens::list_playbooks, api::wardens::create_playbook, api::wardens::get_playbook,
+        api::wardens::update_playbook, api::wardens::delete_playbook,
+        api::wardens::list_sessions, api::wardens::get_session, api::wardens::approve,
+        api::wardens::reject, api::wardens::cancel,
     ),
     components(schemas(
         ErrorBody,
@@ -113,6 +121,8 @@ use utoipa::{Modify, OpenApi, ToSchema};
         (name = "schedules", description = "Schedules, time zones and maintenance windows"),
         (name = "access", description = "Grants on parts of the tree"),
         (name = "config", description = "Export and import of the tree as files, for version-controlled configuration"),
+        (name = "warden", description = "The Warden's own API: its token only, never a user's session or API token"),
+        (name = "wardens", description = "Wardens, their playbooks, the switch for all of them, and maintenance sessions"),
     )
 )]
 pub struct ApiDoc;
@@ -205,6 +215,12 @@ impl Modify for SecurityFromRoutes {
                  rotated.",
             ))),
         );
+        let mut warden = Http::new(HttpAuthScheme::Bearer);
+        warden.description = Some(
+            "A Warden's token (`pww_...`), shown once when an administrator registers the Warden              or rotates its token. Accepted only under /api/v1/warden/, and nothing else is              accepted there."
+                .into(),
+        );
+        components.add_security_scheme("warden_token", SecurityScheme::Http(warden));
         for (spec, _) in routes() {
             let Some(op) = operation(doc, spec.method, spec.path) else {
                 continue;
@@ -215,6 +231,13 @@ impl Modify for SecurityFromRoutes {
                 // The push endpoint's secret is in its path: no session, no CSRF header.
                 Need::Public if spec.path.starts_with("/api/v1/push/") => {
                     req.push(SecurityRequirement::new("push_token", Vec::<String>::new()));
+                }
+                // A Warden authenticates with its own token only: no session, no CSRF header.
+                Need::Warden => {
+                    req.push(SecurityRequirement::new(
+                        "warden_token",
+                        Vec::<String>::new(),
+                    ));
                 }
                 Need::Public => {
                     if unsafe_method {
@@ -243,7 +266,10 @@ impl Modify for SecurityFromRoutes {
                 op.operation_id = Some(format!("{tag}_{id}"));
             }
             let r = &mut op.responses.responses;
-            if spec.need != Need::Public {
+            if spec.need == Need::Warden {
+                r.entry("401".into())
+                    .or_insert_with(|| error_response("No valid Warden token"));
+            } else if spec.need != Need::Public {
                 r.entry("401".into())
                     .or_insert_with(|| error_response("Not logged in, or the session expired"));
             }
@@ -258,7 +284,7 @@ impl Modify for SecurityFromRoutes {
                         "The caller's grants do not allow this, or the CSRF header is missing",
                     )
                 });
-            } else if unsafe_method {
+            } else if unsafe_method && spec.need != Need::Warden {
                 r.entry("403".into())
                     .or_insert_with(|| error_response("The CSRF header is missing"));
             }

@@ -4,7 +4,8 @@ A remote probe is the same `probeward` binary started as `probeward probe` on a 
 near the devices it polls. It dials out to the core, so the remote site needs no inbound rule and can sit
 behind NAT. It has no database: it keeps a small state directory and a disk buffer. This page describes
 probes in general and on Linux. [Windows probes](probes-windows.md) are installed by an MSI as a service, and
-the [probe protocol](probe-protocol.md) describes the wire format.
+the [probe protocol](probe-protocol.md) describes the wire format. A probe can have a [Warden](warden.md) beside it,
+a separate process that investigates incidents on the hosts the probe polls.
 
 ## Architecture
 

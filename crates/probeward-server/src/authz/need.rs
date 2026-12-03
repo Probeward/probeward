@@ -36,6 +36,8 @@ pub enum Locate {
     TopologyScan,
     /// `{id}` is a dependency; it belongs to its dependent sensor or device.
     Dependency,
+    /// `{id}` is a Warden's maintenance session; it hangs on its incident's sensor.
+    MaintenanceSession,
 }
 
 /// What a route needs from the caller. Every route in the table declares one.
@@ -57,6 +59,9 @@ pub enum Need {
     Body(Action),
     /// A list or aggregate: the handler computes it over what the caller can read.
     Listing,
+    /// A Warden with its own token (`Bearer pww_...`), checked by the handler. No user session
+    /// or API token is accepted, and the Warden's token is accepted nowhere else.
+    Warden,
 }
 
 impl Need {
@@ -70,12 +75,13 @@ impl Need {
             Need::On(a, l) => format!("{} on the {}", a.as_str(), locate_name(l)),
             Need::Body(a) => format!("{} on the node in the request", a.as_str()),
             Need::Listing => "read (filtered to what the caller can see)".into(),
+            Need::Warden => "a Warden's token".into(),
         }
     }
 
     /// Whether the route needs a fully signed-in caller.
     pub fn signed_in(self) -> bool {
-        !matches!(self, Need::Public | Need::Pending)
+        !matches!(self, Need::Public | Need::Pending | Need::Warden)
     }
 
     /// The action the route may use at most, for documentation and the route tests.
@@ -100,6 +106,7 @@ fn locate_name(l: Locate) -> &'static str {
         Locate::DiscoveryJob => "discovery job",
         Locate::TopologyScan => "topology scan",
         Locate::Dependency => "dependency",
+        Locate::MaintenanceSession => "maintenance session",
     }
 }
 
@@ -176,6 +183,9 @@ async fn locate(
         Locate::DiscoveryJob => placed(Placed::DiscoveryJob, "discovery job").await,
         Locate::TopologyScan => placed(Placed::TopologyScan, "topology scan").await,
         Locate::Dependency => placed(Placed::Dependency, "dependency").await,
+        Locate::MaintenanceSession => {
+            placed(Placed::MaintenanceSession, "maintenance session").await
+        }
     }
 }
 
@@ -191,7 +201,8 @@ pub async fn guard(
     let ctx = req.extensions().get::<Ctx>().cloned();
     let session = ctx.as_ref().and_then(|c| c.session.as_ref());
     match need {
-        Need::Public => return next.run(req).await,
+        // The handler authenticates the Warden; the context built no user for this path.
+        Need::Public | Need::Warden => return next.run(req).await,
         Need::Pending => {
             return match session {
                 Some(s) if !s.authenticated() => next.run(req).await,

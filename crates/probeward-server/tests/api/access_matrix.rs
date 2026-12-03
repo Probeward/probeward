@@ -108,6 +108,7 @@ struct World {
     sensor_a: String,
     dependent_a: String,
     incident_a: String,
+    session_a: String,
     window_a: String,
     job_a: String,
     scan_a: String,
@@ -120,6 +121,7 @@ struct World {
     sensor_b: String,
     dependent_b: String,
     incident_b: String,
+    session_b: String,
     window_b: String,
     job_b: String,
     scan_b: String,
@@ -173,6 +175,62 @@ async fn incident(app: &App, sensor: &str, summary: &str) -> String {
         .await
         .expect("incident");
     inc.id.to_string()
+}
+
+/// A queued maintenance session on the incident, with a Warden for its probe made on the way.
+async fn maintenance_session(app: &App, incident: &str) -> String {
+    let store = &app.state.store;
+    let inc = store
+        .incidents()
+        .get(IncidentId(incident.parse().unwrap_or_default()))
+        .await
+        .expect("incident");
+    let warden = match store
+        .wardens()
+        .for_probe(inc.probe_id)
+        .await
+        .expect("warden")
+    {
+        Some(w) => w.id,
+        None => {
+            let mut hash = [7u8; 32];
+            hash[..16].copy_from_slice(inc.probe_id.0.as_bytes());
+            store
+                .wardens()
+                .create(&probeward_store::NewWarden {
+                    id: probeward_model::WardenId::new(),
+                    probe_id: inc.probe_id,
+                    name: "matrix warden".into(),
+                    token_hash: hash,
+                    token_prefix: "matrix".into(),
+                    created_at: app.state.now(),
+                })
+                .await
+                .expect("warden")
+                .id
+        }
+    };
+    store
+        .maintenance_sessions()
+        .create(&probeward_store::NewMaintenanceSession {
+            id: probeward_model::SessionId::new(),
+            incident_id: inc.id,
+            sensor_id: inc.sensor_id.expect("sensor incident"),
+            device_id: inc.device_id.expect("sensor incident"),
+            probe_id: inc.probe_id,
+            warden_id: warden,
+            mode: probeward_model::WardenMode::Report,
+            harness: None,
+            playbook_id: None,
+            playbook: None,
+            hosts: vec![],
+            created_at: app.state.now(),
+            deadline_at: app.state.now() + chrono::TimeDelta::minutes(10),
+        })
+        .await
+        .expect("session")
+        .id
+        .to_string()
 }
 
 async fn world(app: &App, a: &mut Client) -> World {
@@ -243,6 +301,8 @@ async fn world(app: &App, a: &mut Client) -> World {
 
     let incident_a = incident(app, &sensor_a, "in-incident-a").await;
     let incident_b = incident(app, &sensor_b, "out-incident-b").await;
+    let session_a = maintenance_session(app, &incident_a).await;
+    let session_b = maintenance_session(app, &incident_b).await;
 
     let now = app.state.now();
     let window = |node: &str, name: &str| {
@@ -317,6 +377,7 @@ async fn world(app: &App, a: &mut Client) -> World {
         sensor_a,
         dependent_a,
         incident_a,
+        session_a,
         window_a,
         job_a,
         scan_a,
@@ -329,6 +390,7 @@ async fn world(app: &App, a: &mut Client) -> World {
         sensor_b,
         dependent_b,
         incident_b,
+        session_b,
         window_b,
         job_b,
         scan_b,
@@ -437,6 +499,7 @@ fn fill(template: &str, need: Need, w: &World, side: Side) -> Option<String> {
                 Locate::DiscoveryJob => pick(&w.job_a, &w.job_b),
                 Locate::TopologyScan => pick(&w.scan_a, &w.scan_b),
                 Locate::Dependency => pick(&w.dep_a, &w.dep_b),
+                Locate::MaintenanceSession => pick(&w.session_a, &w.session_b),
                 Locate::Node => unreachable!(),
             };
             template.replace("{id}", &id)
@@ -529,6 +592,8 @@ fn expectation(
     };
     Some(match need {
         Need::Public | Need::Pending => return None,
+        // No user's session or API token is accepted on the Warden's API.
+        Need::Warden => Expect::Hidden(StatusCode::UNAUTHORIZED),
         Need::Session => Expect::Allowed,
         Need::Global(a) => {
             if has(Side::Root, a) {
@@ -712,6 +777,12 @@ fn every_route_declares_what_it_needs_and_nothing_new_is_open() {
             Need::Session => assert!(
                 session.contains(spec.path),
                 "{} {} is open to every signed-in user",
+                spec.method,
+                spec.path
+            ),
+            Need::Warden => assert!(
+                spec.path.starts_with("/api/v1/warden/"),
+                "{} {} takes a Warden's token outside the Warden's API",
                 spec.method,
                 spec.path
             ),

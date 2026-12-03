@@ -375,9 +375,19 @@ impl Journal {
             })
             .await;
         match opened {
-            Some(i) => self.events.publish(ServerEvent::IncidentOpened {
-                incident: IncidentDto::from(&i),
-            }),
+            Some(i) => {
+                self.events.publish(ServerEvent::IncidentOpened {
+                    incident: IncidentDto::from(&i),
+                });
+                // A Warden session is extra help, never part of alerting: a failure here is
+                // logged and the incident goes on as it would without one.
+                let now = self.clock.now();
+                if let Err(e) =
+                    crate::wardens::incident_opened(&self.store, &self.events, &i, now).await
+                {
+                    tracing::warn!(error = %e, incident = %i.id, "could not queue a Warden session");
+                }
+            }
             None => tracing::warn!(incident = %inc.id, sensor = ?sensor, "incident not stored"),
         }
     }
@@ -410,6 +420,10 @@ impl Journal {
             self.events.publish(ServerEvent::IncidentClosed {
                 incident: IncidentDto::from(&i),
             });
+            if let Err(e) = crate::wardens::incident_closed(&self.store, &self.events, id, at).await
+            {
+                tracing::warn!(error = %e, incident = %id, "could not end the incident's Warden sessions");
+            }
         }
     }
 

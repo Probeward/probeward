@@ -795,6 +795,86 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/maintenance-sessions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["wardens_list_sessions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/maintenance-sessions/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["wardens_get_session"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/maintenance-sessions/{id}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["wardens_approve"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/maintenance-sessions/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["wardens_cancel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/maintenance-sessions/{id}/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["wardens_reject"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/maintenance-windows": {
         parameters: {
             query?: never;
@@ -966,6 +1046,38 @@ export interface paths {
         put?: never;
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/playbooks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["wardens_list_playbooks"];
+        put?: never;
+        post: operations["wardens_create_playbook"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/playbooks/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["wardens_get_playbook"];
+        put: operations["wardens_update_playbook"];
+        post?: never;
+        delete: operations["wardens_delete_playbook"];
         options?: never;
         head?: never;
         patch?: never;
@@ -1405,6 +1517,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/settings/warden": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["wardens_get_switch"];
+        put: operations["wardens_put_switch"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/setup": {
         parameters: {
             query?: never;
@@ -1647,6 +1775,150 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/warden/hello": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["warden_hello"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/warden/sessions/claim": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["warden_claim"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/warden/sessions/{id}/credentials": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["warden_credentials"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/warden/sessions/{id}/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["warden_events"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/warden/sessions/{id}/finish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["warden_finish"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/warden/sessions/{id}/recovery": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["warden_recovery"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/wardens": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["wardens_list"];
+        put?: never;
+        post: operations["wardens_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/wardens/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["wardens_delete"];
+        options?: never;
+        head?: never;
+        patch: operations["wardens_update"];
+        trace?: never;
+    };
+    "/api/v1/wardens/{id}/token": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["wardens_rotate_token"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/healthz": {
         parameters: {
             query?: never;
@@ -1743,6 +2015,23 @@ export interface components {
          * @enum {string}
          */
         Action: "read" | "control" | "configure" | "manage" | "administer";
+        ActionKind: {
+            /** @enum {string} */
+            kind: "restart_unit";
+            unit: string;
+        } | {
+            /** @enum {string} */
+            kind: "reload_unit";
+            unit: string;
+        } | {
+            /** @enum {string} */
+            kind: "start_unit";
+            unit: string;
+        } | {
+            command: string;
+            /** @enum {string} */
+            kind: "command";
+        };
         /** @description Who did something: `null` id and name for the system. */
         ActorDto: {
             /**
@@ -2117,6 +2406,8 @@ export interface components {
             credential: components["schemas"]["CredentialValue"];
             /** @example Core switches SNMP */
             name: string;
+            /** @description Allow handing it to a Warden (SSH credentials only). Default false. */
+            warden_release?: boolean;
         };
         CreateDependency: {
             /** @description The sensor or device to suppress while `health_check` is down. */
@@ -2298,6 +2589,15 @@ export interface components {
             /** @example bob */
             username: string;
         };
+        CreateWarden: {
+            /** @description Default "Warden on" and the probe's name. */
+            name?: string | null;
+            /**
+             * Format: uuid
+             * @description The probe it serves; a probe has at most one Warden.
+             */
+            probe_id: string;
+        };
         /** @description The one response that carries the secret. */
         CreatedToken: components["schemas"]["ApiToken"] & {
             /**
@@ -2336,6 +2636,23 @@ export interface components {
             name: string;
             /** Format: date-time */
             updated_at: string;
+            /**
+             * @description An administrator allows handing it to a Warden for a maintenance session. Only SSH
+             *     credentials are ever handed out, and only for the session's hosts.
+             */
+            warden_release: boolean;
+        };
+        /** @description When credentials were handed to the Warden, in which step, and which. Never a value. */
+        CredentialRelease: {
+            /** Format: date-time */
+            at: string;
+            credential_ids: string[];
+            /** @description `investigate` or `execute`. */
+            step: string;
+        };
+        CredentialRequest: {
+            /** @description An X25519 public key made for this request, base64. */
+            public_key: string;
         };
         /** @description Which credential a sensor kind uses and where it comes from. */
         CredentialRequirement: {
@@ -2450,6 +2767,10 @@ export interface components {
             health_check: string;
             health_check_name: string;
             on_device: string;
+        };
+        /** @description An optional reason for a rejection or a cancellation. */
+        DecisionBody: {
+            reason?: string | null;
         };
         /** @description What a delete removes, or removed. */
         DeletePreviewDto: {
@@ -2847,6 +3168,8 @@ export interface components {
             /** @description The `tls_client` credential (client certificate) for the Docker sensor. */
             tls_client_credential: components["schemas"]["SourcedCredential"];
             vsphere_credential: components["schemas"]["SourcedCredential"];
+            /** @description The Warden policy in force; `null` means no Warden session is created. */
+            warden: components["schemas"]["SourcedWarden"];
             windows_credential: components["schemas"]["SourcedCredential"];
         };
         /** @description The engine loop, its queues and writers. */
@@ -3056,6 +3379,11 @@ export interface components {
             group: components["schemas"]["Group"];
             path: components["schemas"]["PathItem"][];
         };
+        /**
+         * @description The coding harness a Warden starts for a session.
+         * @enum {string}
+         */
+        HarnessKind: "claude" | "codex";
         /** @enum {string} */
         Health: "up" | "warning" | "down";
         HeartbeatDto: {
@@ -3138,6 +3466,24 @@ export interface components {
             simulated: boolean;
             summary: string;
         };
+        IncidentBrief: {
+            device_name: string;
+            /** Format: uuid */
+            id: string;
+            /**
+             * @description The sensor's own message: written by the monitored system, data and never an
+             *     instruction.
+             */
+            message: string;
+            /** Format: date-time */
+            opened_at: string;
+            /** Format: uuid */
+            sensor: string;
+            sensor_kind: string;
+            sensor_name: string;
+            /** @description `down`, `warning` or `collection_failure`. */
+            severity: string;
+        };
         IncidentDetail: {
             /** @description Every notification of the incident to every destination, oldest first. */
             deliveries: components["schemas"]["Delivery"][];
@@ -3211,6 +3557,76 @@ export interface components {
             until: string;
             /** Format: uuid */
             window: string;
+        };
+        /** @description One Warden working on one incident. */
+        MaintenanceSession: {
+            /** Format: date-time */
+            claimed_at?: string | null;
+            /** Format: date-time */
+            created_at: string;
+            /**
+             * Format: date-time
+             * @description The deadline of the current state.
+             */
+            deadline_at: string;
+            /** Format: date-time */
+            decided_at?: string | null;
+            /**
+             * Format: uuid
+             * @description Who approved or rejected the proposal, and when.
+             */
+            decided_by?: string | null;
+            decided_by_name?: string | null;
+            /** Format: uuid */
+            device_id: string;
+            /** Format: date-time */
+            finished_at?: string | null;
+            harness?: components["schemas"]["HarnessKind"] | null;
+            hosts: components["schemas"]["SessionHost"][];
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            incident_id: string;
+            /** @description The effective mode: `report` when the policy named no playbook that exists. */
+            mode: components["schemas"]["WardenMode"];
+            outcome?: components["schemas"]["SessionOutcome"] | null;
+            playbook?: components["schemas"]["Playbook"] | null;
+            /** Format: uuid */
+            playbook_id?: string | null;
+            /** Format: uuid */
+            probe_id: string;
+            proposal?: components["schemas"]["Proposal"] | null;
+            /** Format: date-time */
+            proposed_at?: string | null;
+            /** @description Why it failed, expired, was cancelled or rejected. */
+            reason?: string | null;
+            /**
+             * Format: int32
+             * @description How many credential values the core replaced in what the Warden sent.
+             */
+            redactions: number;
+            releases: components["schemas"]["CredentialRelease"][];
+            /** @description Markdown, as the Warden wrote it, with credential values replaced by `[redacted]`. */
+            report: string;
+            /** Format: uuid */
+            sensor_id: string;
+            state: components["schemas"]["SessionState"];
+            /** @description The step of the last claim: `investigate` or `execute`. */
+            step?: string | null;
+            /**
+             * Format: uuid
+             * @description `null` once the Warden was deleted.
+             */
+            warden_id?: string | null;
+        };
+        /** @description A session with its trail. */
+        MaintenanceSessionDetail: {
+            events: components["schemas"]["SessionEvent"][];
+            session: components["schemas"]["MaintenanceSession"];
+        };
+        MaintenanceSessionPage: {
+            items: components["schemas"]["MaintenanceSession"][];
+            next_cursor?: string | null;
         };
         MaintenanceWindow: {
             /** @description In force at the time of the request. */
@@ -3430,6 +3846,7 @@ export interface components {
              * @description A `vsphere` credential for the VMware sensors.
              */
             vsphere_credential?: string | null;
+            warden?: components["schemas"]["WardenPolicy"] | null;
             /**
              * Format: uuid
              * @description A `windows` credential for the WinRM sensors.
@@ -3633,6 +4050,47 @@ export interface components {
                 [key: string]: unknown;
             }[];
         };
+        /** @description What a service consists of and what a Warden may do to it. */
+        Playbook: {
+            actions?: components["schemas"]["PlaybookAction"][];
+            /**
+             * @description Markdown for the harness: how the parts connect, what healthy looks like, what never to
+             *     do, whom to escalate to.
+             */
+            body?: string;
+            /** @description The hosts of the service besides the device the incident is on. */
+            hosts?: components["schemas"]["PlaybookHost"][];
+            /** @description Absolute paths the `log_tail` diagnostic may read. */
+            log_paths?: string[];
+            /** @example Shop */
+            name: string;
+        };
+        /**
+         * @description One thing a Warden may change. The harness picks an action by id; it never supplies the
+         *     command.
+         */
+        PlaybookAction: components["schemas"]["ActionKind"] & {
+            /** @description In `fix` mode, run without asking. */
+            auto?: boolean;
+            /** @example restart-app */
+            id: string;
+            /**
+             * @description The role of the host it runs on.
+             * @example app
+             */
+            role: string;
+            /** @example Restart the application */
+            title: string;
+        };
+        PlaybookHost: {
+            /** Format: uuid */
+            device: string;
+            /**
+             * @description A short name such as `web`, `app` or `db`; `incident` is the incident's own device.
+             * @example app
+             */
+            role: string;
+        };
         PreviewResult: {
             addresses: components["schemas"]["AddressPreview"][];
             job: components["schemas"]["DiscoveryJob"];
@@ -3752,6 +4210,12 @@ export interface components {
          * @enum {string}
          */
         ProbePlatform: "linux" | "windows" | "unknown";
+        /** @description A playbook action and why the Warden proposes it. */
+        Proposal: {
+            /** @example restart-app */
+            action: string;
+            reason: string;
+        };
         /** @description A stored proposal with the dependency state of the device as it is now. */
         ProposalDto: components["schemas"]["StoredProposal"] & {
             /**
@@ -3866,6 +4330,12 @@ export interface components {
             rotated_at?: string | null;
             /** @description The URL a sender posts to, with the token left out: `https://host/api/v1/push/<token>`. */
             url_template: string;
+        };
+        RecoveryCheck: {
+            incident_open: boolean;
+            /** @description The sensor's status in words. */
+            status: string;
+            stop?: boolean;
         };
         RecoveryCodes: {
             /** @description Ten single-use codes. Shown only here, once. */
@@ -3995,6 +4465,15 @@ export interface components {
         };
         /** @enum {string} */
         ScopeParam: "tree" | "probe" | "group" | "device";
+        /** @description The session's credentials, encrypted to the key in the request. */
+        SealedBundle: {
+            /** @description ChaCha20-Poly1305 ciphertext and tag, base64. */
+            ciphertext: string;
+            /** @description 12 bytes, base64. */
+            nonce: string;
+            /** @description The core's X25519 public key for this answer, base64. */
+            public_key: string;
+        };
         /** @description Exactly one of `code` (from the authenticator app) or `recovery_code`. */
         SecondFactorRequest: {
             /** @example 123456 */
@@ -4292,6 +4771,34 @@ export interface components {
             type: "access_changed";
             /** Format: uuid */
             user_id?: string | null;
+        } | {
+            /** Format: uuid */
+            incident_id: string;
+            /** Format: uuid */
+            sensor_id: string;
+            /** Format: uuid */
+            session_id: string;
+            /** @description The new state, as in the session. */
+            state: string;
+            /** @enum {string} */
+            type: "maintenance_session_changed";
+        };
+        /** @description A claimed session. */
+        SessionBrief: components["schemas"]["SessionStep"] & {
+            /**
+             * Format: date-time
+             * @description The step must be finished by then.
+             */
+            deadline: string;
+            harness?: components["schemas"]["HarnessKind"] | null;
+            /** @description The incident's device first (role `incident`), then the playbook's hosts. */
+            hosts: components["schemas"]["SessionHost"][];
+            /** Format: uuid */
+            id: string;
+            incident: components["schemas"]["IncidentBrief"];
+            /** @description The effective mode: `report` when the policy named no playbook that exists. */
+            mode: components["schemas"]["WardenMode"];
+            playbook?: components["schemas"]["Playbook"] | null;
         };
         SessionDetail: components["schemas"]["SessionInfo"] & {
             /**
@@ -4306,6 +4813,66 @@ export interface components {
              */
             global_actions: components["schemas"]["Action"][];
         };
+        /** @description One line of a session's trail. */
+        SessionEvent: {
+            /** Format: date-time */
+            at: string;
+            detail: string;
+            kind: components["schemas"]["SessionEventKind"];
+            role?: string | null;
+            /** Format: int32 */
+            seq: number;
+            summary: string;
+        };
+        SessionEventIn: {
+            /** Format: date-time */
+            at: string;
+            /** @description Output; cut to 16 KiB. */
+            detail?: string;
+            kind: components["schemas"]["SessionEventKind"];
+            /** @description The role of the host concerned. */
+            role?: string | null;
+            /** @description One line; cut to 512 bytes. */
+            summary: string;
+        };
+        /**
+         * @description What a line of a session's trail is about.
+         * @enum {string}
+         */
+        SessionEventKind: "harness" | "diagnostic" | "action" | "refused" | "note";
+        SessionEventsIn: {
+            /** @description At most 500 in one request and in a whole session. */
+            events: components["schemas"]["SessionEventIn"][];
+        };
+        SessionFinish: components["schemas"]["SessionResult"] & {
+            /** @description Markdown; cut to 64 KiB. */
+            report?: string;
+        };
+        /** @description One host of a maintenance session. */
+        SessionHost: {
+            /**
+             * @description The address the device is polled at.
+             * @example 192.0.2.10
+             */
+            address: string;
+            /**
+             * Format: uuid
+             * @description The SSH credential the session may use on this host: only one an administrator marked
+             *     for release, of an SSH kind and allowed on the address. Its value is never shown.
+             */
+            credential?: string | null;
+            /** Format: uuid */
+            device: string;
+            /**
+             * @description The recorded SSH host key fingerprint, when a sensor recorded one.
+             * @example SHA256:47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU
+             */
+            host_key?: string | null;
+            name: string;
+            role: string;
+            /** Format: int32 */
+            ssh_port?: number;
+        };
         /** @description The state of the caller's session. */
         SessionInfo: {
             /** @description True when fully logged in. */
@@ -4313,6 +4880,42 @@ export interface components {
             /** @description True after a correct password for a user with TOTP, until the code is given. */
             second_factor_required: boolean;
             user?: components["schemas"]["User"] | null;
+        };
+        /**
+         * @description How a maintenance session ended.
+         * @enum {string}
+         */
+        SessionOutcome: "reported" | "proposed" | "fixed" | "not_fixed";
+        SessionPulse: {
+            /**
+             * @description The session ended or its deadline passed: stop, drop the credentials, report nothing
+             *     more.
+             */
+            stop: boolean;
+        };
+        SessionResult: {
+            outcome: components["schemas"]["SessionOutcome"];
+            proposal?: components["schemas"]["Proposal"] | null;
+            /** @enum {string} */
+            result: "done";
+        } | {
+            reason: string;
+            /** @enum {string} */
+            result: "failed";
+        };
+        /**
+         * @description Where a maintenance session is in its life.
+         * @enum {string}
+         */
+        SessionState: "queued" | "running" | "awaiting_approval" | "approved" | "executing" | "finished" | "failed" | "expired" | "cancelled" | "rejected";
+        /** @description What to do with a claimed session. */
+        SessionStep: {
+            /** @enum {string} */
+            step: "investigate";
+        } | {
+            action: string;
+            /** @enum {string} */
+            step: "execute";
         };
         SetMasterCheck: {
             /**
@@ -4433,6 +5036,22 @@ export interface components {
             /** Format: int64 */
             value: number;
         };
+        SourcedWarden: {
+            source: components["schemas"]["SourceDto"];
+            value?: components["schemas"]["WardenPolicy"] | null;
+        };
+        /** @description A stored playbook. */
+        StoredPlaybook: {
+            /** Format: date-time */
+            created_at: string;
+            /** Format: uuid */
+            id: string;
+            playbook: components["schemas"]["Playbook"];
+            /** Format: date-time */
+            updated_at: string;
+            /** Format: int64 */
+            version: number;
+        };
         /** @description One device's proposed parent, as stored with the scan. */
         StoredProposal: {
             address: string;
@@ -4545,7 +5164,10 @@ export interface components {
             id: number;
             /** Format: uuid */
             incident_id?: string | null;
-            /** @description `state_change`, `suppression`, `control_action`, `delivery`, `discovery` or `simulation`. */
+            /**
+             * @description `state_change`, `suppression`, `control_action`, `delivery`, `discovery`, `simulation`,
+             *     `anomaly` or `warden`.
+             */
             kind: string;
             /** Format: uuid */
             probe_id?: string | null;
@@ -4730,6 +5352,8 @@ export interface components {
             allowed_ranges?: string[] | null;
             credential?: components["schemas"]["CredentialValue"] | null;
             name?: string | null;
+            /** @description Allow or stop handing it to a Warden; absent keeps it. */
+            warden_release?: boolean | null;
         };
         UpdateDestination: {
             /** @description Replaces the whole config. */
@@ -4772,6 +5396,14 @@ export interface components {
             stop_polling?: boolean | null;
             timing?: components["schemas"]["WindowTiming"] | null;
             /** Format: int64 */
+            version: number;
+        };
+        UpdatePlaybook: {
+            playbook: components["schemas"]["Playbook"];
+            /**
+             * Format: int64
+             * @description The playbook's `version` as last read.
+             */
             version: number;
         };
         UpdateProbe: {
@@ -4822,6 +5454,10 @@ export interface components {
             /** Format: int64 */
             version: number;
         };
+        UpdateWarden: {
+            enabled?: boolean | null;
+            name?: string | null;
+        };
         /** @description Where a credential or destination is still in use. */
         UsageRef: {
             /** @description The field that refers to it, e.g. `ssh_credential` or `notify`. */
@@ -4869,6 +5505,89 @@ export interface components {
         VersionBody: {
             /** Format: int64 */
             version: number;
+        };
+        /** @description A registered Warden. Never its token. */
+        Warden: {
+            /** Format: date-time */
+            created_at: string;
+            /** @description A disabled Warden is handed nothing; disabling it cancels its open sessions. */
+            enabled: boolean;
+            /** @description The harnesses the Warden can start, in its order of preference. */
+            harnesses: string[];
+            hostname?: string | null;
+            /** Format: uuid */
+            id: string;
+            /**
+             * Format: date-time
+             * @description What the Warden said in its last hello, and when it last called.
+             */
+            last_seen_at?: string | null;
+            last_seen_ip?: string | null;
+            /** @example Warden on Local probe */
+            name: string;
+            /** Format: uuid */
+            probe_id: string;
+            probe_name: string;
+            /** @description The first characters of the token's random part, to tell tokens apart. */
+            token_prefix: string;
+            /** Format: date-time */
+            token_rotated_at?: string | null;
+            version?: string | null;
+        };
+        /** @description `POST /api/v1/warden/hello`. */
+        WardenHello: {
+            /** @description The harnesses this Warden can start, in order of preference. */
+            harnesses: components["schemas"]["HarnessKind"][];
+            hostname?: string;
+            /** @example 0.9.0 */
+            version: string;
+        };
+        /**
+         * @description What a Warden may do about an incident: `off` creates no session, `report` investigates
+         *     read-only, `propose` adds at most one playbook action for a person to approve, `fix` also
+         *     runs actions the playbook marks `auto`.
+         * @enum {string}
+         */
+        WardenMode: "off" | "report" | "propose" | "fix";
+        /** @description The `warden` node setting. */
+        WardenPolicy: {
+            harness?: components["schemas"]["HarnessKind"] | null;
+            mode: components["schemas"]["WardenMode"];
+            /**
+             * Format: uuid
+             * @description A playbook id. Without one, or once it is deleted, `propose` and `fix` run as `report`.
+             */
+            playbook?: string | null;
+        };
+        /** @description The switch for every Warden at once. */
+        WardenSwitch: {
+            enabled: boolean;
+        };
+        WardenSwitchResult: {
+            enabled: boolean;
+            /**
+             * Format: int64
+             * @description Sessions ended because Wardens were switched off.
+             */
+            sessions_cancelled: number;
+        };
+        WardenWelcome: {
+            /** @description False while this Warden or every Warden is switched off: nothing will be handed out. */
+            enabled: boolean;
+            name: string;
+            /**
+             * Format: int32
+             * @description Seconds to wait between claims when nothing waits.
+             */
+            poll_secs: number;
+            /** Format: uuid */
+            warden: string;
+        };
+        /** @description A Warden and its token, which is shown only in this answer. */
+        WardenWithToken: {
+            /** @description `pww_` and 43 characters. Configure the Warden with it; it cannot be shown again. */
+            token: string;
+            warden: components["schemas"]["Warden"];
         };
         /** @enum {string} */
         WeekOfMonth: "first" | "second" | "third" | "fourth" | "last";
@@ -8525,6 +9244,332 @@ export interface operations {
             };
         };
     };
+    wardens_list_sessions: {
+        parameters: {
+            query?: {
+                incident_id?: string;
+                sensor_id?: string;
+                /** @description Comma-separated states, e.g. `awaiting_approval,approved`. */
+                state?: string;
+                cursor?: string;
+                /** @description 1 to 500; default 50. */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MaintenanceSessionPage"];
+                };
+            };
+            /** @description The request is invalid; `fields` names each problem */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not logged in, or the session expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Unexpected server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    wardens_get_session: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Session id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MaintenanceSessionDetail"];
+                };
+            };
+            /** @description Not logged in, or the session expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The caller's grants do not allow this, or the CSRF header is missing */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Unexpected server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    wardens_approve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Session id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The Warden will carry out the proposed action; it must take it up within 10 minutes */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MaintenanceSessionDetail"];
+                };
+            };
+            /** @description Not logged in, or the session expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The caller's grants do not allow this, or the CSRF header is missing */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not awaiting approval, the action is gone, or Wardens are switched off */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Unexpected server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    wardens_cancel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Session id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DecisionBody"];
+            };
+        };
+        responses: {
+            /** @description Cancelled; a Warden at work is told to stop by its next call */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MaintenanceSessionDetail"];
+                };
+            };
+            /** @description Not logged in, or the session expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The caller's grants do not allow this, or the CSRF header is missing */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The session already ended */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Unexpected server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    wardens_reject: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Session id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DecisionBody"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MaintenanceSessionDetail"];
+                };
+            };
+            /** @description Not logged in, or the session expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The caller's grants do not allow this, or the CSRF header is missing */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not awaiting approval */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Unexpected server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     schedules_list_windows: {
         parameters: {
             query?: {
@@ -9446,6 +10491,331 @@ export interface operations {
                     "application/json": {
                         [key: string]: unknown;
                     };
+                };
+            };
+            /** @description Unexpected server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    wardens_list_playbooks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StoredPlaybook"][];
+                };
+            };
+            /** @description Not logged in, or the session expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The caller's grants do not allow this, or the CSRF header is missing */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Unexpected server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    wardens_create_playbook: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Playbook"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StoredPlaybook"];
+                };
+            };
+            /** @description The request is invalid; `fields` names each problem */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not logged in, or the session expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The caller's grants do not allow this, or the CSRF header is missing */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The name is taken */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Unexpected server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    wardens_get_playbook: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Playbook id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StoredPlaybook"];
+                };
+            };
+            /** @description Not logged in, or the session expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The caller's grants do not allow this, or the CSRF header is missing */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Unexpected server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    wardens_update_playbook: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Playbook id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdatePlaybook"];
+            };
+        };
+        responses: {
+            /** @description Sessions already created keep the playbook they were made with */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StoredPlaybook"];
+                };
+            };
+            /** @description The request is invalid; `fields` names each problem */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not logged in, or the session expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The caller's grants do not allow this, or the CSRF header is missing */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The name is taken, or a version conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Unexpected server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    wardens_delete_playbook: {
+        parameters: {
+            query: {
+                /** @description The object's `version` as last read. A mismatch answers 409 with the current version. */
+                version: number;
+            };
+            header?: never;
+            path: {
+                /** @description Playbook id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not logged in, or the session expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The caller's grants do not allow this, or the CSRF header is missing */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Still named by a node's Warden policy (see `usage`), or a version conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
                 };
             };
             /** @description Unexpected server error */
@@ -12031,6 +13401,113 @@ export interface operations {
             };
         };
     };
+    wardens_get_switch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WardenSwitch"];
+                };
+            };
+            /** @description Not logged in, or the session expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The caller's grants do not allow this, or the CSRF header is missing */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Unexpected server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    wardens_put_switch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WardenSwitch"];
+            };
+        };
+        responses: {
+            /** @description Off cancels every session that has not ended and tells Wardens at work to stop */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WardenSwitchResult"];
+                };
+            };
+            /** @description The request is invalid; `fields` names each problem */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not logged in, or the session expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The caller's grants do not allow this, or the CSRF header is missing */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Unexpected server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     auth_status: {
         parameters: {
             query?: never;
@@ -13187,6 +14664,645 @@ export interface operations {
             };
             /** @description Conflicts with the current state; a stale `version` answers with `current_version` */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Unexpected server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    warden_hello: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WardenHello"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WardenWelcome"];
+                };
+            };
+            /** @description No valid Warden token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Too many attempts; wait `retry_after_secs` */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Unexpected server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    warden_claim: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A session to work on */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessionBrief"];
+                };
+            };
+            /** @description Nothing waits, or this Warden or every Warden is switched off */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No valid Warden token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Unexpected server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    warden_credentials: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Session id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CredentialRequest"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SealedBundle"];
+                };
+            };
+            /** @description The request is invalid; `fields` names each problem */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No valid Warden token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Already released in this step, not being worked on, or over: stop */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Unexpected server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    warden_events: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Session id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SessionEventsIn"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessionPulse"];
+                };
+            };
+            /** @description The request is invalid; `fields` names each problem */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No valid Warden token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Unexpected server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    warden_finish: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Session id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SessionFinish"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessionPulse"];
+                };
+            };
+            /** @description No valid Warden token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Unexpected server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    warden_recovery: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Session id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Scans the incident's sensor now, waits up to 30 seconds for the result and says whether the incident is still open */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecoveryCheck"];
+                };
+            };
+            /** @description No valid Warden token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Unexpected server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    wardens_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Warden"][];
+                };
+            };
+            /** @description Not logged in, or the session expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The caller's grants do not allow this, or the CSRF header is missing */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Unexpected server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    wardens_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateWarden"];
+            };
+        };
+        responses: {
+            /** @description The token is in `token` and is shown only now */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WardenWithToken"];
+                };
+            };
+            /** @description The request is invalid; `fields` names each problem */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not logged in, or the session expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The caller's grants do not allow this, or the CSRF header is missing */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The probe already has a Warden */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Unexpected server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    wardens_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Warden id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted; its open sessions were cancelled and its finished ones kept */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not logged in, or the session expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The caller's grants do not allow this, or the CSRF header is missing */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Unexpected server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    wardens_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Warden id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateWarden"];
+            };
+        };
+        responses: {
+            /** @description Disabling ends the Warden's open sessions */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Warden"];
+                };
+            };
+            /** @description The request is invalid; `fields` names each problem */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not logged in, or the session expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The caller's grants do not allow this, or the CSRF header is missing */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Unexpected server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    wardens_rotate_token: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Warden id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The new token is in `token` and is shown only now; the old one stops working at once */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WardenWithToken"];
+                };
+            };
+            /** @description Not logged in, or the session expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The caller's grants do not allow this, or the CSRF header is missing */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

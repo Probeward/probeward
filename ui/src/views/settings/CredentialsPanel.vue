@@ -123,7 +123,15 @@ async function remove(c: Credential) {
         <tbody class="divide-border divide-y">
           <tr v-for="c in catalog.credentials" :key="c.id" data-testid="credential-row">
             <td class="px-4 py-2 font-medium">{{ c.name }}</td>
-            <td class="px-2 py-2">{{ KIND_LABEL[c.kind] ?? c.kind }}</td>
+            <td class="px-2 py-2">
+              {{ KIND_LABEL[c.kind] ?? c.kind }}
+              <span
+                v-if="c.warden_release"
+                class="text-muted-foreground block text-[0.82rem]"
+                data-testid="warden-release-note"
+                >May be released to a Warden</span
+              >
+            </td>
             <td class="px-2 py-2 font-mono text-[0.9rem]">{{ c.in_use }}</td>
             <td class="text-muted-foreground px-2 py-2 font-mono text-[0.85rem]">
               {{ formatDateTime(c.updated_at) }}

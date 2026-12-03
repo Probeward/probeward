@@ -58,8 +58,39 @@ a plain `http` loopback address. It exists for tests against a local provider; l
 The test and development variables (`PROBEWARD_TEST_DATABASE_URL`, `PROBEWARD_TEST_PG_CONTAINER`,
 `PROBEWARD_TEST_PG_USER`, `PROBEWARD_BENCH_DATABASE_URL`, `PROBEWARD_SKIP_DAEMON_TESTS`,
 `PROBEWARD_TEST_HIDE_BINARY`, `PROBEWARD_TEST_PLUGIN_DIR`, `PROBEWARD_TEST_WMI_HOST`, `_USER` and
-`_PASSWORD`, `PROBEWARD_TEST_VSPHERE_HOST`, `_USER` and `_PASSWORD` and, for the UI, `PROBEWARD_DEV_BACKEND`) are only read by tests and the
+`_PASSWORD`, `PROBEWARD_TEST_VSPHERE_HOST`, `_USER` and `_PASSWORD`, the `PROBEWARD_TEST_WARDEN_SSH_*` variables of
+[live tests](dev/live-tests.md) and, for the UI, `PROBEWARD_DEV_BACKEND`) are only read by tests and the
 development server. They have no effect on a running instance.
+
+### The Warden
+
+`probeward warden` runs next to a probe, under its own operating-system account, and works on the maintenance
+sessions the core hands out: it starts a coding harness (Claude Code or Codex) that investigates through a broker
+which holds the session's SSH credentials. It is configured with these variables, read once at start, plus
+`PROBEWARD_LOG` and `PROBEWARD_LOG_FORMAT` as on the core. A value that cannot be parsed, a token file others can
+read, a state directory others can enter, or a Warden running as root with no harness account stops it at start
+with `configuration error: ...`. Linux only.
+
+| Variable | Default | Meaning |
+| :--- | :--- | :--- |
+| `PROBEWARD_WARDEN_CORE_URL` | required | The core's base URL, for example `https://core.example.org`. Must be `https`; plain `http` is accepted only for a loopback address. No user name, password, query or fragment. The Warden's API is under `api/v1/warden/`. |
+| `PROBEWARD_WARDEN_TOKEN_FILE` | required | A file holding the Warden's token (`pww_...`) on one line. It must not be readable by group or others (mode 0600) and must not lie in the harness directory. The token is never logged. |
+| `PROBEWARD_WARDEN_CA_FILE` | unset (the system's authorities) | A PEM certificate: the only authority trusted for the core's certificate. |
+| `PROBEWARD_WARDEN_STATE_DIR` | `./warden-state` | Mode 0700; a directory others can enter is refused. Holds `host-keys.json`, the SSH host keys pinned on first use, per device. |
+| `PROBEWARD_WARDEN_HARNESSES` | required | The harnesses this Warden can start, in order of preference: `claude`, `codex` or both, comma-separated. A session that names none gets the first. |
+| `PROBEWARD_WARDEN_CLAUDE_BIN`, `PROBEWARD_WARDEN_CODEX_BIN` | required for each harness listed | The absolute path of the `claude` and `codex` programs. |
+| `PROBEWARD_WARDEN_HARNESS_ENV` | none | Comma-separated names of environment variables handed to the harness, such as the variable that holds its API key or a proxy. Everything else is removed: a harness sees only `PATH`, `HOME`, `LANG` and these. The Warden's own `PROBEWARD_*` settings cannot be listed. |
+| `PROBEWARD_WARDEN_HARNESS_PATH` | the Warden's own `PATH` | The harness's `PATH`. |
+| `PROBEWARD_WARDEN_HARNESS_LANG` | `C.UTF-8` | The harness's `LANG`. |
+| `PROBEWARD_WARDEN_HARNESS_DIR` | `harness` in the state directory | Holds `home/`, the harness's `HOME` (log the harness in there, for example with `HOME=<dir>/home claude`), and `sessions/<id>/`, the empty working directory and the broker's connection file of each session, removed when the session ends. With a harness account it must lie outside the state directory. |
+| `PROBEWARD_WARDEN_HARNESS_UID`, `PROBEWARD_WARDEN_HARNESS_GID` | unset (the Warden's own account) | Numeric user and group the harness runs as. Both or neither, not 0, and only when the Warden runs as root; the harness directory is handed to that account. A Warden that runs as root without them refuses to start. |
+| `PROBEWARD_WARDEN_HARNESS_OUTPUT_MAX_BYTES` | 1 MiB | Most bytes of the harness's standard output, and of its standard error, kept. 4,096 to 64 MiB. The output is never sent to the core or logged; only a short summary (its result type and counts) is. |
+| `PROBEWARD_WARDEN_TOOL_OUTPUT_MAX_BYTES` | 16 KiB | Most bytes of each of a command's standard output and standard error a broker tool hands back, after scrubbing. 1,024 to 256 KiB. |
+| `PROBEWARD_WARDEN_HARNESS_IDLE_SECS` | `600` | A harness that makes no call to the broker for this long is stopped and the session fails. 10 to 86,400. |
+| `PROBEWARD_WARDEN_DEADLINE_MARGIN_SECS` | `60` | The harness is stopped this long before the session's deadline, so the Warden can still report. 5 to 3,600. |
+| `PROBEWARD_WARDEN_DIAGNOSE_TIMEOUT_SECS`, `PROBEWARD_WARDEN_ACTION_TIMEOUT_SECS` | `30`, `120` | Time limit of one diagnostic, and of one playbook action, over SSH. 1 to 600 and 1 to 3,600. |
+| `PROBEWARD_WARDEN_SETTLE_SECS` | `5` | How long after a playbook action a recovery check waits before the core scans the sensor, so that a restarted service has time to answer. 0 to 300. |
+| `PROBEWARD_WARDEN_BRIDGE_BIN` | this binary | The program a harness starts as its MCP server, as `<program> warden mcp-bridge <file>`. Set it only when the binary cannot tell its own path. |
 
 ### Command line
 
@@ -71,6 +102,8 @@ development server. They have no effect on a running instance.
 | `probeward version` | Print the version. |
 | `probeward openapi` | Print the OpenAPI description as JSON. |
 | `probeward probe` | Run a remote probe. Configured with `PROBEWARD_PROBE_*` variables; see [probes](probes.md). |
+| `probeward warden` | Run a Warden. Configured with `PROBEWARD_WARDEN_*` variables; see [the Warden](#the-warden). Linux only. |
+| `probeward warden mcp-bridge FILE` | The MCP server a harness starts in a Warden session: it forwards JSON-RPC lines between its standard streams and the session's broker, whose address and token it reads from `FILE` (mode 0600). Not run by hand. |
 | `probeward reflector [--listen ADDR]` | Answer the packets of [`qos` sensors](sensors/qos.md), stamping each with its arrival and departure time, on UDP port 8620 unless `--listen` says otherwise (`0.0.0.0:8620`). Needs no database and no other configuration. |
 | `probeward service configure` | Windows only: set up the Windows probe service. The installer runs it; see [Windows probes](probes-windows.md). |
 | `probeward admin reset-password USER` | Set a user's password, read from standard input, and end their sessions. Needs the database variables. |
@@ -102,6 +135,7 @@ The password must meet the policy: at least 12 characters, not containing the us
 | `heartbeat` | none | An `http` or `https` URL fetched with `GET` every `interval_secs` (10 to 86400; 60 is a good choice), with a 10 second timeout. It is sent only while Probeward can actually alert: the engine keeps up, the database answers and notification delivery works. Otherwise it is withheld, so a service watching for it (a dead man's switch) raises the alarm Probeward no longer can. Settings, System shows the last success and why one was withheld or failed. The URL often carries a secret token, so after it is saved it is only ever shown masked (`https://host/…`), to administrators too, and is scrubbed from errors and logs. The UI warns while no heartbeat is set. An administrator can hide that warning for everyone with **Don't show again**, and bring it back in Settings, Global. Saving a heartbeat also ends the choice, so removing it later is warned about again. |
 | `smtp` | none | Host, port, sender address, TLS mode (`none`, `start_tls` or `implicit`) and an optional `smtp` credential with the login, for email notifications. |
 | `public_url` | none | Overrides `PROBEWARD_PUBLIC_URL` for links in notifications. |
+| `wardens_enabled` | true | The switch for every Warden at once (`GET` and `PUT /api/v1/settings/warden`, administrators only). Off, no session is queued, a claim answers nothing, and every open session is cancelled. |
 
 Each node (probe, group, device, sensor) also carries inheritable settings, set in the UI on the node and shown
 with their source:
@@ -119,6 +153,7 @@ with their source:
 | `monitoring_schedule` | none | A schedule outside which nothing below is polled, or `always` to opt out of an inherited one. See [schedules](schedules-and-maintenance.md). |
 | `notify` | none | Notification rules: a destination, and whether Warning also notifies. A node that sets it replaces the inherited list. |
 | `pause` | none | A timed or open-ended pause. A sensor is paused when it or any ancestor is. |
+| `warden` | none | What the probe's Warden does when an incident opens below: `mode` (`off`, `report`, `propose` or `fix`), an optional `playbook` and an optional `harness`. A node that sets it replaces the inherited policy as a whole. Only administrators set it. Without a playbook that exists the Warden only reports. In export files the playbook is named by its name; playbooks themselves are not exported. A credential is handed to a Warden only when it is marked `warden_release`. |
 
 ## What the reference install sets
 

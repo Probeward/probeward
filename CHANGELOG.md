@@ -11,6 +11,16 @@ Milestones M2 (first public release) and M3 (broader site support). The version 
 
 ### Added
 
+- The Warden: a separate process, `probeward warden`, that runs beside a probe. When an incident opens on a sensor
+  whose inherited `warden` policy asks for it, the core queues a maintenance session; the Warden takes it up, gets
+  the session's SSH credentials sealed to a one-time key, and lets a coding harness (Claude Code or Codex)
+  investigate through a broker that holds the credentials, so the harness never sees one. Modes `off`, `report`,
+  `propose` (an administrator approves one playbook action) and `fix` (actions marked automatic run at once). Only
+  SSH credentials marked for release are handed out, once per step and never after the deadline, and everything
+  that leaves the broker is scrubbed. The web UI has Settings, Wardens and Playbooks, the Warden policy in node
+  settings, a release switch on SSH credentials, and the sessions, report, trail and approval on the incident
+  page. Migration 0015, routes under `/api/v1/wardens`, `/api/v1/playbooks`, `/api/v1/maintenance-sessions` and
+  `/api/v1/warden`. See [`docs/warden.md`](docs/warden.md).
 - Sensor `veeam_job`: the result and age of the last run of one Veeam Backup & Replication job, read from its REST API
   (version 13.x) with a read-only account, with the duration of the last run, the failed runs in a look-back window
   and whether a run is in progress. A failed last run is Down; a disabled job, or one that never ran, is a warning.

@@ -3128,6 +3128,7 @@ dependencies = [
  "probeward-store",
  "prost",
  "rcgen",
+ "regex",
  "reqwest",
  "ring",
  "rust-embed",
