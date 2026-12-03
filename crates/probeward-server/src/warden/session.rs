@@ -224,6 +224,7 @@ pub async fn run_session(
             limits: BrokerLimits {
                 diagnose_timeout: ctx.config.diagnose_timeout,
                 action_timeout: ctx.config.action_timeout,
+                settle_after_action: ctx.config.settle_after_action,
                 tool_output_max: ctx.config.tool_output_max,
             },
             events: ev_tx,

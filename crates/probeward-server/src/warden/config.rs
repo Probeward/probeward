@@ -49,6 +49,8 @@ pub struct WardenConfig {
     pub deadline_margin: Duration,
     pub diagnose_timeout: Duration,
     pub action_timeout: Duration,
+    /// How long after an action a recovery check waits before it asks the core to scan.
+    pub settle_after_action: Duration,
     /// How often events are sent to the core.
     pub event_flush: Duration,
     /// The program a harness starts as its MCP server: this binary, `warden mcp-bridge FILE`.
@@ -275,6 +277,8 @@ impl WardenConfig {
             1,
             3600,
         )?);
+        let settle_after_action =
+            Duration::from_secs(number(get, "PROBEWARD_WARDEN_SETTLE_SECS", 5, 0, 300)?);
         let bridge_exe = match get("PROBEWARD_WARDEN_BRIDGE_BIN") {
             Some(p) => PathBuf::from(p),
             None => this_exe.ok_or(
@@ -302,6 +306,7 @@ impl WardenConfig {
             deadline_margin,
             diagnose_timeout,
             action_timeout,
+            settle_after_action,
             event_flush: Duration::from_secs(2),
             bridge_exe,
         })

@@ -54,6 +54,9 @@ pub const TOOL_NAMES: [&str; 6] = [
 pub struct BrokerLimits {
     pub diagnose_timeout: Duration,
     pub action_timeout: Duration,
+    /// A recovery check waits until this long after the last action ended: a restarted service
+    /// needs a moment before it answers, and a scan in that moment would call a good fix a failure.
+    pub settle_after_action: Duration,
     /// Most bytes of each of a command's standard output and standard error handed back.
     pub tool_output_max: usize,
 }
@@ -63,6 +66,7 @@ impl Default for BrokerLimits {
         BrokerLimits {
             diagnose_timeout: Duration::from_secs(30),
             action_timeout: Duration::from_secs(120),
+            settle_after_action: Duration::ZERO,
             tool_output_max: 16 * 1024,
         }
     }
@@ -124,6 +128,7 @@ struct State {
     ran: Vec<ActionRun>,
     proposal: Option<Proposal>,
     recovery_checks: u32,
+    last_action_end: Option<tokio::time::Instant>,
     /// The last recovery check, and whether it came after the last action.
     last_recovery: Option<(RecoveryCheck, bool)>,
     report: Option<String>,
@@ -236,6 +241,7 @@ impl Broker {
                 ran: Vec::new(),
                 proposal: None,
                 recovery_checks: 0,
+                last_action_end: None,
                 last_recovery: None,
                 report: None,
                 last_activity: now,
@@ -733,6 +739,7 @@ impl Broker {
                 };
                 let mut st = self.st();
                 st.ran.push(run.clone());
+                st.last_action_end = Some(tokio::time::Instant::now());
                 if let Some((_, after)) = st.last_recovery.as_mut() {
                     *after = false;
                 }
@@ -879,6 +886,13 @@ impl Broker {
 
     /// Ask the core to rescan the sensor. A stop answer or a 409/410 stops the session.
     async fn recovery(&self) -> Result<RecoveryCheck, String> {
+        let settled = self
+            .st()
+            .last_action_end
+            .map(|end| end + self.limits.settle_after_action);
+        if let Some(at) = settled {
+            tokio::time::sleep_until(at).await;
+        }
         match self.core.recovery(self.brief.id).await {
             Ok(rc) => {
                 if rc.stop {
@@ -1412,6 +1426,28 @@ mod tests {
             r.broker.conclude().await.expect("conclude").outcome,
             SessionOutcome::NotFixed
         );
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_recovery_check_waits_for_the_service_to_settle_after_an_action() {
+        let mut r = rig(WardenMode::Fix);
+        r.broker.limits.settle_after_action = Duration::from_secs(5);
+        let before = tokio::time::Instant::now();
+        let check = r.broker.call_tool("check_recovery", &json!({})).await;
+        assert!(!check.is_error, "{check:?}");
+        assert!(
+            before.elapsed() < Duration::from_secs(1),
+            "nothing ran, so nothing to wait for"
+        );
+        let out = r
+            .broker
+            .call_tool("run_action", &json!({"action": "a1"}))
+            .await;
+        assert!(!out.is_error, "{out:?}");
+        let after_action = tokio::time::Instant::now();
+        let check = r.broker.call_tool("check_recovery", &json!({})).await;
+        assert!(!check.is_error, "{check:?}");
+        assert!(after_action.elapsed() >= Duration::from_secs(5));
     }
 
     #[tokio::test]

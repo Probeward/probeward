@@ -89,6 +89,7 @@ with `configuration error: ...`. Linux only.
 | `PROBEWARD_WARDEN_HARNESS_IDLE_SECS` | `600` | A harness that makes no call to the broker for this long is stopped and the session fails. 10 to 86,400. |
 | `PROBEWARD_WARDEN_DEADLINE_MARGIN_SECS` | `60` | The harness is stopped this long before the session's deadline, so the Warden can still report. 5 to 3,600. |
 | `PROBEWARD_WARDEN_DIAGNOSE_TIMEOUT_SECS`, `PROBEWARD_WARDEN_ACTION_TIMEOUT_SECS` | `30`, `120` | Time limit of one diagnostic, and of one playbook action, over SSH. 1 to 600 and 1 to 3,600. |
+| `PROBEWARD_WARDEN_SETTLE_SECS` | `5` | How long after a playbook action a recovery check waits before the core scans the sensor, so that a restarted service has time to answer. 0 to 300. |
 | `PROBEWARD_WARDEN_BRIDGE_BIN` | this binary | The program a harness starts as its MCP server, as `<program> warden mcp-bridge <file>`. Set it only when the binary cannot tell its own path. |
 
 ### Command line

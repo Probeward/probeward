@@ -585,6 +585,7 @@ async fn rig(setup: &Setup, briefs: Vec<SessionBrief>, creds: &Creds) -> Rig {
         deadline_margin: setup.margin,
         diagnose_timeout: Duration::from_secs(10),
         action_timeout: Duration::from_secs(10),
+        settle_after_action: Duration::ZERO,
         event_flush: Duration::from_millis(100),
         bridge_exe: PathBuf::from(env!("CARGO_BIN_EXE_probeward")),
     };
