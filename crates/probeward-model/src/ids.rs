@@ -77,6 +77,18 @@ id_type!(
     /// A one-off or recurring maintenance window attached to a tree node.
     MaintenanceWindowId
 );
+id_type!(
+    /// A registered Warden: the process next to a probe that investigates and repairs.
+    WardenId
+);
+id_type!(
+    /// A playbook: what a service consists of and what a Warden may do to it.
+    PlaybookId
+);
+id_type!(
+    /// One maintenance session: a Warden working on one incident.
+    SessionId
+);
 
 /// Stable identifier of a channel within a sensor, e.g. `rtt_ms` or `in_bps`.
 ///
