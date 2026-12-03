@@ -16,6 +16,8 @@ const tabs = computed(() =>
     { to: '/settings/audit', label: 'Audit log', admin: true },
     { to: '/settings/system', label: 'System' },
     { to: '/settings/probes', label: 'Probes' },
+    { to: '/settings/wardens', label: 'Wardens', admin: true },
+    { to: '/settings/playbooks', label: 'Playbooks', admin: true },
     { to: '/settings/schedules', label: 'Schedules' },
     { to: '/settings/files', label: 'Files', admin: true },
     { to: '/settings/sso', label: 'Single sign-on', admin: true },

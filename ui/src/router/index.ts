@@ -157,6 +157,18 @@ const routes: RouteRecordRaw[] = [
             meta: { title: 'Probes' },
           },
           {
+            path: 'wardens',
+            name: 'settings-wardens',
+            component: () => import('@/views/settings/WardensPanel.vue'),
+            meta: { title: 'Wardens', minRole: 'admin' },
+          },
+          {
+            path: 'playbooks',
+            name: 'settings-playbooks',
+            component: () => import('@/views/settings/PlaybooksPanel.vue'),
+            meta: { title: 'Playbooks', minRole: 'admin' },
+          },
+          {
             path: 'schedules',
             name: 'settings-schedules',
             component: () => import('@/views/settings/SchedulesPanel.vue'),

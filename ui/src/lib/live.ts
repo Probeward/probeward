@@ -94,4 +94,5 @@ export const EVENT_TYPES: ServerEvent['type'][] = [
   'resync',
   'probe_changed',
   'access_changed',
+  'maintenance_session_changed',
 ]

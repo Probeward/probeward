@@ -11,6 +11,7 @@ import {
   type EffectiveSettings,
   type NotifyRule,
 } from '@/api/types'
+import WardenPolicyRow from '@/components/forms/WardenPolicyRow.vue'
 import AppButton from '@/components/ui/AppButton.vue'
 import AppInput from '@/components/ui/AppInput.vue'
 import AppSelect from '@/components/ui/AppSelect.vue'
@@ -409,6 +410,17 @@ const pauseText = computed(() => {
           {{ row.def.hint }}
         </p>
       </div>
+
+      <WardenPolicyRow
+        :id="id"
+        :kind="kind"
+        :name="name"
+        :version="version"
+        :settings="settings"
+        :effective="effective"
+        @saved="(r) => emit('saved', r)"
+        @changed="emit('changed')"
+      />
 
       <div class="px-4 py-2.5" data-testid="setting-pause">
         <div class="flex flex-wrap items-center gap-x-4 gap-y-1">
