@@ -47,6 +47,13 @@ enum Command {
     /// Run as a remote probe: poll the sensors the core assigns and report to it. Needs no
     /// database; see docs/probes.md.
     Probe,
+    /// Run as a Warden: claim maintenance sessions from the core and let a coding harness
+    /// investigate through a broker that holds the credentials. Linux only; configured with
+    /// PROBEWARD_WARDEN_* variables (see docs/configuration.md).
+    Warden {
+        #[command(subcommand)]
+        command: Option<WardenCommand>,
+    },
     /// Answer the packets of `qos` sensors, stamping each with the time it arrived and the time
     /// it went back, so that they can report one-way delay. Needs no database and no
     /// configuration; see docs/sensors/qos.md.
@@ -60,6 +67,16 @@ enum Command {
     Service {
         #[command(subcommand)]
         command: ServiceCommand,
+    },
+}
+
+#[derive(Subcommand)]
+enum WardenCommand {
+    /// The MCP server a harness starts: forwards JSON-RPC lines between its standard streams
+    /// and the session's broker. Started by the Warden's harness, not by hand.
+    McpBridge {
+        /// The connection file in the session's private directory.
+        file: std::path::PathBuf,
     },
 }
 
@@ -234,6 +251,10 @@ fn main() -> ExitCode {
         Command::Serve => run_serving(serve),
         Command::Probe => run_probe(),
         Command::Reflector { listen } => run_reflector(listen),
+        Command::Warden { command: None } => run_warden(),
+        Command::Warden {
+            command: Some(WardenCommand::McpBridge { file }),
+        } => run_mcp_bridge(&file),
         #[cfg(windows)]
         Command::Service {
             command: ServiceCommand::Configure { core, token, dir },
@@ -525,6 +546,135 @@ fn run_reflector(listen: SocketAddr) -> ExitCode {
             _ = tokio::signal::ctrl_c() => ExitCode::SUCCESS,
         }
     })
+}
+
+#[cfg(not(unix))]
+fn run_warden() -> ExitCode {
+    eprintln!("error: the Warden runs on Linux only");
+    ExitCode::FAILURE
+}
+
+#[cfg(not(unix))]
+fn run_mcp_bridge(_: &std::path::Path) -> ExitCode {
+    eprintln!("error: the Warden runs on Linux only");
+    ExitCode::FAILURE
+}
+
+/// The bridge's standard output is the MCP stream, so it writes nothing else there and logs
+/// nothing at all; an error goes to standard error, which the harness keeps.
+#[cfg(unix)]
+fn run_mcp_bridge(file: &std::path::Path) -> ExitCode {
+    let rt = match tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+    {
+        Ok(rt) => rt,
+        Err(e) => {
+            eprintln!("error: cannot start the runtime: {e}");
+            return ExitCode::FAILURE;
+        }
+    };
+    match rt.block_on(probeward_server::warden::bridge::run(file)) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(e) => {
+            eprintln!("error: {e}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+#[cfg(unix)]
+fn run_warden() -> ExitCode {
+    use probeward_server::warden::config::{WardenConfig, read_token};
+    use probeward_server::warden::core::HttpCore;
+    use probeward_server::warden::hostkeys::HostKeyPins;
+    use probeward_server::warden::session::SessionContext;
+    let settings = conf::Settings::env_only();
+    let filter = settings
+        .get("PROBEWARD_LOG")
+        .unwrap_or_else(|| "info".into());
+    let json = settings
+        .get("PROBEWARD_LOG_FORMAT")
+        .is_some_and(|v| v == "json");
+    install_logging(
+        &filter,
+        json,
+        std::io::stderr().is_terminal(),
+        tracing_subscriber::fmt::writer::BoxMakeWriter::new(std::io::stderr),
+        None,
+    );
+    let fail = |e: String| {
+        tracing::error!("configuration error: {e}");
+        eprintln!("configuration error: {e}");
+        ExitCode::FAILURE
+    };
+    let config = match WardenConfig::from_settings(
+        &|k| settings.get(k),
+        std::env::var("PATH").ok(),
+        std::env::current_exe().ok(),
+    ) {
+        Ok(c) => c,
+        Err(e) => return fail(e),
+    };
+    let euid = rustix::process::geteuid().as_raw();
+    if let Err(e) = config.check_host(euid) {
+        return fail(e);
+    }
+    let token = match read_token(&config.token_file) {
+        Ok(t) => t,
+        Err(e) => return fail(e),
+    };
+    let ca = match &config.ca_file {
+        Some(p) => match std::fs::read(p) {
+            Ok(b) => Some(b),
+            Err(e) => return fail(format!("{}: {e}", p.display())),
+        },
+        None => None,
+    };
+    let core = match HttpCore::new(&config.core_url, token, ca.as_deref()) {
+        Ok(c) => c,
+        Err(e) => return fail(e),
+    };
+    let runtime = match tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()
+    {
+        Ok(r) => r,
+        Err(e) => return fail(format!("cannot start the async runtime: {e}")),
+    };
+    let pins = Arc::new(HostKeyPins::new(&config.state_dir));
+    let ctx = SessionContext {
+        config: Arc::new(config),
+        core: Arc::new(core),
+        ssh: Arc::new(probeward_sensors::proto::ssh::SystemSsh),
+        clock: Arc::new(SystemClock),
+        pins,
+        euid,
+    };
+    tracing::info!(
+        version = probeward_server::VERSION,
+        "the Warden is starting"
+    );
+    let result = runtime.block_on(async move {
+        let (stop_tx, stop_rx) = tokio::sync::watch::channel(false);
+        tokio::spawn(async move {
+            shutdown_signal().await;
+            let _ = stop_tx.send(true);
+        });
+        probeward_server::warden::agent::run(ctx, stop_rx).await
+    });
+    runtime.shutdown_timeout(std::time::Duration::from_secs(10));
+    match result {
+        Ok(()) => {
+            tracing::info!("stopped");
+            ExitCode::SUCCESS
+        }
+        Err(e) => {
+            tracing::error!("{e}");
+            eprintln!("error: {e}");
+            ExitCode::FAILURE
+        }
+    }
 }
 
 fn run_probe() -> ExitCode {
