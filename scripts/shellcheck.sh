@@ -6,8 +6,8 @@ set -eu
 cd "$(dirname "$0")/.."
 
 # POSIX sh scripts, and the maintainer scripts of the package, which have no extension.
-files="deploy/backup.sh deploy/install.sh deploy/restore.sh
-scripts/shellcheck.sh packaging/build-debs.sh packaging/release-artifacts.sh packaging/release-notes.sh packaging/sign-checksums.sh
+files="deploy/backup.sh deploy/install.sh deploy/restore.sh deploy/get.sh deploy/probe/install.sh
+scripts/shellcheck.sh packaging/build-debs.sh packaging/build-image.sh packaging/release-artifacts.sh packaging/release-notes.sh packaging/publish-edge.sh packaging/sign-checksums.sh
 scripts/fetch-librenms.sh
 packaging/lint-debs.sh packaging/deb/build-deb.sh packaging/deb/postinst packaging/deb/prerm
 packaging/deb/postrm packaging/deb/probeward-admin

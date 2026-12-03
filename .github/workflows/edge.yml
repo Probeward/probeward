@@ -1,0 +1,111 @@
+name: edge
+
+# The edge channel: every push to main that passes CI is built like a release and published, so
+# that a test installation updates without building anything (docs/install.md, docs/releasing.md).
+#
+#   - the image ghcr.io/probeward/probeward:<version> and :edge, for x86-64 and ARM64
+#   - the rolling pre-release `edge` with the same files a release has, installers included
+#
+# The version is the workspace version with -dev.<number of commits on main>: 0.3.0-dev.412 sorts
+# after every earlier build and before the release 0.3.0, so probes and the installer see each
+# build as an update. It uses only the token GitHub provides.
+on:
+  workflow_run:
+    workflows: [ci]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One at a time, in order. A build that has started is left to finish; of several that wait, only
+# the newest runs.
+concurrency:
+  group: edge
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+  IMAGE: ghcr.io/probeward/probeward
+
+jobs:
+  artefacts:
+    if: >-
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
+      (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success'
+       && github.event.workflow_run.event == 'push')
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      sha: ${{ steps.version.outputs.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # The commit CI passed, which is not always the newest one; the whole history, because
+          # the version counts its commits.
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          fetch-depth: 0
+      - name: Install just
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes just
+      - name: Name the build
+        id: version
+        run: |
+          base=$(grep -m1 '^version = ' Cargo.toml | cut -d'"' -f2)
+          version="${base}-dev.$(git rev-list --count HEAD)"
+          echo "PROBEWARD_BUILD_VERSION=${version}" >> "$GITHUB_ENV"
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          echo "Building ${version}"
+      - name: Build the debs, binaries, Windows probe and MSI, image, installers and checksums
+        run: just release-artifacts
+      - name: Lint the packages
+        run: just deb-lint
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release
+          path: dist/release/*
+          if-no-files-found: error
+          retention-days: 3
+
+  publish:
+    needs: artefacts
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+      packages: write
+      # Keyless signing: the job asks GitHub for a short-lived identity token. No key or secret.
+      id-token: write
+    env:
+      VERSION: ${{ needs.artefacts.outputs.version }}
+      SHA: ${{ needs.artefacts.outputs.sha }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.artefacts.outputs.sha }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: release
+          path: release
+      # The ARM64 image runs two commands of its own (creating the user), which need emulation.
+      - uses: docker/setup-qemu-action@v3
+        with:
+          platforms: arm64
+      - name: Log in to the registry
+        run: echo "${GH_TOKEN}" | docker login ghcr.io --username "${GITHUB_ACTOR}" --password-stdin
+      - name: Push the image
+        run: |
+          packaging/build-image.sh --version "${VERSION}" --from-release release --push \
+            --tag "${IMAGE}:${VERSION}" --tag "${IMAGE}:edge"
+      - uses: sigstore/cosign-installer@v3
+      - name: Sign the image and the checksums
+        run: |
+          cosign sign --yes "${IMAGE}@$(cat dist/build/image/digest)"
+          SIGN_KEYLESS=1 packaging/sign-checksums.sh release
+      - name: Publish the edge pre-release
+        run: packaging/publish-edge.sh release "${VERSION}" "${SHA}"

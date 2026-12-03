@@ -6,7 +6,9 @@ set -eu
 
 here=$(cd "$(dirname "$0")" && pwd)
 dist=$(cd "$here/../dist" && pwd)
-version=$(grep -m1 '^version = ' "$here/../Cargo.toml" | cut -d'"' -f2)
+version=${PROBEWARD_BUILD_VERSION:-$(grep -m1 '^version = ' "$here/../Cargo.toml" | cut -d'"' -f2)}
+# The packages carry the Debian form of a pre-release version: see packaging/release-artifacts.sh.
+version=$(printf '%s' "$version" | sed 's/-/~/')
 image=${DEB_IMAGE:-debian:13}
 
 docker run --rm -v "$dist:/dist:ro" "$image" sh -c '
