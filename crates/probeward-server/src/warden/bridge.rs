@@ -79,6 +79,8 @@ fn error_line(id: Value, message: &str) -> String {
 /// Run until standard input ends.
 pub async fn run(conn_file: &Path) -> Result<(), String> {
     let conn = read_connection(conn_file)?;
+    // The broker is plain HTTP on loopback, but the client cannot be built without a provider.
+    let _ = rustls::crypto::ring::default_provider().install_default();
     let client = reqwest::Client::builder()
         .no_proxy()
         .redirect(reqwest::redirect::Policy::none())

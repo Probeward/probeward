@@ -1,0 +1,7 @@
+{
+  "about": "A harness that asks for the incident and then hangs.",
+  "steps": [
+    {"tool": "incident", "expect": "ok"},
+    {"hang": true}
+  ]
+}

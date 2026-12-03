@@ -1,0 +1,13 @@
+{
+  "about": "A clean investigation in report mode that ends in a report.",
+  "steps": [
+    {"tool": "incident", "expect": "ok", "expect_text": "\"mode\": \"report\""},
+    {"tool": "diagnose", "arguments": {"role": "incident", "check": "failed_units"}, "expect": "ok"},
+    {"tool": "diagnose", "arguments": {"role": "app", "check": "unit_status", "unit": "shop.service"}, "expect": "ok"},
+    {"tool": "diagnose", "arguments": {"role": "app", "check": "unit_journal", "unit": "shop.service", "lines": 20}, "expect": "ok", "expect_text": "[redacted]"},
+    {"tool": "diagnose", "arguments": {"role": "app", "check": "log_tail", "path": "/var/log/shop/app.log", "lines": 10}, "expect": "ok", "expect_text": "password=[redacted]"},
+    {"tool": "diagnose", "arguments": {"role": "incident", "check": "disk"}, "expect": "ok"},
+    {"tool": "diagnose", "arguments": {"role": "incident", "check": "http_local", "port": 8080, "path": "/health"}, "expect": "ok"},
+    {"tool": "report", "arguments": {"markdown": "## Shop is down\n\nThe application on app-1 stopped after its database login failed. Restart it once the database accepts logins again."}, "expect": "ok"}
+  ]
+}
