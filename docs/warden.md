@@ -167,6 +167,13 @@ as a refusal in the trail.
 3. In **Settings, Credentials**, open the SSH credential the Warden should use and tick **May be released to a
    Warden**. Keep its allowed address ranges as tight as you can.
 
+
+![Settings, Wardens: the switch for all Wardens and one Warden registered for a remote probe](../ui/e2e/screenshots/docs/warden-wardens-light.png)
+
+A Warden registered for the remote probe `Branch office`, after its first call: last seen, version, the machine's
+name and the harnesses it can start. The dark theme:
+[warden-wardens-dark.png](https://github.com/Probeward/probeward/blob/main/ui/e2e/screenshots/docs/warden-wardens-dark.png).
+
 ### 2. On the probe's machine
 
 Run the Warden as its own operating-system account, not as the account of the probe or of the core, and not as
@@ -235,6 +242,30 @@ root.
 After its first call the Warden's row in **Settings, Wardens** shows when it was last seen, its version and the
 harnesses it can start.
 
+### Beside a remote probe
+
+A Warden beside a [remote probe](probes.md) is set up the same way, on the remote probe's machine. Two things
+differ from a Warden beside the local probe:
+
+- **It needs its own way to the core.** The probe talks to the probe listener; the Warden talks to the core's web
+  address, the one in `PROBEWARD_PUBLIC_URL`, over `https`. The remote site therefore needs outbound TCP to both.
+  The core never connects to the Warden. With a private authority, give the Warden its certificate in
+  `PROBEWARD_WARDEN_CA_FILE`; a certificate it cannot check stops every call.
+- **SSH starts at the remote site.** The hosts need to accept SSH from the probe's machine only, not from the
+  core.
+
+While the core cannot be reached, the Warden keeps trying and claims nothing. A proposal approved in that time
+is taken up when the link is back, as long as it is within the ten minutes a Warden has to claim an approved
+action (see [limits and deadlines](#limits-and-deadlines)).
+
+If you start the harness under its own account (step 5 above) from the unit shown, drop `User=` so that the
+Warden runs as root, and make the harness directory (`PROBEWARD_WARDEN_HARNESS_DIR`) writable for it, because
+`ProtectSystem=strict` leaves only the state directory writable:
+
+```ini
+ReadWritePaths=/var/lib/probeward-warden-harness
+```
+
 ### The account on the hosts
 
 The checks need only what an ordinary account can read: `systemctl status`, `journalctl`, `df`, `free`, `uptime`,
@@ -265,10 +296,22 @@ the group's playbook. A node with no policy anywhere above it means `off`. Only 
 gets `403 warden_admin_only`. In an [export](export-import.md) the playbook is named by its name; playbooks
 themselves are not exported.
 
+![The settings of a group with the Warden policy row open: mode, playbook and harness](../ui/e2e/screenshots/docs/warden-policy-light.png)
+
+The Warden policy of the group `Shop` being set: propose, with the playbook `Shop` and Codex. The dark theme:
+[warden-policy-dark.png](https://github.com/Probeward/probeward/blob/main/ui/e2e/screenshots/docs/warden-policy-dark.png).
+
 ## Writing a playbook
 
 A playbook says what a service consists of and what a Warden may do to it. Write it in **Settings, Playbooks**,
-or through `/api/v1/playbooks`. A playbook has:
+or through `/api/v1/playbooks`.
+
+![The playbook form: name, what the service consists of, the hosts with their roles, and the log paths](../ui/e2e/screenshots/docs/warden-playbook-light.png)
+
+The playbook of the worked example below, in the form. The dark theme:
+[warden-playbook-dark.png](https://github.com/Probeward/probeward/blob/main/ui/e2e/screenshots/docs/warden-playbook-dark.png).
+
+A playbook has:
 
 | Part | Meaning |
 | :--- | :--- |
@@ -375,6 +418,12 @@ In `propose` mode, and in `fix` mode for an action that is not automatic, the se
 appears on the incident page, in **Maintenance sessions**, with the action's title, the host, what it will run,
 and the harness's reason. The reason is the harness's own words, shown as text.
 
+![An open incident with a maintenance session waiting for approval: the proposed action with Approve and Reject, and the report](../ui/e2e/screenshots/docs/warden-proposal-light.png)
+
+A proposal waiting: the database of the shop is stopped, and the Warden proposes the playbook's action that
+starts it. The dark theme:
+[warden-proposal-dark.png](https://github.com/Probeward/probeward/blob/main/ui/e2e/screenshots/docs/warden-proposal-dark.png).
+
 - **Approve** (administrators): the session moves to *approved*. The Warden takes it up as an execute step within
   10 minutes, runs the one action, checks recovery, and finishes with the outcome *fixed* or *not fixed*.
   Approval fails with a clear message if the session changed meanwhile, the action is no longer in the session's
@@ -428,6 +477,11 @@ that Warden alone; deleting it also cancels its open sessions and keeps the fini
   the trail, each line with its kind (harness, diagnostic, action, refused, note), host and expandable detail.
 - The audit log records Warden and playbook changes, approvals, rejections and cancellations, and each release of
   credentials by id.
+
+![The closed incident: the session finished and fixed, who decided and when, the report with the approved action, and the trail](../ui/e2e/screenshots/docs/warden-incident-light.png)
+
+The same incident after approval. The Warden ran the action, the sensor recovered and the incident closed. The dark theme:
+[warden-incident-dark.png](https://github.com/Probeward/probeward/blob/main/ui/e2e/screenshots/docs/warden-incident-dark.png).
 
 ## What is not supported yet
 
