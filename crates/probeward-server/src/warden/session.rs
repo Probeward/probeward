@@ -243,7 +243,22 @@ pub async fn run_session(
         SessionStep::Investigate => {
             investigate(ctx, &brief, &broker, stop_rx.clone(), shutdown).await
         }
-        SessionStep::Execute { action } => execute(&broker, action).await,
+        SessionStep::Execute { action } => {
+            let margin =
+                TimeDelta::from_std(ctx.config.deadline_margin).unwrap_or(TimeDelta::zero());
+            let mut stop_wait = stop_rx.clone();
+            let mut shutdown = shutdown;
+            tokio::select! {
+                e = execute(&broker, action) => e,
+                () = ctx.clock.sleep_until(brief.deadline - margin) => {
+                    failed("the session reached its deadline before the approved action finished")
+                }
+                () = until_true(&mut stop_wait) => Ending::Stopped,
+                () = until_true(&mut shutdown) => {
+                    failed("the Warden was shut down during the approved action")
+                }
+            }
+        }
     };
     // The finish is composed and scrubbed; nothing needs the credentials any more.
     broker.drop_credentials();

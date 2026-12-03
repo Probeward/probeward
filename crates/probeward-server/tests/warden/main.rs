@@ -259,6 +259,8 @@ impl ScriptedCore {
 #[derive(Default)]
 struct ScriptedSsh {
     commands: Mutex<Vec<String>>,
+    /// The flush-cache action never answers, like a host that stopped responding mid-command.
+    hang: AtomicBool,
 }
 
 #[async_trait]
@@ -283,6 +285,9 @@ impl SshClient for ScriptedSsh {
             .expect("lock")
             .push(req.command.clone());
         let c = req.command.as_str();
+        if c.contains("flush-cache") && self.hang.load(Ordering::SeqCst) {
+            tokio::time::sleep(Duration::from_secs(3600)).await;
+        }
         let stdout = if c.starts_with("journalctl") {
             format!(
                 "2026-12-03T10:00:00+0000 app-1 shop[812]: connecting with password {CANARY_PASSWORD}\n\
@@ -1147,6 +1152,33 @@ async fn an_approved_action_that_does_not_help_is_not_fixed() {
             ..
         }
     ));
+}
+
+#[tokio::test]
+async fn an_approved_action_that_hangs_ends_at_the_deadline() {
+    let c = creds();
+    let b = brief(
+        WardenMode::Fix,
+        SessionStep::Execute {
+            action: "flush-cache".into(),
+        },
+        None,
+        Duration::from_secs(4),
+        &c,
+    );
+    let mut setup = Setup::new(HarnessKind::Claude, "clean");
+    setup.margin = Duration::from_secs(1);
+    let rig = rig(&setup, vec![], &c).await;
+    rig.ssh.hang.store(true, Ordering::SeqCst);
+    let started = Instant::now();
+    assert_eq!(run(&rig, b).await, SessionEnd::Finished);
+    // Before the action's own ten-second timeout: the deadline ended it.
+    assert!(started.elapsed() < Duration::from_secs(8));
+    match rig.core.finish().expect("finish").result {
+        SessionResult::Failed { reason } => assert!(reason.contains("deadline"), "{reason}"),
+        other => panic!("{other:?}"),
+    }
+    rig.assert_no_leak_without_harness();
 }
 
 #[tokio::test]
