@@ -18,7 +18,7 @@ FROM ${NODE_IMAGE} AS ui
 ARG PNPM_VERSION=12.6.0
 RUN npm install --global pnpm@${PNPM_VERSION}
 WORKDIR /src/ui
-COPY ui/package.json ui/pnpm-lock.yaml ./
+COPY ui/package.json ui/pnpm-lock.yaml ui/pnpm-workspace.yaml ./
 RUN --mount=type=cache,id=probeward-pnpm,target=/root/.local/share/pnpm/store \
     pnpm install --frozen-lockfile
 COPY ui/ ./
@@ -42,9 +42,16 @@ ENV RUSTFLAGS="--remap-path-prefix=/src=/build --remap-path-prefix=/usr/local/ca
 
 # --- x86-64 ------------------------------------------------------------------------------------
 FROM rust-base AS build-amd64
+# The version the binary reports when it is not the workspace version (a build from main between
+# two releases), and the number of parallel compiler jobs, for a build that must leave the machine
+# usable. Both are empty by default, which changes nothing.
+ARG PROBEWARD_BUILD_VERSION=
+ARG CARGO_BUILD_JOBS=
 RUN --mount=type=cache,id=probeward-cargo-registry,target=/usr/local/cargo/registry \
     --mount=type=cache,id=probeward-deb-target-amd64,target=/src/target \
-    cargo build --release --locked -p probeward-server --bin probeward \
+    { [ -n "$PROBEWARD_BUILD_VERSION" ] || unset PROBEWARD_BUILD_VERSION; } \
+    && { [ -n "$CARGO_BUILD_JOBS" ] || unset CARGO_BUILD_JOBS; } \
+    && cargo build --release --locked -p probeward-server --bin probeward \
     && install -D target/release/probeward /out/probeward
 
 FROM scratch AS binary-amd64
@@ -66,9 +73,14 @@ ENV PATH="/opt/zig:${PATH}"
 RUN --mount=type=cache,id=probeward-cargo-registry,target=/usr/local/cargo/registry \
     rustup target add aarch64-unknown-linux-musl \
     && cargo install cargo-zigbuild --locked --version ${CARGO_ZIGBUILD_VERSION}
+# As for x86-64: the reported version and the number of compiler jobs.
+ARG PROBEWARD_BUILD_VERSION=
+ARG CARGO_BUILD_JOBS=
 RUN --mount=type=cache,id=probeward-cargo-registry,target=/usr/local/cargo/registry \
     --mount=type=cache,id=probeward-deb-target-arm64,target=/src/target \
-    cargo zigbuild --release --locked --target aarch64-unknown-linux-musl -p probeward-server --bin probeward \
+    { [ -n "$PROBEWARD_BUILD_VERSION" ] || unset PROBEWARD_BUILD_VERSION; } \
+    && { [ -n "$CARGO_BUILD_JOBS" ] || unset CARGO_BUILD_JOBS; } \
+    && cargo zigbuild --release --locked --target aarch64-unknown-linux-musl -p probeward-server --bin probeward \
     && install -D target/aarch64-unknown-linux-musl/release/probeward /out/probeward
 
 FROM scratch AS binary-arm64
