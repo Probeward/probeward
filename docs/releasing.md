@@ -29,9 +29,9 @@ The release workflow also pushes **the image** `ghcr.io/probeward/probeward`, fo
 with the version, and for a release that is not a pre-release with its minor version (`0.3`) and `latest`
 as well. It is the `release` target of `deploy/Dockerfile`, assembled by `packaging/build-image.sh` from the
 static binaries above, so nothing is compiled a second time, and it holds the probe binaries of every
-platform, which is how [probes update themselves](probes.md#updating). The image is signed with cosign like
-the checksums: `cosign verify ghcr.io/probeward/probeward:<version>` with the identity shown under
-[Verifying a download](#verifying-a-download).
+platform, which is how [probes update themselves](probes.md#updating). The image in the registry is not signed yet: the
+registry refused the signature cosign pushes with the workflow's token, so that step was taken out. The
+signed `SHA256SUMS` covers the image archive attached to the release.
 
 **Which release an installer follows** is written into it when the artefacts are built
 (`packaging/release-artifacts.sh`): the installers of a release follow the latest release, those of a
@@ -48,7 +48,7 @@ release `0.3.0`, both as a semantic version, which is what probes compare, and a
 `0.3.0~dev.412` the packages carry. The binary reports it (`probeward version`, Settings, System) because the
 build sets `PROBEWARD_BUILD_VERSION`.
 
-It then pushes the image as `ghcr.io/probeward/probeward:<version>` and `:edge`, signs it and the checksums,
+It then pushes the image as `ghcr.io/probeward/probeward:<version>` and `:edge`, signs the checksums,
 and replaces the files of the rolling pre-release `edge` (`packaging/publish-edge.sh`), moving the tag `edge`
 to the commit. A test installation made with the edge installer and `--auto-update hourly` therefore follows
 `main` by itself, its probes included, and nobody builds anything on that host.
@@ -186,7 +186,7 @@ An older build for an upgrade test: `BINARY_AMD64=/path/to/older/probeward packa
 
 ## Signing
 
-The release workflow and the edge workflow sign `SHA256SUMS` and the image with cosign, **keylessly**: the `publish` job asks GitHub for a
+The release workflow and the edge workflow sign `SHA256SUMS` with cosign, **keylessly**: the `publish` job asks GitHub for a
 short-lived identity token (`id-token: write`), Sigstore issues a certificate for the workflow's
 identity, and the signature goes into the public transparency log. The result is
 `SHA256SUMS.cosign.bundle`, attached to the release. The signature covers `SHA256SUMS`, and the

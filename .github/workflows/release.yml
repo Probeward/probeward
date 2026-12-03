@@ -2,7 +2,7 @@ name: release
 
 # Pushing a tag such as v0.2.0 runs the CI gates, builds the artefacts, attaches them to a GitHub
 # release and pushes the image to ghcr.io/probeward/probeward. It uses only the token GitHub
-# provides. The checksums and the image are signed without a key: docs/releasing.md.
+# provides. The checksums are signed without a key: docs/releasing.md.
 on:
   push:
     tags:
@@ -88,10 +88,10 @@ jobs:
           esac
           packaging/build-image.sh --version "${version}" --from-release release --push "$@"
       - uses: sigstore/cosign-installer@v3
-      - name: Sign the image and the checksums
-        run: |
-          cosign sign --yes "${IMAGE}@$(cat dist/build/image/digest)"
-          SIGN_KEYLESS=1 packaging/sign-checksums.sh release
+      # The image itself is not signed: the registry refuses the signature that cosign pushes
+      # with the workflow's token. The checksums cover the image archive and the installer's files.
+      - name: Sign the checksums
+        run: SIGN_KEYLESS=1 packaging/sign-checksums.sh release
       - name: Create the release
         env:
           GH_TOKEN: ${{ github.token }}

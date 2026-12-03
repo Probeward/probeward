@@ -103,9 +103,9 @@ jobs:
           packaging/build-image.sh --version "${VERSION}" --from-release release --push \
             --tag "${IMAGE}:${VERSION}" --tag "${IMAGE}:edge"
       - uses: sigstore/cosign-installer@v3
-      - name: Sign the image and the checksums
-        run: |
-          cosign sign --yes "${IMAGE}@$(cat dist/build/image/digest)"
-          SIGN_KEYLESS=1 packaging/sign-checksums.sh release
+      # The image itself is not signed: the registry refuses the signature that cosign pushes
+      # with the workflow's token. The checksums cover the image archive and the installer's files.
+      - name: Sign the checksums
+        run: SIGN_KEYLESS=1 packaging/sign-checksums.sh release
       - name: Publish the edge pre-release
         run: packaging/publish-edge.sh release "${VERSION}" "${SHA}"
