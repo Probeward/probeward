@@ -1,5 +1,5 @@
 //! Periodic upkeep: scan partitions ahead of time, retention, and expiry of sessions, login
-//! throttling, finished notifications and old discovery jobs.
+//! throttling, finished notifications, Warden sessions and old discovery jobs.
 //!
 //! [`run_once`] takes `now` from the caller so it can be tested against any date; the
 //! periodic task takes it from the injected clock.
@@ -39,6 +39,9 @@ pub struct Report {
     pub audit_pruned: u64,
     pub notifications_pruned: u64,
     pub sensor_events_pruned: u64,
+    pub warden_sessions_pruned: u64,
+    /// Warden sessions ended because their deadline passed.
+    pub warden_sessions_overdue: usize,
     pub sessions_expired: u64,
     pub throttles_expired: u64,
     pub discovery_jobs_pruned: u64,
@@ -114,6 +117,15 @@ pub async fn run_once(state: &AppState, now: Timestamp) -> Report {
                 Ok(n) => r.notifications_pruned = n,
                 Err(e) => r.errors.push(err("notification retention", e)),
             }
+            // So do finished Warden sessions, whose start and end the timeline records.
+            match store
+                .maintenance_sessions()
+                .prune_finished_before(cutoff)
+                .await
+            {
+                Ok(n) => r.warden_sessions_pruned = n,
+                Err(e) => r.errors.push(err("Warden session retention", e)),
+            }
         }
         Err(e) => r.errors.push(err("timeline retention setting", e)),
     }
@@ -126,6 +138,10 @@ pub async fn run_once(state: &AppState, now: Timestamp) -> Report {
             }
         }
         Err(e) => r.errors.push(err("audit retention setting", e)),
+    }
+    match crate::wardens::sweep(store, &state.events, now).await {
+        Ok(n) => r.warden_sessions_overdue = n,
+        Err(e) => r.errors.push(err("Warden session deadlines", e)),
     }
     match store.sessions().purge_expired(now).await {
         Ok(n) => r.sessions_expired = n,

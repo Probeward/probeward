@@ -3,7 +3,7 @@
 
 use probeward_model::{
     CredentialId, DeviceId, GroupId, NodeSettings, NotifyRule, Pause, ProbeId, ScheduleId,
-    SensorId, Timestamp,
+    SensorId, Timestamp, WardenPolicy,
 };
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
@@ -70,6 +70,9 @@ pub struct EffectiveSettings {
     pub pause: Option<Sourced<Pause>>,
     /// The nearest node that sets a monitoring schedule (or "always") wins.
     pub monitoring_schedule: Sourced<Option<ScheduleId>>,
+    /// The Warden policy in force, replaced as a whole by the nearest node that sets one.
+    /// `None` means no Warden session is created.
+    pub warden: Sourced<Option<WardenPolicy>>,
 }
 
 impl EffectiveSettings {
@@ -202,6 +205,7 @@ pub fn resolve_settings(path: &[(NodeRef, &NodeSettings)], now: Timestamp) -> Ef
         notify: pick(path, |s| s.notify.clone(), Vec::new()),
         pause,
         monitoring_schedule: pick(path, |s| s.monitoring_schedule.map(|c| c.schedule()), None),
+        warden: pick(path, |s| s.warden.clone().map(Some), None),
     }
 }
 
@@ -362,6 +366,41 @@ mod tests {
         let e = resolve_settings(&[(p, &probe), (g1, &none), (d, &none), (s, &none)], t0());
         assert_eq!(e.notify.value, vec![a]);
         assert_eq!(e.notify.source, Source::Node(p));
+    }
+
+    #[test]
+    fn the_nearest_warden_policy_wins_as_a_whole_and_none_means_off() {
+        use probeward_model::{HarnessKind, PlaybookId, WardenMode};
+        let (p, g1, _, d, s) = ids();
+        let none = NodeSettings::default();
+        let e = resolve_settings(&[(p, &none), (g1, &none), (d, &none), (s, &none)], t0());
+        assert_eq!(e.warden.value, None);
+        assert_eq!(e.warden.source, Source::Default);
+
+        let book = PlaybookId(Uuid::from_u128(40));
+        let group = NodeSettings {
+            warden: Some(WardenPolicy {
+                mode: WardenMode::Fix,
+                playbook: Some(book),
+                harness: Some(HarnessKind::Codex),
+            }),
+            ..Default::default()
+        };
+        let device = NodeSettings {
+            warden: Some(WardenPolicy {
+                mode: WardenMode::Report,
+                playbook: None,
+                harness: None,
+            }),
+            ..Default::default()
+        };
+        let e = resolve_settings(&[(p, &none), (g1, &group), (d, &none), (s, &none)], t0());
+        assert_eq!(e.warden.value, group.warden);
+        assert_eq!(e.warden.source, Source::Node(g1));
+        // The device's policy replaces the group's whole: no playbook, no harness inherited.
+        let e = resolve_settings(&[(p, &none), (g1, &group), (d, &device), (s, &none)], t0());
+        assert_eq!(e.warden.value, device.warden);
+        assert_eq!(e.warden.source, Source::Node(d));
     }
 
     #[test]

@@ -17,6 +17,7 @@ pub struct World {
     pub tree: Tree,
     pub destinations: Vec<Destination>,
     pub credentials: Vec<CredentialInfo>,
+    pub playbooks: Vec<(probeward_model::PlaybookId, String)>,
 }
 
 /// The installation as the import compares against it. The tree is read first and in one
@@ -37,10 +38,12 @@ pub async fn load_world(state: &AppState) -> ApiResult<World> {
             details: serde_json::Map::new(),
         })
         .collect();
+    let playbooks = state.store.playbooks().names().await?;
     Ok(World {
         tree,
         destinations,
         credentials,
+        playbooks,
     })
 }
 
@@ -52,6 +55,7 @@ pub async fn export_root(state: &AppState, target: Target, layout: Layout) -> Ap
             tree: &world.tree,
             destinations: &world.destinations,
             credentials: &world.credentials,
+            playbooks: &world.playbooks,
         },
         target,
         layout,
@@ -80,6 +84,7 @@ pub async fn export_root(state: &AppState, target: Target, layout: Layout) -> Ap
             tree: &world.tree,
             destinations: &world.destinations,
             credentials: &world.credentials,
+            playbooks: &world.playbooks,
         },
         target,
         layout,
@@ -136,6 +141,7 @@ async fn computed(
                     tree: state.store.tree().load().await?,
                     destinations: Vec::new(),
                     credentials: Vec::new(),
+                    playbooks: Vec::new(),
                 },
             ));
         }
@@ -149,6 +155,7 @@ async fn computed(
         tree: &world.tree,
         destinations: &world.destinations,
         credentials: &world.credentials,
+        playbooks: &world.playbooks,
         catalog: state.catalog.as_ref(),
         now: state.now(),
         audit,

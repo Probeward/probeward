@@ -42,6 +42,9 @@ pub struct CredentialDto {
     /// `administer` may put it only on devices inside these ranges.
     #[schema(example = json!(["192.0.2.0/24"]))]
     pub allowed_ranges: Option<Vec<String>>,
+    /// An administrator allows handing it to a Warden for a maintenance session. Only SSH
+    /// credentials are ever handed out, and only for the session's hosts.
+    pub warden_release: bool,
 }
 
 impl From<&CredentialMeta> for CredentialDto {
@@ -54,6 +57,7 @@ impl From<&CredentialMeta> for CredentialDto {
             updated_at: m.updated_at,
             in_use: m.in_use,
             allowed_ranges: None,
+            warden_release: m.warden_release,
         }
     }
 }
@@ -170,6 +174,9 @@ pub struct CreateCredential {
     /// Limit it to these addresses (CIDR ranges). Leave out for no limit.
     #[serde(default)]
     pub allowed_ranges: Option<Vec<String>>,
+    /// Allow handing it to a Warden (SSH credentials only). Default false.
+    #[serde(default)]
+    pub warden_release: bool,
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
@@ -184,6 +191,9 @@ pub struct UpdateCredential {
     #[serde(default, deserialize_with = "crate::api::double_option")]
     #[schema(value_type = Option<Vec<String>>)]
     pub allowed_ranges: Option<Option<Vec<String>>>,
+    /// Allow or stop handing it to a Warden; absent keeps it.
+    #[serde(default)]
+    pub warden_release: Option<bool>,
 }
 
 /// Where a credential is referred to.
@@ -198,6 +208,7 @@ fn image(dto: &CredentialDto) -> serde_json::Value {
         "name": dto.name,
         "kind": dto.kind,
         "allowed_ranges": dto.allowed_ranges,
+        "warden_release": dto.warden_release,
     })
 }
 
@@ -353,6 +364,14 @@ pub async fn create(
     if let Some(r) = &ranges {
         state.vault.set_targets(m.id, Some(r)).await?;
     }
+    let m = if body.warden_release {
+        state
+            .vault
+            .set_warden_release(m.id, true, state.now())
+            .await?
+    } else {
+        m
+    };
     let dto = with_ranges(CredentialDto::from(&m), &ranges_map(&state).await?);
     Audit::new(
         &state,
@@ -383,10 +402,15 @@ pub async fn update(
         &ranges_map(&state).await?,
     );
     let name = body.name.as_deref().map(check_name).transpose()?;
-    if name.is_none() && body.credential.is_none() && body.allowed_ranges.is_none() {
+    if name.is_none()
+        && body.credential.is_none()
+        && body.allowed_ranges.is_none()
+        && body.warden_release.is_none()
+    {
         return Err(ApiError::validation(vec![FieldError::new(
             "name",
-            "give a new name, a new credential, new allowed ranges, or several",
+            "give a new name, a new credential, new allowed ranges, whether a Warden may have \
+             it, or several",
         )]));
     }
     let ranges = match &body.allowed_ranges {
@@ -410,6 +434,12 @@ pub async fn update(
     if let Some(r) = &ranges {
         state.vault.set_targets(id, r.as_deref()).await?;
     }
+    let m = match body.warden_release {
+        Some(w) if w != m.warden_release => {
+            state.vault.set_warden_release(id, w, state.now()).await?
+        }
+        _ => m,
+    };
     let after = with_ranges(CredentialDto::from(&m), &ranges_map(&state).await?);
     let mut after_image = image(&after);
     if let Some(o) = after_image.as_object_mut() {

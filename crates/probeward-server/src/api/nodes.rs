@@ -56,6 +56,7 @@ fn parent_node(p: ParentRef) -> Node {
 
 /// Credential fields of node settings are set by root administrators only: they decide where
 /// a credential may go (see "Credentials stay on their targets" in `docs/access-control.md`).
+/// The Warden policy is too, because it decides what may be done to the hosts below.
 fn check_credential_fields(
     az: &Authz,
     before: &NodeSettings,
@@ -70,14 +71,24 @@ fn check_credential_fields(
         && before.aws_credential == after.aws_credential
         && before.login_credential == after.login_credential
         && before.secret_credential == after.secret_credential;
-    if same || az.global(Action::Administer) {
+    if az.global(Action::Administer) {
         return Ok(());
     }
-    Err(ApiError::new(
-        StatusCode::FORBIDDEN,
-        "credentials_admin_only",
-        "only administrators set the credentials of a node",
-    ))
+    if !same {
+        return Err(ApiError::new(
+            StatusCode::FORBIDDEN,
+            "credentials_admin_only",
+            "only administrators set the credentials of a node",
+        ));
+    }
+    if before.warden != after.warden {
+        return Err(ApiError::new(
+            StatusCode::FORBIDDEN,
+            "warden_admin_only",
+            "only administrators set the Warden policy of a node",
+        ));
+    }
+    Ok(())
 }
 
 /// Put a device under `parent` in an in-memory tree.
@@ -174,6 +185,7 @@ pub(crate) trait SettingsRefs {
     fn credential_kind(&self, id: probeward_model::CredentialId) -> Option<String>;
     fn destination_exists(&self, id: probeward_model::DestinationId) -> bool;
     fn schedule_exists(&self, id: probeward_model::ScheduleId) -> bool;
+    fn playbook_exists(&self, id: probeward_model::PlaybookId) -> bool;
 }
 
 /// Check the values of node settings and the references they hold.
@@ -258,6 +270,14 @@ pub(crate) fn settings_errors(s: &NodeSettings, refs: &dyn SettingsRefs) -> Vec<
             "refers to a schedule that does not exist",
         ));
     }
+    if let Some(id) = s.warden.as_ref().and_then(|w| w.playbook)
+        && !refs.playbook_exists(id)
+    {
+        e.push(FieldError::new(
+            "settings.warden.playbook",
+            "refers to a playbook that does not exist",
+        ));
+    }
     if let Some(p) = &s.pause
         && p.reason.as_ref().is_some_and(|r| r.chars().count() > 500)
     {
@@ -274,6 +294,7 @@ struct Prefetched {
     credentials: std::collections::HashMap<probeward_model::CredentialId, Option<String>>,
     destinations: std::collections::HashSet<probeward_model::DestinationId>,
     schedules: std::collections::HashSet<probeward_model::ScheduleId>,
+    playbooks: std::collections::HashSet<probeward_model::PlaybookId>,
 }
 
 impl SettingsRefs for Prefetched {
@@ -286,6 +307,9 @@ impl SettingsRefs for Prefetched {
     fn schedule_exists(&self, id: probeward_model::ScheduleId) -> bool {
         self.schedules.contains(&id)
     }
+    fn playbook_exists(&self, id: probeward_model::PlaybookId) -> bool {
+        self.playbooks.contains(&id)
+    }
 }
 
 /// Check values and references of node settings.
@@ -294,7 +318,13 @@ pub async fn check_settings(state: &AppState, s: &NodeSettings) -> ApiResult<()>
         credentials: Default::default(),
         destinations: Default::default(),
         schedules: Default::default(),
+        playbooks: Default::default(),
     };
+    if let Some(id) = s.warden.as_ref().and_then(|w| w.playbook)
+        && state.store.playbooks().find(id).await?.is_some()
+    {
+        refs.playbooks.insert(id);
+    }
     for id in [
         s.snmp_credential,
         s.ssh_credential,
@@ -1729,6 +1759,7 @@ const PATCHABLE: &[&str] = &[
     "secret_credential",
     "login_credential",
     "monitoring_schedule",
+    "warden",
 ];
 
 /// A node's own settings and version after a change.

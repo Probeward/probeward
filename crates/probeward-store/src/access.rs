@@ -277,6 +277,8 @@ pub enum Placed {
     DiscoveryJob,
     TopologyScan,
     Dependency,
+    /// A Warden's maintenance session: it hangs on the sensor of its incident.
+    MaintenanceSession,
 }
 
 /// Where such an object hangs; the most specific column that is set decides.
@@ -294,6 +296,9 @@ impl Grants<'_> {
         let sql = match what {
             Placed::Incident => {
                 "SELECT probe_id, NULL::uuid, device_id, sensor_id FROM incidents WHERE id = $1"
+            }
+            Placed::MaintenanceSession => {
+                "SELECT probe_id, NULL::uuid, device_id, sensor_id FROM maintenance_sessions WHERE id = $1"
             }
             Placed::MaintenanceWindow => {
                 "SELECT probe_id, group_id, device_id, sensor_id FROM maintenance_windows WHERE id = $1"

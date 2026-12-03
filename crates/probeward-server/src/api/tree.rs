@@ -4,7 +4,7 @@ use crate::auth::Ctx;
 use crate::authz::{Action, Authz, Node};
 use crate::dto::{
     AnomalySettingsDto, LimitsDto, NodeKind, NodeRefDto, NodeSettingsDto, NotifyRuleDto, ParentDto,
-    PauseDto, SensorStatusDto,
+    PauseDto, SensorStatusDto, WardenPolicyDto,
 };
 use crate::error::ApiResult;
 use crate::state::AppState;
@@ -302,6 +302,7 @@ sourced!(SourcedCredential, Option<Uuid>);
 sourced!(SourcedNotify, Vec<NotifyRuleDto>);
 sourced!(SourcedPause, PauseDto);
 sourced!(SourcedSchedule, Option<Uuid>);
+sourced!(SourcedWarden, Option<WardenPolicyDto>);
 
 /// Effective settings of a node, each with its source.
 #[derive(Clone, Debug, Serialize, ToSchema)]
@@ -333,6 +334,8 @@ pub struct EffectiveSettingsDto {
     pub login_credential: SourcedCredential,
     /// The monitoring schedule in force; `null` means always monitored.
     pub monitoring_schedule: SourcedSchedule,
+    /// The Warden policy in force; `null` means no Warden session is created.
+    pub warden: SourcedWarden,
 }
 
 /// One node on the path from the probe down to a node.
@@ -431,6 +434,11 @@ impl Names {
                 probeward_model::ScheduleId,
             >| v
                 .map(|s| s.0)),
+            warden: conv!(SourcedWarden, e.warden, |v: Option<
+                probeward_model::WardenPolicy,
+            >| v
+                .as_ref()
+                .map(WardenPolicyDto::from)),
         }
     }
 }

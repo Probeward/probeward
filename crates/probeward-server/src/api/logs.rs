@@ -55,6 +55,7 @@ const KINDS: &[(&str, TimelineKind)] = &[
     ("delivery", TimelineKind::Delivery),
     ("discovery", TimelineKind::Discovery),
     ("simulation", TimelineKind::Simulation),
+    ("warden", TimelineKind::Warden),
 ];
 
 #[derive(Clone, Debug, Serialize, ToSchema)]
@@ -62,7 +63,8 @@ const KINDS: &[(&str, TimelineKind)] = &[
 pub struct TimelineEntryDto {
     pub id: i64,
     pub at: DateTime<Utc>,
-    /// `state_change`, `suppression`, `control_action`, `delivery`, `discovery` or `simulation`.
+    /// `state_change`, `suppression`, `control_action`, `delivery`, `discovery`, `simulation`,
+    /// `anomaly` or `warden`.
     pub kind: String,
     pub probe_id: Option<Uuid>,
     pub device_id: Option<Uuid>,
@@ -230,7 +232,7 @@ pub async fn timeline(
                 None => {
                     return Err(ApiError::field(
                         "kinds",
-                        "must list only state_change, suppression, control_action, delivery, discovery or simulation",
+                        "must list only state_change, suppression, control_action, delivery, discovery, simulation or warden",
                     ));
                 }
             }

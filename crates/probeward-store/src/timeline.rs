@@ -20,6 +20,8 @@ pub enum TimelineKind {
     Discovery,
     Simulation,
     Anomaly,
+    /// A Warden's maintenance session started, finished, failed, proposed or was skipped.
+    Warden,
 }
 
 impl TimelineKind {
@@ -32,6 +34,7 @@ impl TimelineKind {
             TimelineKind::Discovery => "discovery",
             TimelineKind::Simulation => "simulation",
             TimelineKind::Anomaly => "anomaly",
+            TimelineKind::Warden => "warden",
         }
     }
 
@@ -44,6 +47,7 @@ impl TimelineKind {
             "discovery" => TimelineKind::Discovery,
             "simulation" => TimelineKind::Simulation,
             "anomaly" => TimelineKind::Anomaly,
+            "warden" => TimelineKind::Warden,
             other => return Err(Error::decode("timeline kind", other)),
         })
     }

@@ -94,6 +94,8 @@ pub struct Input<'a> {
     pub tree: &'a Tree,
     pub destinations: &'a [Destination],
     pub credentials: &'a [CredentialInfo],
+    /// Every Warden playbook, by id and name: a policy in the files names its playbook.
+    pub playbooks: &'a [(probeward_model::PlaybookId, String)],
     pub catalog: &'a dyn SensorCatalog,
     pub now: DateTime<Utc>,
     /// Who and from where, for the audit record. Without it no audit entries are built.
@@ -202,6 +204,7 @@ struct Refs<'a> {
     credentials: &'a HashMap<CredentialId, String>,
     destinations: &'a HashSet<DestinationId>,
     schedules: &'a HashSet<ScheduleId>,
+    playbooks: &'a [(probeward_model::PlaybookId, String)],
 }
 
 impl SettingsRefs for Refs<'_> {
@@ -213,6 +216,9 @@ impl SettingsRefs for Refs<'_> {
     }
     fn schedule_exists(&self, id: ScheduleId) -> bool {
         self.schedules.contains(&id)
+    }
+    fn playbook_exists(&self, id: probeward_model::PlaybookId) -> bool {
+        self.playbooks.iter().any(|(p, _)| *p == id)
     }
 }
 
@@ -598,6 +604,32 @@ impl<'a> Builder<'a> {
                     };
                     m.insert(key.clone(), rendered);
                 }
+                Treatment::WardenPolicy => {
+                    let mut policy = value.clone();
+                    if let Value::Object(obj) = &mut policy
+                        && let Some(Value::String(n)) = obj.get("playbook").cloned()
+                    {
+                        let found = self
+                            .inp
+                            .playbooks
+                            .iter()
+                            .find(|(_, name)| lower(name.trim()) == lower(n.trim()));
+                        match found {
+                            Some((id, _)) => {
+                                obj.insert("playbook".into(), Value::String(id.to_string()));
+                            }
+                            None => {
+                                self.problem(
+                                    o,
+                                    &format!("{field}.playbook"),
+                                    format!("{what}: there is no Warden playbook named `{n}` in this installation"),
+                                );
+                                continue;
+                            }
+                        }
+                    }
+                    m.insert(key.clone(), policy);
+                }
                 Treatment::Plain | Treatment::Elsewhere(_) => {
                     m.insert(key.clone(), value.clone());
                 }
@@ -634,6 +666,7 @@ impl<'a> Builder<'a> {
             credentials: &self.cred_kinds,
             destinations: &self.dest_ids,
             schedules: &self.sched_ids,
+            playbooks: self.inp.playbooks,
         };
         for e in settings_errors(&s, &refs) {
             // Credentials that are only missing are reported as a requirement, not twice.
@@ -2426,6 +2459,7 @@ pub fn compute(inp: &Input<'_>) -> Computed {
             tree: inp.tree,
             destinations: inp.destinations,
             credentials: inp.credentials,
+            playbooks: inp.playbooks,
         },
         Target::Tree,
         super::doc::Layout::Single,
@@ -2435,6 +2469,7 @@ pub fn compute(inp: &Input<'_>) -> Computed {
             tree: &b.t,
             destinations: &b.destinations,
             credentials: &infos_new,
+            playbooks: inp.playbooks,
         },
         Target::Tree,
         super::doc::Layout::Single,

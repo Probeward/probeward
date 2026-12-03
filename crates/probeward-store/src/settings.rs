@@ -16,6 +16,8 @@ pub const HEARTBEAT: &str = "heartbeat";
 pub const HEARTBEAT_WARNING_DISMISSED: &str = "heartbeat_warning_dismissed";
 pub const SMTP: &str = "smtp";
 pub const PUBLIC_URL: &str = "public_url";
+/// The switch for every Warden at once. Off, nothing is queued or handed out.
+pub const WARDENS_ENABLED: &str = "wardens_enabled";
 
 /// Where and how often the external heartbeat is sent.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -109,6 +111,16 @@ impl<'a> Settings<'a> {
     pub async fn set<T: Serialize>(&self, key: &str, value: &T, now: Timestamp) -> Result<()> {
         let v = serde_json::to_value(value).map_err(|e| Error::Invalid(e.to_string()))?;
         self.set_json(key, &v, now).await
+    }
+
+    /// Whether Wardens may work at all. Default on: a Warden still needs registering and a node
+    /// a policy before anything happens.
+    pub async fn wardens_enabled(&self) -> Result<bool> {
+        Ok(self.get(WARDENS_ENABLED).await?.unwrap_or(true))
+    }
+
+    pub async fn set_wardens_enabled(&self, on: bool, now: Timestamp) -> Result<()> {
+        self.set(WARDENS_ENABLED, &on, now).await
     }
 
     /// Days of raw scan history kept. Default 30.

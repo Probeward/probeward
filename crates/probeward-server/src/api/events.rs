@@ -139,6 +139,9 @@ impl Conn {
             ServerEvent::ProbeChanged { probe_id } => {
                 az.sees(Node::Probe(probeward_model::ProbeId(*probe_id)))
             }
+            ServerEvent::MaintenanceSessionChanged { sensor_id, .. } => {
+                az.sees(Node::Sensor(probeward_model::SensorId(*sensor_id)))
+            }
         }
     }
 }

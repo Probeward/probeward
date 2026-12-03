@@ -386,6 +386,10 @@ impl Runtime {
                 state.clone(),
                 stop_rx.clone(),
             )));
+            others.push(tokio::spawn(crate::wardens::run_sweeper(
+                state.clone(),
+                stop_rx.clone(),
+            )));
         }
         if opts.anomaly_baselines {
             others.push(tokio::spawn(baselines::run(

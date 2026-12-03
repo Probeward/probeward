@@ -252,6 +252,11 @@ fn ctx_user_name(req: &Request) -> Option<String> {
 /// The push endpoint's path prefix. The rest of the path is a secret.
 pub const PUSH_PREFIX: &str = "/api/v1/push/";
 
+/// The Warden's API. It takes a Warden's token only (see `crate::api::warden`): no session
+/// cookie or personal API token is read for it, and no CSRF header is needed because a browser
+/// never sends the token on its own.
+pub const WARDEN_PREFIX: &str = "/api/v1/warden/";
+
 /// A path that is safe to log: the push token in it is replaced.
 pub fn loggable_path(path: &str) -> String {
     if path.starts_with(PUSH_PREFIX) {
@@ -274,12 +279,13 @@ pub async fn context_middleware(
 ) -> Response {
     let method = req.method().clone();
     let is_push = req.uri().path().starts_with(PUSH_PREFIX);
-    let secret = if is_push {
+    let is_warden = req.uri().path().starts_with(WARDEN_PREFIX);
+    let secret = if is_push || is_warden {
         None
     } else {
         api_token::bearer(req.headers())
     };
-    if !is_safe_method(&method) && secret.is_none() && !is_push {
+    if !is_safe_method(&method) && secret.is_none() && !is_push && !is_warden {
         let ok = req
             .headers()
             .get(CSRF_HEADER)
@@ -307,8 +313,9 @@ pub async fn context_middleware(
 
     let mut session = None;
     let mut token_use = None;
-    if is_push {
-        // No identity: the secret in the path is the whole credential.
+    if is_push || is_warden {
+        // No user identity: the push secret is in the path, and the Warden's handlers check
+        // its own token.
     } else if let Some(secret) = secret {
         if let Err(e) = api_token::may_call(&method, req.uri().path()) {
             // Refused before the token is even looked at, so a refusal says nothing about it.
@@ -379,9 +386,12 @@ pub async fn context_middleware(
         ip = ?ip,
         "request"
     );
-    // Pushing a value is data, not a change to the configuration, and is not audited.
+    // Pushing a value is data, not a change to the configuration, and is not audited. A
+    // Warden's calls are recorded on its session; the release of credentials writes its own
+    // audit record.
     if !is_safe_method(&method)
         && !is_push
+        && !is_warden
         && resp.status().is_success()
         && !audited.load(Ordering::Relaxed)
     {

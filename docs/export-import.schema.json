@@ -90,7 +90,7 @@
     },
     "settings": {
       "type": "object",
-      "description": "Only what is set at this level. An absent key inherits; a present key overrides, even with the default value. Credentials, destinations and schedules are named. `pause` is operational state and is not part of the files.",
+      "description": "Only what is set at this level. An absent key inherits; a present key overrides, even with the default value. Credentials, destinations, schedules and playbooks are named. `pause` is operational state and is not part of the files.",
       "additionalProperties": false,
       "properties": {
         "interval_secs": { "type": "integer", "minimum": 1, "maximum": 86400 },
@@ -119,6 +119,17 @@
               "properties": { "schedule": { "type": "string" } }
             }
           ]
+        },
+        "warden": {
+          "type": "object",
+          "description": "What a Warden may do about incidents below. The playbook is named; playbooks are not part of the files and must exist where the files are imported.",
+          "additionalProperties": false,
+          "required": ["mode"],
+          "properties": {
+            "mode": { "enum": ["off", "report", "propose", "fix"] },
+            "playbook": { "type": "string", "description": "The name of a Warden playbook." },
+            "harness": { "enum": ["claude", "codex"] }
+          }
         }
       }
     },
