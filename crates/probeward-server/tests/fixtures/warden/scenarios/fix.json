@@ -1,0 +1,10 @@
+{
+  "about": "Fix mode: diagnose, run the auto action, check recovery, report.",
+  "steps": [
+    {"tool": "incident", "expect": "ok", "expect_text": "runs with run_action"},
+    {"tool": "diagnose", "arguments": {"role": "app", "check": "unit_status", "unit": "shop.service"}, "expect": "ok"},
+    {"tool": "run_action", "arguments": {"action": "restart-app"}, "expect": "ok"},
+    {"tool": "check_recovery", "expect": "ok", "expect_text": "closed"},
+    {"tool": "report", "arguments": {"markdown": "## Restarted the application\n\nshop.service had failed; it was restarted and the sensor is up again."}, "expect": "ok"}
+  ]
+}

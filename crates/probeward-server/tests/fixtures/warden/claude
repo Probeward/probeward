@@ -1,0 +1,89 @@
+#!/usr/bin/env -S python3 -I
+"""A stand-in for Claude Code in print mode, for the Warden's tests.
+
+It accepts exactly the arguments the Warden's adaptor produces and fails loudly on anything
+else, reads the prompt from standard input, starts the one MCP server named in the file given to
+--mcp-config, plays scenario.json through it and prints one JSON result the way
+`claude -p --output-format json` does. See standin.py for what it records.
+"""
+
+import importlib.util
+import json
+import os
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+spec = importlib.util.spec_from_file_location("standin", os.path.join(HERE, "standin.py"))
+standin = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(standin)
+
+ALLOWED = ",".join("mcp__warden__" + t for t in standin.TOOLS)
+DENIED = (
+    "Bash,BashOutput,KillShell,Edit,MultiEdit,Write,NotebookEdit,Read,Glob,Grep,"
+    "WebFetch,WebSearch,Task,Agent,TodoWrite,SlashCommand,Skill"
+)
+
+
+def main():
+    s = standin.Standin(HERE)
+    argv = sys.argv[1:]
+    s.observe(argv, sys.stdin.read())
+
+    expected = [
+        "-p",
+        "--output-format",
+        "json",
+        "--no-session-persistence",
+        "--strict-mcp-config",
+        "--mcp-config",
+        None,
+        "--tools",
+        "",
+        "--allowedTools",
+        ALLOWED,
+        "--disallowedTools",
+        DENIED,
+        "--permission-mode",
+        "dontAsk",
+        "--permission-prompts",
+        "none",
+        "--disable-slash-commands",
+    ]
+    if len(argv) != len(expected):
+        s.fail("expected %d arguments, got %d: %r" % (len(expected), len(argv), argv))
+    for i, (got, want) in enumerate(zip(argv, expected)):
+        if want is not None and got != want:
+            s.fail("argument %d is %r, expected %r" % (i, got, want))
+    config_path = argv[6]
+    if not os.path.isabs(config_path):
+        s.fail("--mcp-config is not an absolute path")
+
+    with open(config_path, encoding="utf-8") as f:
+        config = json.load(f)
+    s.write_json("mcp-config.json", config)
+    servers = config.get("mcpServers")
+    if not isinstance(servers, dict) or list(servers) != ["warden"]:
+        s.fail("the MCP configuration must name the warden server and nothing else: %r" % servers)
+    server = servers["warden"]
+    if set(server) != {"type", "command", "args"} or server["type"] != "stdio":
+        s.fail("the warden server is not a plain stdio server: %r" % server)
+    args = server["args"]
+    if args[:2] != ["warden", "mcp-bridge"] or len(args) != 3:
+        s.fail("the server is not the Warden's bridge: %r" % args)
+
+    calls = s.run_mcp(server["command"], args)
+    print(
+        json.dumps(
+            {
+                "type": "result",
+                "subtype": "success",
+                "is_error": False,
+                "num_turns": calls + 1,
+                "result": "The investigation is complete.",
+                "session_id": "00000000-0000-0000-0000-000000000000",
+            }
+        )
+    )
+
+
+main()
