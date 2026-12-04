@@ -15,6 +15,8 @@ pub const MAX_LINES: u64 = 200;
 pub const DEFAULT_LINES: u64 = 50;
 /// Longest path `http_local` accepts.
 pub const MAX_HTTP_PATH: usize = 200;
+/// Longest filter `units` accepts.
+pub const MAX_UNIT_MATCH: usize = 64;
 
 /// The checks and what each says, as the `incident` tool lists them.
 pub const CHECKS: &[(&str, &str)] = &[
@@ -24,6 +26,10 @@ pub const CHECKS: &[(&str, &str)] = &[
         "{unit, lines<=200}: the newest journal lines of one unit",
     ),
     ("failed_units", "the units systemd lists as failed"),
+    (
+        "units",
+        "{match?}: every service unit with its state, running or stopped; match keeps the lines holding that text",
+    ),
     (
         "log_tail",
         "{path, lines<=200}: the newest lines of a file inside the playbook's log paths",
@@ -35,7 +41,10 @@ pub const CHECKS: &[(&str, &str)] = &[
         "processes",
         "the top processes by processor and by memory, names only",
     ),
-    ("listeners", "listening TCP and UDP sockets"),
+    (
+        "listeners",
+        "listening TCP and UDP sockets, with the owning program's name where the account may see it",
+    ),
     (
         "http_local",
         "{port, path}: GET http://127.0.0.1:port/path on the host; status code and time only",
@@ -53,6 +62,11 @@ pub enum Check {
         lines: u64,
     },
     FailedUnits,
+    /// Every service unit, loaded or not, running or stopped: a unit stopped on purpose is
+    /// not failed, and `failed_units` does not list it.
+    Units {
+        filter: Option<String>,
+    },
     LogTail {
         path: String,
         lines: u64,
@@ -119,6 +133,27 @@ fn unit(args: &Map<String, Value>) -> Result<String, ArgError> {
         )),
         Some(_) => Err(refuse("`unit` must be a string")),
         None => Err(refuse("`unit` is required")),
+    }
+}
+
+/// A filter for `units`: a piece of a unit name or description, of letters, digits and
+/// `@ . _ -`, not starting with `-`.
+pub fn is_unit_match(s: &str) -> bool {
+    !s.is_empty()
+        && s.len() <= MAX_UNIT_MATCH
+        && !s.starts_with('-')
+        && s.chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '@' | '.' | '_' | '-'))
+}
+
+fn unit_match(args: &Map<String, Value>) -> Result<Option<String>, ArgError> {
+    match args.get("match") {
+        None => Ok(None),
+        Some(Value::String(m)) if is_unit_match(m) => Ok(Some(m.clone())),
+        Some(_) => Err(refuse(format!(
+            "`match` must be a piece of a unit name: letters, digits and @ . _ -, not starting \
+             with -, at most {MAX_UNIT_MATCH} characters; no wildcards"
+        ))),
     }
 }
 
@@ -196,6 +231,12 @@ impl Check {
             "failed_units" => {
                 only(args, &[])?;
                 Check::FailedUnits
+            }
+            "units" => {
+                only(args, &["match"])?;
+                Check::Units {
+                    filter: unit_match(args)?,
+                }
             }
             "log_tail" => {
                 only(args, &["path", "lines"])?;
@@ -280,6 +321,7 @@ impl Check {
             Check::UnitStatus { .. } => "unit_status",
             Check::UnitJournal { .. } => "unit_journal",
             Check::FailedUnits => "failed_units",
+            Check::Units { .. } => "units",
             Check::LogTail { .. } => "log_tail",
             Check::Disk => "disk",
             Check::Memory => "memory",
@@ -298,6 +340,7 @@ impl Check {
                 format!("unit_journal unit={unit} lines={lines}")
             }
             Check::LogTail { path, lines, .. } => format!("log_tail path={path} lines={lines}"),
+            Check::Units { filter: Some(m) } => format!("units match={m}"),
             Check::HttpLocal { port, path } => format!("http_local port={port} path={path}"),
             other => other.name().to_owned(),
         }
@@ -321,6 +364,14 @@ impl Check {
             ),
             Check::FailedUnits => {
                 "systemctl list-units --failed --no-pager --plain --no-legend".to_owned()
+            }
+            Check::Units { filter } => {
+                let list = "systemctl list-units --type=service --all --no-pager --plain --no-legend";
+                match filter {
+                    // grep's own status is dropped: no matching line is an answer, not an error.
+                    Some(m) => format!("{list} | {{ grep -i -F -e {} || true; }}", sh_quote(m)),
+                    None => list.to_owned(),
+                }
             }
             // The file is resolved on the host and must still lie inside an allowed directory,
             // so a symbolic link in a log directory cannot lead elsewhere.
@@ -347,8 +398,10 @@ impl Check {
                  ps -eo pid,user,pcpu,pmem,rss,etime,comm --sort=-pmem | head -n 16"
                     .to_owned()
             }
-            // Without -p: the owning processes' details are not needed and can need root.
-            Check::Listeners => "ss -H -l -t -u -n".to_owned(),
+            // With -p the program's name shows, which ties a port to its service. ss prints the
+            // name only, never the arguments; an account that may not see a process just gets
+            // the socket without it.
+            Check::Listeners => "ss -H -l -t -u -n -p".to_owned(),
             Check::HttpLocal { port, path } => format!(
                 "curl -q -sS -o /dev/null --max-time 10 --noproxy '*' --proto =http \
                  -w '%{{http_code}} %{{time_total}}s\\n' -- {}",
@@ -576,6 +629,7 @@ mod tests {
     fn checks_without_arguments_take_none_and_unknown_checks_are_refused() {
         for check in [
             "failed_units",
+            "units",
             "disk",
             "memory",
             "load",
@@ -591,6 +645,36 @@ mod tests {
         for bad in HOSTILE.iter().chain(["shell", "unit_status;id"].iter()) {
             assert!(Check::parse(bad, &Map::new(), &logs()).is_err(), "{bad:?}");
         }
+    }
+
+    #[test]
+    fn units_lists_every_service_and_its_filter_is_one_plain_word() {
+        for bad in HOSTILE.iter().chain(["*dog*", "kestrel-*", "-a"].iter()) {
+            let r = Check::parse("units", &args(json!({ "match": bad })), &logs());
+            assert!(r.is_err(), "{bad:?}");
+        }
+        assert!(Check::parse("units", &args(json!({ "match": 5 })), &logs()).is_err());
+        assert!(
+            Check::parse(
+                "units",
+                &args(json!({ "match": "a".repeat(MAX_UNIT_MATCH + 1) })),
+                &logs()
+            )
+            .is_err()
+        );
+        let all = Check::parse("units", &Map::new(), &logs()).expect("no filter");
+        assert_eq!(
+            all.command(),
+            "systemctl list-units --type=service --all --no-pager --plain --no-legend"
+        );
+        let some = Check::parse("units", &args(json!({"match": "dogshow"})), &logs())
+            .expect("a plain filter");
+        assert_eq!(some.summary(), "units match=dogshow");
+        assert_eq!(
+            some.command(),
+            "systemctl list-units --type=service --all --no-pager --plain --no-legend | \
+             { grep -i -F -e 'dogshow' || true; }"
+        );
     }
 
     #[test]

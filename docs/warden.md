@@ -268,8 +268,8 @@ ReadWritePaths=/var/lib/probeward-warden-harness
 
 ### The account on the hosts
 
-The checks need only what an ordinary account can read: `systemctl status`, `journalctl`, `df`, `free`, `uptime`,
-`ps`, `ss` and `curl`. On many systems the journal needs membership of a group such as `systemd-journal`.
+The checks need only what an ordinary account can read: `systemctl status` and `list-units`, `journalctl`, `df`,
+`free`, `uptime`, `ps`, `ss` and `curl`. On many systems the journal needs membership of a group such as `systemd-journal`.
 
 Actions of the kinds restart, reload and start run `systemctl` through `sudo -n`, unless the account is root.
 Give the account a sudoers rule for exactly the units and verbs your playbook names, and nothing wider:
@@ -400,13 +400,14 @@ The **diagnostics catalogue**:
 | :--- | :--- | :--- |
 | `unit_status` | `unit` | `systemctl status` of one unit. |
 | `unit_journal` | `unit`, `lines` (1 to 200, default 50) | The newest journal lines of one unit. |
-| `failed_units` | none | The units systemd lists as failed. |
+| `failed_units` | none | The units systemd lists as failed. A unit someone stopped is not failed and is not listed. |
+| `units` | `match` (optional) | Every service unit with its load, active and sub state, running or stopped. `match` keeps the lines that hold that text, case ignored: a plain piece of a name such as `dogshow`, of letters, digits and `@ . _ -`, at most 64 characters, no wildcards. |
 | `log_tail` | `path`, `lines` (1 to 200, default 50) | The newest lines of a file inside the playbook's log paths. |
 | `disk` | none | Free space per file system. |
 | `memory` | none | Memory and swap use. |
 | `load` | none | Load average, uptime and processor count. |
 | `processes` | none | The top 15 processes by processor and by memory, program names only, never their arguments. |
-| `listeners` | none | Listening TCP and UDP sockets. |
+| `listeners` | none | Listening TCP and UDP sockets, with the name of the program that owns each, which ties a port to its service. Only the name, never the arguments; the account sees the programs it may see, all of them as root. |
 | `http_local` | `port`, `path` | One GET to `http://127.0.0.1:port/path` on the host; the status code and the time only, never the body. |
 
 An output is cut to 16 KiB per stream (configurable), keeping the end for journal and log checks, scrubbed, and
