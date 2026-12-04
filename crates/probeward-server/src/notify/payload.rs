@@ -1,7 +1,7 @@
 //! The versioned webhook payload, `schema_version` 1.
 //!
-//! [`build`] turns an engine [`NotificationEvent`] into a [`Payload`] and [`build_test`] makes
-//! the payload of a test notification. Both are pure: everything the engine does not know
+//! [`build`] turns an engine [`NotificationEvent`] into a [`Payload`], [`build_test`] makes
+//! the payload of a test notification and [`build_warden`] that of a Warden session's result. Both are pure: everything the engine does not know
 //! (device address, channel names and units, user names, the public URL) comes in through
 //! [`Lookup`]. The same [`Payload`] is stored with the event, posted to webhooks as is, and
 //! rendered for email, Discord and Telegram by [`super::render`], so every channel says the
@@ -46,6 +46,12 @@ pub enum EventType {
     Recovered,
     Test,
     Simulated,
+    /// A Warden session finished with a report.
+    WardenReport,
+    /// A Warden session proposes an action and waits for an administrator.
+    WardenProposal,
+    /// A Warden session failed or expired.
+    WardenFailed,
 }
 
 impl EventType {
@@ -56,7 +62,17 @@ impl EventType {
             EventType::Recovered => "recovered",
             EventType::Test => "test",
             EventType::Simulated => "simulated",
+            EventType::WardenReport => "warden_report",
+            EventType::WardenProposal => "warden_proposal",
+            EventType::WardenFailed => "warden_failed",
         }
+    }
+
+    pub fn is_warden(self) -> bool {
+        matches!(
+            self,
+            EventType::WardenReport | EventType::WardenProposal | EventType::WardenFailed
+        )
     }
 }
 
@@ -102,7 +118,45 @@ pub struct Payload {
     pub suppressed: Vec<SuppressedInfo>,
     /// The device's most recent state changes, oldest first.
     pub recent_changes: Vec<ChangeInfo>,
+    /// On the `warden_*` events: the session and what it found.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub warden: Option<WardenInfo>,
     pub links: Links,
+}
+
+/// A Warden session's result. The report, the reason and the proposal are the stored texts,
+/// which the core scrubbed of the released credentials' values when the Warden sent them.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WardenInfo {
+    pub session_id: Uuid,
+    /// `finished`, `awaiting_approval`, `failed` or `expired`.
+    pub state: String,
+    /// `report`, `propose` or `fix`.
+    pub mode: String,
+    /// `reported`, `proposed`, `fixed` or `not_fixed`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub outcome: Option<String>,
+    /// The report in Markdown; absent when the session ended without one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub report: Option<String>,
+    /// Why a session failed or expired.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub proposal: Option<WardenProposalInfo>,
+}
+
+/// The playbook action a session proposes.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WardenProposalInfo {
+    pub action: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    /// The role of the host it runs on.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub role: Option<String>,
+    /// The harness's own words.
+    pub reason: String,
 }
 
 /// What a simulated notification stands for.
@@ -455,24 +509,9 @@ fn links(public: &str, incident: Option<IncidentId>, sensor: Option<Uuid>) -> Li
     }
 }
 
-/// Build the payload of an engine notification. Pure.
-pub fn build(ev: &NotificationEvent, lookup: &dyn Lookup) -> Payload {
-    let event_type = if ev.simulated {
-        EventType::Simulated
-    } else {
-        match ev.kind {
-            EventKind::Opened => EventType::Opened,
-            EventKind::Repeated => EventType::Repeated,
-            EventKind::Recovered => EventType::Recovered,
-        }
-    };
-    let simulated_event = ev.simulated.then_some(match ev.kind {
-        EventKind::Opened => SimulatedEvent::Opened,
-        EventKind::Repeated => SimulatedEvent::Repeated,
-        EventKind::Recovered => SimulatedEvent::Recovered,
-    });
-    let kind = ev.sensor.as_ref().map(|s| s.kind.as_str()).unwrap_or("");
-    let trigger = match &ev.trigger {
+/// The trigger as receivers see it. `kind` is the sensor's kind, for channel names.
+pub fn trigger_info(t: &Trigger, kind: &str, lookup: &dyn Lookup) -> TriggerInfo {
+    match t {
         Trigger::Failure { kind, message } => TriggerInfo::Failure {
             kind: *kind,
             message: message.clone(),
@@ -500,7 +539,27 @@ pub fn build(ev: &NotificationEvent, lookup: &dyn Lookup) -> Payload {
             by_name: lookup.user_name(*by),
         },
         Trigger::ProbeNotReporting => TriggerInfo::ProbeNotReporting,
+    }
+}
+
+/// Build the payload of an engine notification. Pure.
+pub fn build(ev: &NotificationEvent, lookup: &dyn Lookup) -> Payload {
+    let event_type = if ev.simulated {
+        EventType::Simulated
+    } else {
+        match ev.kind {
+            EventKind::Opened => EventType::Opened,
+            EventKind::Repeated => EventType::Repeated,
+            EventKind::Recovered => EventType::Recovered,
+        }
     };
+    let simulated_event = ev.simulated.then_some(match ev.kind {
+        EventKind::Opened => SimulatedEvent::Opened,
+        EventKind::Repeated => SimulatedEvent::Repeated,
+        EventKind::Recovered => SimulatedEvent::Recovered,
+    });
+    let kind = ev.sensor.as_ref().map(|s| s.kind.as_str()).unwrap_or("");
+    let trigger = trigger_info(&ev.trigger, kind, lookup);
     let recovered = ev.kind == EventKind::Recovered;
     let duration_secs = (ev.at - ev.opened_at).num_seconds().max(0);
     let incident = IncidentInfo {
@@ -587,6 +646,7 @@ pub fn build(ev: &NotificationEvent, lookup: &dyn Lookup) -> Payload {
                 name: g.name.clone(),
             })
             .collect(),
+        warden: None,
         links: links(
             lookup.public_url(),
             Some(ev.incident),
@@ -721,6 +781,7 @@ pub fn build_test(
         dependency_path: Vec::new(),
         suppressed: Vec::new(),
         recent_changes: Vec::new(),
+        warden: None,
         links: Links {
             ui_incident: None,
             ui_sensor: None,
@@ -731,6 +792,107 @@ pub fn build_test(
                 public_url.trim_end_matches('/')
             )),
         },
+    }
+}
+
+/// A Warden session's result, with what the payload needs about its incident. The texts are
+/// the stored, scrubbed ones.
+#[derive(Clone, Debug)]
+pub struct WardenEvent {
+    pub event_id: EventId,
+    pub event_type: EventType,
+    pub at: Timestamp,
+    pub incident: IncidentId,
+    pub severity: Severity,
+    pub opened_at: Timestamp,
+    pub closed_at: Option<Timestamp>,
+    pub trigger: TriggerInfo,
+    pub probe: Named,
+    pub device: DeviceInfo,
+    pub group_path: Vec<Named>,
+    pub sensor: SensorInfo,
+    pub warden: WardenInfo,
+}
+
+/// What a session's state means for the summary line.
+fn warden_headline(w: &WardenEvent) -> String {
+    let info = &w.warden;
+    match w.event_type {
+        EventType::WardenProposal => {
+            let what = info
+                .proposal
+                .as_ref()
+                .map(|p| p.title.clone().unwrap_or_else(|| p.action.clone()))
+                .unwrap_or_default();
+            format!("proposes `{what}`, approval needed")
+        }
+        EventType::WardenFailed => {
+            let word = if info.state == "expired" {
+                "expired"
+            } else {
+                "failed"
+            };
+            let reason = info.reason.as_deref().unwrap_or("no reason given");
+            // A reason can quote a harness; it is cut to one line.
+            let first: String = reason
+                .lines()
+                .next()
+                .unwrap_or("")
+                .chars()
+                .take(200)
+                .collect();
+            format!("session {word}: {first}")
+        }
+        _ => match info.outcome.as_deref() {
+            Some("fixed") => "fixed it, the incident closed".to_owned(),
+            Some("not_fixed") => "ran the action, the incident is still open".to_owned(),
+            _ => "report".to_owned(),
+        },
+    }
+}
+
+/// The payload of a Warden session's result. Pure.
+pub fn build_warden(w: &WardenEvent, public_url: &str) -> Payload {
+    let summary = format!(
+        "WARDEN {} / {} — {}",
+        w.device.name,
+        w.sensor.name,
+        warden_headline(w)
+    );
+    let duration_secs = (w.closed_at.unwrap_or(w.at) - w.opened_at)
+        .num_seconds()
+        .max(0);
+    Payload {
+        schema_version: SCHEMA_VERSION,
+        event_id: w.event_id.0,
+        event_type: w.event_type,
+        simulated_event: None,
+        simulated: false,
+        test: false,
+        delayed: false,
+        occurred_at: w.at,
+        summary,
+        incident: Some(IncidentInfo {
+            id: w.incident.0,
+            severity: w.severity,
+            opened_at: w.opened_at,
+            closed_at: w.closed_at,
+            duration_secs,
+            repeat_number: 0,
+            acknowledged: None,
+        }),
+        probe: Some(w.probe.clone()),
+        device: Some(w.device.clone()),
+        group_path: w.group_path.clone(),
+        sensor: Some(w.sensor.clone()),
+        status: None,
+        trigger: Some(w.trigger.clone()),
+        last_good: None,
+        dependency_path: Vec::new(),
+        suppressed: Vec::new(),
+        recent_changes: Vec::new(),
+        warden: Some(w.warden.clone()),
+        links: links(public_url, Some(w.incident), Some(w.sensor.id)),
     }
 }
 

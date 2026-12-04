@@ -2803,7 +2803,10 @@ export interface components {
             destination_name: string;
             /** Format: uuid */
             event_id: string;
-            /** @description `opened`, `repeated`, `recovered`, `test` or `simulated`. */
+            /**
+             * @description `opened`, `repeated`, `recovered`, `test`, `simulated`, `warden_report`, `warden_proposal` or
+             *     `warden_failed`.
+             */
             event_type: string;
             /**
              * Format: uuid

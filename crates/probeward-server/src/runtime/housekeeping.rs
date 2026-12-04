@@ -139,7 +139,7 @@ pub async fn run_once(state: &AppState, now: Timestamp) -> Report {
         }
         Err(e) => r.errors.push(err("audit retention setting", e)),
     }
-    match crate::wardens::sweep(store, &state.events, now).await {
+    match crate::wardens::sweep_and_notify(state, now).await {
         Ok(n) => r.warden_sessions_overdue = n,
         Err(e) => r.errors.push(err("Warden session deadlines", e)),
     }

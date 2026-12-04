@@ -26,7 +26,16 @@
       "description": "Identifies this notification. Identical on every retry; deduplicate on it."
     },
     "event_type": {
-      "enum": ["opened", "repeated", "recovered", "test", "simulated"]
+      "enum": [
+        "opened",
+        "repeated",
+        "recovered",
+        "test",
+        "simulated",
+        "warden_report",
+        "warden_proposal",
+        "warden_failed"
+      ]
     },
     "simulated_event": {
       "enum": ["opened", "repeated", "recovered"],
@@ -77,6 +86,7 @@
       "items": { "$ref": "#/$defs/change" },
       "description": "Recent state changes on the device, oldest first."
     },
+    "warden": { "$ref": "#/$defs/warden" },
     "links": { "$ref": "#/$defs/links" }
   },
   "allOf": [
@@ -96,10 +106,42 @@
     {
       "if": { "properties": { "event_type": { "enum": ["opened", "repeated", "recovered"] } } },
       "then": { "properties": { "simulated": { "const": false } } }
+    },
+    {
+      "if": {
+        "properties": { "event_type": { "enum": ["warden_report", "warden_proposal", "warden_failed"] } }
+      },
+      "then": { "required": ["warden"], "properties": { "simulated": { "const": false } } },
+      "else": { "not": { "required": ["warden"] } }
     }
   ],
   "$defs": {
     "uuid": { "type": "string", "format": "uuid" },
+    "warden": {
+      "description": "A Warden session's result. The texts were scrubbed of the released credentials' values when the Warden sent them.",
+      "type": "object",
+      "required": ["session_id", "state", "mode"],
+      "additionalProperties": false,
+      "properties": {
+        "session_id": { "$ref": "#/$defs/uuid" },
+        "state": { "enum": ["finished", "awaiting_approval", "failed", "expired"] },
+        "mode": { "enum": ["report", "propose", "fix"] },
+        "outcome": { "enum": ["reported", "proposed", "fixed", "not_fixed"] },
+        "report": { "type": "string", "description": "Markdown written by a model. Show it as text." },
+        "reason": { "type": "string" },
+        "proposal": {
+          "type": "object",
+          "required": ["action", "reason"],
+          "additionalProperties": false,
+          "properties": {
+            "action": { "type": "string" },
+            "title": { "type": "string" },
+            "role": { "type": "string" },
+            "reason": { "type": "string" }
+          }
+        }
+      }
+    },
     "timestamp": { "type": "string", "format": "date-time" },
     "named": {
       "type": "object",

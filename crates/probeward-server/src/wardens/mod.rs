@@ -5,6 +5,7 @@
 //!
 //! Every function that decides something about time takes `now` from its caller.
 
+pub mod notify;
 pub mod scrub;
 
 use crate::events::{EventBus, ServerEvent};
@@ -447,12 +448,45 @@ pub async fn sweep(
     events: &EventBus,
     now: Timestamp,
 ) -> probeward_store::Result<usize> {
-    let mut n = 0;
+    Ok(sweep_sessions(store, events, now).await?.len())
+}
+
+/// [`sweep`], and send each ended session's notification.
+pub async fn sweep_and_notify(
+    state: &crate::state::AppState,
+    now: Timestamp,
+) -> probeward_store::Result<usize> {
+    let ended = sweep_sessions(&state.store, &state.events, now).await?;
+    if !ended.is_empty() {
+        let public = public_url(state).await;
+        for s in &ended {
+            notify::send(&state.store, s, &public, now).await;
+        }
+    }
+    Ok(ended.len())
+}
+
+/// The base URL people reach, for links in notifications: the one set in the settings, else the
+/// configured one.
+pub async fn public_url(state: &crate::state::AppState) -> String {
+    match state.store.settings().public_url().await {
+        Ok(Some(u)) if !u.trim().is_empty() => u,
+        _ => state.config.public_url.clone(),
+    }
+}
+
+/// End every session past its deadline at `now`, and return them as they ended.
+async fn sweep_sessions(
+    store: &Store,
+    events: &EventBus,
+    now: Timestamp,
+) -> probeward_store::Result<Vec<MaintenanceSession>> {
+    let mut ended = Vec::new();
     for s in store.maintenance_sessions().due(now).await? {
         let Some((state, reason)) = overdue(&s) else {
             continue;
         };
-        if transition(
+        if let Some(moved) = transition(
             store,
             events,
             s.id,
@@ -461,12 +495,11 @@ pub async fn sweep(
             now,
         )
         .await?
-        .is_some()
         {
-            n += 1;
+            ended.push(moved);
         }
     }
-    Ok(n)
+    Ok(ended)
 }
 
 /// Sweep every [`SWEEP_EVERY`] until stopped.
@@ -481,7 +514,7 @@ pub async fn run_sweeper(
             _ = stop.changed() => return,
             _ = tick.tick() => {}
         }
-        if let Err(e) = sweep(&state.store, &state.events, state.now()).await {
+        if let Err(e) = sweep_and_notify(&state, state.now()).await {
             tracing::warn!(error = %e, "Warden session sweep failed");
         }
     }

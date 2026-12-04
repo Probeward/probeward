@@ -366,7 +366,8 @@ impl Check {
                 "systemctl list-units --failed --no-pager --plain --no-legend".to_owned()
             }
             Check::Units { filter } => {
-                let list = "systemctl list-units --type=service --all --no-pager --plain --no-legend";
+                let list =
+                    "systemctl list-units --type=service --all --no-pager --plain --no-legend";
                 match filter {
                     // grep's own status is dropped: no matching line is an answer, not an error.
                     Some(m) => format!("{list} | {{ grep -i -F -e {} || true; }}", sh_quote(m)),

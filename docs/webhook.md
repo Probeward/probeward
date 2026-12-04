@@ -84,6 +84,9 @@ notification event, and a delivery whose worker stopped mid-send is retried once
 | `recovered` | The first good poll after an incident, to the destinations that received `opened`. `incident.duration_secs` is the whole outage. |
 | `test` | An admin used **Send test notification**. `test` is `true`; there is no incident, sensor or trigger. |
 | `simulated` | Anything caused by **Simulate Error**: `simulated` is `true` and `simulated_event` says whether it stands for an opening, a reminder or a recovery. |
+| `warden_report` | A [Warden](warden.md#notifications) session finished. `warden` holds its report. Sent to the destinations that received `opened`. |
+| `warden_proposal` | A Warden session proposes a playbook action and waits for an administrator to approve it. `warden.proposal` names the action. |
+| `warden_failed` | A Warden session failed, or expired because no Warden claimed it in time. `warden.reason` says why. |
 
 Simulated and test notifications are unmistakable in every channel: the payload flags them,
 `summary` starts with `SIMULATED` or `TEST`, the email subject carries the same words, and the
@@ -116,6 +119,7 @@ Optional fields are left out, never `null`, unless stated. Times are RFC 3339 in
 | `dependency_path` | array | The checks this sensor depends on, nearest first: `sensor`, `device`, `kind` (`master_check`, `device` or `sensor`) and their `status`. |
 | `suppressed` | array | Checks held back because this one is failing: `sensor`, `device`, `by_sensor_id`, `reason`. They are not paged on their own. |
 | `recent_changes` | array | The device's latest state changes, oldest first: `at`, `sensor_id`, `sensor_name`, `before`, `after` (each a `status`). |
+| `warden` | object, optional | Only on the `warden_*` events: `session_id`, `state` (`finished`, `awaiting_approval`, `failed` or `expired`), `mode` (`report`, `propose` or `fix`), and when they apply `outcome` (`reported`, `proposed`, `fixed`, `not_fixed`), `report` (Markdown written by a model: show it as text), `reason`, and `proposal` (`action`, `title`, `role`, `reason`). |
 | `links` | object | `ui_incident`, `ui_sensor`, `api_incident`, `api_sensor`, `api_deliveries`, built from the configured public URL. |
 
 ### `status`

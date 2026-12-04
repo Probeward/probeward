@@ -468,6 +468,27 @@ claim answers nothing, every session that has not ended is cancelled, and a Ward
 next call. It asks you to confirm, and says how many sessions it cancelled. Disabling one Warden does the same for
 that Warden alone; deleting it also cancels its open sessions and keeps the finished ones.
 
+## Notifications
+
+A session's result is sent to the destinations that the incident's opening was sent to, so whoever was paged
+about the incident also hears what the Warden found. Nothing needs setting up. Three events are sent:
+
+| Event | When |
+| :--- | :--- |
+| `warden_report` | A session finished: the report, and after an approved action whether it fixed the incident. |
+| `warden_proposal` | A session proposes an action and waits for an administrator: the action, the host's role and the harness's reason. Approve or reject it on the incident's page; the message links there. |
+| `warden_failed` | A session failed, or expired because no Warden claimed it in time, with the reason. |
+
+A session that a person cancelled or rejected sends nothing, and neither does one that ended because its
+incident closed: the recovery notification already said that. A simulated incident gets no session, so it sends
+nothing either.
+
+Email and webhooks carry the whole report. Discord and Telegram carry its first 2,500 characters and a link to
+the incident. The report is a model's Markdown, so it is shown as text everywhere, never as HTML, and in Discord
+every formatting character is escaped and no mention can ping anyone. The report, reason and proposal are the
+texts the core stored, which it scrubbed of the released credentials' values when the Warden sent them. The
+fields are described in [webhook](webhook.md#event-types).
+
 ## What you see
 
 - **Settings, Wardens** lists each Warden with its probe, whether it is enabled, when it was last seen, its

@@ -896,6 +896,10 @@ pub async fn finish(
     }
     let moved =
         wardens::transition(&state.store, &state.events, s.id, &[s.state], &ch, now).await?;
+    if let Some(m) = &moved {
+        let public = wardens::public_url(&state).await;
+        wardens::notify::send(&state.store, m, &public, now).await;
+    }
     // Moved by someone else meanwhile (cancelled, swept): the Warden stops.
     Ok(axum::Json(SessionPulse {
         stop: moved.is_none(),
