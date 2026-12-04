@@ -240,6 +240,7 @@ credentials the core seals for it. The core side is tested here; the Warden proc
 | Switching every Warden off, or disabling one, ends its open sessions, tells a working Warden to stop and queues nothing new | not covered | `warden.rs` `the_switch_and_a_disabled_warden_stop_everything` | not covered |
 | A Warden's token works only on the Warden's API; a browser session and a `pwt_` token are refused there; a rotated token stops at once, and the token is in no list or audit record | not covered | `warden.rs` `a_warden_token_is_accepted_only_on_the_warden_api_and_nothing_else_there`; `access_matrix.rs` | not covered |
 | The setting survives an export and import, naming the playbook by name | not covered | `warden.rs` `export_and_import_carry_the_policy_by_playbook_name` | not covered |
+| A finished, failed or expired session, and a proposal, are sent to the destinations the incident's opening was sent to, with a payload that matches the schema and holds no credential value; an incident that paged nobody and a cancelled session send nothing | `notify/render.rs` unit tests (every form, escaping, the chat limits) | `warden.rs` `a_sessions_report_or_failure_is_sent_to_whoever_the_incident_paged`; `a_proposal_is_sent_with_the_action_it_waits_on` | not covered |
 | Every administrative change is audited | not covered | `audit_coverage.rs` `every_changing_route_writes_an_audit_record` | not covered |
 
 Not covered: the Warden process itself, the browser, and the `maintenance_session_changed` event on the live

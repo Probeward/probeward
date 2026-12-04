@@ -101,17 +101,63 @@ impl Lab {
 
     /// Open an incident on `sensor` and let the core decide on a session, as the journal does.
     async fn incident_on(&self, sensor: &str) -> (Incident, Option<MaintenanceSession>) {
+        self.incident_paging(sensor, &[]).await
+    }
+
+    /// [`Lab::incident_on`], with the engine's facts of an incident that paged `destinations`.
+    async fn incident_paging(
+        &self,
+        sensor: &str,
+        destinations: &[String],
+    ) -> (Incident, Option<MaintenanceSession>) {
         let store = &self.app.state.store;
+        let sensor_id = SensorId(sensor.parse().unwrap_or_default());
+        let device = store
+            .tree()
+            .device(
+                store
+                    .tree()
+                    .sensor(sensor_id)
+                    .await
+                    .expect("sensor")
+                    .device_id,
+            )
+            .await
+            .expect("device");
+        let id = IncidentId::new();
+        let now = self.app.state.now();
+        let facts = probeward_engine::Incident {
+            id,
+            subject: probeward_engine::IncidentSubject::Sensor {
+                sensor: sensor_id,
+                device: device.id,
+                probe: device.probe_id,
+            },
+            severity: probeward_engine::Severity::Down,
+            opened_at: now,
+            trigger: probeward_engine::Trigger::Verdict {
+                health: probeward_model::Health::Down,
+                message: Some("no answer".into()),
+            },
+            simulated: false,
+            destinations: destinations
+                .iter()
+                .map(|d| probeward_model::DestinationId(d.parse().unwrap_or_default()))
+                .collect(),
+            acknowledged: None,
+            repeats_sent: 0,
+            next_repeat: None,
+        };
         let inc = store
             .incidents()
             .open(&NewIncident {
-                id: IncidentId::new(),
-                subject: IncidentSubject::Sensor(SensorId(sensor.parse().unwrap_or_default())),
+                id,
+                subject: IncidentSubject::Sensor(sensor_id),
                 severity: "down".into(),
                 summary: "Ping failed".into(),
-                opened_at: self.app.state.now(),
+                opened_at: now,
                 simulated: false,
-                facts: json!({}),
+                facts: serde_json::to_value(&facts).expect("facts"),
             })
             .await
             .expect("incident");
@@ -189,7 +235,8 @@ impl Lab {
              UNION ALL SELECT concat_ws(' ', summary, role, detail) FROM maintenance_session_events
              UNION ALL SELECT concat_ws(' ', action, actor_name, object_type, object_id,
                                         before::text, after::text) FROM audit_log
-             UNION ALL SELECT concat_ws(' ', summary, detail::text) FROM timeline",
+             UNION ALL SELECT concat_ws(' ', summary, detail::text) FROM timeline
+             UNION ALL SELECT payload::text FROM notification_events",
         )
         .fetch_all(self.app.db.pool())
         .await
@@ -1459,6 +1506,222 @@ async fn export_and_import_carry_the_policy_by_playbook_name() -> R {
     };
     assert_eq!(settings["warden"]["mode"], "propose", "{}", g.text);
     assert_eq!(settings["warden"]["playbook"], lab.playbook.as_str());
+    lab.assert_no_canary().await;
+    Ok(())
+}
+
+/// A destination the incidents of these tests page.
+async fn destination(lab: &mut Lab) -> String {
+    let r = lab
+        .a(
+            Method::POST,
+            "/api/v1/destinations",
+            Some(json!({"name": "Ops", "kind": "email", "config": {"to": ["ops@example.org"]}})),
+        )
+        .await;
+    id(&expect!(r, StatusCode::CREATED).json)
+}
+
+/// The Warden notifications stored for `incident`: each payload and the destinations it waits
+/// for, every payload checked against the published schema.
+async fn warden_notifications(lab: &Lab, incident: IncidentId) -> Vec<(Value, Vec<String>)> {
+    let rows: Vec<(uuid::Uuid, String, Value)> = sqlx::query_as(
+        "SELECT id, event_type, payload FROM notification_events
+         WHERE incident_id = $1 AND event_type LIKE 'warden_%' ORDER BY created_at, id",
+    )
+    .bind(incident.0)
+    .fetch_all(lab.app.db.pool())
+    .await
+    .expect("events");
+    let schema_text = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../docs/webhook-payload.schema.json"
+    ))
+    .expect("the schema file");
+    let schema = jsonschema::options()
+        .should_validate_formats(true)
+        .build(&serde_json::from_str(&schema_text).expect("JSON"))
+        .expect("the schema compiles");
+    let mut out = Vec::new();
+    for (event, event_type, payload) in rows {
+        let errors: Vec<String> = schema
+            .iter_errors(&payload)
+            .map(|e| e.to_string())
+            .collect();
+        assert!(errors.is_empty(), "{errors:#?}\n{payload:#}");
+        assert_eq!(payload["event_type"], event_type.as_str());
+        let to: Vec<String> = sqlx::query_scalar(
+            "SELECT destination_id::text FROM notification_deliveries
+             WHERE event_id = $1 AND status = 'pending'",
+        )
+        .bind(event)
+        .fetch_all(lab.app.db.pool())
+        .await
+        .expect("deliveries");
+        out.push((payload, to));
+    }
+    out
+}
+
+#[tokio::test]
+async fn a_sessions_report_or_failure_is_sent_to_whoever_the_incident_paged() -> R {
+    let mut lab = lab("report").await;
+    let dest = destination(&mut lab).await;
+    let ping = lab.ping.clone();
+
+    // A failure, with a credential in its reason.
+    let (inc, s) = lab
+        .incident_paging(&ping, std::slice::from_ref(&dest))
+        .await;
+    let sid = s.ok_or("no session")?.id.to_string();
+    expect!(lab.claim().await, StatusCode::OK);
+    lab.release(&sid).await;
+    let r = lab
+        .finish(
+            &sid,
+            json!({"result": "failed", "reason": format!("login as ops/{CANARY_PASSWORD} failed"),
+                   "report": ""}),
+        )
+        .await;
+    expect!(r, StatusCode::OK);
+    let sent = warden_notifications(&lab, inc.id).await;
+    assert_eq!(sent.len(), 1);
+    let (p, to) = &sent[0];
+    assert_eq!(p["event_type"], "warden_failed");
+    assert_eq!(to, &vec![dest.clone()]);
+    assert_eq!(p["warden"]["state"], "failed");
+    assert_eq!(p["warden"]["session_id"], sid.as_str());
+    let reason = p["warden"]["reason"].as_str().ok_or("reason")?;
+    assert!(reason.contains("[redacted]"), "{reason}");
+    assert!(
+        p["summary"]
+            .as_str()
+            .ok_or("summary")?
+            .starts_with("WARDEN ")
+    );
+    assert_eq!(p["incident"]["id"], inc.id.to_string());
+    assert_eq!(p["sensor"]["id"], ping.as_str());
+    assert!(p["links"]["ui_incident"].as_str().is_some());
+    let store = lab.app.state.store.clone();
+    store.incidents().close(inc.id, lab.app.state.now()).await?;
+
+    // A report.
+    let (inc, s) = lab
+        .incident_paging(&ping, std::slice::from_ref(&dest))
+        .await;
+    let sid = s.ok_or("no session")?.id.to_string();
+    expect!(lab.claim().await, StatusCode::OK);
+    lab.release(&sid).await;
+    let r = lab
+        .finish(
+            &sid,
+            json!({"result": "done", "outcome": "reported", "report": report_with_canaries()}),
+        )
+        .await;
+    expect!(r, StatusCode::OK);
+    let sent = warden_notifications(&lab, inc.id).await;
+    assert_eq!(sent.len(), 1);
+    let (p, to) = &sent[0];
+    assert_eq!(p["event_type"], "warden_report");
+    assert_eq!(to, &vec![dest.clone()]);
+    assert_eq!(p["warden"]["outcome"], "reported");
+    let report = p["warden"]["report"].as_str().ok_or("report")?;
+    assert!(report.starts_with("# What I found"), "{report}");
+    assert!(report.contains("[redacted]"), "{report}");
+    store.incidents().close(inc.id, lab.app.state.now()).await?;
+
+    // A session nobody claimed expires and says so.
+    let (inc, s) = lab
+        .incident_paging(&ping, std::slice::from_ref(&dest))
+        .await;
+    s.ok_or("no session")?;
+    let at = lab.app.state.now() + wardens::CLAIM_WITHIN + TimeDelta::seconds(1);
+    assert_eq!(wardens::sweep_and_notify(&lab.app.state, at).await?, 1);
+    let sent = warden_notifications(&lab, inc.id).await;
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0].0["event_type"], "warden_failed");
+    assert_eq!(sent[0].0["warden"]["state"], "expired");
+    store.incidents().close(inc.id, lab.app.state.now()).await?;
+
+    // An incident that paged nobody sends nothing, and neither does a cancelled session. These
+    // are on the other device: the first has had its three sessions for the hour.
+    let db = lab.db.clone();
+    let other = new_sensor(&mut lab, &db, "db ping").await;
+    let (inc, s) = lab.incident_on(&other).await;
+    let sid = s.ok_or("no session")?.id.to_string();
+    expect!(lab.claim().await, StatusCode::OK);
+    let r = lab
+        .finish(
+            &sid,
+            json!({"result": "done", "outcome": "reported", "report": "fine"}),
+        )
+        .await;
+    expect!(r, StatusCode::OK);
+    assert!(warden_notifications(&lab, inc.id).await.is_empty());
+    store.incidents().close(inc.id, lab.app.state.now()).await?;
+    let (inc, s) = lab
+        .incident_paging(&other, std::slice::from_ref(&dest))
+        .await;
+    let sid = s.ok_or("no session")?.id.to_string();
+    let r = lab
+        .a(
+            Method::POST,
+            &format!("/api/v1/maintenance-sessions/{sid}/cancel"),
+            Some(json!({"reason": "not now"})),
+        )
+        .await;
+    expect!(r, StatusCode::OK);
+    assert!(warden_notifications(&lab, inc.id).await.is_empty());
+
+    lab.assert_no_canary().await;
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_proposal_is_sent_with_the_action_it_waits_on() -> R {
+    let mut lab = lab("propose").await;
+    let dest = destination(&mut lab).await;
+    let ping = lab.ping.clone();
+    let (inc, s) = lab
+        .incident_paging(&ping, std::slice::from_ref(&dest))
+        .await;
+    let sid = s.ok_or("no session")?.id.to_string();
+    expect!(lab.claim().await, StatusCode::OK);
+    lab.release(&sid).await;
+    let r = lab
+        .finish(
+            &sid,
+            json!({"result": "done", "outcome": "proposed", "report": "nginx is stopped.",
+                   "proposal": {"action": "restart-web",
+                                "reason": format!("it stopped; ops:{CANARY_PASSWORD}")}}),
+        )
+        .await;
+    expect!(r, StatusCode::OK);
+    assert_eq!(
+        lab.session(SessionId(sid.parse()?)).await.state,
+        SessionState::AwaitingApproval
+    );
+    let sent = warden_notifications(&lab, inc.id).await;
+    assert_eq!(sent.len(), 1);
+    let (p, to) = &sent[0];
+    assert_eq!(p["event_type"], "warden_proposal");
+    assert_eq!(to, &vec![dest]);
+    let proposal = &p["warden"]["proposal"];
+    assert_eq!(proposal["action"], "restart-web");
+    assert_eq!(proposal["title"], "Restart nginx");
+    assert_eq!(proposal["role"], "incident");
+    assert!(
+        proposal["reason"]
+            .as_str()
+            .is_some_and(|r| r.contains("[redacted]"))
+    );
+    assert!(
+        p["summary"]
+            .as_str()
+            .is_some_and(|s| s.contains("proposes `Restart nginx`, approval needed")),
+        "{}",
+        p["summary"]
+    );
     lab.assert_no_canary().await;
     Ok(())
 }

@@ -15,6 +15,9 @@ const EVENT_LABEL: Record<string, string> = {
   recovered: 'Recovered',
   test: 'Test',
   simulated: 'SIMULATED',
+  warden_report: 'Warden report',
+  warden_proposal: 'Warden proposal',
+  warden_failed: 'Warden failed',
 }
 
 const rows = computed(() => props.deliveries)

@@ -1013,7 +1013,8 @@ pub struct DeliveryDto {
     pub event_id: Uuid,
     pub destination_id: Uuid,
     pub destination_name: String,
-    /// `opened`, `repeated`, `recovered`, `test` or `simulated`.
+    /// `opened`, `repeated`, `recovered`, `test`, `simulated`, `warden_report`, `warden_proposal` or
+    /// `warden_failed`.
     pub event_type: String,
     pub incident_id: Option<Uuid>,
     pub status: DeliveryStatusDto,

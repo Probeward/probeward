@@ -27,6 +27,7 @@ enum Section {
     OpenedWarning,
     Reminder,
     Recovered,
+    Warden,
     Test,
 }
 
@@ -38,6 +39,7 @@ impl Section {
             Section::Reminder => "Reminder",
             Section::Recovered => "Recovered",
             Section::Test => "Test",
+            Section::Warden => "Warden",
         }
     }
 }
@@ -52,6 +54,9 @@ fn section_of(p: &Payload) -> Section {
         EventType::Repeated => Section::Reminder,
         EventType::Recovered => Section::Recovered,
         EventType::Test => Section::Test,
+        EventType::WardenReport | EventType::WardenProposal | EventType::WardenFailed => {
+            Section::Warden
+        }
         EventType::Simulated => match p.simulated_event {
             Some(SimulatedEvent::Repeated) => Section::Reminder,
             Some(SimulatedEvent::Recovered) => Section::Recovered,
@@ -78,6 +83,10 @@ fn entry(p: &Payload) -> Entry {
     if !p.group_path.is_empty() {
         let path: Vec<&str> = p.group_path.iter().map(|g| g.name.as_str()).collect();
         line.push_str(&format!(" ({})", path.join(" / ")));
+    }
+    // A Warden line says what the session came to, which the names alone do not.
+    if section == Section::Warden {
+        line = p.summary.trim_start_matches("WARDEN ").to_owned();
     }
     if section == Section::Recovered
         && let Some(i) = &p.incident

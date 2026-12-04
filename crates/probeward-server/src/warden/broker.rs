@@ -406,13 +406,14 @@ impl Broker {
             },
             {
                 "name": "diagnose",
-                "description": "Run one read-only check from the fixed catalogue on a host over SSH. Arguments besides role and check depend on the check: unit {unit}, lines (1 to 200), path (inside the playbook's log paths), port and path for http_local.",
+                "description": "Run one read-only check from the fixed catalogue on a host over SSH. Arguments besides role and check depend on the check: unit {unit}, match for units (a plain piece of a unit name, no wildcards), lines (1 to 200), path (inside the playbook's log paths), port and path for http_local.",
                 "inputSchema": {
                     "type": "object",
                     "properties": {
                         "role": role,
                         "check": {"type": "string", "enum": catalog::CHECKS.iter().map(|(n, _)| *n).collect::<Vec<_>>()},
                         "unit": {"type": "string"},
+                        "match": {"type": "string", "maxLength": catalog::MAX_UNIT_MATCH},
                         "lines": {"type": "integer", "minimum": 1, "maximum": catalog::MAX_LINES},
                         "path": {"type": "string"},
                         "port": {"type": "integer", "minimum": 1, "maximum": 65535}

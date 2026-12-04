@@ -36,6 +36,12 @@ Milestones M2 (first public release) and M3 (broader site support). The version 
   settings, a release switch on SSH credentials, and the sessions, report, trail and approval on the incident
   page. Migration 0015, routes under `/api/v1/wardens`, `/api/v1/playbooks`, `/api/v1/maintenance-sessions` and
   `/api/v1/warden`. See [`docs/warden.md`](docs/warden.md).
+- A Warden session's result is sent to the destinations the incident's opening went to: `warden_report` with the
+  report, `warden_proposal` when an action waits for approval, and `warden_failed` when a session fails or expires.
+  The webhook payload gains the optional `warden` object. See [`docs/warden.md`](docs/warden.md#notifications).
+- The Warden's `units` check lists every service unit, running or stopped, optionally filtered by a piece of its name,
+  and `listeners` names the program behind each socket. A service stopped on purpose is not failed, so before this a
+  harness could only guess its unit name.
 - Sensor `veeam_job`: the result and age of the last run of one Veeam Backup & Replication job, read from its REST API
   (version 13.x) with a read-only account, with the duration of the last run, the failed runs in a look-back window
   and whether a run is in progress. A failed last run is Down; a disabled job, or one that never ran, is a warning.

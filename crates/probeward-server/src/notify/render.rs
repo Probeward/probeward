@@ -114,6 +114,29 @@ fn facts(p: &Payload) -> Vec<(String, String)> {
             .collect();
         out.push(("Depends on".into(), deps.join(" → ")));
     }
+    if let Some(w) = &p.warden {
+        out.push(("Warden mode".into(), w.mode.clone()));
+        if let Some(pr) = &w.proposal {
+            let title = pr
+                .title
+                .as_ref()
+                .map(|t| format!(" ({t})"))
+                .unwrap_or_default();
+            let role = pr
+                .role
+                .as_ref()
+                .map(|r| format!(" on {r}"))
+                .unwrap_or_default();
+            out.push((
+                "Proposed action".into(),
+                format!("{}{title}{role}", pr.action),
+            ));
+            out.push(("Why".into(), pr.reason.clone()));
+        }
+        if let Some(r) = &w.reason {
+            out.push(("Reason".into(), r.clone()));
+        }
+    }
     if !p.suppressed.is_empty() {
         let s: Vec<String> = p
             .suppressed
@@ -136,6 +159,14 @@ fn serde_plain<T: serde::Serialize>(v: &T) -> String {
     }
 }
 
+/// A Warden session's report, when the payload carries one.
+fn report(p: &Payload) -> Option<&str> {
+    p.warden
+        .as_ref()
+        .and_then(|w| w.report.as_deref())
+        .filter(|r| !r.trim().is_empty())
+}
+
 fn link(p: &Payload) -> Option<&str> {
     p.links
         .ui_incident
@@ -153,6 +184,11 @@ pub fn email_text(p: &Payload) -> String {
     s.push_str("\n\n");
     for (k, v) in facts(p) {
         s.push_str(&format!("{k}: {v}\n"));
+    }
+    if let Some(r) = report(p) {
+        s.push_str("\nReport:\n\n");
+        s.push_str(r);
+        s.push('\n');
     }
     if !p.recent_changes.is_empty() {
         s.push_str("\nRecent changes on this device:\n");
@@ -210,6 +246,13 @@ pub fn email_html(p: &Payload) -> String {
         ));
     }
     s.push_str("</table>");
+    // Markdown from a model, shown as text: it is never turned into HTML.
+    if let Some(r) = report(p) {
+        s.push_str(&format!(
+            "<h3>Report</h3><pre style=\"white-space:pre-wrap;font-family:inherit\">{}</pre>",
+            esc(r)
+        ));
+    }
     if !p.recent_changes.is_empty() {
         s.push_str("<h3>Recent changes on this device</h3><ul>");
         for c in &p.recent_changes {
@@ -244,6 +287,8 @@ fn colour(p: &Payload) -> u32 {
     }
     match p.event_type {
         EventType::Recovered => 0x2e9e4f,
+        EventType::WardenReport | EventType::WardenProposal => 0x3a6fd8,
+        EventType::WardenFailed => 0x8a8f98,
         _ => match p.incident.as_ref().map(|i| i.severity) {
             Some(probeward_engine::Severity::Warning) => 0xd9a400,
             _ => 0xd0342c,
@@ -292,6 +337,11 @@ fn discord_text(s: &str) -> String {
     o
 }
 
+/// Most characters of a report in a Discord embed, before escaping.
+const DISCORD_REPORT_CHARS: usize = 2500;
+/// Most characters of a report in a Telegram message, which holds 4,096 in all.
+const TELEGRAM_REPORT_CHARS: usize = 2500;
+
 /// The Discord webhook body.
 pub fn discord(p: &Payload) -> Value {
     let fields: Vec<Value> = facts(p)
@@ -310,6 +360,10 @@ pub fn discord(p: &Payload) -> Value {
     });
     if let Some(b) = banner(p) {
         embed["description"] = json!(discord_text(b));
+    } else if let Some(r) = report(p) {
+        // An embed allows 4,096 characters of description and 6,000 in all; the report is cut
+        // first so that its escaped form still fits beside the facts.
+        embed["description"] = json!(clip(&discord_text(&clip(r, DISCORD_REPORT_CHARS)), 4000));
     }
     if let Some(l) = link(p) {
         embed["url"] = json!(l);
@@ -334,6 +388,9 @@ pub fn telegram(p: &Payload) -> String {
     for (k, v) in facts(p).into_iter().take(12) {
         s.push_str(&format!("\n{k}: {v}"));
     }
+    if let Some(r) = report(p) {
+        s.push_str(&format!("\n\n{}", clip(r, TELEGRAM_REPORT_CHARS)));
+    }
     if let Some(l) = link(p) {
         s.push_str(&format!("\n\n{l}"));
     }
@@ -344,7 +401,7 @@ pub fn telegram(p: &Payload) -> String {
 mod tests {
     use super::*;
     use crate::notify::payload::tests::{FixedLookup, event, refused};
-    use crate::notify::payload::{build, build_test};
+    use crate::notify::payload::{EventType, build, build_test};
     use probeward_engine::{EventKind, Trigger};
     use probeward_model::{EventId, UserId};
     use uuid::Uuid;
@@ -527,5 +584,128 @@ mod tests {
         let mut p = build(&event(EventKind::Opened, false, refused()), &FixedLookup);
         p.summary = "<script>alert(1)</script>".into();
         assert!(!email_html(&p).contains("<script>"));
+    }
+
+    fn warden(event_type: EventType, report: &str) -> Payload {
+        use crate::notify::payload::{
+            DeviceInfo, Named, SensorInfo, WardenEvent, WardenInfo, WardenProposalInfo,
+            build_warden,
+        };
+        let at = probeward_model::Timestamp::from_timestamp(1_800_000_000, 0).unwrap();
+        let proposal = (event_type == EventType::WardenProposal).then(|| WardenProposalInfo {
+            action: "restart-app".into(),
+            title: Some("Restart the application".into()),
+            role: Some("app".into()),
+            reason: "shop.service is inactive".into(),
+        });
+        build_warden(
+            &WardenEvent {
+                event_id: EventId(Uuid::from_u128(9)),
+                event_type,
+                at,
+                incident: probeward_model::IncidentId(Uuid::from_u128(2)),
+                severity: probeward_engine::Severity::Down,
+                opened_at: at - chrono::TimeDelta::minutes(3),
+                closed_at: None,
+                trigger: crate::notify::payload::TriggerInfo::Verdict {
+                    health: probeward_model::Health::Down,
+                    message: Some("HTTP 502".into()),
+                },
+                probe: Named {
+                    id: Uuid::from_u128(3),
+                    name: "Local probe".into(),
+                },
+                device: DeviceInfo {
+                    id: Uuid::from_u128(4),
+                    name: "web1".into(),
+                    address: None,
+                },
+                group_path: vec![],
+                sensor: SensorInfo {
+                    id: Uuid::from_u128(5),
+                    name: "Front page".into(),
+                    kind: "http_status".into(),
+                },
+                warden: WardenInfo {
+                    session_id: Uuid::from_u128(6),
+                    state: match event_type {
+                        EventType::WardenProposal => "awaiting_approval",
+                        EventType::WardenFailed => "failed",
+                        _ => "finished",
+                    }
+                    .into(),
+                    mode: "propose".into(),
+                    outcome: (event_type == EventType::WardenReport).then(|| "reported".into()),
+                    report: Some(report.to_owned()).filter(|r| !r.is_empty()),
+                    reason: (event_type == EventType::WardenFailed)
+                        .then(|| "the harness ended without a report".into()),
+                    proposal,
+                },
+            },
+            "https://probeward.example",
+        )
+    }
+
+    #[test]
+    fn a_warden_report_reaches_every_form_as_text() {
+        let report = format!("# Found\n\n<b>{EVIL}</b>\n");
+        let p = warden(EventType::WardenReport, &report);
+        assert_eq!(p.summary, "WARDEN web1 / Front page — report");
+        assert!(email_text(&p).contains("Report:\n\n# Found"));
+        let html = email_html(&p);
+        assert!(html.contains("&lt;b&gt;"), "{html}");
+        assert!(!html.contains("<b>"), "{html}");
+        let d = discord(&p);
+        let desc = d["embeds"][0]["description"].as_str().unwrap();
+        assert!(desc.contains("\\# Found"), "{desc}");
+        assert!(!desc.contains("[click](http"), "{desc}");
+        assert_eq!(d["allowed_mentions"]["parse"], json!([]));
+        assert_eq!(d["embeds"][0]["color"], 0x3a6fd8);
+        assert!(telegram(&p).contains("# Found"));
+        assert!(telegram(&p).contains("https://probeward.example/incidents/"));
+    }
+
+    #[test]
+    fn a_long_report_is_cut_to_what_each_chat_allows() {
+        let report = "*_`[]()#@:".repeat(1000);
+        let p = warden(EventType::WardenReport, &report);
+        let d = discord(&p);
+        let embed = &d["embeds"][0];
+        let desc = embed["description"].as_str().unwrap();
+        assert!(desc.chars().count() <= 4000);
+        let mut total = embed["title"].as_str().unwrap().chars().count()
+            + desc.chars().count()
+            + embed["footer"]["text"].as_str().unwrap().chars().count();
+        for f in embed["fields"].as_array().unwrap() {
+            total += f["name"].as_str().unwrap().chars().count()
+                + f["value"].as_str().unwrap().chars().count();
+        }
+        assert!(total <= 6000, "{total}");
+        assert!(telegram(&p).chars().count() <= 4000);
+        // Email and webhook carry it whole.
+        assert!(email_text(&p).contains(&report));
+    }
+
+    #[test]
+    fn a_proposal_and_a_failure_say_what_they_wait_on_or_why() {
+        let p = warden(EventType::WardenProposal, "shop.service is stopped");
+        assert_eq!(
+            p.summary,
+            "WARDEN web1 / Front page — proposes `Restart the application`, approval needed"
+        );
+        let text = email_text(&p);
+        assert!(
+            text.contains("Proposed action: restart-app (Restart the application) on app"),
+            "{text}"
+        );
+        assert!(text.contains("Why: shop.service is inactive"), "{text}");
+        let f = warden(EventType::WardenFailed, "");
+        assert_eq!(
+            f.summary,
+            "WARDEN web1 / Front page — session failed: the harness ended without a report"
+        );
+        assert!(email_text(&f).contains("Reason: the harness ended without a report"));
+        assert!(!email_text(&f).contains("Report:"));
+        assert!(discord(&f)["embeds"][0].get("description").is_none());
     }
 }

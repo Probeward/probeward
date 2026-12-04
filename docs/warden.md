@@ -268,8 +268,8 @@ ReadWritePaths=/var/lib/probeward-warden-harness
 
 ### The account on the hosts
 
-The checks need only what an ordinary account can read: `systemctl status`, `journalctl`, `df`, `free`, `uptime`,
-`ps`, `ss` and `curl`. On many systems the journal needs membership of a group such as `systemd-journal`.
+The checks need only what an ordinary account can read: `systemctl status` and `list-units`, `journalctl`, `df`,
+`free`, `uptime`, `ps`, `ss` and `curl`. On many systems the journal needs membership of a group such as `systemd-journal`.
 
 Actions of the kinds restart, reload and start run `systemctl` through `sudo -n`, unless the account is root.
 Give the account a sudoers rule for exactly the units and verbs your playbook names, and nothing wider:
@@ -400,13 +400,14 @@ The **diagnostics catalogue**:
 | :--- | :--- | :--- |
 | `unit_status` | `unit` | `systemctl status` of one unit. |
 | `unit_journal` | `unit`, `lines` (1 to 200, default 50) | The newest journal lines of one unit. |
-| `failed_units` | none | The units systemd lists as failed. |
+| `failed_units` | none | The units systemd lists as failed. A unit someone stopped is not failed and is not listed. |
+| `units` | `match` (optional) | Every service unit with its load, active and sub state, running or stopped. `match` keeps the lines that hold that text, case ignored: a plain piece of a name such as `dogshow`, of letters, digits and `@ . _ -`, at most 64 characters, no wildcards. |
 | `log_tail` | `path`, `lines` (1 to 200, default 50) | The newest lines of a file inside the playbook's log paths. |
 | `disk` | none | Free space per file system. |
 | `memory` | none | Memory and swap use. |
 | `load` | none | Load average, uptime and processor count. |
 | `processes` | none | The top 15 processes by processor and by memory, program names only, never their arguments. |
-| `listeners` | none | Listening TCP and UDP sockets. |
+| `listeners` | none | Listening TCP and UDP sockets, with the name of the program that owns each, which ties a port to its service. Only the name, never the arguments; the account sees the programs it may see, all of them as root. |
 | `http_local` | `port`, `path` | One GET to `http://127.0.0.1:port/path` on the host; the status code and the time only, never the body. |
 
 An output is cut to 16 KiB per stream (configurable), keeping the end for journal and log checks, scrubbed, and
@@ -466,6 +467,27 @@ cancels a session that has not started.
 claim answers nothing, every session that has not ended is cancelled, and a Warden at work is told to stop at its
 next call. It asks you to confirm, and says how many sessions it cancelled. Disabling one Warden does the same for
 that Warden alone; deleting it also cancels its open sessions and keeps the finished ones.
+
+## Notifications
+
+A session's result is sent to the destinations that the incident's opening was sent to, so whoever was paged
+about the incident also hears what the Warden found. Nothing needs setting up. Three events are sent:
+
+| Event | When |
+| :--- | :--- |
+| `warden_report` | A session finished: the report, and after an approved action whether it fixed the incident. |
+| `warden_proposal` | A session proposes an action and waits for an administrator: the action, the host's role and the harness's reason. Approve or reject it on the incident's page; the message links there. |
+| `warden_failed` | A session failed, or expired because no Warden claimed it in time, with the reason. |
+
+A session that a person cancelled or rejected sends nothing, and neither does one that ended because its
+incident closed: the recovery notification already said that. A simulated incident gets no session, so it sends
+nothing either.
+
+Email and webhooks carry the whole report. Discord and Telegram carry its first 2,500 characters and a link to
+the incident. The report is a model's Markdown, so it is shown as text everywhere, never as HTML, and in Discord
+every formatting character is escaped and no mention can ping anyone. The report, reason and proposal are the
+texts the core stored, which it scrubbed of the released credentials' values when the Warden sent them. The
+fields are described in [webhook](webhook.md#event-types).
 
 ## What you see
 

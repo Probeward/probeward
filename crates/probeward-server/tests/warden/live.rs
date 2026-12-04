@@ -155,6 +155,8 @@ async fn live_diagnostics_and_a_restart_over_real_ssh() {
         json!({"check": "unit_status", "unit": unit}),
         json!({"check": "unit_journal", "unit": unit, "lines": 20}),
         json!({"check": "failed_units"}),
+        json!({"check": "units"}),
+        json!({"check": "units", "match": "ssh"}),
         json!({"check": "log_tail", "path": log_path, "lines": 10}),
         json!({"check": "disk"}),
         json!({"check": "memory"}),
