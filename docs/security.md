@@ -187,7 +187,8 @@ locally.
 osv-scanner reads lock files, so it also reports crates that are locked but never compiled, such as
 `rsa 0.9.10` above. Advisories accepted for that reason are listed with their reason in `osv-scanner.toml`,
 matching the decisions in `deny.toml`. A test value that looks like a secret carries a `gitleaks:allow`
-comment on its line.
+comment on its line. One that reached `main` without the comment is listed by fingerprint in
+`.gitleaksignore`, because the history is not rewritten.
 
 ## Known gaps
 

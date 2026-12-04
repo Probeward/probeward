@@ -1,0 +1,24 @@
+# Findings in commits already on main, each checked and found to be a made-up test value. History is
+# not rewritten, so a `gitleaks:allow` comment cannot reach them; they are listed here by fingerprint
+# instead. A new test value takes the comment on its line, not an entry here.
+
+# Placeholder key blocks in the Warden scrubber's unit tests ("AAAA", "MIIEow", base64 of canary text).
+2009221cb67233d1f3b7ae3a6d3bad68bf532203:crates/probeward-server/src/wardens/scrub.rs:private-key:135
+2bf007563ba66b5d7dd31ffbf9f1fdae4262f632:crates/probeward-server/src/warden/scrub.rs:private-key:244
+2bf007563ba66b5d7dd31ffbf9f1fdae4262f632:crates/probeward-server/src/warden/scrub.rs:private-key:286
+2bf007563ba66b5d7dd31ffbf9f1fdae4262f632:crates/probeward-server/src/warden/scrub.rs:private-key:290
+
+# Alphabet-and-digits strings in the shape of vendor tokens, which the scrubber must recognise.
+2bf007563ba66b5d7dd31ffbf9f1fdae4262f632:crates/probeward-server/src/warden/scrub.rs:gcp-api-key:359
+2bf007563ba66b5d7dd31ffbf9f1fdae4262f632:crates/probeward-server/src/warden/scrub.rs:gitlab-pat:363
+
+# Canary keys in the Warden scenario and API tests: base64 of text saying it is not a key.
+3d5d91711c83d7dfa971cd2805afcc05ac5b4420:crates/probeward-server/tests/warden/main.rs:private-key:49
+3d5d91711c83d7dfa971cd2805afcc05ac5b4420:crates/probeward-server/tests/warden/main.rs:private-key:290
+93d5e86385eb8077ca563f0bde02a04519ce5cb1:crates/probeward-server/tests/api/warden.rs:private-key:24
+
+# "AAAA" between key markers, to test credential input validation.
+66d0e9b9fcc1fd5bea6fcca6e0c2c6a51af3f3af:crates/probeward-server/src/dto.rs:private-key:1166
+
+# SNMPv3 passwords of a sender simulated inside the test.
+af651a7f206656b572ea9b7421b6d7fa37be6dd3:crates/probeward-sensors/tests/receivers_net.rs:generic-api-key:264
