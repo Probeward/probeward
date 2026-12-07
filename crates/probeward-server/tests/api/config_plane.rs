@@ -1215,7 +1215,7 @@ async fn sensor_kinds_metrics_and_the_engine_config() -> R {
     let mut c = app.admin().await;
     let f = fixture(&app, &mut c).await;
     let kinds = expect!(c.get("/api/v1/sensor-kinds").await, StatusCode::OK);
-    assert_eq!(kinds.json.as_array().map(Vec::len), Some(92));
+    assert_eq!(kinds.json.as_array().map(Vec::len), Some(95));
     expect!(c.get("/api/v1/sensor-kinds/ping").await, StatusCode::OK);
     expect!(
         c.get("/api/v1/sensor-kinds/nope").await,
