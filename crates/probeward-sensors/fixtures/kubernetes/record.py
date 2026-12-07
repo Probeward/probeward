@@ -3,11 +3,14 @@
 
     PROBEWARD_TEST_K8S_URL=https://192.0.2.20:6443 PROBEWARD_TEST_K8S_TOKEN=... \\
     PROBEWARD_TEST_K8S_CA="$(cat ca.pem)" PROBEWARD_TEST_K8S_NAMESPACE=pwlab \\
+    PROBEWARD_TEST_K8S_NODE=... PROBEWARD_TEST_K8S_CORDONED_NODE=... \\
       python3 -I record.py <output directory> [real-name=shown-name ...]
 
 The cluster is described by the variables of the live tests; their values are read from the
 environment and never written anywhere. Each `real-name=shown-name` replaces a name that would give
-the cluster away (a node's host name) wherever it appears. On top of that every file is scrubbed:
+the cluster away (a node's host name) wherever it appears. `RECORD_ONLY=a.json,b.json` records
+just those files, so that new ones can be added without changing the old. On top of that every
+file is scrubbed:
 
 - IPv4 addresses become addresses of 192.0.2.0/24, the same one for the same address in every file;
 - object uids become made-up ones, the same for the same uid;
@@ -27,10 +30,13 @@ import urllib.error
 import urllib.request
 
 NOT_RUNNING = "fieldSelector=status.phase%21%3DRunning%2Cstatus.phase%21%3DSucceeded"
+NOT_FINISHED = "status.phase%21%3DSucceeded%2Cstatus.phase%21%3DFailed"
 
 
-def requests(ns):
-    """(file, path, which token): what the sensors read, and the refusals they explain."""
+def requests(ns, node, cordoned):
+    """(file, path, which token): what the sensors read, and the refusals they explain. `node` is
+    a ready, schedulable node and `cordoned` a cordoned one; their real names stay out of the file
+    names."""
     return [
         ("readyz.txt", "/readyz?verbose", "good"),
         ("livez.txt", "/livez?verbose", "good"),
@@ -55,6 +61,24 @@ def requests(ns):
         ("error-403.json", "/api/v1/secrets?limit=1", "good"),
         ("error-404-deployment.json", f"/apis/apps/v1/namespaces/{ns}/deployments/no-such-deployment", "good"),
         ("error-404-api.txt", "/apis/metrics.k8s.io/v1beta2/nodes", "good"),
+        # The node sensor: one node, the pods bound to it that have not finished, its metrics.
+        ("node.json", f"/api/v1/nodes/{node}", "good"),
+        ("node-cordoned.json", f"/api/v1/nodes/{cordoned}", "good"),
+        ("pods-on-node.json", f"/api/v1/pods?limit=500&fieldSelector=spec.nodeName%3D{node}%2C{NOT_FINISHED}", "good"),
+        ("pods-on-cordoned-node.json",
+         f"/api/v1/pods?limit=500&fieldSelector=spec.nodeName%3D{cordoned}%2C{NOT_FINISHED}", "good"),
+        ("node-metrics-node.json", f"/apis/metrics.k8s.io/v1beta1/nodes/{node}", "good"),
+        ("error-404-node.json", "/api/v1/nodes/no-such-node", "good"),
+        # The workload sensor: one object each, and the pods of those that are not all ready.
+        ("deployment-web-ok.json", f"/apis/apps/v1/namespaces/{ns}/deployments/web-ok", "good"),
+        ("deployment-web-stalled.json", f"/apis/apps/v1/namespaces/{ns}/deployments/web-stalled", "good"),
+        ("deployment-web-zero.json", f"/apis/apps/v1/namespaces/{ns}/deployments/web-zero", "good"),
+        ("deployment-crashy.json", f"/apis/apps/v1/namespaces/{ns}/deployments/crashy", "good"),
+        ("statefulset-db.json", f"/apis/apps/v1/namespaces/{ns}/statefulsets/db", "good"),
+        ("daemonset-node-agent.json", f"/apis/apps/v1/namespaces/{ns}/daemonsets/node-agent", "good"),
+        ("pods-web-stalled.json", f"/api/v1/namespaces/{ns}/pods?limit=500&labelSelector=app%3Dweb-stalled", "good"),
+        ("pods-crashy.json", f"/api/v1/namespaces/{ns}/pods?limit=500&labelSelector=app%3Dcrashy", "good"),
+        ("error-404-statefulset.json", f"/apis/apps/v1/namespaces/{ns}/statefulsets/no-such-statefulset", "good"),
     ]
 
 
@@ -135,13 +159,18 @@ def main():
     base = os.environ["PROBEWARD_TEST_K8S_URL"].rstrip("/")
     token = os.environ["PROBEWARD_TEST_K8S_TOKEN"].strip()
     ns = os.environ.get("PROBEWARD_TEST_K8S_NAMESPACE", "default")
+    node = os.environ["PROBEWARD_TEST_K8S_NODE"]
+    cordoned = os.environ["PROBEWARD_TEST_K8S_CORDONED_NODE"]
+    only = set(filter(None, os.environ.get("RECORD_ONLY", "").split(",")))
     ca = os.environ.get("PROBEWARD_TEST_K8S_CA", "").strip()
     context = ssl.create_default_context(cadata=ca) if ca else ssl.create_default_context()
     # The lab's certificate names the address the URL uses, so the name is checked as usual.
     scrub = Scrubber(renames)
     os.makedirs(out_dir, exist_ok=True)
     real_host = re.sub(r"^https?://", "", base).split(":")[0].split("/")[0]
-    for name, path, which in requests(ns):
+    for name, path, which in requests(ns, node, cordoned):
+        if only and name not in only:
+            continue
         status, body = fetch(base, path, token if which == "good" else "not-a-valid-token", context)
         if name.endswith(".json"):
             try:
