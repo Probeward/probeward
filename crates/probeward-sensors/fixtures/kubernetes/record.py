@@ -58,6 +58,31 @@ def requests(ns):
     ]
 
 
+def object_requests(ns, renames):
+    """The single objects of the lab's namespace that the pod, claim and cron job sensors read, by
+    the names the lab gives them, and the kubelet summary of each renamed node."""
+    out = []
+    for app in ("web-ok", "crashy", "oomer", "web-stalled", "no-such-app"):
+        selector = f"labelSelector=app%3D{app}"
+        out.append((f"pods-app-{app}.json", f"/api/v1/namespaces/{ns}/pods?limit=500&{selector}", "good"))
+        out.append((f"pod-metrics-app-{app}.json", f"/apis/metrics.k8s.io/v1beta1/namespaces/{ns}/pods?{selector}", "good"))
+    out.append((f"pods-running-{ns}.json", f"/api/v1/namespaces/{ns}/pods?limit=500&fieldSelector=status.phase%3DRunning", "good"))
+    for claim in ("data-db-0", "orphan-claim"):
+        out.append((f"pvc-{claim}.json", f"/api/v1/namespaces/{ns}/persistentvolumeclaims/{claim}", "good"))
+    out.append(("events-pvc-orphan-claim.json",
+                f"/api/v1/namespaces/{ns}/events?limit=500&fieldSelector=involvedObject.kind%3DPersistentVolumeClaim%2CinvolvedObject.name%3Dorphan-claim",
+                "good"))
+    out.append(("error-404-pvc.json", f"/api/v1/namespaces/{ns}/persistentvolumeclaims/no-such-claim", "good"))
+    for real, shown in renames:
+        out.append((f"stats-summary-{shown}.json", f"/api/v1/nodes/{real}/proxy/stats/summary", "good"))
+    for cron in ("backup-ok", "backup-fail"):
+        out.append((f"cronjob-{cron}.json", f"/apis/batch/v1/namespaces/{ns}/cronjobs/{cron}", "good"))
+    # The same list as jobs-<ns>.json, taken with the cron jobs above so that the owners' uids agree.
+    out.append((f"cronjob-jobs-{ns}.json", f"/apis/batch/v1/namespaces/{ns}/jobs?limit=500", "good"))
+    out.append(("error-404-cronjob.json", f"/apis/batch/v1/namespaces/{ns}/cronjobs/no-such-cronjob", "good"))
+    return out
+
+
 def fetch(base, path, token, context):
     req = urllib.request.Request(
         base + path,
@@ -141,7 +166,7 @@ def main():
     scrub = Scrubber(renames)
     os.makedirs(out_dir, exist_ok=True)
     real_host = re.sub(r"^https?://", "", base).split(":")[0].split("/")[0]
-    for name, path, which in requests(ns):
+    for name, path, which in requests(ns) + object_requests(ns, renames):
         status, body = fetch(base, path, token if which == "good" else "not-a-valid-token", context)
         if name.endswith(".json"):
             try:

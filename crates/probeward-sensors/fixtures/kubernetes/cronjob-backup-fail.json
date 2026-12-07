@@ -1,0 +1,61 @@
+{
+  "apiVersion": "batch/v1",
+  "kind": "CronJob",
+  "metadata": {
+    "annotations": {},
+    "creationTimestamp": "2026-12-07T08:34:44Z",
+    "generation": 1,
+    "labels": {
+      "app": "backup-fail"
+    },
+    "name": "backup-fail",
+    "namespace": "pwlab",
+    "resourceVersion": "4207",
+    "uid": "00000000-0000-4000-8000-000000000029"
+  },
+  "spec": {
+    "concurrencyPolicy": "Allow",
+    "failedJobsHistoryLimit": 1,
+    "jobTemplate": {
+      "metadata": {},
+      "spec": {
+        "backoffLimit": 0,
+        "template": {
+          "metadata": {
+            "labels": {
+              "app": "backup-fail"
+            }
+          },
+          "spec": {
+            "containers": [
+              {
+                "command": [
+                  "sh",
+                  "-c",
+                  "echo backup failed; exit 1"
+                ],
+                "image": "busybox:1.37",
+                "imagePullPolicy": "IfNotPresent",
+                "name": "backup",
+                "resources": {},
+                "terminationMessagePath": "/dev/termination-log",
+                "terminationMessagePolicy": "File"
+              }
+            ],
+            "dnsPolicy": "ClusterFirst",
+            "restartPolicy": "Never",
+            "schedulerName": "default-scheduler",
+            "securityContext": {},
+            "terminationGracePeriodSeconds": 30
+          }
+        }
+      }
+    },
+    "schedule": "*/5 * * * *",
+    "successfulJobsHistoryLimit": 3,
+    "suspend": false
+  },
+  "status": {
+    "lastScheduleTime": "2026-12-07T09:25:00Z"
+  }
+}

@@ -1,0 +1,420 @@
+{
+  "apiVersion": "batch/v1",
+  "items": [
+    {
+      "metadata": {
+        "annotations": {
+          "batch.kubernetes.io/cronjob-scheduled-timestamp": "2026-12-07T09:25:00Z"
+        },
+        "creationTimestamp": "2026-12-07T09:25:00Z",
+        "generation": 1,
+        "labels": {
+          "app": "backup-fail",
+          "batch.kubernetes.io/controller-uid": "8ecb0335-536e-469a-9da1-3583b10919eb",
+          "batch.kubernetes.io/job-name": "backup-fail-29943925",
+          "controller-uid": "8ecb0335-536e-469a-9da1-3583b10919eb",
+          "job-name": "backup-fail-29943925"
+        },
+        "name": "backup-fail-29943925",
+        "namespace": "pwlab",
+        "ownerReferences": [
+          {
+            "apiVersion": "batch/v1",
+            "blockOwnerDeletion": true,
+            "controller": true,
+            "kind": "CronJob",
+            "name": "backup-fail",
+            "uid": "00000000-0000-4000-8000-000000000029"
+          }
+        ],
+        "resourceVersion": "4201",
+        "uid": "00000000-0000-4000-8000-00000000000b"
+      },
+      "spec": {
+        "backoffLimit": 0,
+        "completionMode": "NonIndexed",
+        "completions": 1,
+        "manualSelector": false,
+        "parallelism": 1,
+        "podReplacementPolicy": "TerminatingOrFailed",
+        "selector": {
+          "matchLabels": {
+            "batch.kubernetes.io/controller-uid": "8ecb0335-536e-469a-9da1-3583b10919eb"
+          }
+        },
+        "suspend": false,
+        "template": {
+          "metadata": {
+            "labels": {
+              "app": "backup-fail",
+              "batch.kubernetes.io/controller-uid": "8ecb0335-536e-469a-9da1-3583b10919eb",
+              "batch.kubernetes.io/job-name": "backup-fail-29943925",
+              "controller-uid": "8ecb0335-536e-469a-9da1-3583b10919eb",
+              "job-name": "backup-fail-29943925"
+            }
+          },
+          "spec": {
+            "containers": [
+              {
+                "command": [
+                  "sh",
+                  "-c",
+                  "echo backup failed; exit 1"
+                ],
+                "image": "busybox:1.37",
+                "imagePullPolicy": "IfNotPresent",
+                "name": "backup",
+                "resources": {},
+                "terminationMessagePath": "/dev/termination-log",
+                "terminationMessagePolicy": "File"
+              }
+            ],
+            "dnsPolicy": "ClusterFirst",
+            "restartPolicy": "Never",
+            "schedulerName": "default-scheduler",
+            "securityContext": {},
+            "terminationGracePeriodSeconds": 30
+          }
+        }
+      },
+      "status": {
+        "conditions": [
+          {
+            "lastProbeTime": "2026-12-07T09:25:03Z",
+            "lastTransitionTime": "2026-12-07T09:25:03Z",
+            "message": "Job has reached the specified backoff limit",
+            "reason": "BackoffLimitExceeded",
+            "status": "True",
+            "type": "FailureTarget"
+          },
+          {
+            "lastProbeTime": "2026-12-07T09:25:03Z",
+            "lastTransitionTime": "2026-12-07T09:25:03Z",
+            "message": "Job has reached the specified backoff limit",
+            "reason": "BackoffLimitExceeded",
+            "status": "True",
+            "type": "Failed"
+          }
+        ],
+        "failed": 1,
+        "ready": 0,
+        "startTime": "2026-12-07T09:25:00Z",
+        "terminating": 0,
+        "uncountedTerminatedPods": {}
+      }
+    },
+    {
+      "metadata": {
+        "annotations": {
+          "batch.kubernetes.io/cronjob-scheduled-timestamp": "2026-12-07T09:15:00Z"
+        },
+        "creationTimestamp": "2026-12-07T09:15:00Z",
+        "generation": 1,
+        "labels": {
+          "app": "backup-ok",
+          "batch.kubernetes.io/controller-uid": "9cc6f979-820f-4026-8b99-8af614852319",
+          "batch.kubernetes.io/job-name": "backup-ok-29943915",
+          "controller-uid": "9cc6f979-820f-4026-8b99-8af614852319",
+          "job-name": "backup-ok-29943915"
+        },
+        "name": "backup-ok-29943915",
+        "namespace": "pwlab",
+        "ownerReferences": [
+          {
+            "apiVersion": "batch/v1",
+            "blockOwnerDeletion": true,
+            "controller": true,
+            "kind": "CronJob",
+            "name": "backup-ok",
+            "uid": "00000000-0000-4000-8000-00000000002a"
+          }
+        ],
+        "resourceVersion": "3677",
+        "uid": "00000000-0000-4000-8000-000000000011"
+      },
+      "spec": {
+        "backoffLimit": 0,
+        "completionMode": "NonIndexed",
+        "completions": 1,
+        "manualSelector": false,
+        "parallelism": 1,
+        "podReplacementPolicy": "TerminatingOrFailed",
+        "selector": {
+          "matchLabels": {
+            "batch.kubernetes.io/controller-uid": "9cc6f979-820f-4026-8b99-8af614852319"
+          }
+        },
+        "suspend": false,
+        "template": {
+          "metadata": {
+            "labels": {
+              "app": "backup-ok",
+              "batch.kubernetes.io/controller-uid": "9cc6f979-820f-4026-8b99-8af614852319",
+              "batch.kubernetes.io/job-name": "backup-ok-29943915",
+              "controller-uid": "9cc6f979-820f-4026-8b99-8af614852319",
+              "job-name": "backup-ok-29943915"
+            }
+          },
+          "spec": {
+            "containers": [
+              {
+                "command": [
+                  "sh",
+                  "-c",
+                  "echo backup done"
+                ],
+                "image": "busybox:1.37",
+                "imagePullPolicy": "IfNotPresent",
+                "name": "backup",
+                "resources": {},
+                "terminationMessagePath": "/dev/termination-log",
+                "terminationMessagePolicy": "File"
+              }
+            ],
+            "dnsPolicy": "ClusterFirst",
+            "restartPolicy": "Never",
+            "schedulerName": "default-scheduler",
+            "securityContext": {},
+            "terminationGracePeriodSeconds": 30
+          }
+        }
+      },
+      "status": {
+        "completionTime": "2026-12-07T09:15:03Z",
+        "conditions": [
+          {
+            "lastProbeTime": "2026-12-07T09:15:03Z",
+            "lastTransitionTime": "2026-12-07T09:15:03Z",
+            "message": "Reached expected number of succeeded pods",
+            "reason": "CompletionsReached",
+            "status": "True",
+            "type": "SuccessCriteriaMet"
+          },
+          {
+            "lastProbeTime": "2026-12-07T09:15:03Z",
+            "lastTransitionTime": "2026-12-07T09:15:03Z",
+            "message": "Reached expected number of succeeded pods",
+            "reason": "CompletionsReached",
+            "status": "True",
+            "type": "Complete"
+          }
+        ],
+        "ready": 0,
+        "startTime": "2026-12-07T09:15:00Z",
+        "succeeded": 1,
+        "terminating": 0,
+        "uncountedTerminatedPods": {}
+      }
+    },
+    {
+      "metadata": {
+        "annotations": {
+          "batch.kubernetes.io/cronjob-scheduled-timestamp": "2026-12-07T09:20:00Z"
+        },
+        "creationTimestamp": "2026-12-07T09:20:00Z",
+        "generation": 1,
+        "labels": {
+          "app": "backup-ok",
+          "batch.kubernetes.io/controller-uid": "37f7408f-0145-429c-b6e0-1bd66051a0a0",
+          "batch.kubernetes.io/job-name": "backup-ok-29943920",
+          "controller-uid": "37f7408f-0145-429c-b6e0-1bd66051a0a0",
+          "job-name": "backup-ok-29943920"
+        },
+        "name": "backup-ok-29943920",
+        "namespace": "pwlab",
+        "ownerReferences": [
+          {
+            "apiVersion": "batch/v1",
+            "blockOwnerDeletion": true,
+            "controller": true,
+            "kind": "CronJob",
+            "name": "backup-ok",
+            "uid": "00000000-0000-4000-8000-00000000002a"
+          }
+        ],
+        "resourceVersion": "3934",
+        "uid": "00000000-0000-4000-8000-000000000013"
+      },
+      "spec": {
+        "backoffLimit": 0,
+        "completionMode": "NonIndexed",
+        "completions": 1,
+        "manualSelector": false,
+        "parallelism": 1,
+        "podReplacementPolicy": "TerminatingOrFailed",
+        "selector": {
+          "matchLabels": {
+            "batch.kubernetes.io/controller-uid": "37f7408f-0145-429c-b6e0-1bd66051a0a0"
+          }
+        },
+        "suspend": false,
+        "template": {
+          "metadata": {
+            "labels": {
+              "app": "backup-ok",
+              "batch.kubernetes.io/controller-uid": "37f7408f-0145-429c-b6e0-1bd66051a0a0",
+              "batch.kubernetes.io/job-name": "backup-ok-29943920",
+              "controller-uid": "37f7408f-0145-429c-b6e0-1bd66051a0a0",
+              "job-name": "backup-ok-29943920"
+            }
+          },
+          "spec": {
+            "containers": [
+              {
+                "command": [
+                  "sh",
+                  "-c",
+                  "echo backup done"
+                ],
+                "image": "busybox:1.37",
+                "imagePullPolicy": "IfNotPresent",
+                "name": "backup",
+                "resources": {},
+                "terminationMessagePath": "/dev/termination-log",
+                "terminationMessagePolicy": "File"
+              }
+            ],
+            "dnsPolicy": "ClusterFirst",
+            "restartPolicy": "Never",
+            "schedulerName": "default-scheduler",
+            "securityContext": {},
+            "terminationGracePeriodSeconds": 30
+          }
+        }
+      },
+      "status": {
+        "completionTime": "2026-12-07T09:20:03Z",
+        "conditions": [
+          {
+            "lastProbeTime": "2026-12-07T09:20:03Z",
+            "lastTransitionTime": "2026-12-07T09:20:03Z",
+            "message": "Reached expected number of succeeded pods",
+            "reason": "CompletionsReached",
+            "status": "True",
+            "type": "SuccessCriteriaMet"
+          },
+          {
+            "lastProbeTime": "2026-12-07T09:20:03Z",
+            "lastTransitionTime": "2026-12-07T09:20:03Z",
+            "message": "Reached expected number of succeeded pods",
+            "reason": "CompletionsReached",
+            "status": "True",
+            "type": "Complete"
+          }
+        ],
+        "ready": 0,
+        "startTime": "2026-12-07T09:20:00Z",
+        "succeeded": 1,
+        "terminating": 0,
+        "uncountedTerminatedPods": {}
+      }
+    },
+    {
+      "metadata": {
+        "annotations": {
+          "batch.kubernetes.io/cronjob-scheduled-timestamp": "2026-12-07T09:25:00Z"
+        },
+        "creationTimestamp": "2026-12-07T09:25:00Z",
+        "generation": 1,
+        "labels": {
+          "app": "backup-ok",
+          "batch.kubernetes.io/controller-uid": "536bf6de-9be1-4ff3-b5e8-7fb4badf5fdf",
+          "batch.kubernetes.io/job-name": "backup-ok-29943925",
+          "controller-uid": "536bf6de-9be1-4ff3-b5e8-7fb4badf5fdf",
+          "job-name": "backup-ok-29943925"
+        },
+        "name": "backup-ok-29943925",
+        "namespace": "pwlab",
+        "ownerReferences": [
+          {
+            "apiVersion": "batch/v1",
+            "blockOwnerDeletion": true,
+            "controller": true,
+            "kind": "CronJob",
+            "name": "backup-ok",
+            "uid": "00000000-0000-4000-8000-00000000002a"
+          }
+        ],
+        "resourceVersion": "4202",
+        "uid": "00000000-0000-4000-8000-000000000015"
+      },
+      "spec": {
+        "backoffLimit": 0,
+        "completionMode": "NonIndexed",
+        "completions": 1,
+        "manualSelector": false,
+        "parallelism": 1,
+        "podReplacementPolicy": "TerminatingOrFailed",
+        "selector": {
+          "matchLabels": {
+            "batch.kubernetes.io/controller-uid": "536bf6de-9be1-4ff3-b5e8-7fb4badf5fdf"
+          }
+        },
+        "suspend": false,
+        "template": {
+          "metadata": {
+            "labels": {
+              "app": "backup-ok",
+              "batch.kubernetes.io/controller-uid": "536bf6de-9be1-4ff3-b5e8-7fb4badf5fdf",
+              "batch.kubernetes.io/job-name": "backup-ok-29943925",
+              "controller-uid": "536bf6de-9be1-4ff3-b5e8-7fb4badf5fdf",
+              "job-name": "backup-ok-29943925"
+            }
+          },
+          "spec": {
+            "containers": [
+              {
+                "command": [
+                  "sh",
+                  "-c",
+                  "echo backup done"
+                ],
+                "image": "busybox:1.37",
+                "imagePullPolicy": "IfNotPresent",
+                "name": "backup",
+                "resources": {},
+                "terminationMessagePath": "/dev/termination-log",
+                "terminationMessagePolicy": "File"
+              }
+            ],
+            "dnsPolicy": "ClusterFirst",
+            "restartPolicy": "Never",
+            "schedulerName": "default-scheduler",
+            "securityContext": {},
+            "terminationGracePeriodSeconds": 30
+          }
+        }
+      },
+      "status": {
+        "completionTime": "2026-12-07T09:25:03Z",
+        "conditions": [
+          {
+            "lastProbeTime": "2026-12-07T09:25:03Z",
+            "lastTransitionTime": "2026-12-07T09:25:03Z",
+            "message": "Reached expected number of succeeded pods",
+            "reason": "CompletionsReached",
+            "status": "True",
+            "type": "SuccessCriteriaMet"
+          },
+          {
+            "lastProbeTime": "2026-12-07T09:25:03Z",
+            "lastTransitionTime": "2026-12-07T09:25:03Z",
+            "message": "Reached expected number of succeeded pods",
+            "reason": "CompletionsReached",
+            "status": "True",
+            "type": "Complete"
+          }
+        ],
+        "ready": 0,
+        "startTime": "2026-12-07T09:25:00Z",
+        "succeeded": 1,
+        "terminating": 0,
+        "uncountedTerminatedPods": {}
+      }
+    }
+  ],
+  "kind": "JobList",
+  "metadata": {
+    "resourceVersion": "4239"
+  }
+}

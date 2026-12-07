@@ -31,6 +31,13 @@ is what the server answered.
 | `error-403.json` | `GET /api/v1/secrets?limit=1` | HTTP 403: the read-only role does not give secrets. |
 | `error-404-deployment.json` | `GET /apis/apps/v1/namespaces/pwlab/deployments/no-such-deployment` | HTTP 404 with a `Status`. |
 | `error-404-api.txt` | `GET /apis/metrics.k8s.io/v1beta2/nodes` | HTTP 404 from an API the server does not serve: plain text, not a `Status`. A cluster without metrics-server answers `/apis/metrics.k8s.io/v1beta1/nodes` the same way. |
+| `pods-app-<app>.json`, `pod-metrics-app-<app>.json` | `GET /api/v1/namespaces/pwlab/pods?limit=500&labelSelector=app%3D<app>`, `GET /apis/metrics.k8s.io/v1beta1/namespaces/pwlab/pods?labelSelector=app%3D<app>` | For the pod sensor, for `web-ok` (healthy, measured), `crashy` (crash loop, last terminated `Error`), `oomer` (crash loop, last terminated `OOMKilled`), `web-stalled` (`ImagePullBackOff`) and `no-such-app` (nothing matches). The metrics API has no figures for containers that do not stay up. |
+| `pods-running-pwlab.json` | `GET /api/v1/namespaces/pwlab/pods?limit=500&fieldSelector=status.phase%3DRunning` | For the claim sensor: which running pod mounts a claim. |
+| `pvc-data-db-0.json`, `pvc-orphan-claim.json`, `error-404-pvc.json` | `GET /api/v1/namespaces/pwlab/persistentvolumeclaims/<claim>` | A claim bound to a local-path volume, one whose storage class does not exist (Pending), and one that does not exist (HTTP 404). |
+| `events-pvc-orphan-claim.json` | `GET /api/v1/namespaces/pwlab/events?limit=500&fieldSelector=involvedObject.kind%3DPersistentVolumeClaim%2CinvolvedObject.name%3Dorphan-claim` | The `ProvisioningFailed` warning of the pending claim. |
+| `stats-summary-k8s-w2.json` | `GET /api/v1/nodes/k8s-w2/proxy/stats/summary` | The kubelet's summary of the node that runs `db-0`. The volume of `data-db-0` is a local-path directory, so its figures are those of the node's disk (19.5 GiB), not of the 1 GiB claim. |
+| `cronjob-backup-ok.json`, `cronjob-backup-fail.json`, `error-404-cronjob.json` | `GET /apis/batch/v1/namespaces/pwlab/cronjobs/<name>` | A cron job that succeeds, one whose runs fail, and one that does not exist (HTTP 404). |
+| `cronjob-jobs-pwlab.json` | `GET /apis/batch/v1/namespaces/pwlab/jobs?limit=500` | The same request as `jobs-pwlab.json`, recorded with the two cron jobs above so that the jobs' owners agree with them. |
 
 Written by hand from the recordings, because the lab could not be put in that state without taking it apart:
 
@@ -51,5 +58,8 @@ python3 -I record.py /tmp/k8s-recording lab-cp1=k8s-cp1 lab-w1=k8s-w1 lab-w2=k8s
 ```
 
 It fails, and writes nothing more, if an address, a renamed name or the token is still in a file. Look at the
-files before copying them here. A k3s server in a container works as well as a lab cluster: start it, create the
+files before copying them here. Besides the lists, it records the single objects the pod, claim and cron job sensors
+read, by the names the lab's workloads have (`app=web-ok`, `data-db-0`, `backup-ok` and the others above), and the
+kubelet summary of every node named as `real=shown`, as `stats-summary-<shown>.json`. Copy only what a test needs: a
+recording taken later holds other pod and job names, and the tests that use the older files name them. A k3s server in a container works as well as a lab cluster: start it, create the
 service account and the role binding from the documentation, and point the variables at it.
