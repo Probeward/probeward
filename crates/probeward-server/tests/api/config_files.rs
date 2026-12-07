@@ -115,6 +115,9 @@ fn params_for(kind: &str) -> Value {
         "vmware_datastore" => json!({"datastore": "datastore1"}),
         "k8s_node" => json!({"node": "k8s-w1"}),
         "k8s_workload" => json!({"namespace": "pwlab", "kind": "deployment", "name": "web-ok"}),
+        "k8s_pod" => json!({"namespace": "pwlab", "selector": "app=web-ok"}),
+        "k8s_pvc" => json!({"namespace": "pwlab", "claim": "data-db-0"}),
+        "k8s_cronjob" => json!({"namespace": "pwlab", "cronjob": "backup-ok"}),
         "proxmox_storage" => json!({"node": "pve1", "storage": "local"}),
         "proxmox_backup" => json!({"node": "pve1", "exclude_vmids": [105]}),
         "veeam_job" => {
