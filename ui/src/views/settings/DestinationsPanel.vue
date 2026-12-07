@@ -135,8 +135,8 @@ async function remove(d: Destination) {
       <p class="font-medium">No notification destinations yet</p>
       <p class="text-muted-foreground max-w-prose">
         Add an email address, a webhook, a Discord channel, a Telegram chat, or a Slack or Teams
-        channel, then
-        use "Send test" to confirm it works. Without one, incidents open but nobody is told.
+        channel, then use "Send test" to confirm it works. Without one, incidents open but nobody is
+        told.
       </p>
     </div>
     <ul v-else class="flex flex-col gap-2">
