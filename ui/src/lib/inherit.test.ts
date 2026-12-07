@@ -30,6 +30,7 @@ function effective(over: Partial<EffectiveSettings> = {}): EffectiveSettings {
     vsphere_credential: { ...defaults },
     tls_client_credential: { ...defaults },
     aws_credential: { ...defaults },
+    kubernetes_credential: { ...defaults },
     secret_credential: { ...defaults },
     login_credential: { ...defaults },
     monitoring_schedule: { ...defaults },
@@ -185,6 +186,7 @@ describe('settingRows', () => {
         'aws_credential',
         'failure_count',
         'interval_secs',
+        'kubernetes_credential',
         'login_credential',
         'max_concurrent_polls',
         'monitoring_schedule',
@@ -239,6 +241,9 @@ describe('credentialNote', () => {
       /^This sensor needs a TLS client credential\./,
     )
     expect(credentialNote('aws_credential')).toMatch(/^This sensor needs an AWS credential\./)
+    expect(credentialNote('kubernetes_credential')).toMatch(
+      /^This sensor needs a Kubernetes credential\./,
+    )
     expect(credentialNote('ssh_credential')).toMatch(/^This sensor needs an SSH credential\./)
     expect(credentialNote('snmp_credential')).toMatch(/^This sensor needs an SNMP credential\./)
     expect(credentialNote('secret_credential')).toMatch(/^This sensor needs a secret credential\./)

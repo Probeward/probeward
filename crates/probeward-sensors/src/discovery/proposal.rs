@@ -995,10 +995,12 @@ pub fn propose(templates: &Templates, registry: &Registry, fp: &Fingerprint) -> 
                     CredentialRequirement::OptionalTlsClient => {
                         fp.docker.as_ref().and_then(|d| d.credential_id)
                     }
-                    // Discovery has no RADIUS, mail, file transfer or AWS login to offer.
+                    // Discovery has no RADIUS, mail, file transfer, AWS or Kubernetes login to
+                    // offer.
                     CredentialRequirement::None
                     | CredentialRequirement::Radius
                     | CredentialRequirement::Aws
+                    | CredentialRequirement::Kubernetes
                     | CredentialRequirement::OptionalSecret
                     | CredentialRequirement::Login
                     | CredentialRequirement::OptionalLogin => None,

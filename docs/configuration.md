@@ -148,7 +148,7 @@ with their source:
 | `repeat_interval_secs` | 3600 | Seconds between repeat notifications while an incident is unacknowledged. 0 turns repeats off. |
 | `max_concurrent_polls` | 4 | Polls running at once against one device. |
 | `settle_secs` | 0 | Seconds (0 to 3600) a device holds back new incidents on its sensors other than the master check, after its master check or something it depends on recovers or one of its sensors reports a restart. 0 turns it off. See [dependencies and settling](dependencies-and-settling.md). |
-| `snmp_credential`, `ssh_credential`, `windows_credential`, `radius_credential`, `vsphere_credential`, `tls_client_credential`, `secret_credential`, `login_credential` | none | The credentials sensors below use. |
+| `snmp_credential`, `ssh_credential`, `windows_credential`, `radius_credential`, `vsphere_credential`, `tls_client_credential`, `aws_credential`, `kubernetes_credential`, `secret_credential`, `login_credential` | none | The credentials sensors below use. |
 | `windows_transport` | `winrm` | How Windows sensors connect: `winrm`, or `wmi` (native WMI, Windows probes only; see [native WMI](setup/windows-wmi.md)). |
 | `monitoring_schedule` | none | A schedule outside which nothing below is polled, or `always` to opt out of an inherited one. See [schedules](schedules-and-maintenance.md). |
 | `notify` | none | Notification rules: a destination, and whether Warning also notifies. A node that sets it replaces the inherited list. |

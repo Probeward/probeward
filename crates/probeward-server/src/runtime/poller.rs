@@ -130,6 +130,13 @@ pub fn wipe(c: &mut Credential) {
             username.zeroize();
             password.zeroize();
         }
+        Credential::Kubernetes {
+            token,
+            ca_certificate,
+        } => {
+            token.zeroize();
+            ca_certificate.zeroize();
+        }
         Credential::TlsClient {
             certificate,
             private_key,
@@ -498,6 +505,7 @@ impl Poller {
                 vsphere: spec.vsphere_credential,
                 tls_client: spec.tls_client_credential,
                 aws: spec.aws_credential,
+                kubernetes: spec.kubernetes_credential,
                 secret: spec.secret_credential,
                 login: spec.login_credential,
             },
@@ -597,6 +605,7 @@ pub struct CredentialSlots {
     pub vsphere: Option<CredentialId>,
     pub tls_client: Option<CredentialId>,
     pub aws: Option<CredentialId>,
+    pub kubernetes: Option<CredentialId>,
     pub secret: Option<CredentialId>,
     pub login: Option<CredentialId>,
 }
@@ -618,6 +627,7 @@ pub fn credential_choice(
             (slots.tls_client, &["tls_client"], "TLS client")
         }
         CredentialRequirement::Aws => (slots.aws, &["aws"], "AWS"),
+        CredentialRequirement::Kubernetes => (slots.kubernetes, &["kubernetes"], "Kubernetes"),
         CredentialRequirement::Secret | CredentialRequirement::OptionalSecret => {
             (slots.secret, &["secret"], "secret")
         }

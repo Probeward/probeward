@@ -41,6 +41,7 @@ const ALL: { value: Kind; label: string }[] = [
   { value: 'vsphere', label: 'VMware vSphere' },
   { value: 'tls_client', label: 'TLS client certificate (Docker)' },
   { value: 'aws', label: 'AWS access key' },
+  { value: 'kubernetes', label: 'Kubernetes service account' },
 ]
 const kindOptions = computed(() => ALL.filter((k) => !props.kinds || props.kinds.includes(k.value)))
 
@@ -73,6 +74,7 @@ const v = reactive({
   access_key_id: '',
   secret_access_key: '',
   session_token: '',
+  token: '',
   auth: 'negotiate' as WindowsAuth,
   tls_accept_self_signed: false,
 })
@@ -133,6 +135,12 @@ function build(): CredentialValue {
         access_key_id: v.access_key_id.trim(),
         secret_access_key: v.secret_access_key.trim(),
         session_token: v.session_token.trim() || null,
+      }
+    case 'kubernetes':
+      return {
+        kind: 'kubernetes',
+        token: v.token.trim(),
+        ca_certificate: v.ca_certificate.trim() || null,
       }
     case 'windows':
       if (v.auth === 'service_account')
@@ -649,6 +657,43 @@ async function submit() {
               class="border-input bg-background w-full rounded-md border px-2.5 py-1.5 font-mono text-[0.85rem]"
               :aria-invalid="invalid"
               data-testid="tls-ca"
+            />
+          </FormField>
+        </template>
+
+        <template v-if="kind === 'kubernetes'">
+          <FormField
+            v-slot="{ id, invalid }"
+            label="Service account token"
+            :error="form.field('token')"
+            hint="The bearer token of a service account that may only read, as kubectl create token prints it."
+            required
+          >
+            <AppInput
+              :id="id"
+              v-model="v.token"
+              type="password"
+              autocomplete="off"
+              mono
+              :invalid="invalid"
+              data-testid="k8s-token"
+            />
+          </FormField>
+          <FormField
+            v-slot="{ id, invalid }"
+            label="Cluster certificate authority"
+            :error="form.field('ca_certificate')"
+            hint="PEM: the authority that issued the API server's certificate (certificate-authority-data of a kubeconfig, decoded). Leave empty to use the system's trust store."
+          >
+            <textarea
+              :id="id"
+              v-model="v.ca_certificate"
+              rows="4"
+              spellcheck="false"
+              autocomplete="off"
+              class="border-input bg-background w-full rounded-md border px-2.5 py-1.5 font-mono text-[0.85rem]"
+              :aria-invalid="invalid"
+              data-testid="k8s-ca"
             />
           </FormField>
         </template>

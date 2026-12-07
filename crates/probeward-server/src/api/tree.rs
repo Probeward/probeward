@@ -325,6 +325,8 @@ pub struct EffectiveSettingsDto {
     /// The `tls_client` credential (client certificate) for the Docker sensor.
     pub tls_client_credential: SourcedCredential,
     pub aws_credential: SourcedCredential,
+    /// The `kubernetes` credential (service account token) for the Kubernetes sensors.
+    pub kubernetes_credential: SourcedCredential,
     pub notify: SourcedNotify,
     /// The pause in force now, if any.
     pub pause: Option<SourcedPause>,
@@ -411,6 +413,11 @@ impl Names {
                 probeward_model::CredentialId,
             >| v
                 .map(|c| c.0)),
+            kubernetes_credential: conv!(
+                SourcedCredential,
+                e.kubernetes_credential,
+                |v: Option<probeward_model::CredentialId>| v.map(|c| c.0)
+            ),
             notify: conv!(SourcedNotify, e.notify, |v: Vec<
                 probeward_model::NotifyRule,
             >| v

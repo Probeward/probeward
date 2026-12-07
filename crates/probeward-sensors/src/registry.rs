@@ -27,6 +27,8 @@ pub enum CredentialRequirement {
     OptionalTlsClient,
     /// An `aws` credential: the access key that signs CloudWatch requests.
     Aws,
+    /// A `kubernetes` credential: the service account token that reads the API server.
+    Kubernetes,
     /// A generic `secret` credential (token, `user:password`) that the sensor needs.
     Secret,
     /// A `secret` credential the sensor uses when one is assigned or inherited.

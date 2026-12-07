@@ -180,6 +180,16 @@ pub enum Credential {
         #[serde(default)]
         ca_certificate: Option<String>,
     },
+    /// A Kubernetes service account token for the API server, and optionally the authority that
+    /// issued the API server's certificate. The account should only be able to read.
+    Kubernetes {
+        /// The bearer token, as `kubectl create token` or a service account token secret gives it.
+        token: String,
+        /// PEM: the cluster's authority, to trust for the API server's certificate instead of the
+        /// system store. Usually `certificate-authority-data` of a kubeconfig, decoded.
+        #[serde(default)]
+        ca_certificate: Option<String>,
+    },
     /// An AWS access key for signing API requests (CloudWatch). The session token is only set
     /// for temporary credentials. The IAM user needs `cloudwatch:GetMetricData` and
     /// `cloudwatch:ListMetrics` and nothing else.
@@ -206,6 +216,7 @@ impl Credential {
             Credential::Radius { .. } => "radius",
             Credential::Vsphere { .. } => "vsphere",
             Credential::TlsClient { .. } => "tls_client",
+            Credential::Kubernetes { .. } => "kubernetes",
             Credential::Aws { .. } => "aws",
         }
     }
@@ -281,6 +292,32 @@ mod tests {
         }
         assert_eq!(serde_json::to_value(&c).unwrap()["kind"], "aws");
         assert_eq!(c.kind(), "aws");
+    }
+
+    #[test]
+    fn kubernetes_debug_is_redacted_and_the_tag_matches() {
+        let c = Credential::Kubernetes {
+            token: "eyJhbGciOiJSUzI1NiJ9.test-token".into(),
+            ca_certificate: Some(
+                "-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----".into(),
+            ),
+        };
+        let s = format!("{c:?}");
+        for hidden in ["eyJhbGci", "test-token", "MIIB"] {
+            assert!(!s.contains(hidden), "{s}");
+        }
+        assert_eq!(serde_json::to_value(&c).unwrap()["kind"], "kubernetes");
+        assert_eq!(c.kind(), "kubernetes");
+        let without: Credential =
+            serde_json::from_value(serde_json::json!({"kind": "kubernetes", "token": "t"}))
+                .unwrap();
+        assert_eq!(
+            without,
+            Credential::Kubernetes {
+                token: "t".into(),
+                ca_certificate: None
+            }
+        );
     }
 
     #[test]

@@ -53,6 +53,9 @@ pub struct NodeSettings {
     /// An `aws` credential for the CloudWatch sensors.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub aws_credential: Option<CredentialId>,
+    /// A `kubernetes` credential (service account token) for the Kubernetes sensors.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kubernetes_credential: Option<CredentialId>,
     /// Notification rules. A node that sets this replaces the inherited list as a whole;
     /// `Some(vec![])` means "notify nobody below here".
     #[serde(default, skip_serializing_if = "Option::is_none")]
