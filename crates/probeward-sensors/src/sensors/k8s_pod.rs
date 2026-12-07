@@ -6,7 +6,7 @@
 //!
 //! The tests replay scrubbed answers of a k3s cluster (`fixtures/kubernetes`).
 
-use super::k8s_common::{count, default_port, default_true, endpoint, names, validate_connection};
+use super::k8s_common::{count, default_port, default_true, endpoint, validate_connection};
 use super::k8s_read::{opt, secs_since, time, validate_selector};
 use super::receiver_common::human_secs;
 use super::win_file::bytes_text;
@@ -506,14 +506,6 @@ impl Sensor for PodSensor {
                     text.push_str(&format!(" and {} more", shown.len() - SHOWN));
                 }
                 parts.push(format!("not ready: {text}"));
-            }
-            let failed: Vec<String> = views
-                .iter()
-                .filter(|v| v.phase == "Failed")
-                .map(|v| v.name.clone())
-                .collect();
-            if !failed.is_empty() && not_ready.len() < failed.len() {
-                parts.push(format!("failed: {}", names(failed, SHOWN)));
             }
             parts.push(match restarts_new {
                 Some(0) => format!("no restarts since the last poll ({restarts} in all)"),
