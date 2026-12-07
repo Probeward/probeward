@@ -12,6 +12,7 @@ pub enum DestinationKind {
     Webhook,
     Discord,
     Telegram,
+    Slack,
 }
 
 impl DestinationKind {
@@ -21,6 +22,7 @@ impl DestinationKind {
             DestinationKind::Webhook => "webhook",
             DestinationKind::Discord => "discord",
             DestinationKind::Telegram => "telegram",
+            DestinationKind::Slack => "slack",
         }
     }
 
@@ -30,12 +32,13 @@ impl DestinationKind {
             "webhook" => DestinationKind::Webhook,
             "discord" => DestinationKind::Discord,
             "telegram" => DestinationKind::Telegram,
+            "slack" => DestinationKind::Slack,
             other => return Err(Error::decode("destination kind", other)),
         })
     }
 }
 
-/// How many deliveries due at once an email, Telegram or Discord destination takes as separate
+/// How many deliveries due at once a destination other than a webhook takes as separate
 /// messages before it sends them as one, unless its config says otherwise.
 pub const DEFAULT_GROUP_ABOVE: u32 = 5;
 /// The largest `group_above` a destination can be given.

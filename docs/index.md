@@ -33,7 +33,7 @@ features:
     link: /warden
     linkText: The Warden
   - title: Alerting with calendars
-    details: Email, webhook, Discord and Telegram, with notification schedules and maintenance windows.
+    details: Email, webhook, Discord, Telegram and Slack, with notification schedules and maintenance windows.
     link: /schedules-and-maintenance
     linkText: Schedules and maintenance
   - title: Anomaly detection

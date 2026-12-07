@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://probeward.dev/schemas/webhook-payload-v1.json",
   "title": "Probeward notification payload, schema_version 1",
-  "description": "The JSON body Probeward posts to webhooks. The same document is stored with every notification event and rendered for email, Discord and Telegram. Fields may be added in a later minor release; receivers should ignore fields they do not know. A breaking change raises schema_version.",
+  "description": "The JSON body Probeward posts to webhooks. The same document is stored with every notification event and rendered for email, Discord, Telegram and Slack. Fields may be added in a later minor release; receivers should ignore fields they do not know. A breaking change raises schema_version.",
   "type": "object",
   "required": [
     "schema_version",

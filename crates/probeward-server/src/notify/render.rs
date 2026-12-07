@@ -1,9 +1,9 @@
 //! Human-readable forms of a [`Payload`]: email subject, plain text and HTML, the Discord
-//! embed and the Telegram message. All are built from the stored payload alone, so a retry
+//! embed, the Telegram message and the Slack blocks. All are built from the stored payload alone, so a retry
 //! after a restart renders exactly what the first attempt did.
 //!
 //! A simulated or test notification says so in the subject, in the first line of every body
-//! and in the Discord title, so nobody mistakes it for a real outage.
+//! and in the Discord title and Slack header, so nobody mistakes it for a real outage.
 
 pub mod group;
 
@@ -376,6 +376,134 @@ pub fn discord(p: &Payload) -> Value {
     })
 }
 
+/// Slack's limits for a message posted through an incoming webhook: a header holds 150
+/// characters, a section's text 3,000 and its fields at most 10, a message at most 50 blocks.
+const SLACK_HEADER_CHARS: usize = 150;
+const SLACK_SECTION_CHARS: usize = 3000;
+const SLACK_FIELDS: usize = 10;
+const SLACK_MAX_BLOCKS: usize = 50;
+/// Each field may hold 2,000 characters; a fact is cut at half that, as in Discord, so that
+/// twenty of them stay a readable message.
+const SLACK_FIELD_CHARS: usize = 1000;
+/// Most characters of a report in a Slack message.
+const SLACK_REPORT_CHARS: usize = 2500;
+/// Most characters of the notification text before escaping, which at most quintuples it.
+const SLACK_TEXT_CHARS: usize = 600;
+/// The longest incident link put in a Slack message; ours are far shorter.
+const SLACK_URL_CHARS: usize = 1000;
+
+/// Text for a place where Slack reads its markup (the notification text and `mrkdwn` objects).
+/// `&`, `<` and `>` are the characters Slack asks to be escaped, and escaping them is what stops
+/// a name from the monitored side from making a link or a mention such as `<!channel>`. Slack has
+/// no escape for `*`, `_` or `~`, so names go into `plain_text` objects wherever they can.
+fn slack_text(s: &str) -> String {
+    let mut o = String::with_capacity(s.len());
+    for c in s.chars() {
+        match c {
+            '&' => o.push_str("&amp;"),
+            '<' => o.push_str("&lt;"),
+            '>' => o.push_str("&gt;"),
+            c => o.push(c),
+        }
+    }
+    o
+}
+
+/// A `plain_text` object: shown as it is, never read as markup. Emoji codes such as `:x:` stay
+/// text too. Slack refuses an empty one.
+fn plain(s: &str) -> Value {
+    let text = if s.trim().is_empty() { "-" } else { s };
+    json!({"type": "plain_text", "text": text, "emoji": false})
+}
+
+/// An incident link fit for `<url|label>`: a web address of a sane length with nothing that
+/// could end the link early, escaped as Slack asks.
+fn slack_url(l: &str) -> Option<String> {
+    let ok = (l.starts_with("http://") || l.starts_with("https://"))
+        && l.chars().count() <= SLACK_URL_CHARS
+        && !l
+            .chars()
+            .any(|c| c.is_whitespace() || matches!(c, '<' | '>' | '|'));
+    ok.then(|| slack_text(l))
+}
+
+/// What the notification is about in a word or two, for a message that shows it apart from the
+/// summary.
+fn status_text(p: &Payload) -> String {
+    use super::payload::{EventType, SimulatedEvent};
+    let severity = match p.incident.as_ref().map(|i| i.severity) {
+        Some(probeward_engine::Severity::Warning) => "Warning",
+        _ => "Down",
+    };
+    let what = match (p.event_type, p.simulated_event) {
+        (EventType::Test, _) => "Test".to_owned(),
+        (EventType::Recovered, _) | (EventType::Simulated, Some(SimulatedEvent::Recovered)) => {
+            "Recovered".to_owned()
+        }
+        (EventType::Repeated, _) | (EventType::Simulated, Some(SimulatedEvent::Repeated)) => {
+            format!("{severity}, reminder")
+        }
+        (EventType::WardenReport, _) => "Warden report".to_owned(),
+        (EventType::WardenProposal, _) => "Warden proposal, approval needed".to_owned(),
+        (EventType::WardenFailed, _) => "Warden session failed".to_owned(),
+        (EventType::Opened | EventType::Simulated, _) => severity.to_owned(),
+    };
+    if p.simulated {
+        format!("SIMULATED {what}")
+    } else {
+        what
+    }
+}
+
+/// The Slack incoming-webhook body: the summary as the header, the banner, the status and the
+/// facts as fields, a Warden report, a link to the incident and the event id. Everything that
+/// comes from the monitored side is `plain_text`; the one `mrkdwn` object holds only our link.
+/// The top-level `text` is what Slack shows in notifications.
+pub fn slack(p: &Payload) -> Value {
+    let mut blocks = vec![json!({
+        "type": "header",
+        "text": plain(&clip(&p.summary, SLACK_HEADER_CHARS)),
+    })];
+    if let Some(b) = banner(p) {
+        blocks.push(json!({"type": "section", "text": plain(b)}));
+    }
+    let mut facts = facts(p);
+    facts.insert(0, ("Status".into(), status_text(p)));
+    let fields: Vec<Value> = facts
+        .into_iter()
+        .take(2 * SLACK_FIELDS)
+        .map(|(k, v)| plain(&clip(&format!("{k}: {v}"), SLACK_FIELD_CHARS)))
+        .collect();
+    for chunk in fields.chunks(SLACK_FIELDS) {
+        blocks.push(json!({"type": "section", "fields": chunk}));
+    }
+    if let Some(r) = report(p) {
+        blocks.push(json!({"type": "section", "text": plain(&clip(r, SLACK_REPORT_CHARS))}));
+    }
+    // A link in text rather than a button: a button in a message from an app without
+    // interactivity set up shows a warning when clicked.
+    if let Some(u) = link(p).and_then(slack_url) {
+        blocks.push(json!({
+            "type": "section",
+            "text": {"type": "mrkdwn", "text": format!("<{u}|Open in Probeward>")},
+        }));
+    }
+    blocks.push(json!({
+        "type": "context",
+        "elements": [plain(&format!(
+            "Probeward event {}, {}",
+            p.event_id,
+            p.occurred_at.to_rfc3339()
+        ))],
+    }));
+    json!({
+        "text": slack_text(&clip(&p.summary, SLACK_TEXT_CHARS)),
+        "blocks": blocks,
+        "unfurl_links": false,
+        "unfurl_media": false,
+    })
+}
+
 /// The Telegram message text (plain text; no parse mode, so nothing needs escaping).
 pub fn telegram(p: &Payload) -> String {
     let mut s = String::new();
@@ -707,5 +835,192 @@ mod tests {
         assert!(email_text(&f).contains("Reason: the harness ended without a report"));
         assert!(!email_text(&f).contains("Report:"));
         assert!(discord(&f)["embeds"][0].get("description").is_none());
+    }
+
+    /// Every text object of a Slack message, with its type.
+    pub(super) fn slack_texts(m: &Value) -> Vec<(String, String)> {
+        let mut out = Vec::new();
+        let mut push = |t: &Value| {
+            out.push((
+                t["type"].as_str().unwrap_or_default().to_owned(),
+                t["text"].as_str().unwrap_or_default().to_owned(),
+            ));
+        };
+        for b in m["blocks"].as_array().expect("blocks") {
+            if b.get("text").is_some() {
+                push(&b["text"]);
+            }
+            for f in b["fields"].as_array().into_iter().flatten() {
+                push(f);
+            }
+            for e in b["elements"].as_array().into_iter().flatten() {
+                push(e);
+            }
+        }
+        out
+    }
+
+    /// Slack's limits: 50 blocks, a header of 150 characters, a section of 3,000 and at most 10
+    /// fields of 2,000 each, and no empty text.
+    pub(super) fn assert_slack_limits(m: &Value) {
+        let blocks = m["blocks"].as_array().expect("blocks");
+        assert!(blocks.len() <= 50, "{} blocks", blocks.len());
+        for b in blocks {
+            let len = |v: &Value| v["text"].as_str().map_or(0, |t| t.chars().count());
+            match b["type"].as_str() {
+                Some("header") => assert!(len(&b["text"]) <= 150, "{b}"),
+                Some("section") => {
+                    assert!(len(&b["text"]) <= 3000, "{b}");
+                    let fields = b["fields"].as_array().cloned().unwrap_or_default();
+                    assert!(fields.len() <= 10, "{b}");
+                    assert!(fields.iter().all(|f| len(f) <= 2000), "{b}");
+                }
+                Some("context") => {
+                    assert!(b["elements"].as_array().is_some_and(|e| e.len() <= 10));
+                }
+                other => panic!("an unexpected block {other:?}"),
+            }
+        }
+        for (_, t) in slack_texts(m) {
+            assert!(!t.trim().is_empty(), "an empty text in {m}");
+            assert!(
+                !t.starts_with('\n'),
+                "a text starting with a blank line: {t}"
+            );
+        }
+        assert!(
+            m["text"]
+                .as_str()
+                .is_some_and(|t| t.chars().count() <= 4000)
+        );
+    }
+
+    #[test]
+    fn slack_shows_the_summary_device_sensor_status_and_a_link() {
+        let p = build(&event(EventKind::Opened, false, refused()), &FixedLookup);
+        let m = slack(&p);
+        assert_slack_limits(&m);
+        assert_eq!(m["text"], p.summary.as_str());
+        assert_eq!(m["blocks"][0]["type"], "header");
+        assert_eq!(m["blocks"][0]["text"]["text"], p.summary.as_str());
+        let texts = slack_texts(&m);
+        for want in ["Status: Down", "Device: web1 (192.0.2.10)", "Sensor: HTTP"] {
+            assert!(
+                texts.iter().any(|(_, t)| t.starts_with(want)),
+                "{want} in {texts:?}"
+            );
+        }
+        let link = texts
+            .iter()
+            .find(|(k, _)| k == "mrkdwn")
+            .map(|(_, t)| t.clone())
+            .expect("a link");
+        assert!(
+            link.starts_with("<https://probeward.example/incidents/")
+                && link.ends_with("|Open in Probeward>"),
+            "{link}"
+        );
+        assert_eq!(m["unfurl_links"], false);
+        let rec = slack(&build(
+            &event(EventKind::Recovered, false, refused()),
+            &FixedLookup,
+        ));
+        assert!(
+            slack_texts(&rec)
+                .iter()
+                .any(|(_, t)| t == "Status: Recovered")
+        );
+    }
+
+    #[test]
+    fn slack_marks_simulated_and_test_messages() {
+        let sim = build(
+            &event(
+                EventKind::Opened,
+                true,
+                Trigger::Simulated {
+                    by: UserId(Uuid::from_u128(8)),
+                },
+            ),
+            &FixedLookup,
+        );
+        let test = build_test(
+            EventId(Uuid::from_u128(1)),
+            sim.occurred_at,
+            "Ops",
+            None,
+            "http://x",
+        );
+        for (p, word) in [(&sim, "SIMULATED"), (&test, "TEST")] {
+            let m = slack(p);
+            assert_slack_limits(&m);
+            assert!(m["text"].as_str().unwrap().starts_with(word), "{m}");
+            assert!(
+                m["blocks"][0]["text"]["text"]
+                    .as_str()
+                    .unwrap()
+                    .starts_with(word)
+            );
+            assert_eq!(m["blocks"][1]["text"]["text"], banner(p).unwrap());
+        }
+        assert!(
+            slack_texts(&slack(&sim))
+                .iter()
+                .any(|(_, t)| t == "Status: SIMULATED Down")
+        );
+    }
+
+    #[test]
+    fn slack_keeps_hostile_names_as_text() {
+        let p = build(&limit_event(), &Hostile);
+        let m = slack(&p);
+        assert_slack_limits(&m);
+        let texts = slack_texts(&m);
+        // The names are only ever in plain_text, which Slack never reads as markup.
+        assert!(
+            texts
+                .iter()
+                .any(|(k, t)| k == "plain_text" && t.contains(EVIL)),
+            "{texts:?}"
+        );
+        for (k, t) in &texts {
+            if k == "mrkdwn" {
+                assert!(!t.contains("evil") && !t.contains("@123"), "{t}");
+            } else {
+                assert_eq!(k, "plain_text");
+            }
+        }
+        // The notification text is read as markup, so nothing in it opens a link or a mention.
+        let text = m["text"].as_str().unwrap();
+        assert!(!text.contains('<') && !text.contains('>'), "{text}");
+        assert_eq!(
+            slack_text("<!channel> & <@U1>"),
+            "&lt;!channel&gt; &amp; &lt;@U1&gt;"
+        );
+        // A link that could break out of `<url|label>` is left out.
+        assert_eq!(slack_url("https://x.example/a|b"), None);
+        assert_eq!(slack_url("javascript:alert(1)"), None);
+        assert_eq!(
+            slack_url("https://x.example/?a=1&b=2").as_deref(),
+            Some("https://x.example/?a=1&amp;b=2")
+        );
+    }
+
+    #[test]
+    fn slack_stays_within_its_limits() {
+        let mut p = warden(EventType::WardenReport, &"*_`[]()#@:<&>".repeat(1000));
+        p.summary = "S".repeat(1000);
+        let m = slack(&p);
+        assert_slack_limits(&m);
+        let texts = slack_texts(&m);
+        assert!(texts.iter().any(|(_, t)| t.starts_with("*_`[]()#@:<&>")));
+        assert!(texts.iter().any(|(_, t)| t == "Status: Warden report"));
+        // A summary of characters that grow when escaped, and a fact longer than a field holds.
+        let mut many = build(&event(EventKind::Opened, false, refused()), &FixedLookup);
+        many.summary = "&".repeat(5000);
+        let d = many.dependency_path[0].clone();
+        many.dependency_path = vec![d; 500];
+        let m = slack(&many);
+        assert_slack_limits(&m);
     }
 }

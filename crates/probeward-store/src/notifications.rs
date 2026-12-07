@@ -945,6 +945,7 @@ mod tests {
             Some(12)
         );
         assert_eq!(g(DestinationKind::Discord, json!({"group_above": 0})), None);
+        assert_eq!(g(DestinationKind::Slack, json!({})), Some(5));
         assert_eq!(
             g(DestinationKind::Telegram, json!({"group_above": 5000})),
             Some(100)

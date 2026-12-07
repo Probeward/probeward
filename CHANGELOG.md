@@ -11,6 +11,12 @@ Milestones M2 (first public release) and M3 (broader site support). The version 
 
 ### Added
 
+- Slack notification destinations. A destination of kind `slack` posts to a channel through a Slack incoming
+  webhook, whose URL is kept in the vault like any other secret: the summary as a heading, the status, the device,
+  the sensor and the other facts, and a link to the incident, laid out with blocks within Slack's limits. Opened,
+  reminder, recovered, simulated and test messages are sent, a burst goes out as one message with each line linked to
+  its incident, and a rate-limit answer is retried no sooner than the `Retry-After` time Slack names. See
+  [first alert](docs/first-alert.md#2-add-a-notification-destination).
 - Kubernetes monitoring, starting with the `k8s_cluster` sensor: API server readiness and the names of failing checks,
   version, days left on the serving certificate, nodes not ready or cordoned, pods pending or failed in every namespace
   or one, and CPU and memory of the nodes' allocatable where the cluster has the metrics API. It reads with a

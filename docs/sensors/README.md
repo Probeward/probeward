@@ -124,7 +124,7 @@ and both are shown as plain text. A unit the interface formats (`s`, `ms`, `B`, 
 common spellings; any other unit is shown as written. A state label declared in a sensor's parameters (the
 `value_map` of `rest_json` and `snmp_custom_oid`) belongs to the channel the same way a template's does: the
 sensor page, the tree, incident pages and notifications show `Running` instead of `1`. Notifications (webhook,
-email, Discord, Telegram) use the same names, units and labels as the sensor page; the text is escaped for each
+email, Discord, Telegram, Slack) use the same names, units and labels as the sensor page; the text is escaped for each
 destination, and the webhook's [channel names](../webhook.md#channel-names-units-and-labels) section says how.
 
 Only administrators can create the sensors that run programs (`script`, `nagios_plugin`, and `ssh_script` on the

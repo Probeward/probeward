@@ -1,4 +1,4 @@
-//! A burst of notifications for an email, Telegram or Discord destination goes out as one
+//! A burst of notifications for an email, Telegram, Discord or Slack destination goes out as one
 //! message: the real server and runtime on PostgreSQL, a fake transport where only the shape of
 //! what is sent matters, and the real channels against Mailpit and in-process fakes where the
 //! text itself does.
@@ -755,5 +755,93 @@ async fn one_email_through_smtp_lists_every_incident() {
             .len(),
         8
     );
+    t.finish().await;
+}
+
+#[tokio::test]
+async fn slack_gets_one_message_in_blocks_that_links_every_incident() {
+    let rx = Receiver::start().await;
+    let mut t = Rt::new().await;
+    let dest = chat(
+        &mut t,
+        "chat",
+        "slack",
+        "https://hooks.slack.com/services/T9/B9/SL-GROUP-SECRET",
+        json!({}),
+    )
+    .await;
+    let sensors = burst(&mut t, json!([{"destination": dest}]), 12, false).await;
+    // The first answer is a rate limit; the group is retried whole after the time it names.
+    rx.answer(429, &[("retry-after", "30")], "rate_limited");
+    t.start_with(|o| {
+        let mut o = waiting(5, 8)(o);
+        o.transport = Some(Arc::new(
+            Channels::new()
+                .expect("channels")
+                .with_slack_base(rx.base.clone()),
+        ));
+        o
+    })
+    .await;
+    t.advance(3).await;
+    simulate_all(&mut t, &sensors).await;
+    until_queued(&t, 12).await;
+    t.advance(10).await;
+    let rx2 = rx.clone();
+    t.until("the first attempt", || async { !rx2.seen().is_empty() })
+        .await;
+    t.advance(40).await;
+    t.until("the retry", || async { rx2.seen().len() >= 2 })
+        .await;
+    until_settled(&t, 12).await;
+    t.advance(60).await;
+    let seen = rx.seen();
+    assert_eq!(seen.len(), 2, "one message, sent twice: {}", seen.len());
+    assert_eq!(seen[0].path, "/services/T9/B9/SL-GROUP-SECRET");
+    assert_eq!(seen[0].body, seen[1].body, "a retry sends the same message");
+    let body = seen[1].json();
+    assert_eq!(body["text"], "SIMULATED: 12 notifications: 12 opened");
+    let blocks = body["blocks"].as_array().expect("blocks");
+    assert!(blocks.len() <= 50);
+    assert_eq!(blocks[0]["type"], "header");
+    assert_eq!(
+        blocks[0]["text"]["text"],
+        "SIMULATED: 12 notifications: 12 opened"
+    );
+    assert!(
+        blocks[1]["text"]["text"]
+            .as_str()
+            .is_some_and(|t| t.starts_with("SIMULATED. Nothing is wrong")),
+        "{body}"
+    );
+    let lines: String = blocks
+        .iter()
+        .filter(|b| b["text"]["type"] == "mrkdwn")
+        .filter_map(|b| b["text"]["text"].as_str())
+        .inspect(|t| assert!(t.chars().count() <= 3000))
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(lines.starts_with("*Opened, Down (12)*"), "{lines}");
+    assert_eq!(lines.matches("|SIMULATED web").count(), 12, "{lines}");
+    for i in 0..12 {
+        assert!(
+            lines.contains(&format!("|SIMULATED web{i} / HTTP (Servers)>")),
+            "{lines}"
+        );
+    }
+    assert_eq!(lines.matches("• <http").count(), 12, "{lines}");
+    assert!(lines.contains("/incidents/"), "{lines}");
+    let rows = deliveries(&t).await;
+    assert_eq!(rows.len(), 12);
+    assert!(
+        rows.iter()
+            .all(|d| d.status == DeliveryStatus::Delivered && d.attempts == 2)
+    );
+    assert!(rows.iter().all(|d| d.group.is_some_and(|g| g.size == 12)));
+    let tl = t.timeline().await;
+    assert!(!format!("{tl:?}").contains("SL-GROUP-SECRET"));
+    let att = t.admin.get("/api/v1/deliveries/attention").await;
+    assert!(!att.text.contains("SL-GROUP-SECRET"));
+    assert!(!logs().contains("SL-GROUP-SECRET"));
     t.finish().await;
 }

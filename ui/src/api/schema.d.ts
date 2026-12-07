@@ -2878,9 +2878,9 @@ export interface components {
         Destination: {
             /**
              * @description Non-secret settings. email: `to` (list of addresses), `subject_prefix`;
-             *     telegram: `chat_id`; webhook: `signing_credential_id`. Email, telegram and discord also
-             *     take `group_above` (0 to 100, default 5): when more notifications than that fall due at
-             *     once they are sent as one message; 0 never groups. Webhooks are never grouped.
+             *     telegram: `chat_id`; webhook: `signing_credential_id`. Email, telegram, discord and slack
+             *     also take `group_above` (0 to 100, default 5): when more notifications than that fall due
+             *     at once they are sent as one message; 0 never groups. Webhooks are never grouped.
              * @example {
              *       "to": [
              *         "ops@example.org"
@@ -2895,8 +2895,8 @@ export interface components {
             /**
              * Format: uuid
              * @description The vault credential with the secret part: a `secret` credential holding the URL or bot
-             *     token for webhook, discord and telegram; optionally an `smtp` login for email (the global
-             *     SMTP login is used otherwise).
+             *     token for webhook, discord, telegram and slack; optionally an `smtp` login for email (the
+             *     global SMTP login is used otherwise).
              */
             credential_id?: string | null;
             enabled: boolean;
@@ -2911,7 +2911,7 @@ export interface components {
             version: number;
         };
         /** @enum {string} */
-        DestinationKindDto: "email" | "webhook" | "discord" | "telegram";
+        DestinationKindDto: "email" | "webhook" | "discord" | "telegram" | "slack";
         Device: {
             /**
              * @description IPv4 or IPv6 address.

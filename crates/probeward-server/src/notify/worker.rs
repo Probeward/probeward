@@ -7,7 +7,7 @@
 //! 429, an invalid address, a missing secret, a disabled or deleted destination) is not
 //! retried. After the last allowed attempt a delivery is `exhausted` and stays visible.
 //!
-//! An email, Telegram or Discord destination that has more than its `group_above` deliveries
+//! Any destination but a webhook that has more than its `group_above` deliveries
 //! due at once gets them as one message (see [`probeward_store::Notifications::claim_batch`]
 //! for the decision and [`super::render::group`] for the message). A group is claimed, sent,
 //! retried and recorded as a unit; each event keeps its delivery row, which says it was sent

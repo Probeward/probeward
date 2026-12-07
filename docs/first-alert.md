@@ -45,6 +45,24 @@ and choose to replace or remove it.
 **Discord.** In the channel's settings, Integrations, Webhooks, create a webhook and copy its URL. Paste it as
 the destination's secret.
 
+**Slack.** In Slack, create an app for your workspace (api.slack.com, Your apps, Create New App, From scratch),
+turn on **Incoming Webhooks**, choose **Add New Webhook to Workspace** and pick the channel. Copy the webhook URL
+(`https://hooks.slack.com/services/...`) and paste it as the destination's secret; it is the only thing Slack needs
+to post, so treat it like a password.
+
+Each message has the summary as its heading, a `SIMULATED` or `TEST` line when it is one, the status (Down,
+Warning, Recovered, a reminder), the device, the sensor and the other facts of the email, a Warden report cut to
+2,500 characters, a link to the incident and the event id. It is laid out with Slack's blocks and kept within their
+limits: a heading of 150 characters, 3,000 to a section, at most 20 facts of 1,000 characters, 50 blocks to a
+message. Names from the monitored side are shown as plain text, so they cannot format the message, mention anyone
+or make a link; in a grouped message, where each line links to its incident, they are escaped so that they still
+cannot mention anyone or make a link.
+
+When Slack answers 429 because a channel is sent too much, the message is tried again no sooner than the
+`Retry-After` time Slack names; 5xx answers and timeouts are retried with the usual back-off. Other answers are
+final and are shown as Slack gave them, for example `HTTP 404: no_service` when the webhook was removed, `HTTP 410:
+channel_is_archived` or `HTTP 403: action_prohibited`, never with the URL.
+
 **Telegram.** Create a bot with BotFather and copy its token (the secret). Add the bot to your chat or channel and
 enter the chat id (`-1001234567890` or `@channel`).
 
@@ -56,12 +74,13 @@ instead of the global one.
 ### Many notifications at once
 
 When a switch fails, many incidents can open within seconds, and a whole site coming back closes as many. So
-that a person is not sent a message for each, an **email, Telegram or Discord** destination sends one message
+that a person is not sent a message for each, an **email, Telegram, Discord or Slack** destination sends one message
 when more than its **Group above** setting of notifications fall due at once (default 5; 0 never groups; at
 most 100). The message says how many there are ("12 notifications: 9 opened, 3 recovered"), then lists them
 under Opened (Down), Opened (Warning), Reminder and Recovered, each with the device, the sensor, the group
 path and a link to the incident. It lists at most 50, or as many as fit the channel (4000 characters for
-Telegram, 1900 for Discord's 2000), and ends with "and N more" for the rest; a line is never cut in half.
+Telegram, 1900 for Discord's 2000, 50 blocks of 3,000 characters for Slack, where each line links to its
+incident), and ends with "and N more" for the rest; a line is never cut in half.
 Simulated notifications stay marked `SIMULATED` on their own line and in the heading.
 
 To catch a burst that is written over a few seconds, a destination that groups holds a notification for

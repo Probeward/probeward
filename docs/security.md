@@ -51,7 +51,7 @@ should do around it. Report a vulnerability privately, as [`SECURITY.md`](https:
 
 ## The vault and the master key
 
-Credentials (SNMP communities and v3 secrets, SSH passwords and keys, SMTP logins, webhook, Discord and
+Credentials (SNMP communities and v3 secrets, SSH passwords and keys, SMTP logins, webhook, Discord, Slack and
 Telegram secrets, TOTP secrets) are stored encrypted:
 
 - Each credential has its own random 256-bit data key and is encrypted with XChaCha20-Poly1305.
@@ -97,8 +97,8 @@ log line is stored as written. [Receivers](receivers.md#security) has the detail
 
 Credential values never appear in logs, API responses, exports, events, notification payloads or audit
 records. Error messages name the credential, never its content. The files of the
-[configuration export](export-import.md) name credentials, never their values. Webhook, Discord and Telegram
-secrets and a webhook's signing key are never shown at all. The heartbeat URL, which often carries a token in its
+[configuration export](export-import.md) name credentials, never their values. Webhook, Discord, Slack and
+Telegram secrets and a webhook's signing key are never shown at all. The heartbeat URL, which often carries a token in its
 path, is only ever shown masked (`https://host/…`), administrators included, and is scrubbed from errors and logs.
 API tokens and push tokens are never shown again after the first time.
 

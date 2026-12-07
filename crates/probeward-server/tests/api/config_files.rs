@@ -426,6 +426,18 @@ pub async fn rich(app: &App) -> Rich {
         })
         .await
         .expect("dest");
+    store
+        .destinations()
+        .create(&NewDestination {
+            id: DestinationId::new(),
+            name: "Slack #noc".into(),
+            kind: DestinationKind::Slack,
+            config: json!({"group_above": 7}),
+            credential_id: Some(creds["hook"]),
+            enabled: true,
+        })
+        .await
+        .expect("dest");
 
     // Groups: nested, with settings at several levels and awkward names.
     let mut g = NewGroup::new(ParentRef::Probe(local.id), "Servers");
@@ -863,6 +875,8 @@ async fn the_rich_tree_exports_and_every_kind_is_covered() -> R {
     // The grouping threshold of a destination is part of the files, including 0.
     assert!(text.contains("group_above: 12"), "{text}");
     assert!(text.contains("group_above: 0"), "{text}");
+    assert!(text.contains("kind: slack"), "{text}");
+    assert!(text.contains("group_above: 7"), "{text}");
     // Operational state is not configuration: a pause and a one-off window stay out.
     assert!(
         !text.contains("One-off") && !text.contains("held"),

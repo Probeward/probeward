@@ -61,7 +61,8 @@ id_type!(IncidentId);
 id_type!(UserId);
 id_type!(CredentialId);
 id_type!(
-    /// A notification destination (an email address list, a webhook, a Discord or Telegram preset).
+    /// A notification destination (an email address list, a webhook, a Discord, Telegram or Slack
+    /// preset).
     DestinationId
 );
 id_type!(

@@ -14,8 +14,8 @@ Description: agentless network and infrastructure monitoring server
  them: ping, TCP, HTTP and TLS checks, SNMP, SSH, WinRM for Windows,
  Proxmox, Redfish and more. It keeps a tree of groups, devices and
  sensors with inherited settings, finds devices on a subnet, opens an
- incident when a sensor fails and notifies by email, webhook, Discord
- and Telegram when it opens and when it recovers.
+ incident when a sensor fails and notifies by email, webhook, Discord,
+ Telegram and Slack when it opens and when it recovers.
  .
  The server is one static binary with the web interface embedded. It
  stores its data in a PostgreSQL database (version 18 or later) that is
