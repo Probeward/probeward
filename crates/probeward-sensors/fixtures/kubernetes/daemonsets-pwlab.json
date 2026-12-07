@@ -1,0 +1,82 @@
+{
+  "apiVersion": "apps/v1",
+  "items": [
+    {
+      "metadata": {
+        "annotations": {
+          "deprecated.daemonset.template.generation": "1"
+        },
+        "creationTimestamp": "2026-12-07T08:34:44Z",
+        "generation": 1,
+        "labels": {
+          "app": "node-agent"
+        },
+        "name": "node-agent",
+        "namespace": "pwlab",
+        "resourceVersion": "1195",
+        "uid": "00000000-0000-4000-8000-00000000001b"
+      },
+      "spec": {
+        "revisionHistoryLimit": 10,
+        "selector": {
+          "matchLabels": {
+            "app": "node-agent"
+          }
+        },
+        "template": {
+          "metadata": {
+            "labels": {
+              "app": "node-agent"
+            }
+          },
+          "spec": {
+            "containers": [
+              {
+                "command": [
+                  "sleep",
+                  "2147483647"
+                ],
+                "image": "busybox:1.37",
+                "imagePullPolicy": "IfNotPresent",
+                "name": "agent",
+                "resources": {
+                  "requests": {
+                    "cpu": "5m",
+                    "memory": "8Mi"
+                  }
+                },
+                "terminationMessagePath": "/dev/termination-log",
+                "terminationMessagePolicy": "File"
+              }
+            ],
+            "dnsPolicy": "ClusterFirst",
+            "restartPolicy": "Always",
+            "schedulerName": "default-scheduler",
+            "securityContext": {},
+            "terminationGracePeriodSeconds": 30
+          }
+        },
+        "updateStrategy": {
+          "rollingUpdate": {
+            "maxSurge": 0,
+            "maxUnavailable": 1
+          },
+          "type": "RollingUpdate"
+        }
+      },
+      "status": {
+        "currentNumberScheduled": 3,
+        "desiredNumberScheduled": 3,
+        "numberAvailable": 3,
+        "numberMisscheduled": 0,
+        "numberReady": 3,
+        "observedGeneration": 1,
+        "updatedNumberScheduled": 3
+      }
+    }
+  ],
+  "kind": "DaemonSetList",
+  "metadata": {
+    "resourceVersion": "2448"
+  }
+}

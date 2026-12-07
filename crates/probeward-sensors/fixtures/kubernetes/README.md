@@ -1,0 +1,55 @@
+# Kubernetes fixtures
+
+Answers of a k3s cluster (Kubernetes v1.37.3+k3s1, three nodes on Debian 13: a control plane and two workers, one of
+them cordoned) to a service account that has only the read-only role of the
+[Kubernetes page](../../../../docs/sensors/kubernetes.md#the-service-account), recorded with `record.py` and scrubbed
+by it. The metrics API is k3s's own metrics-server. Namespace `pwlab` holds the test workloads: a healthy deployment
+of two replicas, one that cannot pull its image, one scaled to zero, one in a crash loop, one killed for memory, a
+stateful set with a bound volume claim, a claim that stays pending, a daemon set, a cron job that succeeds and one
+that fails, and a pod that cannot be scheduled.
+
+Scrubbing (see the script): addresses are from 192.0.2.0/24, the same one for the same address throughout; the nodes'
+names are `k8s-cp1`, `k8s-w1` and `k8s-w2`; object uids are made up; the machine, system and boot ids of the nodes
+are zeroed and the provider id is generic; managed fields, the nodes' image lists, containers' environment
+variables and the annotations k3s and flannel write about the host are dropped. Keys are sorted. Everything else
+is what the server answered.
+
+| File | Request | Notes |
+| :--- | :--- | :--- |
+| `readyz.txt`, `livez.txt` | `GET /readyz?verbose`, `GET /livez?verbose` | HTTP 200, every check passing. |
+| `version.json` | `GET /version` | |
+| `namespaces.json` | `GET /api/v1/namespaces?limit=500` | |
+| `nodes.json` | `GET /api/v1/nodes?limit=500` | All three nodes ready; `k8s-w2` is cordoned (`spec.unschedulable`). |
+| `pods-not-running.json`, `pods-not-running-pwlab.json` | `GET /api/v1/pods` and `/api/v1/namespaces/pwlab/pods`, both with `limit=500&fieldSelector=status.phase!=Running,status.phase!=Succeeded` | What the cluster sensor reads: two pods in `ImagePullBackOff` and one that cannot be scheduled (Pending), and a failed job pod. Every one of them is in `pwlab`, so the two answers are the same. |
+| `pods-pwlab.json` | `GET /api/v1/namespaces/pwlab/pods?limit=500` | Every pod of the namespace, for the pod and workload sensors. |
+| `node-metrics.json`, `pod-metrics-pwlab.json` | `GET /apis/metrics.k8s.io/v1beta1/nodes`, `.../namespaces/pwlab/pods` | |
+| `deployments-pwlab.json`, `replicasets-pwlab.json`, `statefulsets-pwlab.json`, `daemonsets-pwlab.json` | `GET /apis/apps/v1/namespaces/pwlab/{kind}?limit=500` | For the workload sensors. |
+| `jobs-pwlab.json`, `cronjobs-pwlab.json` | `GET /apis/batch/v1/namespaces/pwlab/{kind}?limit=500` | For the job sensors. |
+| `pvcs-pwlab.json`, `pvs.json` | `GET /api/v1/namespaces/pwlab/persistentvolumeclaims?limit=500`, `GET /api/v1/persistentvolumes?limit=500` | For the volume sensors. |
+| `events-pwlab.json` | `GET /api/v1/namespaces/pwlab/events?limit=500` | |
+| `error-401.json` | `GET /api/v1/nodes?limit=500` with a token the server does not know | HTTP 401. |
+| `error-403.json` | `GET /api/v1/secrets?limit=1` | HTTP 403: the read-only role does not give secrets. |
+| `error-404-deployment.json` | `GET /apis/apps/v1/namespaces/pwlab/deployments/no-such-deployment` | HTTP 404 with a `Status`. |
+| `error-404-api.txt` | `GET /apis/metrics.k8s.io/v1beta2/nodes` | HTTP 404 from an API the server does not serve: plain text, not a `Status`. A cluster without metrics-server answers `/apis/metrics.k8s.io/v1beta1/nodes` the same way. |
+
+Written by hand from the recordings, because the lab could not be put in that state without taking it apart:
+
+| File | Made from | Change |
+| :--- | :--- | :--- |
+| `readyz-failing.txt` | `readyz.txt` | The `etcd` and `etcd-readiness` checks fail with `reason withheld` and the last line says `readyz check failed`, as an API server that lost etcd answers (with HTTP 500). |
+| `nodes-one-not-ready.json` | `nodes.json` | `k8s-w1` stopped reporting: its conditions are `Unknown` with reason `NodeStatusUnknown` and the unreachable taints, as the node controller sets them. |
+| `pods-not-running-none.json` | `pods-not-running.json` | No items: a cluster with nothing pending or failed. |
+
+## Recording again
+
+`record.py` needs only Python's standard library. It reads the cluster from the variables of the
+[live tests](../../../../docs/dev/live-tests.md#kubernetes) and writes into a directory of its own; names that
+would give the cluster away (node host names) are passed as `real=shown`:
+
+```sh
+python3 -I record.py /tmp/k8s-recording lab-cp1=k8s-cp1 lab-w1=k8s-w1 lab-w2=k8s-w2
+```
+
+It fails, and writes nothing more, if an address, a renamed name or the token is still in a file. Look at the
+files before copying them here. A k3s server in a container works as well as a lab cluster: start it, create the
+service account and the role binding from the documentation, and point the variables at it.

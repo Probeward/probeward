@@ -525,6 +525,14 @@ mod tests {
             (aws.source.as_str(), aws.kinds.as_slice()),
             ("aws_credential", ["aws".to_owned()].as_slice())
         );
+        let k8s = c.kind("k8s_cluster").unwrap().credential.unwrap();
+        assert_eq!(
+            (k8s.source.as_str(), k8s.kinds.as_slice()),
+            (
+                "kubernetes_credential",
+                ["kubernetes".to_owned()].as_slice()
+            )
+        );
         assert_eq!(
             c.kind("ssh_disk").unwrap().credential.unwrap().kinds,
             ["ssh_password", "ssh_key"]

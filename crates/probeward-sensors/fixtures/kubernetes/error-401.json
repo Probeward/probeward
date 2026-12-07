@@ -1,0 +1,9 @@
+{
+  "apiVersion": "v1",
+  "code": 401,
+  "kind": "Status",
+  "message": "Unauthorized",
+  "metadata": {},
+  "reason": "Unauthorized",
+  "status": "Failure"
+}

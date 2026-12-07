@@ -1,0 +1,12 @@
+{
+  "apiVersion": "v1",
+  "code": 403,
+  "details": {
+    "kind": "secrets"
+  },
+  "kind": "Status",
+  "message": "secrets is forbidden: User \"system:serviceaccount:probeward:probeward-reader\" cannot list resource \"secrets\" in API group \"\" at the cluster scope",
+  "metadata": {},
+  "reason": "Forbidden",
+  "status": "Failure"
+}

@@ -46,6 +46,7 @@ pub mod docker;
 pub mod http_content;
 pub mod http_page;
 pub mod http_transaction;
+pub mod k8s_cluster;
 pub mod prometheus;
 pub mod proxmox;
 pub mod proxmox_backup;
@@ -85,6 +86,7 @@ pub mod syslog;
 
 pub(crate) mod file_common;
 pub(crate) mod flow_common;
+pub(crate) mod k8s_common;
 pub(crate) mod mail_common;
 pub(crate) mod receiver_common;
 pub mod script_result;

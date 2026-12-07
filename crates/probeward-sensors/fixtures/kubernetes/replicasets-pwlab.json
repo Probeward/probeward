@@ -1,0 +1,408 @@
+{
+  "apiVersion": "apps/v1",
+  "items": [
+    {
+      "metadata": {
+        "annotations": {
+          "deployment.kubernetes.io/desired-replicas": "1",
+          "deployment.kubernetes.io/max-replicas": "2",
+          "deployment.kubernetes.io/revision": "1"
+        },
+        "creationTimestamp": "2026-12-07T08:34:43Z",
+        "generation": 1,
+        "labels": {
+          "app": "crashy",
+          "pod-template-hash": "59d69d8d8f"
+        },
+        "name": "crashy-59d69d8d8f",
+        "namespace": "pwlab",
+        "ownerReferences": [
+          {
+            "apiVersion": "apps/v1",
+            "blockOwnerDeletion": true,
+            "controller": true,
+            "kind": "Deployment",
+            "name": "crashy",
+            "uid": "00000000-0000-4000-8000-000000000023"
+          }
+        ],
+        "resourceVersion": "2432",
+        "uid": "00000000-0000-4000-8000-000000000017"
+      },
+      "spec": {
+        "replicas": 1,
+        "selector": {
+          "matchLabels": {
+            "app": "crashy",
+            "pod-template-hash": "59d69d8d8f"
+          }
+        },
+        "template": {
+          "metadata": {
+            "labels": {
+              "app": "crashy",
+              "pod-template-hash": "59d69d8d8f"
+            }
+          },
+          "spec": {
+            "containers": [
+              {
+                "command": [
+                  "sh",
+                  "-c",
+                  "echo starting; sleep 5; echo failing; exit 1"
+                ],
+                "image": "busybox:1.37",
+                "imagePullPolicy": "IfNotPresent",
+                "name": "crashy",
+                "resources": {
+                  "requests": {
+                    "cpu": "5m",
+                    "memory": "8Mi"
+                  }
+                },
+                "terminationMessagePath": "/dev/termination-log",
+                "terminationMessagePolicy": "File"
+              }
+            ],
+            "dnsPolicy": "ClusterFirst",
+            "restartPolicy": "Always",
+            "schedulerName": "default-scheduler",
+            "securityContext": {},
+            "terminationGracePeriodSeconds": 30
+          }
+        }
+      },
+      "status": {
+        "fullyLabeledReplicas": 1,
+        "observedGeneration": 1,
+        "replicas": 1,
+        "terminatingReplicas": 0
+      }
+    },
+    {
+      "metadata": {
+        "annotations": {
+          "deployment.kubernetes.io/desired-replicas": "1",
+          "deployment.kubernetes.io/max-replicas": "2",
+          "deployment.kubernetes.io/revision": "1"
+        },
+        "creationTimestamp": "2026-12-07T08:34:43Z",
+        "generation": 1,
+        "labels": {
+          "app": "oomer",
+          "pod-template-hash": "6f688db787"
+        },
+        "name": "oomer-6f688db787",
+        "namespace": "pwlab",
+        "ownerReferences": [
+          {
+            "apiVersion": "apps/v1",
+            "blockOwnerDeletion": true,
+            "controller": true,
+            "kind": "Deployment",
+            "name": "oomer",
+            "uid": "00000000-0000-4000-8000-000000000024"
+          }
+        ],
+        "resourceVersion": "2398",
+        "uid": "00000000-0000-4000-8000-00000000001f"
+      },
+      "spec": {
+        "replicas": 1,
+        "selector": {
+          "matchLabels": {
+            "app": "oomer",
+            "pod-template-hash": "6f688db787"
+          }
+        },
+        "template": {
+          "metadata": {
+            "labels": {
+              "app": "oomer",
+              "pod-template-hash": "6f688db787"
+            }
+          },
+          "spec": {
+            "containers": [
+              {
+                "command": [
+                  "sh",
+                  "-c",
+                  "sleep 5; tail /dev/zero"
+                ],
+                "image": "busybox:1.37",
+                "imagePullPolicy": "IfNotPresent",
+                "name": "oomer",
+                "resources": {
+                  "limits": {
+                    "memory": "32Mi"
+                  },
+                  "requests": {
+                    "cpu": "5m",
+                    "memory": "32Mi"
+                  }
+                },
+                "terminationMessagePath": "/dev/termination-log",
+                "terminationMessagePolicy": "File"
+              }
+            ],
+            "dnsPolicy": "ClusterFirst",
+            "restartPolicy": "Always",
+            "schedulerName": "default-scheduler",
+            "securityContext": {},
+            "terminationGracePeriodSeconds": 30
+          }
+        }
+      },
+      "status": {
+        "fullyLabeledReplicas": 1,
+        "observedGeneration": 1,
+        "replicas": 1,
+        "terminatingReplicas": 0
+      }
+    },
+    {
+      "metadata": {
+        "annotations": {
+          "deployment.kubernetes.io/desired-replicas": "2",
+          "deployment.kubernetes.io/max-replicas": "3",
+          "deployment.kubernetes.io/revision": "1"
+        },
+        "creationTimestamp": "2026-12-07T08:34:43Z",
+        "generation": 1,
+        "labels": {
+          "app": "web-ok",
+          "pod-template-hash": "6d4bbdb9b4"
+        },
+        "name": "web-ok-6d4bbdb9b4",
+        "namespace": "pwlab",
+        "ownerReferences": [
+          {
+            "apiVersion": "apps/v1",
+            "blockOwnerDeletion": true,
+            "controller": true,
+            "kind": "Deployment",
+            "name": "web-ok",
+            "uid": "00000000-0000-4000-8000-000000000025"
+          }
+        ],
+        "resourceVersion": "1301",
+        "uid": "00000000-0000-4000-8000-000000000021"
+      },
+      "spec": {
+        "replicas": 2,
+        "selector": {
+          "matchLabels": {
+            "app": "web-ok",
+            "pod-template-hash": "6d4bbdb9b4"
+          }
+        },
+        "template": {
+          "metadata": {
+            "labels": {
+              "app": "web-ok",
+              "pod-template-hash": "6d4bbdb9b4"
+            }
+          },
+          "spec": {
+            "containers": [
+              {
+                "image": "nginx:1.27-alpine",
+                "imagePullPolicy": "IfNotPresent",
+                "name": "nginx",
+                "ports": [
+                  {
+                    "containerPort": 80,
+                    "protocol": "TCP"
+                  }
+                ],
+                "readinessProbe": {
+                  "failureThreshold": 3,
+                  "httpGet": {
+                    "path": "/",
+                    "port": 80,
+                    "scheme": "HTTP"
+                  },
+                  "periodSeconds": 10,
+                  "successThreshold": 1,
+                  "timeoutSeconds": 1
+                },
+                "resources": {
+                  "limits": {
+                    "memory": "64Mi"
+                  },
+                  "requests": {
+                    "cpu": "10m",
+                    "memory": "16Mi"
+                  }
+                },
+                "terminationMessagePath": "/dev/termination-log",
+                "terminationMessagePolicy": "File"
+              }
+            ],
+            "dnsPolicy": "ClusterFirst",
+            "restartPolicy": "Always",
+            "schedulerName": "default-scheduler",
+            "securityContext": {},
+            "terminationGracePeriodSeconds": 30
+          }
+        }
+      },
+      "status": {
+        "availableReplicas": 2,
+        "fullyLabeledReplicas": 2,
+        "observedGeneration": 1,
+        "readyReplicas": 2,
+        "replicas": 2,
+        "terminatingReplicas": 0
+      }
+    },
+    {
+      "metadata": {
+        "annotations": {
+          "deployment.kubernetes.io/desired-replicas": "2",
+          "deployment.kubernetes.io/max-replicas": "3",
+          "deployment.kubernetes.io/revision": "1"
+        },
+        "creationTimestamp": "2026-12-07T08:34:43Z",
+        "generation": 1,
+        "labels": {
+          "app": "web-stalled",
+          "pod-template-hash": "7b88f764b9"
+        },
+        "name": "web-stalled-7b88f764b9",
+        "namespace": "pwlab",
+        "ownerReferences": [
+          {
+            "apiVersion": "apps/v1",
+            "blockOwnerDeletion": true,
+            "controller": true,
+            "kind": "Deployment",
+            "name": "web-stalled",
+            "uid": "00000000-0000-4000-8000-000000000026"
+          }
+        ],
+        "resourceVersion": "1096",
+        "uid": "00000000-0000-4000-8000-00000000000e"
+      },
+      "spec": {
+        "replicas": 2,
+        "selector": {
+          "matchLabels": {
+            "app": "web-stalled",
+            "pod-template-hash": "7b88f764b9"
+          }
+        },
+        "template": {
+          "metadata": {
+            "labels": {
+              "app": "web-stalled",
+              "pod-template-hash": "7b88f764b9"
+            }
+          },
+          "spec": {
+            "containers": [
+              {
+                "image": "nginx:does-not-exist-pw",
+                "imagePullPolicy": "IfNotPresent",
+                "name": "nginx",
+                "resources": {
+                  "requests": {
+                    "cpu": "10m",
+                    "memory": "16Mi"
+                  }
+                },
+                "terminationMessagePath": "/dev/termination-log",
+                "terminationMessagePolicy": "File"
+              }
+            ],
+            "dnsPolicy": "ClusterFirst",
+            "restartPolicy": "Always",
+            "schedulerName": "default-scheduler",
+            "securityContext": {},
+            "terminationGracePeriodSeconds": 30
+          }
+        }
+      },
+      "status": {
+        "fullyLabeledReplicas": 2,
+        "observedGeneration": 1,
+        "replicas": 2,
+        "terminatingReplicas": 0
+      }
+    },
+    {
+      "metadata": {
+        "annotations": {
+          "deployment.kubernetes.io/desired-replicas": "0",
+          "deployment.kubernetes.io/max-replicas": "0",
+          "deployment.kubernetes.io/revision": "1"
+        },
+        "creationTimestamp": "2026-12-07T08:34:43Z",
+        "generation": 1,
+        "labels": {
+          "app": "web-zero",
+          "pod-template-hash": "8c94cf55"
+        },
+        "name": "web-zero-8c94cf55",
+        "namespace": "pwlab",
+        "ownerReferences": [
+          {
+            "apiVersion": "apps/v1",
+            "blockOwnerDeletion": true,
+            "controller": true,
+            "kind": "Deployment",
+            "name": "web-zero",
+            "uid": "00000000-0000-4000-8000-000000000027"
+          }
+        ],
+        "resourceVersion": "1037",
+        "uid": "00000000-0000-4000-8000-000000000028"
+      },
+      "spec": {
+        "replicas": 0,
+        "selector": {
+          "matchLabels": {
+            "app": "web-zero",
+            "pod-template-hash": "8c94cf55"
+          }
+        },
+        "template": {
+          "metadata": {
+            "labels": {
+              "app": "web-zero",
+              "pod-template-hash": "8c94cf55"
+            }
+          },
+          "spec": {
+            "containers": [
+              {
+                "image": "nginx:1.27-alpine",
+                "imagePullPolicy": "IfNotPresent",
+                "name": "nginx",
+                "resources": {},
+                "terminationMessagePath": "/dev/termination-log",
+                "terminationMessagePolicy": "File"
+              }
+            ],
+            "dnsPolicy": "ClusterFirst",
+            "restartPolicy": "Always",
+            "schedulerName": "default-scheduler",
+            "securityContext": {},
+            "terminationGracePeriodSeconds": 30
+          }
+        }
+      },
+      "status": {
+        "observedGeneration": 1,
+        "replicas": 0,
+        "terminatingReplicas": 0
+      }
+    }
+  ],
+  "kind": "ReplicaSetList",
+  "metadata": {
+    "resourceVersion": "2448"
+  }
+}

@@ -223,6 +223,7 @@ impl Registry {
                 e::<sensors::script::NagiosPlugin>(),
                 e::<sensors::ssh_script::SshScript>(),
                 e::<sensors::docker::DockerContainer>(),
+                e::<sensors::k8s_cluster::K8sCluster>(),
                 e::<sensors::prometheus::Prometheus>(),
                 e::<sensors::rest_json::RestJson>(),
                 e::<sensors::dns::Dns>(),

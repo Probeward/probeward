@@ -25,6 +25,7 @@ fn every_kind_with_its_credential_requirement() {
             "http_status",
             "http_transaction",
             "imap",
+            "k8s_cluster",
             "ldap",
             "mail_roundtrip",
             "modbus",
@@ -185,6 +186,7 @@ fn every_kind_with_its_credential_requirement() {
     ] {
         assert_eq!(r.required_credential(k), Some(Cred::Windows), "{k}");
     }
+    assert_eq!(r.required_credential("k8s_cluster"), Some(Cred::Kubernetes));
     for k in ["vmware_host", "vmware_vm", "vmware_datastore"] {
         assert_eq!(r.required_credential(k), Some(Cred::Vsphere), "{k}");
     }
@@ -314,6 +316,11 @@ fn defaults_apply_when_parameters_are_omitted() {
         (
             "http_page_load",
             json!({"path": "/shop/", "max_assets": 20, "max_concurrency": 4, "include_external": true}),
+        ),
+        ("k8s_cluster", json!({})),
+        (
+            "k8s_cluster",
+            json!({"namespace": "pwlab", "port": 443, "verify_tls": false}),
         ),
         ("http_transaction", json!({"steps": [{"path": "/"}]})),
         (

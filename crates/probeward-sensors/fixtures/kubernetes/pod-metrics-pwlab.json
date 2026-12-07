@@ -1,0 +1,144 @@
+{
+  "apiVersion": "metrics.k8s.io/v1beta1",
+  "items": [
+    {
+      "containers": [
+        {
+          "name": "db",
+          "usage": {
+            "cpu": "0",
+            "memory": "3368Ki"
+          }
+        }
+      ],
+      "metadata": {
+        "creationTimestamp": "2026-12-07T08:52:14Z",
+        "labels": {
+          "app": "db",
+          "apps.kubernetes.io/pod-index": "0",
+          "controller-revision-hash": "db-79d9f8d46c",
+          "statefulset.kubernetes.io/pod-name": "db-0"
+        },
+        "name": "db-0",
+        "namespace": "pwlab"
+      },
+      "timestamp": "2026-12-07T08:51:56Z",
+      "window": "13.81s"
+    },
+    {
+      "containers": [
+        {
+          "name": "agent",
+          "usage": {
+            "cpu": "0",
+            "memory": "324Ki"
+          }
+        }
+      ],
+      "metadata": {
+        "creationTimestamp": "2026-12-07T08:52:14Z",
+        "labels": {
+          "app": "node-agent",
+          "controller-revision-hash": "7cd7df987d",
+          "pod-template-generation": "1"
+        },
+        "name": "node-agent-4qxpf",
+        "namespace": "pwlab"
+      },
+      "timestamp": "2026-12-07T08:51:51Z",
+      "window": "13.576s"
+    },
+    {
+      "containers": [
+        {
+          "name": "agent",
+          "usage": {
+            "cpu": "0",
+            "memory": "324Ki"
+          }
+        }
+      ],
+      "metadata": {
+        "creationTimestamp": "2026-12-07T08:52:14Z",
+        "labels": {
+          "app": "node-agent",
+          "controller-revision-hash": "7cd7df987d",
+          "pod-template-generation": "1"
+        },
+        "name": "node-agent-fqxh7",
+        "namespace": "pwlab"
+      },
+      "timestamp": "2026-12-07T08:51:45Z",
+      "window": "17.623s"
+    },
+    {
+      "containers": [
+        {
+          "name": "agent",
+          "usage": {
+            "cpu": "0",
+            "memory": "320Ki"
+          }
+        }
+      ],
+      "metadata": {
+        "creationTimestamp": "2026-12-07T08:52:14Z",
+        "labels": {
+          "app": "node-agent",
+          "controller-revision-hash": "7cd7df987d",
+          "pod-template-generation": "1"
+        },
+        "name": "node-agent-t5lqj",
+        "namespace": "pwlab"
+      },
+      "timestamp": "2026-12-07T08:52:04Z",
+      "window": "29.326s"
+    },
+    {
+      "containers": [
+        {
+          "name": "nginx",
+          "usage": {
+            "cpu": "14892n",
+            "memory": "3040Ki"
+          }
+        }
+      ],
+      "metadata": {
+        "creationTimestamp": "2026-12-07T08:52:14Z",
+        "labels": {
+          "app": "web-ok",
+          "pod-template-hash": "6d4bbdb9b4"
+        },
+        "name": "web-ok-6d4bbdb9b4-47vrf",
+        "namespace": "pwlab"
+      },
+      "timestamp": "2026-12-07T08:52:00Z",
+      "window": "14.437s"
+    },
+    {
+      "containers": [
+        {
+          "name": "nginx",
+          "usage": {
+            "cpu": "21075n",
+            "memory": "3020Ki"
+          }
+        }
+      ],
+      "metadata": {
+        "creationTimestamp": "2026-12-07T08:52:14Z",
+        "labels": {
+          "app": "web-ok",
+          "pod-template-hash": "6d4bbdb9b4"
+        },
+        "name": "web-ok-6d4bbdb9b4-b9phc",
+        "namespace": "pwlab"
+      },
+      "timestamp": "2026-12-07T08:51:54Z",
+      "window": "11.008s"
+    }
+  ],
+  "kind": "PodMetricsList",
+  "metadata": {}
+}
