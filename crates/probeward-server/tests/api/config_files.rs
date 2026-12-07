@@ -299,6 +299,13 @@ pub async fn credentials(app: &App) -> BTreeMap<&'static str, CredentialId> {
             },
         ),
         (
+            "kubernetes",
+            Credential::Kubernetes {
+                token: format!("{MARKER}-k8stoken"),
+                ca_certificate: Some(format!("{MARKER}-k8sca")),
+            },
+        ),
+        (
             "login",
             Credential::Login {
                 username: format!("{MARKER}-loginuser"),
@@ -455,6 +462,7 @@ pub async fn rich(app: &App) -> Rich {
         windows_credential: Some(creds["windows"]),
         vsphere_credential: Some(creds["vsphere"]),
         aws_credential: Some(creds["aws"]),
+        kubernetes_credential: Some(creds["kubernetes"]),
         login_credential: Some(creds["login"]),
         tls_client_credential: Some(creds["tls_client"]),
         secret_credential: Some(creds["apitoken"]),
@@ -792,6 +800,10 @@ pub async fn provide_credentials(app: &App, files: &FileSet) {
             "vsphere" => Credential::Vsphere {
                 username: "x".into(),
                 password: "x".into(),
+            },
+            "kubernetes" => Credential::Kubernetes {
+                token: "x".into(),
+                ca_certificate: None,
             },
             "login" => Credential::Login {
                 username: "x".into(),

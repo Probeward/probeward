@@ -184,6 +184,9 @@ pub struct NodeSettingsDto {
     /// An `aws` credential for the CloudWatch sensors.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub aws_credential: Option<Uuid>,
+    /// A `kubernetes` credential (service account token) for the Kubernetes sensors.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kubernetes_credential: Option<Uuid>,
     /// Replaces the inherited list as a whole; an empty list notifies nobody below here.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub notify: Option<Vec<NotifyRuleDto>>,
@@ -569,6 +572,7 @@ impl From<&m::NodeSettings> for NodeSettingsDto {
             vsphere_credential: s.vsphere_credential.map(|c| c.0),
             tls_client_credential: s.tls_client_credential.map(|c| c.0),
             aws_credential: s.aws_credential.map(|c| c.0),
+            kubernetes_credential: s.kubernetes_credential.map(|c| c.0),
             notify: s
                 .notify
                 .as_ref()
@@ -598,6 +602,7 @@ impl From<&NodeSettingsDto> for m::NodeSettings {
             vsphere_credential: s.vsphere_credential.map(m::CredentialId),
             tls_client_credential: s.tls_client_credential.map(m::CredentialId),
             aws_credential: s.aws_credential.map(m::CredentialId),
+            kubernetes_credential: s.kubernetes_credential.map(m::CredentialId),
             notify: s
                 .notify
                 .as_ref()
@@ -1228,6 +1233,16 @@ pub enum CredentialInput {
         #[serde(default)]
         session_token: Option<String>,
     },
+    /// A Kubernetes service account token for the Kubernetes sensors, and the cluster's
+    /// authority. The account needs only the read-only role the documentation gives.
+    Kubernetes {
+        /// The bearer token of the service account.
+        token: String,
+        /// PEM: the cluster's authority, to trust for the API server's certificate instead of
+        /// the system store.
+        #[serde(default)]
+        ca_certificate: Option<String>,
+    },
 }
 
 impl fmt::Debug for CredentialInput {
@@ -1251,6 +1266,7 @@ impl CredentialInput {
             CredentialInput::Vsphere { .. } => "vsphere",
             CredentialInput::TlsClient { .. } => "tls_client",
             CredentialInput::Aws { .. } => "aws",
+            CredentialInput::Kubernetes { .. } => "kubernetes",
         }
     }
 
@@ -1311,6 +1327,28 @@ impl CredentialInput {
                 out.push((
                     "session_token",
                     "the session token has spaces or line breaks in it",
+                ));
+            }
+        }
+        if let CredentialInput::Kubernetes {
+            token,
+            ca_certificate,
+        } = self
+        {
+            let token = token.trim();
+            if token.is_empty() || token.chars().any(|c| c.is_whitespace() || c.is_control()) {
+                out.push((
+                    "token",
+                    "give the service account token, without spaces or line breaks",
+                ));
+            }
+            if ca_certificate
+                .as_deref()
+                .is_some_and(|c| !c.trim().is_empty() && !c.contains("-----BEGIN CERTIFICATE-----"))
+            {
+                out.push((
+                    "ca_certificate",
+                    "paste the cluster's authority certificate in PEM form, or leave it empty",
                 ));
             }
         }
@@ -1456,6 +1494,16 @@ impl CredentialInput {
                 username: username.trim().to_owned(),
                 password,
             },
+            // A pasted token often ends with a line break, which would break the header.
+            CredentialInput::Kubernetes {
+                token,
+                ca_certificate,
+            } => m::Credential::Kubernetes {
+                token: token.trim().to_owned(),
+                ca_certificate: ca_certificate
+                    .map(|c| c.trim().to_owned())
+                    .filter(|c| !c.is_empty()),
+            },
             CredentialInput::TlsClient {
                 certificate,
                 private_key,
@@ -1540,6 +1588,7 @@ pub(crate) mod tests {
             vsphere_credential: Some(m::CredentialId(Uuid::from_u128(12))),
             tls_client_credential: Some(m::CredentialId(Uuid::from_u128(14))),
             aws_credential: Some(m::CredentialId(Uuid::from_u128(13))),
+            kubernetes_credential: Some(m::CredentialId(Uuid::from_u128(15))),
             notify: Some(vec![m::NotifyRule {
                 destination: m::DestinationId(Uuid::from_u128(7)),
                 on_warning: true,
@@ -1698,6 +1747,7 @@ pub(crate) mod tests {
             serde_json::json!({"kind": "smtp", "username": "u", "password": "p"}),
             serde_json::json!({"kind": "login", "username": "u", "password": "p"}),
             serde_json::json!({"kind": "secret", "value": "v"}),
+            serde_json::json!({"kind": "kubernetes", "token": "t", "ca_certificate": null}),
             serde_json::json!({"kind": "windows", "username": "u", "password": "p",
                 "domain": "EXAMPLE", "realm": "EXAMPLE.ORG", "kdc": "dc1.example.org",
                 "auth": "kerberos", "tls_accept_self_signed": true}),
@@ -1734,6 +1784,39 @@ pub(crate) mod tests {
             fields,
             ["access_key_id", "secret_access_key", "session_token"]
         );
+    }
+
+    #[test]
+    fn kubernetes_credentials_are_checked_and_stored_trimmed() {
+        let parse =
+            |v: serde_json::Value| -> CredentialInput { serde_json::from_value(v).unwrap() };
+        let ca = "-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----";
+        let ok = parse(serde_json::json!({"kind": "kubernetes",
+            "token": " eyJhbGciOiJSUzI1NiJ9.e30.c2ln\n", "ca_certificate": format!("\n{ca}\n")})); // gitleaks:allow
+        assert!(ok.problems().is_empty());
+        let m::Credential::Kubernetes {
+            token,
+            ca_certificate,
+        } = ok.into_model()
+        else {
+            panic!("not a kubernetes credential");
+        };
+        assert_eq!(token, "eyJhbGciOiJSUzI1NiJ9.e30.c2ln"); // gitleaks:allow
+        assert_eq!(ca_certificate.as_deref(), Some(ca));
+        let blank = parse(serde_json::json!({"kind": "kubernetes", "token": "t",
+            "ca_certificate": "  "}));
+        assert!(blank.problems().is_empty());
+        let m::Credential::Kubernetes { ca_certificate, .. } = blank.into_model() else {
+            panic!("not a kubernetes credential");
+        };
+        assert_eq!(ca_certificate, None);
+        let bad = parse(serde_json::json!({"kind": "kubernetes", "token": "a b",
+            "ca_certificate": "not pem"}));
+        let fields: Vec<_> = bad.problems().into_iter().map(|(f, _)| f).collect();
+        assert_eq!(fields, ["token", "ca_certificate"]);
+        let empty = parse(serde_json::json!({"kind": "kubernetes", "token": " "}));
+        let fields: Vec<_> = empty.problems().into_iter().map(|(f, _)| f).collect();
+        assert_eq!(fields, ["token"]);
     }
 
     #[test]

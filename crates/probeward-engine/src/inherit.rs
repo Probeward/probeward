@@ -61,6 +61,7 @@ pub struct EffectiveSettings {
     pub vsphere_credential: Sourced<Option<CredentialId>>,
     pub tls_client_credential: Sourced<Option<CredentialId>>,
     pub aws_credential: Sourced<Option<CredentialId>>,
+    pub kubernetes_credential: Sourced<Option<CredentialId>>,
     pub secret_credential: Sourced<Option<CredentialId>>,
     pub login_credential: Sourced<Option<CredentialId>>,
     /// Replaced wholesale by the nearest node that sets it.
@@ -200,6 +201,7 @@ pub fn resolve_settings(path: &[(NodeRef, &NodeSettings)], now: Timestamp) -> Ef
         vsphere_credential: pick(path, |s| s.vsphere_credential.map(Some), None),
         tls_client_credential: pick(path, |s| s.tls_client_credential.map(Some), None),
         aws_credential: pick(path, |s| s.aws_credential.map(Some), None),
+        kubernetes_credential: pick(path, |s| s.kubernetes_credential.map(Some), None),
         secret_credential: pick(path, |s| s.secret_credential.map(Some), None),
         login_credential: pick(path, |s| s.login_credential.map(Some), None),
         notify: pick(path, |s| s.notify.clone(), Vec::new()),

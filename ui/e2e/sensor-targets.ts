@@ -831,6 +831,50 @@ export const TARGETS: Record<TargetName, Target> = {
       ]
     },
   },
+  // A Kubernetes cluster's API server: the variables the live Rust tests read. The address is shown
+  // as a documentation address, and the nodes' common prefix (taken from `_NODE`, `lab-` in
+  // `lab-w1`) as `k8s-`; `_HIDE` lists further names to hide.
+  k8s: {
+    unavailable() {
+      const missing = ['URL', 'TOKEN', 'CA', 'NODE'].filter(
+        (k) => !process.env[`PROBEWARD_TEST_K8S_${k}`],
+      )
+      return missing.length
+        ? `the Kubernetes lab is not configured (PROBEWARD_TEST_K8S_${missing.join(', _')} not set)`
+        : null
+    },
+    group: 'Kubernetes clusters',
+    intervalSecs: 10,
+    timeoutSecs: 8,
+    device: () => ({
+      name: 'Production cluster',
+      address: new URL(process.env.PROBEWARD_TEST_K8S_URL!).hostname,
+    }),
+    sensorParams: () => {
+      const port = new URL(process.env.PROBEWARD_TEST_K8S_URL!).port
+      return port && port !== '6443' ? { port: Number(port) } : {}
+    },
+    credential: () => ({
+      kind: 'kubernetes',
+      token: process.env.PROBEWARD_TEST_K8S_TOKEN!,
+      ca_certificate: process.env.PROBEWARD_TEST_K8S_CA!,
+    }),
+    credentialSetting: { key: 'kubernetes_credential', name: 'Kubernetes read-only account' },
+    hide() {
+      const url = new URL(process.env.PROBEWARD_TEST_K8S_URL!)
+      const node = process.env.PROBEWARD_TEST_K8S_NODE ?? ''
+      const prefix = node.includes('-') ? node.slice(0, node.lastIndexOf('-') + 1) : ''
+      const dns = (w: string) => `(?<![\\w-])${escape(w)}(?:\\.[a-z0-9-]+)*(?![\\w-])`
+      const names = listVar('PROBEWARD_TEST_K8S_HIDE').sort((a, b) => b.length - a.length)
+      return [
+        ...names.map((n) => ({ pattern: dns(n), replacement: 'example' })),
+        ...(prefix && prefix !== 'k8s-'
+          ? [{ pattern: `(?<![\\w-])${escape(prefix)}`, replacement: 'k8s-' }]
+          : []),
+        { pattern: `${escape(url.hostname)}(?!\\d)`, replacement: '192.0.2.50' },
+      ]
+    },
+  },
   netem_ping: netemTarget('ping', 'Remote sites', 'Remote site gateway'),
   netem_trace: netemTarget('traceroute', 'Network paths', 'Branch office router'),
   netem_ports: netemTarget('tcp_port_range', 'Exposed services', 'Public server', [

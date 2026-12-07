@@ -894,6 +894,12 @@ async fn discovery_over_localhost_finds_the_daemons_and_is_idempotent() {
                     s.kind
                 )
             }
+            probeward_sensors::CredentialRequirement::Kubernetes => {
+                panic!(
+                    "no Kubernetes cluster in the Linux discovery test, yet {} wants a token",
+                    s.kind
+                )
+            }
             probeward_sensors::CredentialRequirement::Snmp => Some(v3(V3_AUTH_PASS)),
             probeward_sensors::CredentialRequirement::Ssh => {
                 Some(key_cred(&sshd.user, &sshd.good_key))

@@ -138,6 +138,8 @@ impl Scrubber {
             | Credential::Windows { password, .. }
             | Credential::Vsphere { password, .. } => self.add_secret(password),
             Credential::Secret { value } => self.add_multiline_secret(value),
+            // The authority is public; only the token is a secret.
+            Credential::Kubernetes { token, .. } => self.add_secret(token),
             Credential::Radius {
                 shared_secret,
                 password,

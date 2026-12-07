@@ -27,6 +27,8 @@ pub enum CredentialRequirement {
     OptionalTlsClient,
     /// An `aws` credential: the access key that signs CloudWatch requests.
     Aws,
+    /// A `kubernetes` credential: the service account token that reads the API server.
+    Kubernetes,
     /// A generic `secret` credential (token, `user:password`) that the sensor needs.
     Secret,
     /// A `secret` credential the sensor uses when one is assigned or inherited.
@@ -221,6 +223,7 @@ impl Registry {
                 e::<sensors::script::NagiosPlugin>(),
                 e::<sensors::ssh_script::SshScript>(),
                 e::<sensors::docker::DockerContainer>(),
+                e::<sensors::k8s_cluster::K8sCluster>(),
                 e::<sensors::prometheus::Prometheus>(),
                 e::<sensors::rest_json::RestJson>(),
                 e::<sensors::dns::Dns>(),

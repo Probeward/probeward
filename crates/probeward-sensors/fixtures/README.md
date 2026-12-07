@@ -13,6 +13,7 @@ numbers, real host names, user names or addresses.
 | `proxmox/` | Proxmox VE API answers | [its own README](proxmox/README.md) |
 | `vmware/` | VMware vSphere API answers | [its own README](vmware/README.md) |
 | `veeam/` | Veeam REST API answers, written by hand until a real server has been recorded | [its own README](veeam/README.md) |
+| `kubernetes/` | Kubernetes API answers of a k3s cluster, and the script that records them | [its own README](kubernetes/README.md) |
 | `docker/` | Docker Engine API answers: container inspection, statistics and the container list | [Docker answers](#docker-answers) |
 
 ## SNMP walks

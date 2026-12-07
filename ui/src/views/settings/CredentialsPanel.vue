@@ -47,6 +47,7 @@ const KIND_LABEL: Record<string, string> = {
   vsphere: 'VMware vSphere',
   tls_client: 'TLS client certificate',
   aws: 'AWS access key',
+  kubernetes: 'Kubernetes service account',
 }
 
 async function remove(c: Credential) {

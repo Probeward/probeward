@@ -19,6 +19,7 @@ export type SettingKey =
   | 'vsphere_credential'
   | 'tls_client_credential'
   | 'aws_credential'
+  | 'kubernetes_credential'
   | 'notify'
   | 'secret_credential'
   | 'login_credential'
@@ -136,6 +137,13 @@ export const SETTING_DEFS: SettingDef[] = [
     credentialKinds: ['aws'],
   },
   {
+    key: 'kubernetes_credential',
+    label: 'Kubernetes credential',
+    type: 'credential',
+    hint: 'The service account token used by Kubernetes sensors below this node. Give the account only the read-only role the documentation shows.',
+    credentialKinds: ['kubernetes'],
+  },
+  {
     key: 'notify',
     label: 'Notification rules',
     type: 'notify',
@@ -235,6 +243,8 @@ function sourced(e: EffectiveSettings, key: SettingKey): { source: Source; value
       return e.tls_client_credential
     case 'aws_credential':
       return e.aws_credential
+    case 'kubernetes_credential':
+      return e.kubernetes_credential
     case 'secret_credential':
       return e.secret_credential
     case 'login_credential':

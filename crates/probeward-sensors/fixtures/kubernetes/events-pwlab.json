@@ -1,0 +1,4405 @@
+{
+  "apiVersion": "v1",
+  "items": [
+    {
+      "action": "Binding",
+      "eventTime": "2026-12-07T08:35:00.135105Z",
+      "firstTimestamp": null,
+      "involvedObject": {
+        "apiVersion": "v1",
+        "kind": "Pod",
+        "name": "backup-fail-29943875-lqffn",
+        "namespace": "pwlab",
+        "resourceVersion": "1244",
+        "uid": "00000000-0000-4000-8000-00000000002f"
+      },
+      "lastTimestamp": null,
+      "message": "Successfully assigned pwlab/backup-fail-29943875-lqffn to k8s-w1",
+      "metadata": {
+        "creationTimestamp": "2026-12-07T08:35:00Z",
+        "name": "backup-fail-29943875-lqffn.18eeebbd6a79a3ce",
+        "namespace": "pwlab",
+        "resourceVersion": "1253",
+        "uid": "00000000-0000-4000-8000-00000000002e"
+      },
+      "reason": "Scheduled",
+      "reportingComponent": "default-scheduler",
+      "reportingInstance": "default-scheduler-k8s-cp1",
+      "source": {},
+      "type": "Normal"
+    },
+    {
+      "count": 1,
+      "eventTime": null,
+      "firstTimestamp": "2026-12-07T08:35:00Z",
+      "involvedObject": {
+        "apiVersion": "v1",
+        "fieldPath": "spec.containers{backup}",
+        "kind": "Pod",
+        "name": "backup-fail-29943875-lqffn",
+        "namespace": "pwlab",
+        "resourceVersion": "1251",
+        "uid": "00000000-0000-4000-8000-00000000002f"
+      },
+      "lastTimestamp": "2026-12-07T08:35:00Z",
+      "message": "Container image \"busybox:1.37\" already present on machine and can be accessed by the pod",
+      "metadata": {
+        "creationTimestamp": "2026-12-07T08:35:00Z",
+        "name": "backup-fail-29943875-lqffn.18eeebbd86e0f1c5",
+        "namespace": "pwlab",
+        "resourceVersion": "1267",
+        "uid": "00000000-0000-4000-8000-000000000030"
+      },
+      "reason": "Pulled",
+      "reportingComponent": "kubelet",
+      "reportingInstance": "k8s-w1",
+      "source": {
+        "component": "kubelet",
+        "host": "k8s-w1"
+      },
+      "type": "Normal"
+    },
+    {
+      "count": 1,
+      "eventTime": null,
+      "firstTimestamp": "2026-12-07T08:35:00Z",
+      "involvedObject": {
+        "apiVersion": "v1",
+        "fieldPath": "spec.containers{backup}",
+        "kind": "Pod",
+        "name": "backup-fail-29943875-lqffn",
+        "namespace": "pwlab",
+        "resourceVersion": "1251",
+        "uid": "00000000-0000-4000-8000-00000000002f"
+      },
+      "lastTimestamp": "2026-12-07T08:35:00Z",
+      "message": "Container created",
+      "metadata": {
+        "creationTimestamp": "2026-12-07T08:35:00Z",
+        "name": "backup-fail-29943875-lqffn.18eeebbd883d9a5b",
+        "namespace": "pwlab",
+        "resourceVersion": "1272",
+        "uid": "00000000-0000-4000-8000-000000000031"
+      },
+      "reason": "Created",
+      "reportingComponent": "kubelet",
+      "reportingInstance": "k8s-w1",
+      "source": {
+        "component": "kubelet",
+        "host": "k8s-w1"
+      },
+      "type": "Normal"
+    },
+    {
+      "count": 1,
+      "eventTime": null,
+      "firstTimestamp": "2026-12-07T08:35:00Z",
+      "involvedObject": {
+        "apiVersion": "v1",
+        "fieldPath": "spec.containers{backup}",
+        "kind": "Pod",
+        "name": "backup-fail-29943875-lqffn",
+        "namespace": "pwlab",
+        "resourceVersion": "1251",
+        "uid": "00000000-0000-4000-8000-00000000002f"
+      },
+      "lastTimestamp": "2026-12-07T08:35:00Z",
+      "message": "Container started",
+      "metadata": {
+        "creationTimestamp": "2026-12-07T08:35:00Z",
+        "name": "backup-fail-29943875-lqffn.18eeebbd8c507945",
+        "namespace": "pwlab",
+        "resourceVersion": "1278",
+        "uid": "00000000-0000-4000-8000-000000000032"
+      },
+      "reason": "Started",
+      "reportingComponent": "kubelet",
+      "reportingInstance": "k8s-w1",
+      "source": {
+        "component": "kubelet",
+        "host": "k8s-w1"
+      },
+      "type": "Normal"
+    },
+    {
+      "count": 1,
+      "eventTime": null,
+      "firstTimestamp": "2026-12-07T08:35:00Z",
+      "involvedObject": {
+        "apiVersion": "batch/v1",
+        "kind": "Job",
+        "name": "backup-fail-29943875",
+        "namespace": "pwlab",
+        "resourceVersion": "1239",
+        "uid": "00000000-0000-4000-8000-000000000034"
+      },
+      "lastTimestamp": "2026-12-07T08:35:00Z",
+      "message": "Created pod: backup-fail-29943875-lqffn",
+      "metadata": {
+        "creationTimestamp": "2026-12-07T08:35:00Z",
+        "name": "backup-fail-29943875.18eeebbd69de0366",
+        "namespace": "pwlab",
+        "resourceVersion": "1250",
+        "uid": "00000000-0000-4000-8000-000000000033"
+      },
+      "reason": "SuccessfulCreate",
+      "reportingComponent": "job-controller",
+      "reportingInstance": "",
+      "source": {
+        "component": "job-controller"
+      },
+      "type": "Normal"
+    },
+    {
+      "count": 1,
+      "eventTime": null,
+      "firstTimestamp": "2026-12-07T08:35:03Z",
+      "involvedObject": {
+        "apiVersion": "batch/v1",
+        "kind": "Job",
+        "name": "backup-fail-29943875",
+        "namespace": "pwlab",
+        "resourceVersion": "1313",
+        "uid": "00000000-0000-4000-8000-000000000034"
+      },
+      "lastTimestamp": "2026-12-07T08:35:03Z",
+      "message": "Job has reached the specified backoff limit",
+      "metadata": {
+        "creationTimestamp": "2026-12-07T08:35:03Z",
+        "name": "backup-fail-29943875.18eeebbe1e81e21c",
+        "namespace": "pwlab",
+        "resourceVersion": "1316",
+        "uid": "00000000-0000-4000-8000-000000000035"
+      },
+      "reason": "BackoffLimitExceeded",
+      "reportingComponent": "job-controller",
+      "reportingInstance": "",
+      "source": {
+        "component": "job-controller"
+      },
+      "type": "Warning"
+    },
+    {
+      "action": "Binding",
+      "eventTime": "2026-12-07T08:40:00.119576Z",
+      "firstTimestamp": null,
+      "involvedObject": {
+        "apiVersion": "v1",
+        "kind": "Pod",
+        "name": "backup-fail-29943880-4cb49",
+        "namespace": "pwlab",
+        "resourceVersion": "1743",
+        "uid": "00000000-0000-4000-8000-000000000037"
+      },
+      "lastTimestamp": null,
+      "message": "Successfully assigned pwlab/backup-fail-29943880-4cb49 to k8s-w1",
+      "metadata": {
+        "creationTimestamp": "2026-12-07T08:40:00Z",
+        "name": "backup-fail-29943880-4cb49.18eeec0342f161ca",
+        "namespace": "pwlab",
+        "resourceVersion": "1752",
+        "uid": "00000000-0000-4000-8000-000000000036"
+      },
+      "reason": "Scheduled",
+      "reportingComponent": "default-scheduler",
+      "reportingInstance": "default-scheduler-k8s-cp1",
+      "source": {},
+      "type": "Normal"
+    },
+    {
+      "count": 1,
+      "eventTime": null,
+      "firstTimestamp": "2026-12-07T08:40:00Z",
+      "involvedObject": {
+        "apiVersion": "v1",
+        "fieldPath": "spec.containers{backup}",
+        "kind": "Pod",
+        "name": "backup-fail-29943880-4cb49",
+        "namespace": "pwlab",
+        "resourceVersion": "1749",
+        "uid": "00000000-0000-4000-8000-000000000037"
+      },
+      "lastTimestamp": "2026-12-07T08:40:00Z",
+      "message": "Container image \"busybox:1.37\" already present on machine and can be accessed by the pod",
+      "metadata": {
+        "creationTimestamp": "2026-12-07T08:40:00Z",
+        "name": "backup-fail-29943880-4cb49.18eeec0361fa2c58",
+        "namespace": "pwlab",
+        "resourceVersion": "1755",
+        "uid": "00000000-0000-4000-8000-000000000038"
+      },
+      "reason": "Pulled",
+      "reportingComponent": "kubelet",
+      "reportingInstance": "k8s-w1",
+      "source": {
+        "component": "kubelet",
+        "host": "k8s-w1"
+      },
+      "type": "Normal"
+    },
+    {
+      "count": 1,
+      "eventTime": null,
+      "firstTimestamp": "2026-12-07T08:40:00Z",
+      "involvedObject": {
+        "apiVersion": "v1",
+        "fieldPath": "spec.containers{backup}",
+        "kind": "Pod",
+        "name": "backup-fail-29943880-4cb49",
+        "namespace": "pwlab",
+        "resourceVersion": "1749",
+        "uid": "00000000-0000-4000-8000-000000000037"
+      },
+      "lastTimestamp": "2026-12-07T08:40:00Z",
+      "message": "Container created",
+      "metadata": {
+        "creationTimestamp": "2026-12-07T08:40:00Z",
+        "name": "backup-fail-29943880-4cb49.18eeec0365039717",
+        "namespace": "pwlab",
+        "resourceVersion": "1759",
+        "uid": "00000000-0000-4000-8000-000000000039"
+      },
+      "reason": "Created",
+      "reportingComponent": "kubelet",
+      "reportingInstance": "k8s-w1",
+      "source": {
+        "component": "kubelet",
+        "host": "k8s-w1"
+      },
+      "type": "Normal"
+    },
+    {
+      "count": 1,
+      "eventTime": null,
+      "firstTimestamp": "2026-12-07T08:40:00Z",
+      "involvedObject": {
+        "apiVersion": "v1",
+        "fieldPath": "spec.containers{backup}",
+        "kind": "Pod",
+        "name": "backup-fail-29943880-4cb49",
+        "namespace": "pwlab",
+        "resourceVersion": "1749",
+        "uid": "00000000-0000-4000-8000-000000000037"
+      },
+      "lastTimestamp": "2026-12-07T08:40:00Z",
+      "message": "Container started",
+      "metadata": {
+        "creationTimestamp": "2026-12-07T08:40:00Z",
+        "name": "backup-fail-29943880-4cb49.18eeec036a0037e9",
+        "namespace": "pwlab",
+        "resourceVersion": "1762",
+        "uid": "00000000-0000-4000-8000-00000000003a"
+      },
+      "reason": "Started",
+      "reportingComponent": "kubelet",
+      "reportingInstance": "k8s-w1",
+      "source": {
+        "component": "kubelet",
+        "host": "k8s-w1"
+      },
+      "type": "Normal"
+    },
+    {
+      "count": 1,
+      "eventTime": null,
+      "firstTimestamp": "2026-12-07T08:40:00Z",
+      "involvedObject": {
+        "apiVersion": "batch/v1",
+        "kind": "Job",
+        "name": "backup-fail-29943880",
+        "namespace": "pwlab",
+        "resourceVersion": "1738",
+        "uid": "00000000-0000-4000-8000-00000000003c"
+      },
+      "lastTimestamp": "2026-12-07T08:40:00Z",
+      "message": "Created pod: backup-fail-29943880-4cb49",
+      "metadata": {
+        "creationTimestamp": "2026-12-07T08:40:00Z",
+        "name": "backup-fail-29943880.18eeec03427fbe57",
+        "namespace": "pwlab",
+        "resourceVersion": "1746",
+        "uid": "00000000-0000-4000-8000-00000000003b"
+      },
+      "reason": "SuccessfulCreate",
+      "reportingComponent": "job-controller",
+      "reportingInstance": "",
+      "source": {
+        "component": "job-controller"
+      },
+      "type": "Normal"
+    },
+    {
+      "count": 1,
+      "eventTime": null,
+      "firstTimestamp": "2026-12-07T08:40:03Z",
+      "involvedObject": {
+        "apiVersion": "batch/v1",
+        "kind": "Job",
+        "name": "backup-fail-29943880",
+        "namespace": "pwlab",
+        "resourceVersion": "1771",
+        "uid": "00000000-0000-4000-8000-00000000003c"
+      },
+      "lastTimestamp": "2026-12-07T08:40:03Z",
+      "message": "Job has reached the specified backoff limit",
+      "metadata": {
+        "creationTimestamp": "2026-12-07T08:40:03Z",
+        "name": "backup-fail-29943880.18eeec03f6280a43",
+        "namespace": "pwlab",
+        "resourceVersion": "1774",
+        "uid": "00000000-0000-4000-8000-00000000003d"
+      },
+      "reason": "BackoffLimitExceeded",
+      "reportingComponent": "job-controller",
+      "reportingInstance": "",
+      "source": {
+        "component": "job-controller"
+      },
+      "type": "Warning"
+    },
+    {
+      "action": "Binding",
+      "eventTime": "2026-12-07T08:45:00.127838Z",
+      "firstTimestamp": null,
+      "involvedObject": {
+        "apiVersion": "v1",
+        "kind": "Pod",
+        "name": "backup-fail-29943885-jszdm",
+        "namespace": "pwlab",
+        "resourceVersion": "2016",
+        "uid": "00000000-0000-4000-8000-00000000003f"
+      },
+      "lastTimestamp": null,
+      "message": "Successfully assigned pwlab/backup-fail-29943885-jszdm to k8s-w1",
+      "metadata": {
+        "creationTimestamp": "2026-12-07T08:45:00Z",
+        "name": "backup-fail-29943885-jszdm.18eeec491cd42d7b",
+        "namespace": "pwlab",
+        "resourceVersion": "2025",
+        "uid": "00000000-0000-4000-8000-00000000003e"
+      },
+      "reason": "Scheduled",
+      "reportingComponent": "default-scheduler",
+      "reportingInstance": "default-scheduler-k8s-cp1",
+      "source": {},
+      "type": "Normal"
+    },
+    {
+      "count": 1,
+      "eventTime": null,
+      "firstTimestamp": "2026-12-07T08:45:00Z",
+      "involvedObject": {
+        "apiVersion": "v1",
+        "fieldPath": "spec.containers{backup}",
+        "kind": "Pod",
+        "name": "backup-fail-29943885-jszdm",
+        "namespace": "pwlab",
+        "resourceVersion": "2022",
+        "uid": "00000000-0000-4000-8000-00000000003f"
+      },
+      "lastTimestamp": "2026-12-07T08:45:00Z",
+      "message": "Container image \"busybox:1.37\" already present on machine and can be accessed by the pod",
+      "metadata": {
+        "creationTimestamp": "2026-12-07T08:45:00Z",
+        "name": "backup-fail-29943885-jszdm.18eeec4938ef6a51",
+        "namespace": "pwlab",
+        "resourceVersion": "2031",
+        "uid": "00000000-0000-4000-8000-000000000040"
+      },
+      "reason": "Pulled",
+      "reportingComponent": "kubelet",
+      "reportingInstance": "k8s-w1",
+      "source": {
+        "component": "kubelet",
+        "host": "k8s-w1"
+      },
+      "type": "Normal"
+    },
+    {
+      "count": 1,
+      "eventTime": null,
+      "firstTimestamp": "2026-12-07T08:45:00Z",
+      "involvedObject": {
+        "apiVersion": "v1",
+        "fieldPath": "spec.containers{backup}",
+        "kind": "Pod",
+        "name": "backup-fail-29943885-jszdm",
+        "namespace": "pwlab",
+        "resourceVersion": "2022",
+        "uid": "00000000-0000-4000-8000-00000000003f"
+      },
+      "lastTimestamp": "2026-12-07T08:45:00Z",
+      "message": "Container created",
+      "metadata": {
+        "creationTimestamp": "2026-12-07T08:45:00Z",
+        "name": "backup-fail-29943885-jszdm.18eeec4939f40760",
+        "namespace": "pwlab",
+        "resourceVersion": "2034",
+        "uid": "00000000-0000-4000-8000-000000000041"
+      },
+      "reason": "Created",
+      "reportingComponent": "kubelet",
+      "reportingInstance": "k8s-w1",
+      "source": {
+        "component": "kubelet",
+        "host": "k8s-w1"
+      },
+      "type": "Normal"
+    },
+    {
+      "count": 1,
+      "eventTime": null,
+      "firstTimestamp": "2026-12-07T08:45:00Z",
+      "involvedObject": {
+        "apiVersion": "v1",
+        "fieldPath": "spec.containers{backup}",
+        "kind": "Pod",
+        "name": "backup-fail-29943885-jszdm",
+        "namespace": "pwlab",
+        "resourceVersion": "2022",
+        "uid": "00000000-0000-4000-8000-00000000003f"
+      },
+      "lastTimestamp": "2026-12-07T08:45:00Z",
+      "message": "Container started",
+      "metadata": {
+        "creationTimestamp": "2026-12-07T08:45:00Z",
+        "name": "backup-fail-29943885-jszdm.18eeec493cc90780",
+        "namespace": "pwlab",
+        "resourceVersion": "2035",
+        "uid": "00000000-0000-4000-8000-000000000042"
+      },
+      "reason": "Started",
+      "reportingComponent": "kubelet",
+      "reportingInstance": "k8s-w1",
+      "source": {
+        "component": "kubelet",
+        "host": "k8s-w1"
+      },
+      "type": "Normal"
+    },
+    {
+      "count": 1,
+      "eventTime": null,
+      "firstTimestamp": "2026-12-07T08:45:00Z",
+      "involvedObject": {
+        "apiVersion": "batch/v1",
+        "kind": "Job",
+        "name": "backup-fail-29943885",
+        "namespace": "pwlab",
+        "resourceVersion": "2010",
+        "uid": "00000000-0000-4000-8000-000000000044"
+      },
+      "lastTimestamp": "2026-12-07T08:45:00Z",
+      "message": "Created pod: backup-fail-29943885-jszdm",
+      "metadata": {
+        "creationTimestamp": "2026-12-07T08:45:00Z",
+        "name": "backup-fail-29943885.18eeec491c2abe7c",
+        "namespace": "pwlab",
+        "resourceVersion": "2019",
+        "uid": "00000000-0000-4000-8000-000000000043"
+      },
+      "reason": "SuccessfulCreate",
+      "reportingComponent": "job-controller",
+      "reportingInstance": "",
+      "source": {
+        "component": "job-controller"
+      },
+      "type": "Normal"
+    },
+    {
+      "count": 1,
+      "eventTime": null,
+      "firstTimestamp": "2026-12-07T08:45:03Z",
+      "involvedObject": {
+        "apiVersion": "batch/v1",
+        "kind": "Job",
+        "name": "backup-fail-29943885",
+        "namespace": "pwlab",
+        "resourceVersion": "2047",
+        "uid": "00000000-0000-4000-8000-000000000044"
+      },
+      "lastTimestamp": "2026-12-07T08:45:03Z",
+      "message": "Job has reached the specified backoff limit",
+      "metadata": {
+        "creationTimestamp": "2026-12-07T08:45:03Z",
+        "name": "backup-fail-29943885.18eeec49d1299460",
+        "namespace": "pwlab",
+        "resourceVersion": "2053",
+        "uid": "00000000-0000-4000-8000-000000000045"
+      },
+      "reason": "BackoffLimitExceeded",
+      "reportingComponent": "job-controller",
+      "reportingInstance": "",
+      "source": {
+        "component": "job-controller"
+      },
+      "type": "Warning"
+    },
+    {
+      "action": "Binding",
+      "eventTime": "2026-12-07T08:50:00.137683Z",
+      "firstTimestamp": null,
+      "involvedObject": {
+        "apiVersion": "v1",
+        "kind": "Pod",
+        "name": "backup-fail-29943890-fsfmc",
+        "namespace": "pwlab",
+        "resourceVersion": "2290",
+        "uid": "00000000-0000-4000-8000-00000000000a"
+      },
+      "lastTimestamp": null,
+      "message": "Successfully assigned pwlab/backup-fail-29943890-fsfmc to k8s-w1",
+      "metadata": {
+        "creationTimestamp": "2026-12-07T08:50:00Z",
+        "name": "backup-fail-29943890-fsfmc.18eeec8ef6cf1d0d",
+        "namespace": "pwlab",
+        "resourceVersion": "2299",
+        "uid": "00000000-0000-4000-8000-000000000046"
+      },
+      "reason": "Scheduled",
+      "reportingComponent": "default-scheduler",
+      "reportingInstance": "default-scheduler-k8s-cp1",
+      "source": {},
+      "type": "Normal"
+    },
+    {
+      "count": 1,
+      "eventTime": null,
+      "firstTimestamp": "2026-12-07T08:50:00Z",
+      "involvedObject": {
+        "apiVersion": "v1",
+        "fieldPath": "spec.containers{backup}",
+        "kind": "Pod",
+        "name": "backup-fail-29943890-fsfmc",
+        "namespace": "pwlab",
+        "resourceVersion": "2298",
+        "uid": "00000000-0000-4000-8000-00000000000a"
+      },
+      "lastTimestamp": "2026-12-07T08:50:00Z",
+      "message": "Container image \"busybox:1.37\" already present on machine and can be accessed by the pod",
+      "metadata": {
+        "creationTimestamp": "2026-12-07T08:50:00Z",
+        "name": "backup-fail-29943890-fsfmc.18eeec8f12c0ddbb",
+        "namespace": "pwlab",
+        "resourceVersion": "2304",
+        "uid": "00000000-0000-4000-8000-000000000047"
+      },
+      "reason": "Pulled",
+      "reportingComponent": "kubelet",
+      "reportingInstance": "k8s-w1",
+      "source": {
+        "component": "kubelet",
+        "host": "k8s-w1"
+      },
+      "type": "Normal"
+    },
+    {
+      "count": 1,
+      "eventTime": null,
+      "firstTimestamp": "2026-12-07T08:50:00Z",
+      "involvedObject": {
+        "apiVersion": "v1",
+        "fieldPath": "spec.containers{backup}",
+        "kind": "Pod",
+        "name": "backup-fail-29943890-fsfmc",
+        "namespace": "pwlab",
+        "resourceVersion": "2298",
+        "uid": "00000000-0000-4000-8000-00000000000a"
+      },
+      "lastTimestamp": "2026-12-07T08:50:00Z",
+      "message": "Container created",
+      "metadata": {
+        "creationTimestamp": "2026-12-07T08:50:00Z",
+        "name": "backup-fail-29943890-fsfmc.18eeec8f13e0e019",
+        "namespace": "pwlab",
+        "resourceVersion": "2307",
+        "uid": "00000000-0000-4000-8000-000000000048"
+      },
+      "reason": "Created",
+      "reportingComponent": "kubelet",
+      "reportingInstance": "k8s-w1",
+      "source": {
+        "component": "kubelet",
+        "host": "k8s-w1"
+      },
+      "type": "Normal"
+    },
+    {
+      "count": 1,
+      "eventTime": null,
+      "firstTimestamp": "2026-12-07T08:50:00Z",
+      "involvedObject": {
+        "apiVersion": "v1",
+        "fieldPath": "spec.containers{backup}",
+        "kind": "Pod",
+        "name": "backup-fail-29943890-fsfmc",
+        "namespace": "pwlab",
+        "resourceVersion": "2298",
+        "uid": "00000000-0000-4000-8000-00000000000a"
+      },
+      "lastTimestamp": "2026-12-07T08:50:00Z",
+      "message": "Container started",
+      "metadata": {
+        "creationTimestamp": "2026-12-07T08:50:00Z",
+        "name": "backup-fail-29943890-fsfmc.18eeec8f16a8a999",
+        "namespace": "pwlab",
+        "resourceVersion": "2308",
+        "uid": "00000000-0000-4000-8000-000000000049"
+      },
+      "reason": "Started",
+      "reportingComponent": "kubelet",
+      "reportingInstance": "k8s-w1",
+      "source": {
+        "component": "kubelet",
+        "host": "k8s-w1"
+      },
+      "type": "Normal"
+    },
+    {
+      "count": 1,
+      "eventTime": null,
+      "firstTimestamp": "2026-12-07T08:50:00Z",
+      "involvedObject": {
+        "apiVersion": "batch/v1",
+        "kind": "Job",
+        "name": "backup-fail-29943890",
+        "namespace": "pwlab",
+        "resourceVersion": "2284",
+        "uid": "00000000-0000-4000-8000-00000000000b"
+      },
+      "lastTimestamp": "2026-12-07T08:50:00Z",
+      "message": "Created pod: backup-fail-29943890-fsfmc",
+      "metadata": {
+        "creationTimestamp": "2026-12-07T08:50:00Z",
+        "name": "backup-fail-29943890.18eeec8ef55ee605",
+        "namespace": "pwlab",
+        "resourceVersion": "2294",
+        "uid": "00000000-0000-4000-8000-00000000004a"
+      },
+      "reason": "SuccessfulCreate",
+      "reportingComponent": "job-controller",
+      "reportingInstance": "",
+      "source": {
+        "component": "job-controller"
+      },
+      "type": "Normal"
+    },
+    {
+      "count": 1,
+      "eventTime": null,
+      "firstTimestamp": "2026-12-07T08:50:03Z",
+      "involvedObject": {
+        "apiVersion": "batch/v1",
+        "kind": "Job",
+        "name": "backup-fail-29943890",
+        "namespace": "pwlab",
+        "resourceVersion": "2321",
+        "uid": "00000000-0000-4000-8000-00000000000b"
+      },
+      "lastTimestamp": "2026-12-07T08:50:03Z",
+      "message": "Job has reached the specified backoff limit",
+      "metadata": {
+        "creationTimestamp": "2026-12-07T08:50:03Z",
+        "name": "backup-fail-29943890.18eeec8fa955bae9",
+        "namespace": "pwlab",
+        "resourceVersion": "2327",
+        "uid": "00000000-0000-4000-8000-00000000004b"
+      },
+      "reason": "BackoffLimitExceeded",
+      "reportingComponent": "job-controller",
+      "reportingInstance": "",
+      "source": {
+        "component": "job-controller"
+      },
+      "type": "Warning"
+    },
+    {
+      "count": 1,
+      "eventTime": null,
+      "firstTimestamp": "2026-12-07T08:35:00Z",
+      "involvedObject": {
+        "apiVersion": "batch/v1",
+        "kind": "CronJob",
+        "name": "backup-fail",
+        "namespace": "pwlab",
+        "resourceVersion": "1110",
+        "uid": "00000000-0000-4000-8000-000000000029"
+      },
+      "lastTimestamp": "2026-12-07T08:35:00Z",
+      "message": "Created job backup-fail-29943875",
+      "metadata": {
+        "creationTimestamp": "2026-12-07T08:35:00Z",
+        "name": "backup-fail.18eeebbd6927ce26",
+        "namespace": "pwlab",
+        "resourceVersion": "1247",
+        "uid": "00000000-0000-4000-8000-00000000004c"
+      },
+      "reason": "SuccessfulCreate",
+      "reportingComponent": "cronjob-controller",
+      "reportingInstance": "",
+      "source": {
+        "component": "cronjob-controller"
+      },
+      "type": "Normal"
+    },
+    {
+      "count": 1,
+      "eventTime": null,
+      "firstTimestamp": "2026-12-07T08:35:03Z",
+      "involvedObject": {
+        "apiVersion": "batch/v1",
+        "kind": "CronJob",
+        "name": "backup-fail",
+        "namespace": "pwlab",
+        "resourceVersion": "1243",
+        "uid": "00000000-0000-4000-8000-000000000029"
+      },
+      "lastTimestamp": "2026-12-07T08:35:03Z",
+      "message": "Saw completed job: backup-fail-29943875, condition: Failed",
+      "metadata": {
+        "creationTimestamp": "2026-12-07T08:35:03Z",
+        "name": "backup-fail.18eeebbe1e914b40",
+        "namespace": "pwlab",
+        "resourceVersion": "1318",
+        "uid": "00000000-0000-4000-8000-00000000004d"
+      },
+      "reason": "SawCompletedJob",
+      "reportingComponent": "cronjob-controller",
+      "reportingInstance": "",
+      "source": {
+        "component": "cronjob-controller"
+      },
+      "type": "Normal"
+    },
+    {
+      "count": 1,
+      "eventTime": null,
+      "firstTimestamp": "2026-12-07T08:40:00Z",
+      "involvedObject": {
+        "apiVersion": "batch/v1",
+        "kind": "CronJob",
+        "name": "backup-fail",
+        "namespace": "pwlab",
+        "resourceVersion": "1317",
+        "uid": "00000000-0000-4000-8000-000000000029"
+      },
+      "lastTimestamp": "2026-12-07T08:40:00Z",
+      "message": "Created job backup-fail-29943880",
+      "metadata": {
+        "creationTimestamp": "2026-12-07T08:40:00Z",
+        "name": "backup-fail.18eeec034223ed55",
+        "namespace": "pwlab",
+        "resourceVersion": "1742",
+        "uid": "00000000-0000-4000-8000-00000000004e"
+      },
+      "reason": "SuccessfulCreate",
+      "reportingComponent": "cronjob-controller",
+      "reportingInstance": "",
+      "source": {
+        "component": "cronjob-controller"
+      },
+      "type": "Normal"
+    },
+    {
+      "count": 1,
+      "eventTime": null,
+      "firstTimestamp": "2026-12-07T08:40:03Z",
+      "involvedObject": {
+        "apiVersion": "batch/v1",
+        "kind": "CronJob",
+        "name": "backup-fail",
+        "namespace": "pwlab",
+        "resourceVersion": "1741",
+        "uid": "00000000-0000-4000-8000-000000000029"
+      },
+      "lastTimestamp": "2026-12-07T08:40:03Z",
+      "message": "Deleted job backup-fail-29943875",
+      "metadata": {
+        "creationTimestamp": "2026-12-07T08:40:03Z",
+        "name": "backup-fail.18eeec03f64b06cd",
+        "namespace": "pwlab",
+        "resourceVersion": "1777",
+        "uid": "00000000-0000-4000-8000-00000000004f"
+      },
+      "reason": "SuccessfulDelete",
+      "reportingComponent": "cronjob-controller",
+      "reportingInstance": "",
+      "source": {
+        "component": "cronjob-controller"
+      },
+      "type": "Normal"
+    },
+    {
+      "count": 1,
+      "eventTime": null,
+      "firstTimestamp": "2026-12-07T08:40:03Z",
+      "involvedObject": {
+        "apiVersion": "batch/v1",
+        "kind": "CronJob",
+        "name": "backup-fail",
+        "namespace": "pwlab",
+        "resourceVersion": "1741",
+        "uid": "00000000-0000-4000-8000-000000000029"
+      },
+      "lastTimestamp": "2026-12-07T08:40:03Z",
+      "message": "Saw completed job: backup-fail-29943880, condition: Failed",
+      "metadata": {
+        "creationTimestamp": "2026-12-07T08:40:03Z",
+        "name": "backup-fail.18eeec03f64b2691",
+        "namespace": "pwlab",
+        "resourceVersion": "1778",
+        "uid": "00000000-0000-4000-8000-000000000050"
+      },
+      "reason": "SawCompletedJob",
+      "reportingComponent": "cronjob-controller",
+      "reportingInstance": "",
+      "source": {
+        "component": "cronjob-controller"
+      },
+      "type": "Normal"
+    },
+    {
+      "count": 1,
+      "eventTime": null,
+      "firstTimestamp": "2026-12-07T08:45:00Z",
+      "involvedObject": {
+        "apiVersion": "batch/v1",
+        "kind": "CronJob",
+        "name": "backup-fail",
+        "namespace": "pwlab",
+        "resourceVersion": "1776",
+        "uid": "00000000-0000-4000-8000-000000000029"
+      },
+      "lastTimestamp": "2026-12-07T08:45:00Z",
+      "message": "Created job backup-fail-29943885",
+      "metadata": {
+        "creationTimestamp": "2026-12-07T08:45:00Z",
+        "name": "backup-fail.18eeec491b7c6c7e",
+        "namespace": "pwlab",
+        "resourceVersion": "2015",
+        "uid": "00000000-0000-4000-8000-000000000051"
+      },
+      "reason": "SuccessfulCreate",
+      "reportingComponent": "cronjob-controller",
+      "reportingInstance": "",
+      "source": {
+        "component": "cronjob-controller"
+      },
+      "type": "Normal"
+    },
+    {
+      "count": 1,
+      "eventTime": null,
+      "firstTimestamp": "2026-12-07T08:45:03Z",
+      "involvedObject": {
+        "apiVersion": "batch/v1",
+        "kind": "CronJob",
+        "name": "backup-fail",
+        "namespace": "pwlab",
+        "resourceVersion": "2013",
+        "uid": "00000000-0000-4000-8000-000000000029"
+      },
+      "lastTimestamp": "2026-12-07T08:45:03Z",
+      "message": "Deleted job backup-fail-29943880",
+      "metadata": {
+        "creationTimestamp": "2026-12-07T08:45:03Z",
+        "name": "backup-fail.18eeec49d14700df",
+        "namespace": "pwlab",
+        "resourceVersion": "2059",
+        "uid": "00000000-0000-4000-8000-000000000052"
+      },
+      "reason": "SuccessfulDelete",
+      "reportingComponent": "cronjob-controller",
+      "reportingInstance": "",
+      "source": {
+        "component": "cronjob-controller"
+      },
+      "type": "Normal"
+    },
+    {
+      "count": 2,
+      "eventTime": null,
+      "firstTimestamp": "2026-12-07T08:45:03Z",
+      "involvedObject": {
+        "apiVersion": "batch/v1",
+        "kind": "CronJob",
+        "name": "backup-fail",
+        "namespace": "pwlab",
+        "resourceVersion": "2013",
+        "uid": "00000000-0000-4000-8000-000000000029"
+      },
+      "lastTimestamp": "2026-12-07T08:45:03Z",
+      "message": "Saw completed job: backup-fail-29943885, condition: Failed",
+      "metadata": {
+        "creationTimestamp": "2026-12-07T08:45:03Z",
+        "name": "backup-fail.18eeec49d14712e2",
+        "namespace": "pwlab",
+        "resourceVersion": "2063",
+        "uid": "00000000-0000-4000-8000-000000000053"
+      },
+      "reason": "SawCompletedJob",
+      "reportingComponent": "cronjob-controller",
+      "reportingInstance": "",
+      "source": {
+        "component": "cronjob-controller"
+      },
+      "type": "Normal"
+    },
+    {
+      "count": 1,
+      "eventTime": null,
+      "firstTimestamp": "2026-12-07T08:50:00Z",
+      "involvedObject": {
+        "apiVersion": "batch/v1",
+        "kind": "CronJob",
+        "name": "backup-fail",
+        "namespace": "pwlab",
+        "resourceVersion": "2057",
+        "uid": "00000000-0000-4000-8000-000000000029"
+      },
+      "lastTimestamp": "2026-12-07T08:50:00Z",
+      "message": "Created job backup-fail-29943890",
+      "metadata": {
+        "creationTimestamp": "2026-12-07T08:50:00Z",
+        "name": "backup-fail.18eeec8ef5049faa",
+        "namespace": "pwlab",
+        "resourceVersion": "2289",
+        "uid": "00000000-0000-4000-8000-000000000054"
+      },
+      "reason": "SuccessfulCreate",
+      "reportingComponent": "cronjob-controller",
+      "reportingInstance": "",
+      "source": {
+        "component": "cronjob-controller"
+      },
+      "type": "Normal"
+    },
+    {
+      "count": 1,
+      "eventTime": null,
+      "firstTimestamp": "2026-12-07T08:50:03Z",
+      "involvedObject": {
+        "apiVersion": "batch/v1",
+        "kind": "CronJob",
+        "name": "backup-fail",
+        "namespace": "pwlab",
+        "resourceVersion": "2288",
+        "uid": "00000000-0000-4000-8000-000000000029"
+      },
+      "lastTimestamp": "2026-12-07T08:50:03Z",
+      "message": "Deleted job backup-fail-29943885",
+      "metadata": {
+        "creationTimestamp": "2026-12-07T08:50:03Z",
+        "name": "backup-fail.18eeec8fa9859f11",
+        "namespace": "pwlab",
+        "resourceVersion": "2332",
+        "uid": "00000000-0000-4000-8000-000000000055"
+      },
+      "reason": "SuccessfulDelete",
+      "reportingComponent": "cronjob-controller",
+      "reportingInstance": "",
+      "source": {
+        "component": "cronjob-controller"
+      },
+      "type": "Normal"
+    },
+    {
+      "count": 1,
+      "eventTime": null,
+      "firstTimestamp": "2026-12-07T08:50:03Z",
+      "involvedObject": {
+        "apiVersion": "batch/v1",
+        "kind": "CronJob",
+        "name": "backup-fail",
+        "namespace": "pwlab",
+        "resourceVersion": "2288",
+        "uid": "00000000-0000-4000-8000-000000000029"
+      },
+      "lastTimestamp": "2026-12-07T08:50:03Z",
+      "message": "Saw completed job: backup-fail-29943890, condition: Failed",
+      "metadata": {
+        "creationTimestamp": "2026-12-07T08:50:03Z",
+        "name": "backup-fail.18eeec8fa985c508",
+        "namespace": "pwlab",
+        "resourceVersion": "2334",
+        "uid": "00000000-0000-4000-8000-000000000056"
+      },
+      "reason": "SawCompletedJob",
+      "reportingComponent": "cronjob-controller",
+      "reportingInstance": "",
+      "source": {
+        "component": "cronjob-controller"
+      },
+      "type": "Normal"
+    },
+    {
+      "action": "Binding",
+      "eventTime": "2026-12-07T08:35:00.130275Z",
+      "firstTimestamp": null,
+      "involvedObject": {
+        "apiVersion": "v1",
+        "kind": "Pod",
+        "name": "backup-ok-29943875-5fwj8",
+        "namespace": "pwlab",
+        "resourceVersion": "1242",
+        "uid": "00000000-0000-4000-8000-000000000058"
+      },
+      "lastTimestamp": null,
+      "message": "Successfully assigned pwlab/backup-ok-29943875-5fwj8 to k8s-w2",
+      "metadata": {
+        "creationTimestamp": "2026-12-07T08:35:00Z",
+        "name": "backup-ok-29943875-5fwj8.18eeebbd6a2fef40",
+        "namespace": "pwlab",
+        "resourceVersion": "1252",
+        "uid": "00000000-0000-4000-8000-000000000057"
+      },
+      "reason": "Scheduled",
+      "reportingComponent": "default-scheduler",
+      "reportingInstance": "default-scheduler-k8s-cp1",
+      "source": {},
+      "type": "Normal"
+    },
+    {
+      "count": 1,
+      "eventTime": null,
+      "firstTimestamp": "2026-12-07T08:35:00Z",
+      "involvedObject": {
+        "apiVersion": "v1",
+        "fieldPath": "spec.containers{backup}",
+        "kind": "Pod",
+        "name": "backup-ok-29943875-5fwj8",
+        "namespace": "pwlab",
+        "resourceVersion": "1248",
+        "uid": "00000000-0000-4000-8000-000000000058"
+      },
+      "lastTimestamp": "2026-12-07T08:35:00Z",
+      "message": "Container image \"busybox:1.37\" already present on machine and can be accessed by the pod",
+      "metadata": {
+        "creationTimestamp": "2026-12-07T08:35:00Z",
+        "name": "backup-ok-29943875-5fwj8.18eeebbd86a827e3",
+        "namespace": "pwlab",
+        "resourceVersion": "1269",
+        "uid": "00000000-0000-4000-8000-000000000059"
+      },
+      "reason": "Pulled",
+      "reportingComponent": "kubelet",
+      "reportingInstance": "k8s-w2",
+      "source": {
+        "component": "kubelet",
+        "host": "k8s-w2"
+      },
+      "type": "Normal"
+    },
+    {
+      "count": 1,
+      "eventTime": null,
+      "firstTimestamp": "2026-12-07T08:35:00Z",
+      "involvedObject": {
+        "apiVersion": "v1",
+        "fieldPath": "spec.containers{backup}",
+        "kind": "Pod",
+        "name": "backup-ok-29943875-5fwj8",
+        "namespace": "pwlab",
+        "resourceVersion": "1248",
+        "uid": "00000000-0000-4000-8000-000000000058"
+      },
+      "lastTimestamp": "2026-12-07T08:35:00Z",
+      "message": "Container created",
+      "metadata": {
+        "creationTimestamp": "2026-12-07T08:35:00Z",
+        "name": "backup-ok-29943875-5fwj8.18eeebbd881b9613",
+        "namespace": "pwlab",
+        "resourceVersion": "1273",
+        "uid": "00000000-0000-4000-8000-00000000005a"
+      },
+      "reason": "Created",
+      "reportingComponent": "kubelet",
+      "reportingInstance": "k8s-w2",
+      "source": {
+        "component": "kubelet",
+        "host": "k8s-w2"
+      },
+      "type": "Normal"
+    },
+    {
+      "count": 1,
+      "eventTime": null,
+      "firstTimestamp": "2026-12-07T08:35:00Z",
+      "involvedObject": {
+        "apiVersion": "v1",
+        "fieldPath": "spec.containers{backup}",
+        "kind": "Pod",
+        "name": "backup-ok-29943875-5fwj8",
+        "namespace": "pwlab",
+        "resourceVersion": "1248",
+        "uid": "00000000-0000-4000-8000-000000000058"
+      },
+      "lastTimestamp": "2026-12-07T08:35:00Z",
+      "message": "Container started",
+      "metadata": {
+        "creationTimestamp": "2026-12-07T08:35:00Z",
+        "name": "backup-ok-29943875-5fwj8.18eeebbd8ca402bc",
+        "namespace": "pwlab",
+        "resourceVersion": "1281",
+        "uid": "00000000-0000-4000-8000-00000000005b"
+      },
+      "reason": "Started",
+      "reportingComponent": "kubelet",
+      "reportingInstance": "k8s-w2",
+      "source": {
+        "component": "kubelet",
+        "host": "k8s-w2"
+      },
+      "type": "Normal"
+    },
+    {
+      "count": 1,
+      "eventTime": null,
+      "firstTimestamp": "2026-12-07T08:35:00Z",
+      "involvedObject": {
+        "apiVersion": "batch/v1",
+        "kind": "Job",
+        "name": "backup-ok-29943875",
+        "namespace": "pwlab",
+        "resourceVersion": "1238",
+        "uid": "00000000-0000-4000-8000-00000000005d"
+      },
+      "lastTimestamp": "2026-12-07T08:35:00Z",
+      "message": "Created pod: backup-ok-29943875-5fwj8",
+      "metadata": {
+        "creationTimestamp": "2026-12-07T08:35:00Z",
+        "name": "backup-ok-29943875.18eeebbd69737a86",
+        "namespace": "pwlab",
+        "resourceVersion": "1245",
+        "uid": "00000000-0000-4000-8000-00000000005c"
+      },
+      "reason": "SuccessfulCreate",
+      "reportingComponent": "job-controller",
+      "reportingInstance": "",
+      "source": {
+        "component": "job-controller"
+      },
+      "type": "Normal"
+    },
+    {
+      "count": 1,
+      "eventTime": null,
+      "firstTimestamp": "2026-12-07T08:35:03Z",
+      "involvedObject": {
+        "apiVersion": "batch/v1",
+        "kind": "Job",
+        "name": "backup-ok-29943875",
+        "namespace": "pwlab",
+        "resourceVersion": "1307",
+        "uid": "00000000-0000-4000-8000-00000000005d"
+      },
+      "lastTimestamp": "2026-12-07T08:35:03Z",
+      "message": "Job completed",
+      "metadata": {
+        "creationTimestamp": "2026-12-07T08:35:03Z",
+        "name": "backup-ok-29943875.18eeebbe1d232568",
+        "namespace": "pwlab",
+        "resourceVersion": "1310",
+        "uid": "00000000-0000-4000-8000-00000000005e"
+      },
+      "reason": "Completed",
+      "reportingComponent": "job-controller",
+      "reportingInstance": "",
+      "source": {
+        "component": "job-controller"
+      },
+      "type": "Normal"
+    },
+    {
+      "action": "Binding",
+      "eventTime": "2026-12-07T08:40:00.118632Z",
+      "firstTimestamp": null,
+      "involvedObject": {
+        "apiVersion": "v1",
+        "kind": "Pod",
+        "name": "backup-ok-29943880-9n4lh",
+        "namespace": "pwlab",
+        "resourceVersion": "1744",
+        "uid": "00000000-0000-4000-8000-000000000010"
+      },
+      "lastTimestamp": null,
+      "message": "Successfully assigned pwlab/backup-ok-29943880-9n4lh to k8s-w1",
+      "metadata": {
+        "creationTimestamp": "2026-12-07T08:40:00Z",
+        "name": "backup-ok-29943880-9n4lh.18eeec0342e2fad6",
+        "namespace": "pwlab",
+        "resourceVersion": "1751",
+        "uid": "00000000-0000-4000-8000-00000000005f"
+      },
+      "reason": "Scheduled",
+      "reportingComponent": "default-scheduler",
+      "reportingInstance": "default-scheduler-k8s-cp1",
+      "source": {},
+      "type": "Normal"
+    },
+    {
+      "count": 1,
+      "eventTime": null,
+      "firstTimestamp": "2026-12-07T08:40:00Z",
+      "involvedObject": {
+        "apiVersion": "v1",
+        "fieldPath": "spec.containers{backup}",
+        "kind": "Pod",
+        "name": "backup-ok-29943880-9n4lh",
+        "namespace": "pwlab",
+        "resourceVersion": "1747",
+        "uid": "00000000-0000-4000-8000-000000000010"
+      },
+      "lastTimestamp": "2026-12-07T08:40:00Z",
+      "message": "Container image \"busybox:1.37\" already present on machine and can be accessed by the pod",
+      "metadata": {
+        "creationTimestamp": "2026-12-07T08:40:00Z",
+        "name": "backup-ok-29943880-9n4lh.18eeec0361fec16b",
+        "namespace": "pwlab",
+        "resourceVersion": "1756",
+        "uid": "00000000-0000-4000-8000-000000000060"
+      },
+      "reason": "Pulled",
+      "reportingComponent": "kubelet",
+      "reportingInstance": "k8s-w1",
+      "source": {
+        "component": "kubelet",
+        "host": "k8s-w1"
+      },
+      "type": "Normal"
+    },
+    {
+      "count": 1,
+      "eventTime": null,
+      "firstTimestamp": "2026-12-07T08:40:00Z",
+      "involvedObject": {
+        "apiVersion": "v1",
+        "fieldPath": "spec.containers{backup}",
+        "kind": "Pod",
+        "name": "backup-ok-29943880-9n4lh",
+        "namespace": "pwlab",
+        "resourceVersion": "1747",
+        "uid": "00000000-0000-4000-8000-000000000010"
+      },
+      "lastTimestamp": "2026-12-07T08:40:00Z",
+      "message": "Container created",
+      "metadata": {
+        "creationTimestamp": "2026-12-07T08:40:00Z",
+        "name": "backup-ok-29943880-9n4lh.18eeec03651d1456",
+        "namespace": "pwlab",
+        "resourceVersion": "1760",
+        "uid": "00000000-0000-4000-8000-000000000061"
+      },
+      "reason": "Created",
+      "reportingComponent": "kubelet",
+      "reportingInstance": "k8s-w1",
+      "source": {
+        "component": "kubelet",
+        "host": "k8s-w1"
+      },
+      "type": "Normal"
+    },
+    {
+      "count": 1,
+      "eventTime": null,
+      "firstTimestamp": "2026-12-07T08:40:00Z",
+      "involvedObject": {
+        "apiVersion": "v1",
+        "fieldPath": "spec.containers{backup}",
+        "kind": "Pod",
+        "name": "backup-ok-29943880-9n4lh",
+        "namespace": "pwlab",
+        "resourceVersion": "1747",
+        "uid": "00000000-0000-4000-8000-000000000010"
+      },
+      "lastTimestamp": "2026-12-07T08:40:00Z",
+      "message": "Container started",
+      "metadata": {
+        "creationTimestamp": "2026-12-07T08:40:00Z",
+        "name": "backup-ok-29943880-9n4lh.18eeec0369b880c6",
+        "namespace": "pwlab",
+        "resourceVersion": "1761",
+        "uid": "00000000-0000-4000-8000-000000000062"
+      },
+      "reason": "Started",
+      "reportingComponent": "kubelet",
+      "reportingInstance": "k8s-w1",
+      "source": {
+        "component": "kubelet",
+        "host": "k8s-w1"
+      },
+      "type": "Normal"
+    },
+    {
+      "count": 1,
+      "eventTime": null,
+      "firstTimestamp": "2026-12-07T08:40:00Z",
+      "involvedObject": {
+        "apiVersion": "batch/v1",
+        "kind": "Job",
+        "name": "backup-ok-29943880",
+        "namespace": "pwlab",
+        "resourceVersion": "1737",
+        "uid": "00000000-0000-4000-8000-000000000011"
+      },
+      "lastTimestamp": "2026-12-07T08:40:00Z",
+      "message": "Created pod: backup-ok-29943880-9n4lh",
+      "metadata": {
+        "creationTimestamp": "2026-12-07T08:40:00Z",
+        "name": "backup-ok-29943880.18eeec0342952420",
+        "namespace": "pwlab",
+        "resourceVersion": "1750",
+        "uid": "00000000-0000-4000-8000-000000000063"
+      },
+      "reason": "SuccessfulCreate",
+      "reportingComponent": "job-controller",
+      "reportingInstance": "",
+      "source": {
+        "component": "job-controller"
+      },
+      "type": "Normal"
+    },
+    {
+      "count": 1,
+      "eventTime": null,
+      "firstTimestamp": "2026-12-07T08:40:03Z",
+      "involvedObject": {
+        "apiVersion": "batch/v1",
+        "kind": "Job",
+        "name": "backup-ok-29943880",
+        "namespace": "pwlab",
+        "resourceVersion": "1781",
+        "uid": "00000000-0000-4000-8000-000000000011"
+      },
+      "lastTimestamp": "2026-12-07T08:40:03Z",
+      "message": "Job completed",
+      "metadata": {
+        "creationTimestamp": "2026-12-07T08:40:03Z",
+        "name": "backup-ok-29943880.18eeec03ffeee7aa",
+        "namespace": "pwlab",
+        "resourceVersion": "1784",
+        "uid": "00000000-0000-4000-8000-000000000064"
+      },
+      "reason": "Completed",
+      "reportingComponent": "job-controller",
+      "reportingInstance": "",
+      "source": {
+        "component": "job-controller"
+      },
+      "type": "Normal"
+    },
+    {
+      "action": "Binding",
+      "eventTime": "2026-12-07T08:45:00.124461Z",
+      "firstTimestamp": null,
+      "involvedObject": {
+        "apiVersion": "v1",
+        "kind": "Pod",
+        "name": "backup-ok-29943885-wsz7t",
+        "namespace": "pwlab",
+        "resourceVersion": "2017",
+        "uid": "00000000-0000-4000-8000-000000000012"
+      },
+      "lastTimestamp": null,
+      "message": "Successfully assigned pwlab/backup-ok-29943885-wsz7t to k8s-w1",
+      "metadata": {
+        "creationTimestamp": "2026-12-07T08:45:00Z",
+        "name": "backup-ok-29943885-wsz7t.18eeec491ca0a7d1",
+        "namespace": "pwlab",
+        "resourceVersion": "2024",
+        "uid": "00000000-0000-4000-8000-000000000065"
+      },
+      "reason": "Scheduled",
+      "reportingComponent": "default-scheduler",
+      "reportingInstance": "default-scheduler-k8s-cp1",
+      "source": {},
+      "type": "Normal"
+    },
+    {
+      "count": 1,
+      "eventTime": null,
+      "firstTimestamp": "2026-12-07T08:45:00Z",
+      "involvedObject": {
+        "apiVersion": "v1",
+        "fieldPath": "spec.containers{backup}",
+        "kind": "Pod",
+        "name": "backup-ok-29943885-wsz7t",
+        "namespace": "pwlab",
+        "resourceVersion": "2021",
+        "uid": "00000000-0000-4000-8000-000000000012"
+      },
+      "lastTimestamp": "2026-12-07T08:45:00Z",
+      "message": "Container image \"busybox:1.37\" already present on machine and can be accessed by the pod",
+      "metadata": {
+        "creationTimestamp": "2026-12-07T08:45:00Z",
+        "name": "backup-ok-29943885-wsz7t.18eeec4937a4b167",
+        "namespace": "pwlab",
+        "resourceVersion": "2029",
+        "uid": "00000000-0000-4000-8000-000000000066"
+      },
+      "reason": "Pulled",
+      "reportingComponent": "kubelet",
+      "reportingInstance": "k8s-w1",
+      "source": {
+        "component": "kubelet",
+        "host": "k8s-w1"
+      },
+      "type": "Normal"
+    },
+    {
+      "count": 1,
+      "eventTime": null,
+      "firstTimestamp": "2026-12-07T08:45:00Z",
+      "involvedObject": {
+        "apiVersion": "v1",
+        "fieldPath": "spec.containers{backup}",
+        "kind": "Pod",
+        "name": "backup-ok-29943885-wsz7t",
+        "namespace": "pwlab",
+        "resourceVersion": "2021",
+        "uid": "00000000-0000-4000-8000-000000000012"
+      },
+      "lastTimestamp": "2026-12-07T08:45:00Z",
+      "message": "Container created",
+      "metadata": {
+        "creationTimestamp": "2026-12-07T08:45:00Z",
+        "name": "backup-ok-29943885-wsz7t.18eeec493953032f",
+        "namespace": "pwlab",
+        "resourceVersion": "2033",
+        "uid": "00000000-0000-4000-8000-000000000067"
+      },
+      "reason": "Created",
+      "reportingComponent": "kubelet",
+      "reportingInstance": "k8s-w1",
+      "source": {
+        "component": "kubelet",
+        "host": "k8s-w1"
+      },
+      "type": "Normal"
+    },
+    {
+      "count": 1,
+      "eventTime": null,
+      "firstTimestamp": "2026-12-07T08:45:00Z",
+      "involvedObject": {
+        "apiVersion": "v1",
+        "fieldPath": "spec.containers{backup}",
+        "kind": "Pod",
+        "name": "backup-ok-29943885-wsz7t",
+        "namespace": "pwlab",
+        "resourceVersion": "2021",
+        "uid": "00000000-0000-4000-8000-000000000012"
+      },
+      "lastTimestamp": "2026-12-07T08:45:00Z",
+      "message": "Container started",
+      "metadata": {
+        "creationTimestamp": "2026-12-07T08:45:00Z",
+        "name": "backup-ok-29943885-wsz7t.18eeec493d0c770a",
+        "namespace": "pwlab",
+        "resourceVersion": "2036",
+        "uid": "00000000-0000-4000-8000-000000000068"
+      },
+      "reason": "Started",
+      "reportingComponent": "kubelet",
+      "reportingInstance": "k8s-w1",
+      "source": {
+        "component": "kubelet",
+        "host": "k8s-w1"
+      },
+      "type": "Normal"
+    },
+    {
+      "count": 1,
+      "eventTime": null,
+      "firstTimestamp": "2026-12-07T08:45:00Z",
+      "involvedObject": {
+        "apiVersion": "batch/v1",
+        "kind": "Job",
+        "name": "backup-ok-29943885",
+        "namespace": "pwlab",
+        "resourceVersion": "2011",
+        "uid": "00000000-0000-4000-8000-000000000013"
+      },
+      "lastTimestamp": "2026-12-07T08:45:00Z",
+      "message": "Created pod: backup-ok-29943885-wsz7t",
+      "metadata": {
+        "creationTimestamp": "2026-12-07T08:45:00Z",
+        "name": "backup-ok-29943885.18eeec491c4afcf1",
+        "namespace": "pwlab",
+        "resourceVersion": "2020",
+        "uid": "00000000-0000-4000-8000-000000000069"
+      },
+      "reason": "SuccessfulCreate",
+      "reportingComponent": "job-controller",
+      "reportingInstance": "",
+      "source": {
+        "component": "job-controller"
+      },
+      "type": "Normal"
+    },
+    {
+      "count": 1,
+      "eventTime": null,
+      "firstTimestamp": "2026-12-07T08:45:03Z",
+      "involvedObject": {
+        "apiVersion": "batch/v1",
+        "kind": "Job",
+        "name": "backup-ok-29943885",
+        "namespace": "pwlab",
+        "resourceVersion": "2048",
+        "uid": "00000000-0000-4000-8000-000000000013"
+      },
+      "lastTimestamp": "2026-12-07T08:45:03Z",
+      "message": "Job completed",
+      "metadata": {
+        "creationTimestamp": "2026-12-07T08:45:03Z",
+        "name": "backup-ok-29943885.18eeec49d1403cc6",
+        "namespace": "pwlab",
+        "resourceVersion": "2058",
+        "uid": "00000000-0000-4000-8000-00000000006a"
+      },
+      "reason": "Completed",
+      "reportingComponent": "job-controller",
+      "reportingInstance": "",
+      "source": {
+        "component": "job-controller"
+      },
+      "type": "Normal"
+    },
+    {
+      "action": "Binding",
+      "eventTime": "2026-12-07T08:50:00.128495Z",
+      "firstTimestamp": null,
+      "involvedObject": {
+        "apiVersion": "v1",
+        "kind": "Pod",
+        "name": "backup-ok-29943890-cz5wv",
+        "namespace": "pwlab",
+        "resourceVersion": "2291",
+        "uid": "00000000-0000-4000-8000-000000000014"
+      },
+      "lastTimestamp": null,
+      "message": "Successfully assigned pwlab/backup-ok-29943890-cz5wv to k8s-w1",
+      "metadata": {
+        "creationTimestamp": "2026-12-07T08:50:00Z",
+        "name": "backup-ok-29943890-cz5wv.18eeec8ef642e817",
+        "namespace": "pwlab",
+        "resourceVersion": "2296",
+        "uid": "00000000-0000-4000-8000-00000000006b"
+      },
+      "reason": "Scheduled",
+      "reportingComponent": "default-scheduler",
+      "reportingInstance": "default-scheduler-k8s-cp1",
+      "source": {},
+      "type": "Normal"
+    },
+    {
+      "count": 1,
+      "eventTime": null,
+      "firstTimestamp": "2026-12-07T08:50:00Z",
+      "involvedObject": {
+        "apiVersion": "v1",
+        "fieldPath": "spec.containers{backup}",
+        "kind": "Pod",
+        "name": "backup-ok-29943890-cz5wv",
+        "namespace": "pwlab",
+        "resourceVersion": "2293",
+        "uid": "00000000-0000-4000-8000-000000000014"
+      },
+      "lastTimestamp": "2026-12-07T08:50:00Z",
+      "message": "Container image \"busybox:1.37\" already present on machine and can be accessed by the pod",
+      "metadata": {
+        "creationTimestamp": "2026-12-07T08:50:00Z",
+        "name": "backup-ok-29943890-cz5wv.18eeec8f12720686",
+        "namespace": "pwlab",
+        "resourceVersion": "2302",
+        "uid": "00000000-0000-4000-8000-00000000006c"
+      },
+      "reason": "Pulled",
+      "reportingComponent": "kubelet",
+      "reportingInstance": "k8s-w1",
+      "source": {
+        "component": "kubelet",
+        "host": "k8s-w1"
+      },
+      "type": "Normal"
+    },
+    {
+      "count": 1,
+      "eventTime": null,
+      "firstTimestamp": "2026-12-07T08:50:00Z",
+      "involvedObject": {
+        "apiVersion": "v1",
+        "fieldPath": "spec.containers{backup}",
+        "kind": "Pod",
+        "name": "backup-ok-29943890-cz5wv",
+        "namespace": "pwlab",
+        "resourceVersion": "2293",
+        "uid": "00000000-0000-4000-8000-000000000014"
+      },
+      "lastTimestamp": "2026-12-07T08:50:00Z",
+      "message": "Container created",
+      "metadata": {
+        "creationTimestamp": "2026-12-07T08:50:00Z",
+        "name": "backup-ok-29943890-cz5wv.18eeec8f1372366c",
+        "namespace": "pwlab",
+        "resourceVersion": "2306",
+        "uid": "00000000-0000-4000-8000-00000000006d"
+      },
+      "reason": "Created",
+      "reportingComponent": "kubelet",
+      "reportingInstance": "k8s-w1",
+      "source": {
+        "component": "kubelet",
+        "host": "k8s-w1"
+      },
+      "type": "Normal"
+    },
+    {
+      "count": 1,
+      "eventTime": null,
+      "firstTimestamp": "2026-12-07T08:50:00Z",
+      "involvedObject": {
+        "apiVersion": "v1",
+        "fieldPath": "spec.containers{backup}",
+        "kind": "Pod",
+        "name": "backup-ok-29943890-cz5wv",
+        "namespace": "pwlab",
+        "resourceVersion": "2293",
+        "uid": "00000000-0000-4000-8000-000000000014"
+      },
+      "lastTimestamp": "2026-12-07T08:50:00Z",
+      "message": "Container started",
+      "metadata": {
+        "creationTimestamp": "2026-12-07T08:50:00Z",
+        "name": "backup-ok-29943890-cz5wv.18eeec8f16bf1ffa",
+        "namespace": "pwlab",
+        "resourceVersion": "2309",
+        "uid": "00000000-0000-4000-8000-00000000006e"
+      },
+      "reason": "Started",
+      "reportingComponent": "kubelet",
+      "reportingInstance": "k8s-w1",
+      "source": {
+        "component": "kubelet",
+        "host": "k8s-w1"
+      },
+      "type": "Normal"
+    },
+    {
+      "count": 1,
+      "eventTime": null,
+      "firstTimestamp": "2026-12-07T08:50:00Z",
+      "involvedObject": {
+        "apiVersion": "batch/v1",
+        "kind": "Job",
+        "name": "backup-ok-29943890",
+        "namespace": "pwlab",
+        "resourceVersion": "2285",
+        "uid": "00000000-0000-4000-8000-000000000015"
+      },
+      "lastTimestamp": "2026-12-07T08:50:00Z",
+      "message": "Created pod: backup-ok-29943890-cz5wv",
+      "metadata": {
+        "creationTimestamp": "2026-12-07T08:50:00Z",
+        "name": "backup-ok-29943890.18eeec8ef55cb022",
+        "namespace": "pwlab",
+        "resourceVersion": "2292",
+        "uid": "00000000-0000-4000-8000-00000000006f"
+      },
+      "reason": "SuccessfulCreate",
+      "reportingComponent": "job-controller",
+      "reportingInstance": "",
+      "source": {
+        "component": "job-controller"
+      },
+      "type": "Normal"
+    },
+    {
+      "count": 1,
+      "eventTime": null,
+      "firstTimestamp": "2026-12-07T08:50:03Z",
+      "involvedObject": {
+        "apiVersion": "batch/v1",
+        "kind": "Job",
+        "name": "backup-ok-29943890",
+        "namespace": "pwlab",
+        "resourceVersion": "2322",
+        "uid": "00000000-0000-4000-8000-000000000015"
+      },
+      "lastTimestamp": "2026-12-07T08:50:03Z",
+      "message": "Job completed",
+      "metadata": {
+        "creationTimestamp": "2026-12-07T08:50:03Z",
+        "name": "backup-ok-29943890.18eeec8fa960c88d",
+        "namespace": "pwlab",
+        "resourceVersion": "2329",
+        "uid": "00000000-0000-4000-8000-000000000070"
+      },
+      "reason": "Completed",
+      "reportingComponent": "job-controller",
+      "reportingInstance": "",
+      "source": {
+        "component": "job-controller"
+      },
+      "type": "Normal"
+    },
+    {
+      "count": 1,
+      "eventTime": null,
+      "firstTimestamp": "2026-12-07T08:35:00Z",
+      "involvedObject": {
+        "apiVersion": "batch/v1",
+        "kind": "CronJob",
+        "name": "backup-ok",
+        "namespace": "pwlab",
+        "resourceVersion": "1095",
+        "uid": "00000000-0000-4000-8000-00000000002a"
+      },
+      "lastTimestamp": "2026-12-07T08:35:00Z",
+      "message": "Created job backup-ok-29943875",
+      "metadata": {
+        "creationTimestamp": "2026-12-07T08:35:00Z",
+        "name": "backup-ok.18eeebbd68fd3db5",
+        "namespace": "pwlab",
+        "resourceVersion": "1241",
+        "uid": "00000000-0000-4000-8000-000000000071"
+      },
+      "reason": "SuccessfulCreate",
+      "reportingComponent": "cronjob-controller",
+      "reportingInstance": "",
+      "source": {
+        "component": "cronjob-controller"
+      },
+      "type": "Normal"
+    },
+    {
+      "count": 1,
+      "eventTime": null,
+      "firstTimestamp": "2026-12-07T08:35:03Z",
+      "involvedObject": {
+        "apiVersion": "batch/v1",
+        "kind": "CronJob",
+        "name": "backup-ok",
+        "namespace": "pwlab",
+        "resourceVersion": "1240",
+        "uid": "00000000-0000-4000-8000-00000000002a"
+      },
+      "lastTimestamp": "2026-12-07T08:35:03Z",
+      "message": "Saw completed job: backup-ok-29943875, condition: Complete",
+      "metadata": {
+        "creationTimestamp": "2026-12-07T08:35:03Z",
+        "name": "backup-ok.18eeebbe1d2b37b2",
+        "namespace": "pwlab",
+        "resourceVersion": "1311",
+        "uid": "00000000-0000-4000-8000-000000000072"
+      },
+      "reason": "SawCompletedJob",
+      "reportingComponent": "cronjob-controller",
+      "reportingInstance": "",
+      "source": {
+        "component": "cronjob-controller"
+      },
+      "type": "Normal"
+    },
+    {
+      "count": 1,
+      "eventTime": null,
+      "firstTimestamp": "2026-12-07T08:40:00Z",
+      "involvedObject": {
+        "apiVersion": "batch/v1",
+        "kind": "CronJob",
+        "name": "backup-ok",
+        "namespace": "pwlab",
+        "resourceVersion": "1312",
+        "uid": "00000000-0000-4000-8000-00000000002a"
+      },
+      "lastTimestamp": "2026-12-07T08:40:00Z",
+      "message": "Created job backup-ok-29943880",
+      "metadata": {
+        "creationTimestamp": "2026-12-07T08:40:00Z",
+        "name": "backup-ok.18eeec03422203fb",
+        "namespace": "pwlab",
+        "resourceVersion": "1740",
+        "uid": "00000000-0000-4000-8000-000000000073"
+      },
+      "reason": "SuccessfulCreate",
+      "reportingComponent": "cronjob-controller",
+      "reportingInstance": "",
+      "source": {
+        "component": "cronjob-controller"
+      },
+      "type": "Normal"
+    },
+    {
+      "count": 1,
+      "eventTime": null,
+      "firstTimestamp": "2026-12-07T08:40:03Z",
+      "involvedObject": {
+        "apiVersion": "batch/v1",
+        "kind": "CronJob",
+        "name": "backup-ok",
+        "namespace": "pwlab",
+        "resourceVersion": "1739",
+        "uid": "00000000-0000-4000-8000-00000000002a"
+      },
+      "lastTimestamp": "2026-12-07T08:40:03Z",
+      "message": "Saw completed job: backup-ok-29943880, condition: Complete",
+      "metadata": {
+        "creationTimestamp": "2026-12-07T08:40:03Z",
+        "name": "backup-ok.18eeec040006e1a9",
+        "namespace": "pwlab",
+        "resourceVersion": "1785",
+        "uid": "00000000-0000-4000-8000-000000000074"
+      },
+      "reason": "SawCompletedJob",
+      "reportingComponent": "cronjob-controller",
+      "reportingInstance": "",
+      "source": {
+        "component": "cronjob-controller"
+      },
+      "type": "Normal"
+    },
+    {
+      "count": 1,
+      "eventTime": null,
+      "firstTimestamp": "2026-12-07T08:45:00Z",
+      "involvedObject": {
+        "apiVersion": "batch/v1",
+        "kind": "CronJob",
+        "name": "backup-ok",
+        "namespace": "pwlab",
+        "resourceVersion": "1786",
+        "uid": "00000000-0000-4000-8000-00000000002a"
+      },
+      "lastTimestamp": "2026-12-07T08:45:00Z",
+      "message": "Created job backup-ok-29943885",
+      "metadata": {
+        "creationTimestamp": "2026-12-07T08:45:00Z",
+        "name": "backup-ok.18eeec491b7b3348",
+        "namespace": "pwlab",
+        "resourceVersion": "2014",
+        "uid": "00000000-0000-4000-8000-000000000075"
+      },
+      "reason": "SuccessfulCreate",
+      "reportingComponent": "cronjob-controller",
+      "reportingInstance": "",
+      "source": {
+        "component": "cronjob-controller"
+      },
+      "type": "Normal"
+    },
+    {
+      "count": 1,
+      "eventTime": null,
+      "firstTimestamp": "2026-12-07T08:45:03Z",
+      "involvedObject": {
+        "apiVersion": "batch/v1",
+        "kind": "CronJob",
+        "name": "backup-ok",
+        "namespace": "pwlab",
+        "resourceVersion": "2012",
+        "uid": "00000000-0000-4000-8000-00000000002a"
+      },
+      "lastTimestamp": "2026-12-07T08:45:03Z",
+      "message": "Saw completed job: backup-ok-29943885, condition: Complete",
+      "metadata": {
+        "creationTimestamp": "2026-12-07T08:45:03Z",
+        "name": "backup-ok.18eeec49d140dd57",
+        "namespace": "pwlab",
+        "resourceVersion": "2056",
+        "uid": "00000000-0000-4000-8000-000000000076"
+      },
+      "reason": "SawCompletedJob",
+      "reportingComponent": "cronjob-controller",
+      "reportingInstance": "",
+      "source": {
+        "component": "cronjob-controller"
+      },
+      "type": "Normal"
+    },
+    {
+      "count": 1,
+      "eventTime": null,
+      "firstTimestamp": "2026-12-07T08:50:00Z",
+      "involvedObject": {
+        "apiVersion": "batch/v1",
+        "kind": "CronJob",
+        "name": "backup-ok",
+        "namespace": "pwlab",
+        "resourceVersion": "2055",
+        "uid": "00000000-0000-4000-8000-00000000002a"
+      },
+      "lastTimestamp": "2026-12-07T08:50:00Z",
+      "message": "Created job backup-ok-29943890",
+      "metadata": {
+        "creationTimestamp": "2026-12-07T08:50:00Z",
+        "name": "backup-ok.18eeec8ef4da556a",
+        "namespace": "pwlab",
+        "resourceVersion": "2286",
+        "uid": "00000000-0000-4000-8000-000000000077"
+      },
+      "reason": "SuccessfulCreate",
+      "reportingComponent": "cronjob-controller",
+      "reportingInstance": "",
+      "source": {
+        "component": "cronjob-controller"
+      },
+      "type": "Normal"
+    },
+    {
+      "count": 1,
+      "eventTime": null,
+      "firstTimestamp": "2026-12-07T08:50:03Z",
+      "involvedObject": {
+        "apiVersion": "batch/v1",
+        "kind": "CronJob",
+        "name": "backup-ok",
+        "namespace": "pwlab",
+        "resourceVersion": "2287",
+        "uid": "00000000-0000-4000-8000-00000000002a"
+      },
+      "lastTimestamp": "2026-12-07T08:50:03Z",
+      "message": "Deleted job backup-ok-29943875",
+      "metadata": {
+        "creationTimestamp": "2026-12-07T08:50:03Z",
+        "name": "backup-ok.18eeec8fa9a0e7c9",
+        "namespace": "pwlab",
+        "resourceVersion": "2335",
+        "uid": "00000000-0000-4000-8000-000000000078"
+      },
+      "reason": "SuccessfulDelete",
+      "reportingComponent": "cronjob-controller",
+      "reportingInstance": "",
+      "source": {
+        "component": "cronjob-controller"
+      },
+      "type": "Normal"
+    },
+    {
+      "count": 2,
+      "eventTime": null,
+      "firstTimestamp": "2026-12-07T08:50:03Z",
+      "involvedObject": {
+        "apiVersion": "batch/v1",
+        "kind": "CronJob",
+        "name": "backup-ok",
+        "namespace": "pwlab",
+        "resourceVersion": "2287",
+        "uid": "00000000-0000-4000-8000-00000000002a"
+      },
+      "lastTimestamp": "2026-12-07T08:50:03Z",
+      "message": "Saw completed job: backup-ok-29943890, condition: Complete",
+      "metadata": {
+        "creationTimestamp": "2026-12-07T08:50:03Z",
+        "name": "backup-ok.18eeec8fa9a112cc",
+        "namespace": "pwlab",
+        "resourceVersion": "2338",
+        "uid": "00000000-0000-4000-8000-000000000079"
+      },
+      "reason": "SawCompletedJob",
+      "reportingComponent": "cronjob-controller",
+      "reportingInstance": "",
+      "source": {
+        "component": "cronjob-controller"
+      },
+      "type": "Normal"
+    },
+    {
+      "action": "Binding",
+      "eventTime": "2026-12-07T08:34:44.082113Z",
+      "firstTimestamp": null,
+      "involvedObject": {
+        "apiVersion": "v1",
+        "kind": "Pod",
+        "name": "crashy-59d69d8d8f-2mc52",
+        "namespace": "pwlab",
+        "resourceVersion": "1054",
+        "uid": "00000000-0000-4000-8000-000000000016"
+      },
+      "lastTimestamp": null,
+      "message": "Successfully assigned pwlab/crashy-59d69d8d8f-2mc52 to k8s-w1",
+      "metadata": {
+        "creationTimestamp": "2026-12-07T08:34:44Z",
+        "name": "crashy-59d69d8d8f-2mc52.18eeebb9ada45ea9",
+        "namespace": "pwlab",
+        "resourceVersion": "1074",
+        "uid": "00000000-0000-4000-8000-00000000007a"
+      },
+      "reason": "Scheduled",
+      "reportingComponent": "default-scheduler",
+      "reportingInstance": "default-scheduler-k8s-cp1",
+      "source": {},
+      "type": "Normal"
+    },
+    {
+      "count": 1,
+      "eventTime": null,
+      "firstTimestamp": "2026-12-07T08:34:44Z",
+      "involvedObject": {
+        "apiVersion": "v1",
+        "fieldPath": "spec.containers{crashy}",
+        "kind": "Pod",
+        "name": "crashy-59d69d8d8f-2mc52",
+        "namespace": "pwlab",
+        "resourceVersion": "1061",
+        "uid": "00000000-0000-4000-8000-000000000016"
+      },
+      "lastTimestamp": "2026-12-07T08:34:44Z",
+      "message": "Pulling image \"busybox:1.37\"",
+      "metadata": {
+        "creationTimestamp": "2026-12-07T08:34:44Z",
+        "name": "crashy-59d69d8d8f-2mc52.18eeebb9deaff310",
+        "namespace": "pwlab",
+        "resourceVersion": "1144",
+        "uid": "00000000-0000-4000-8000-00000000007b"
+      },
+      "reason": "Pulling",
+      "reportingComponent": "kubelet",
+      "reportingInstance": "k8s-w1",
+      "source": {
+        "component": "kubelet",
+        "host": "k8s-w1"
+      },
+      "type": "Normal"
+    },
+    {
+      "count": 1,
+      "eventTime": null,
+      "firstTimestamp": "2026-12-07T08:34:54Z",
+      "involvedObject": {
+        "apiVersion": "v1",
+        "fieldPath": "spec.containers{crashy}",
+        "kind": "Pod",
+        "name": "crashy-59d69d8d8f-2mc52",
+        "namespace": "pwlab",
+        "resourceVersion": "1061",
+        "uid": "00000000-0000-4000-8000-000000000016"
+      },
+      "lastTimestamp": "2026-12-07T08:34:54Z",
+      "message": "Successfully pulled image \"busybox:1.37\" in 9.905s (9.905s including waiting). Image size: 2222118 bytes.",
+      "metadata": {
+        "creationTimestamp": "2026-12-07T08:34:54Z",
+        "name": "crashy-59d69d8d8f-2mc52.18eeebbc2d14bcab",
+        "namespace": "pwlab",
+        "resourceVersion": "1182",
+        "uid": "00000000-0000-4000-8000-00000000007c"
+      },
+      "reason": "Pulled",
+      "reportingComponent": "kubelet",
+      "reportingInstance": "k8s-w1",
+      "source": {
+        "component": "kubelet",
+        "host": "k8s-w1"
+      },
+      "type": "Normal"
+    },
+    {
+      "count": 9,
+      "eventTime": null,
+      "firstTimestamp": "2026-12-07T08:34:54Z",
+      "involvedObject": {
+        "apiVersion": "v1",
+        "fieldPath": "spec.containers{crashy}",
+        "kind": "Pod",
+        "name": "crashy-59d69d8d8f-2mc52",
+        "namespace": "pwlab",
+        "resourceVersion": "1061",
+        "uid": "00000000-0000-4000-8000-000000000016"
+      },
+      "lastTimestamp": "2026-12-07T08:51:44Z",
+      "message": "Container created",
+      "metadata": {
+        "creationTimestamp": "2026-12-07T08:34:54Z",
+        "name": "crashy-59d69d8d8f-2mc52.18eeebbc2fb552ee",
+        "namespace": "pwlab",
+        "resourceVersion": "2421",
+        "uid": "00000000-0000-4000-8000-00000000007d"
+      },
+      "reason": "Created",
+      "reportingComponent": "kubelet",
+      "reportingInstance": "k8s-w1",
+      "source": {
+        "component": "kubelet",
+        "host": "k8s-w1"
+      },
+      "type": "Normal"
+    },
+    {
+      "count": 9,
+      "eventTime": null,
+      "firstTimestamp": "2026-12-07T08:34:54Z",
+      "involvedObject": {
+        "apiVersion": "v1",
+        "fieldPath": "spec.containers{crashy}",
+        "kind": "Pod",
+        "name": "crashy-59d69d8d8f-2mc52",
+        "namespace": "pwlab",
+        "resourceVersion": "1061",
+        "uid": "00000000-0000-4000-8000-000000000016"
+      },
+      "lastTimestamp": "2026-12-07T08:51:44Z",
+      "message": "Container started",
+      "metadata": {
+        "creationTimestamp": "2026-12-07T08:34:54Z",
+        "name": "crashy-59d69d8d8f-2mc52.18eeebbc32f3eabb",
+        "namespace": "pwlab",
+        "resourceVersion": "2422",
+        "uid": "00000000-0000-4000-8000-00000000007e"
+      },
+      "reason": "Started",
+      "reportingComponent": "kubelet",
+      "reportingInstance": "k8s-w1",
+      "source": {
+        "component": "kubelet",
+        "host": "k8s-w1"
+      },
+      "type": "Normal"
+    },
+    {
+      "count": 8,
+      "eventTime": null,
+      "firstTimestamp": "2026-12-07T08:35:00Z",
+      "involvedObject": {
+        "apiVersion": "v1",
+        "fieldPath": "spec.containers{crashy}",
+        "kind": "Pod",
+        "name": "crashy-59d69d8d8f-2mc52",
+        "namespace": "pwlab",
+        "resourceVersion": "1061",
+        "uid": "00000000-0000-4000-8000-000000000016"
+      },
+      "lastTimestamp": "2026-12-07T08:51:44Z",
+      "message": "Container image \"busybox:1.37\" already present on machine and can be accessed by the pod",
+      "metadata": {
+        "creationTimestamp": "2026-12-07T08:35:00Z",
+        "name": "crashy-59d69d8d8f-2mc52.18eeebbd847badc6",
+        "namespace": "pwlab",
+        "resourceVersion": "2420",
+        "uid": "00000000-0000-4000-8000-00000000007f"
+      },
+      "reason": "Pulled",
+      "reportingComponent": "kubelet",
+      "reportingInstance": "k8s-w1",
+      "source": {
+        "component": "kubelet",
+        "host": "k8s-w1"
+      },
+      "type": "Normal"
+    },
+    {
+      "count": 17,
+      "eventTime": null,
+      "firstTimestamp": "2026-12-07T08:35:06Z",
+      "involvedObject": {
+        "apiVersion": "v1",
+        "fieldPath": "spec.containers{crashy}",
+        "kind": "Pod",
+        "name": "crashy-59d69d8d8f-2mc52",
+        "namespace": "pwlab",
+        "resourceVersion": "1061",
+        "uid": "00000000-0000-4000-8000-000000000016"
+      },
+      "lastTimestamp": "2026-12-07T08:51:50Z",
+      "message": "Back-off restarting failed container crashy in pod crashy-59d69d8d8f-2mc52_pwlab(cd4ba9cd-5a09-49ca-8607-390f121899f1)",
+      "metadata": {
+        "creationTimestamp": "2026-12-07T08:35:06Z",
+        "name": "crashy-59d69d8d8f-2mc52.18eeebbeeacea09c",
+        "namespace": "pwlab",
+        "resourceVersion": "2430",
+        "uid": "00000000-0000-4000-8000-000000000080"
+      },
+      "reason": "BackOff",
+      "reportingComponent": "kubelet",
+      "reportingInstance": "k8s-w1",
+      "source": {
+        "component": "kubelet",
+        "host": "k8s-w1"
+      },
+      "type": "Warning"
+    },
+    {
+      "count": 1,
+      "eventTime": null,
+      "firstTimestamp": "2026-12-07T08:34:44Z",
+      "involvedObject": {
+        "apiVersion": "apps/v1",
+        "kind": "ReplicaSet",
+        "name": "crashy-59d69d8d8f",
+        "namespace": "pwlab",
+        "resourceVersion": "1041",
+        "uid": "00000000-0000-4000-8000-000000000017"
+      },
+      "lastTimestamp": "2026-12-07T08:34:44Z",
+      "message": "Created pod: crashy-59d69d8d8f-2mc52",
+      "metadata": {
+        "creationTimestamp": "2026-12-07T08:34:44Z",
+        "name": "crashy-59d69d8d8f.18eeebb9ad055f69",
+        "namespace": "pwlab",
+        "resourceVersion": "1068",
+        "uid": "00000000-0000-4000-8000-000000000081"
+      },
+      "reason": "SuccessfulCreate",
+      "reportingComponent": "replicaset-controller",
+      "reportingInstance": "",
+      "source": {
+        "component": "replicaset-controller"
+      },
+      "type": "Normal"
+    },
+    {
+      "count": 1,
+      "eventTime": null,
+      "firstTimestamp": "2026-12-07T08:34:43Z",
+      "involvedObject": {
+        "apiVersion": "apps/v1",
+        "kind": "Deployment",
+        "name": "crashy",
+        "namespace": "pwlab",
+        "resourceVersion": "1039",
+        "uid": "00000000-0000-4000-8000-000000000023"
+      },
+      "lastTimestamp": "2026-12-07T08:34:43Z",
+      "message": "Scaled up replica set crashy-59d69d8d8f from 0 to 1",
+      "metadata": {
+        "creationTimestamp": "2026-12-07T08:34:43Z",
+        "name": "crashy.18eeebb9a8694553",
+        "namespace": "pwlab",
+        "resourceVersion": "1044",
+        "uid": "00000000-0000-4000-8000-000000000082"
+      },
+      "reason": "ScalingReplicaSet",
+      "reportingComponent": "deployment-controller",
+      "reportingInstance": "",
+      "source": {
+        "component": "deployment-controller"
+      },
+      "type": "Normal"
+    },
+    {
+      "count": 1,
+      "eventTime": null,
+      "firstTimestamp": "2026-12-07T08:34:44Z",
+      "involvedObject": {
+        "apiVersion": "v1",
+        "kind": "PersistentVolumeClaim",
+        "name": "data-db-0",
+        "namespace": "pwlab",
+        "resourceVersion": "1080",
+        "uid": "00000000-0000-4000-8000-00000000002b"
+      },
+      "lastTimestamp": "2026-12-07T08:34:44Z",
+      "message": "waiting for first consumer to be created before binding",
+      "metadata": {
+        "creationTimestamp": "2026-12-07T08:34:44Z",
+        "name": "data-db-0.18eeebb9b0cd2ce6",
+        "namespace": "pwlab",
+        "resourceVersion": "1092",
+        "uid": "00000000-0000-4000-8000-000000000083"
+      },
+      "reason": "WaitForFirstConsumer",
+      "reportingComponent": "persistentvolume-controller",
+      "reportingInstance": "",
+      "source": {
+        "component": "persistentvolume-controller"
+      },
+      "type": "Normal"
+    },
+    {
+      "count": 2,
+      "eventTime": null,
+      "firstTimestamp": "2026-12-07T08:34:44Z",
+      "involvedObject": {
+        "apiVersion": "v1",
+        "kind": "PersistentVolumeClaim",
+        "name": "data-db-0",
+        "namespace": "pwlab",
+        "resourceVersion": "1112",
+        "uid": "00000000-0000-4000-8000-00000000002b"
+      },
+      "lastTimestamp": "2026-12-07T08:34:53Z",
+      "message": "Waiting for a volume to be created either by the external provisioner 'rancher.io/local-path' or manually by the system administrator. If volume creation is delayed, please verify that the provisioner is running and correctly registered.",
+      "metadata": {
+        "creationTimestamp": "2026-12-07T08:34:44Z",
+        "name": "data-db-0.18eeebb9bc4965dc",
+        "namespace": "pwlab",
+        "resourceVersion": "1176",
+        "uid": "00000000-0000-4000-8000-000000000084"
+      },
+      "reason": "ExternalProvisioning",
+      "reportingComponent": "persistentvolume-controller",
+      "reportingInstance": "",
+      "source": {
+        "component": "persistentvolume-controller"
+      },
+      "type": "Normal"
+    },
+    {
+      "count": 1,
+      "eventTime": null,
+      "firstTimestamp": "2026-12-07T08:34:44Z",
+      "involvedObject": {
+        "apiVersion": "v1",
+        "kind": "PersistentVolumeClaim",
+        "name": "data-db-0",
+        "namespace": "pwlab",
+        "resourceVersion": "1112",
+        "uid": "00000000-0000-4000-8000-00000000002b"
+      },
+      "lastTimestamp": "2026-12-07T08:34:44Z",
+      "message": "External provisioner is provisioning volume for claim \"pwlab/data-db-0\"",
+      "metadata": {
+        "creationTimestamp": "2026-12-07T08:34:44Z",
+        "name": "data-db-0.18eeebb9bc9560bf",
+        "namespace": "pwlab",
+        "resourceVersion": "1123",
+        "uid": "00000000-0000-4000-8000-000000000085"
+      },
+      "reason": "Provisioning",
+      "reportingComponent": "rancher.io/local-path_local-path-provisioner-56c6584955-wkh5r_659ff203-e51f-426b-9ff3-ca8752ced36a",
+      "reportingInstance": "",
+      "source": {
+        "component": "rancher.io/local-path_local-path-provisioner-56c6584955-wkh5r_659ff203-e51f-426b-9ff3-ca8752ced36a"
+      },
+      "type": "Normal"
+    },
+    {
+      "count": 1,
+      "eventTime": null,
+      "firstTimestamp": "2026-12-07T08:34:58Z",
+      "involvedObject": {
+        "apiVersion": "v1",
+        "kind": "PersistentVolumeClaim",
+        "name": "data-db-0",
+        "namespace": "pwlab",
+        "resourceVersion": "1112",
+        "uid": "00000000-0000-4000-8000-00000000002b"
+      },
+      "lastTimestamp": "2026-12-07T08:34:58Z",
+      "message": "Successfully provisioned volume pvc-2336f365-71df-43d3-881e-5898c35c5fe7",
+      "metadata": {
+        "creationTimestamp": "2026-12-07T08:34:58Z",
+        "name": "data-db-0.18eeebbd0ac8652f",
+        "namespace": "pwlab",
+        "resourceVersion": "1222",
+        "uid": "00000000-0000-4000-8000-000000000086"
+      },
+      "reason": "ProvisioningSucceeded",
+      "reportingComponent": "rancher.io/local-path_local-path-provisioner-56c6584955-wkh5r_659ff203-e51f-426b-9ff3-ca8752ced36a",
+      "reportingInstance": "",
+      "source": {
+        "component": "rancher.io/local-path_local-path-provisioner-56c6584955-wkh5r_659ff203-e51f-426b-9ff3-ca8752ced36a"
+      },
+      "type": "Normal"
+    },
+    {
+      "action": "Binding",
+      "eventTime": "2026-12-07T08:34:59.208404Z",
+      "firstTimestamp": null,
+      "involvedObject": {
+        "apiVersion": "v1",
+        "kind": "Pod",
+        "name": "db-0",
+        "namespace": "pwlab",
+        "resourceVersion": "1084",
+        "uid": "00000000-0000-4000-8000-000000000018"
+      },
+      "lastTimestamp": null,
+      "message": "Successfully assigned pwlab/db-0 to k8s-w2",
+      "metadata": {
+        "creationTimestamp": "2026-12-07T08:34:59Z",
+        "name": "db-0.18eeebbd333d4f82",
+        "namespace": "pwlab",
+        "resourceVersion": "1227",
+        "uid": "00000000-0000-4000-8000-000000000087"
+      },
+      "reason": "Scheduled",
+      "reportingComponent": "default-scheduler",
+      "reportingInstance": "default-scheduler-k8s-cp1",
+      "source": {},
+      "type": "Normal"
+    },
+    {
+      "count": 1,
+      "eventTime": null,
+      "firstTimestamp": "2026-12-07T08:34:59Z",
+      "involvedObject": {
+        "apiVersion": "v1",
+        "fieldPath": "spec.containers{db}",
+        "kind": "Pod",
+        "name": "db-0",
+        "namespace": "pwlab",
+        "resourceVersion": "1226",
+        "uid": "00000000-0000-4000-8000-000000000018"
+      },
+      "lastTimestamp": "2026-12-07T08:34:59Z",
+      "message": "Container image \"busybox:1.37\" already present on machine and can be accessed by the pod",
+      "metadata": {
+        "creationTimestamp": "2026-12-07T08:34:59Z",
+        "name": "db-0.18eeebbd4dc55113",
+        "namespace": "pwlab",
+        "resourceVersion": "1232",
+        "uid": "00000000-0000-4000-8000-000000000088"
+      },
+      "reason": "Pulled",
+      "reportingComponent": "kubelet",
+      "reportingInstance": "k8s-w2",
+      "source": {
+        "component": "kubelet",
+        "host": "k8s-w2"
+      },
+      "type": "Normal"
+    },
+    {
+      "count": 1,
+      "eventTime": null,
+      "firstTimestamp": "2026-12-07T08:34:59Z",
+      "involvedObject": {
+        "apiVersion": "v1",
+        "fieldPath": "spec.containers{db}",
+        "kind": "Pod",
+        "name": "db-0",
+        "namespace": "pwlab",
+        "resourceVersion": "1226",
+        "uid": "00000000-0000-4000-8000-000000000018"
+      },
+      "lastTimestamp": "2026-12-07T08:34:59Z",
+      "message": "Container created",
+      "metadata": {
+        "creationTimestamp": "2026-12-07T08:34:59Z",
+        "name": "db-0.18eeebbd4eaa3789",
+        "namespace": "pwlab",
+        "resourceVersion": "1234",
+        "uid": "00000000-0000-4000-8000-000000000089"
+      },
+      "reason": "Created",
+      "reportingComponent": "kubelet",
+      "reportingInstance": "k8s-w2",
+      "source": {
+        "component": "kubelet",
+        "host": "k8s-w2"
+      },
+      "type": "Normal"
+    },
+    {
+      "count": 1,
+      "eventTime": null,
+      "firstTimestamp": "2026-12-07T08:34:59Z",
+      "involvedObject": {
+        "apiVersion": "v1",
+        "fieldPath": "spec.containers{db}",
+        "kind": "Pod",
+        "name": "db-0",
+        "namespace": "pwlab",
+        "resourceVersion": "1226",
+        "uid": "00000000-0000-4000-8000-000000000018"
+      },
+      "lastTimestamp": "2026-12-07T08:34:59Z",
+      "message": "Container started",
+      "metadata": {
+        "creationTimestamp": "2026-12-07T08:34:59Z",
+        "name": "db-0.18eeebbd51bad340",
+        "namespace": "pwlab",
+        "resourceVersion": "1235",
+        "uid": "00000000-0000-4000-8000-00000000008a"
+      },
+      "reason": "Started",
+      "reportingComponent": "kubelet",
+      "reportingInstance": "k8s-w2",
+      "source": {
+        "component": "kubelet",
+        "host": "k8s-w2"
+      },
+      "type": "Normal"
+    },
+    {
+      "count": 1,
+      "eventTime": null,
+      "firstTimestamp": "2026-12-07T08:34:44Z",
+      "involvedObject": {
+        "apiVersion": "apps/v1",
+        "kind": "StatefulSet",
+        "name": "db",
+        "namespace": "pwlab",
+        "resourceVersion": "1050",
+        "uid": "00000000-0000-4000-8000-000000000019"
+      },
+      "lastTimestamp": "2026-12-07T08:34:44Z",
+      "message": "Create Claim data-db-0 Pod db-0 in StatefulSet db success",
+      "metadata": {
+        "creationTimestamp": "2026-12-07T08:34:44Z",
+        "name": "db.18eeebb9afe0b7ca",
+        "namespace": "pwlab",
+        "resourceVersion": "1089",
+        "uid": "00000000-0000-4000-8000-00000000008b"
+      },
+      "reason": "SuccessfulCreate",
+      "reportingComponent": "statefulset-controller",
+      "reportingInstance": "",
+      "source": {
+        "component": "statefulset-controller"
+      },
+      "type": "Normal"
+    },
+    {
+      "count": 1,
+      "eventTime": null,
+      "firstTimestamp": "2026-12-07T08:34:44Z",
+      "involvedObject": {
+        "apiVersion": "apps/v1",
+        "kind": "StatefulSet",
+        "name": "db",
+        "namespace": "pwlab",
+        "resourceVersion": "1050",
+        "uid": "00000000-0000-4000-8000-000000000019"
+      },
+      "lastTimestamp": "2026-12-07T08:34:44Z",
+      "message": "Create Pod db-0 in StatefulSet db successful",
+      "metadata": {
+        "creationTimestamp": "2026-12-07T08:34:44Z",
+        "name": "db.18eeebb9b1a53f9c",
+        "namespace": "pwlab",
+        "resourceVersion": "1097",
+        "uid": "00000000-0000-4000-8000-00000000008c"
+      },
+      "reason": "SuccessfulCreate",
+      "reportingComponent": "statefulset-controller",
+      "reportingInstance": "",
+      "source": {
+        "component": "statefulset-controller"
+      },
+      "type": "Normal"
+    },
+    {
+      "action": "Binding",
+      "eventTime": "2026-12-07T08:34:44.361573Z",
+      "firstTimestamp": null,
+      "involvedObject": {
+        "apiVersion": "v1",
+        "kind": "Pod",
+        "name": "node-agent-4qxpf",
+        "namespace": "pwlab",
+        "resourceVersion": "1106",
+        "uid": "00000000-0000-4000-8000-00000000001a"
+      },
+      "lastTimestamp": null,
+      "message": "Successfully assigned pwlab/node-agent-4qxpf to k8s-w2",
+      "metadata": {
+        "creationTimestamp": "2026-12-07T08:34:44Z",
+        "name": "node-agent-4qxpf.18eeebb9be4cd385",
+        "namespace": "pwlab",
+        "resourceVersion": "1127",
+        "uid": "00000000-0000-4000-8000-00000000008d"
+      },
+      "reason": "Scheduled",
+      "reportingComponent": "default-scheduler",
+      "reportingInstance": "default-scheduler-k8s-cp1",
+      "source": {},
+      "type": "Normal"
+    },
+    {
+      "count": 1,
+      "eventTime": null,
+      "firstTimestamp": "2026-12-07T08:34:44Z",
+      "involvedObject": {
+        "apiVersion": "v1",
+        "fieldPath": "spec.containers{agent}",
+        "kind": "Pod",
+        "name": "node-agent-4qxpf",
+        "namespace": "pwlab",
+        "resourceVersion": "1118",
+        "uid": "00000000-0000-4000-8000-00000000001a"
+      },
+      "lastTimestamp": "2026-12-07T08:34:44Z",
+      "message": "Pulling image \"busybox:1.37\"",
+      "metadata": {
+        "creationTimestamp": "2026-12-07T08:34:44Z",
+        "name": "node-agent-4qxpf.18eeebb9e0d0c3d0",
+        "namespace": "pwlab",
+        "resourceVersion": "1150",
+        "uid": "00000000-0000-4000-8000-00000000008e"
+      },
+      "reason": "Pulling",
+      "reportingComponent": "kubelet",
+      "reportingInstance": "k8s-w2",
+      "source": {
+        "component": "kubelet",
+        "host": "k8s-w2"
+      },
+      "type": "Normal"
+    },
+    {
+      "count": 1,
+      "eventTime": null,
+      "firstTimestamp": "2026-12-07T08:34:54Z",
+      "involvedObject": {
+        "apiVersion": "v1",
+        "fieldPath": "spec.containers{agent}",
+        "kind": "Pod",
+        "name": "node-agent-4qxpf",
+        "namespace": "pwlab",
+        "resourceVersion": "1118",
+        "uid": "00000000-0000-4000-8000-00000000001a"
+      },
+      "lastTimestamp": "2026-12-07T08:34:54Z",
+      "message": "Successfully pulled image \"busybox:1.37\" in 9.258s (9.258s including waiting). Image size: 2222118 bytes.",
+      "metadata": {
+        "creationTimestamp": "2026-12-07T08:34:54Z",
+        "name": "node-agent-4qxpf.18eeebbc08ae9d12",
+        "namespace": "pwlab",
+        "resourceVersion": "1177",
+        "uid": "00000000-0000-4000-8000-00000000008f"
+      },
+      "reason": "Pulled",
+      "reportingComponent": "kubelet",
+      "reportingInstance": "k8s-w2",
+      "source": {
+        "component": "kubelet",
+        "host": "k8s-w2"
+      },
+      "type": "Normal"
+    },
+    {
+      "count": 1,
+      "eventTime": null,
+      "firstTimestamp": "2026-12-07T08:34:54Z",
+      "involvedObject": {
+        "apiVersion": "v1",
+        "fieldPath": "spec.containers{agent}",
+        "kind": "Pod",
+        "name": "node-agent-4qxpf",
+        "namespace": "pwlab",
+        "resourceVersion": "1118",
+        "uid": "00000000-0000-4000-8000-00000000001a"
+      },
+      "lastTimestamp": "2026-12-07T08:34:54Z",
+      "message": "Container created",
+      "metadata": {
+        "creationTimestamp": "2026-12-07T08:34:54Z",
+        "name": "node-agent-4qxpf.18eeebbc09fc28f5",
+        "namespace": "pwlab",
+        "resourceVersion": "1178",
+        "uid": "00000000-0000-4000-8000-000000000090"
+      },
+      "reason": "Created",
+      "reportingComponent": "kubelet",
+      "reportingInstance": "k8s-w2",
+      "source": {
+        "component": "kubelet",
+        "host": "k8s-w2"
+      },
+      "type": "Normal"
+    },
+    {
+      "count": 1,
+      "eventTime": null,
+      "firstTimestamp": "2026-12-07T08:34:54Z",
+      "involvedObject": {
+        "apiVersion": "v1",
+        "fieldPath": "spec.containers{agent}",
+        "kind": "Pod",
+        "name": "node-agent-4qxpf",
+        "namespace": "pwlab",
+        "resourceVersion": "1118",
+        "uid": "00000000-0000-4000-8000-00000000001a"
+      },
+      "lastTimestamp": "2026-12-07T08:34:54Z",
+      "message": "Container started",
+      "metadata": {
+        "creationTimestamp": "2026-12-07T08:34:54Z",
+        "name": "node-agent-4qxpf.18eeebbc0cb1ceea",
+        "namespace": "pwlab",
+        "resourceVersion": "1179",
+        "uid": "00000000-0000-4000-8000-000000000091"
+      },
+      "reason": "Started",
+      "reportingComponent": "kubelet",
+      "reportingInstance": "k8s-w2",
+      "source": {
+        "component": "kubelet",
+        "host": "k8s-w2"
+      },
+      "type": "Normal"
+    },
+    {
+      "action": "Binding",
+      "eventTime": "2026-12-07T08:34:44.349438Z",
+      "firstTimestamp": null,
+      "involvedObject": {
+        "apiVersion": "v1",
+        "kind": "Pod",
+        "name": "node-agent-fqxh7",
+        "namespace": "pwlab",
+        "resourceVersion": "1107",
+        "uid": "00000000-0000-4000-8000-00000000001c"
+      },
+      "lastTimestamp": null,
+      "message": "Successfully assigned pwlab/node-agent-fqxh7 to k8s-w1",
+      "metadata": {
+        "creationTimestamp": "2026-12-07T08:34:44Z",
+        "name": "node-agent-fqxh7.18eeebb9bd937737",
+        "namespace": "pwlab",
+        "resourceVersion": "1124",
+        "uid": "00000000-0000-4000-8000-000000000092"
+      },
+      "reason": "Scheduled",
+      "reportingComponent": "default-scheduler",
+      "reportingInstance": "default-scheduler-k8s-cp1",
+      "source": {},
+      "type": "Normal"
+    },
+    {
+      "count": 1,
+      "eventTime": null,
+      "firstTimestamp": "2026-12-07T08:34:44Z",
+      "involvedObject": {
+        "apiVersion": "v1",
+        "fieldPath": "spec.containers{agent}",
+        "kind": "Pod",
+        "name": "node-agent-fqxh7",
+        "namespace": "pwlab",
+        "resourceVersion": "1117",
+        "uid": "00000000-0000-4000-8000-00000000001c"
+      },
+      "lastTimestamp": "2026-12-07T08:34:44Z",
+      "message": "Pulling image \"busybox:1.37\"",
+      "metadata": {
+        "creationTimestamp": "2026-12-07T08:34:44Z",
+        "name": "node-agent-fqxh7.18eeebb9dfe3f0cb",
+        "namespace": "pwlab",
+        "resourceVersion": "1148",
+        "uid": "00000000-0000-4000-8000-000000000093"
+      },
+      "reason": "Pulling",
+      "reportingComponent": "kubelet",
+      "reportingInstance": "k8s-w1",
+      "source": {
+        "component": "kubelet",
+        "host": "k8s-w1"
+      },
+      "type": "Normal"
+    },
+    {
+      "count": 1,
+      "eventTime": null,
+      "firstTimestamp": "2026-12-07T08:34:54Z",
+      "involvedObject": {
+        "apiVersion": "v1",
+        "fieldPath": "spec.containers{agent}",
+        "kind": "Pod",
+        "name": "node-agent-fqxh7",
+        "namespace": "pwlab",
+        "resourceVersion": "1117",
+        "uid": "00000000-0000-4000-8000-00000000001c"
+      },
+      "lastTimestamp": "2026-12-07T08:34:54Z",
+      "message": "Successfully pulled image \"busybox:1.37\" in 9.887s (9.887s including waiting). Image size: 2222118 bytes.",
+      "metadata": {
+        "creationTimestamp": "2026-12-07T08:34:54Z",
+        "name": "node-agent-fqxh7.18eeebbc2d3773bf",
+        "namespace": "pwlab",
+        "resourceVersion": "1184",
+        "uid": "00000000-0000-4000-8000-000000000094"
+      },
+      "reason": "Pulled",
+      "reportingComponent": "kubelet",
+      "reportingInstance": "k8s-w1",
+      "source": {
+        "component": "kubelet",
+        "host": "k8s-w1"
+      },
+      "type": "Normal"
+    },
+    {
+      "count": 1,
+      "eventTime": null,
+      "firstTimestamp": "2026-12-07T08:34:54Z",
+      "involvedObject": {
+        "apiVersion": "v1",
+        "fieldPath": "spec.containers{agent}",
+        "kind": "Pod",
+        "name": "node-agent-fqxh7",
+        "namespace": "pwlab",
+        "resourceVersion": "1117",
+        "uid": "00000000-0000-4000-8000-00000000001c"
+      },
+      "lastTimestamp": "2026-12-07T08:34:54Z",
+      "message": "Container created",
+      "metadata": {
+        "creationTimestamp": "2026-12-07T08:34:54Z",
+        "name": "node-agent-fqxh7.18eeebbc2fc1db3a",
+        "namespace": "pwlab",
+        "resourceVersion": "1187",
+        "uid": "00000000-0000-4000-8000-000000000095"
+      },
+      "reason": "Created",
+      "reportingComponent": "kubelet",
+      "reportingInstance": "k8s-w1",
+      "source": {
+        "component": "kubelet",
+        "host": "k8s-w1"
+      },
+      "type": "Normal"
+    },
+    {
+      "count": 1,
+      "eventTime": null,
+      "firstTimestamp": "2026-12-07T08:34:54Z",
+      "involvedObject": {
+        "apiVersion": "v1",
+        "fieldPath": "spec.containers{agent}",
+        "kind": "Pod",
+        "name": "node-agent-fqxh7",
+        "namespace": "pwlab",
+        "resourceVersion": "1117",
+        "uid": "00000000-0000-4000-8000-00000000001c"
+      },
+      "lastTimestamp": "2026-12-07T08:34:54Z",
+      "message": "Container started",
+      "metadata": {
+        "creationTimestamp": "2026-12-07T08:34:54Z",
+        "name": "node-agent-fqxh7.18eeebbc33029490",
+        "namespace": "pwlab",
+        "resourceVersion": "1189",
+        "uid": "00000000-0000-4000-8000-000000000096"
+      },
+      "reason": "Started",
+      "reportingComponent": "kubelet",
+      "reportingInstance": "k8s-w1",
+      "source": {
+        "component": "kubelet",
+        "host": "k8s-w1"
+      },
+      "type": "Normal"
+    },
+    {
+      "action": "Binding",
+      "eventTime": "2026-12-07T08:34:44.217997Z",
+      "firstTimestamp": null,
+      "involvedObject": {
+        "apiVersion": "v1",
+        "kind": "Pod",
+        "name": "node-agent-t5lqj",
+        "namespace": "pwlab",
+        "resourceVersion": "1098",
+        "uid": "00000000-0000-4000-8000-00000000001d"
+      },
+      "lastTimestamp": null,
+      "message": "Successfully assigned pwlab/node-agent-t5lqj to k8s-cp1",
+      "metadata": {
+        "creationTimestamp": "2026-12-07T08:34:44Z",
+        "name": "node-agent-t5lqj.18eeebb9b5bdd541",
+        "namespace": "pwlab",
+        "resourceVersion": "1109",
+        "uid": "00000000-0000-4000-8000-000000000097"
+      },
+      "reason": "Scheduled",
+      "reportingComponent": "default-scheduler",
+      "reportingInstance": "default-scheduler-k8s-cp1",
+      "source": {},
+      "type": "Normal"
+    },
+    {
+      "count": 1,
+      "eventTime": null,
+      "firstTimestamp": "2026-12-07T08:34:44Z",
+      "involvedObject": {
+        "apiVersion": "v1",
+        "fieldPath": "spec.containers{agent}",
+        "kind": "Pod",
+        "name": "node-agent-t5lqj",
+        "namespace": "pwlab",
+        "resourceVersion": "1103",
+        "uid": "00000000-0000-4000-8000-00000000001d"
+      },
+      "lastTimestamp": "2026-12-07T08:34:44Z",
+      "message": "Pulling image \"busybox:1.37\"",
+      "metadata": {
+        "creationTimestamp": "2026-12-07T08:34:44Z",
+        "name": "node-agent-t5lqj.18eeebb9d79d1d1a",
+        "namespace": "pwlab",
+        "resourceVersion": "1137",
+        "uid": "00000000-0000-4000-8000-000000000098"
+      },
+      "reason": "Pulling",
+      "reportingComponent": "kubelet",
+      "reportingInstance": "k8s-cp1",
+      "source": {
+        "component": "kubelet",
+        "host": "k8s-cp1"
+      },
+      "type": "Normal"
+    },
+    {
+      "count": 1,
+      "eventTime": null,
+      "firstTimestamp": "2026-12-07T08:34:51Z",
+      "involvedObject": {
+        "apiVersion": "v1",
+        "fieldPath": "spec.containers{agent}",
+        "kind": "Pod",
+        "name": "node-agent-t5lqj",
+        "namespace": "pwlab",
+        "resourceVersion": "1103",
+        "uid": "00000000-0000-4000-8000-00000000001d"
+      },
+      "lastTimestamp": "2026-12-07T08:34:51Z",
+      "message": "Successfully pulled image \"busybox:1.37\" in 7.099s (7.099s including waiting). Image size: 2222118 bytes.",
+      "metadata": {
+        "creationTimestamp": "2026-12-07T08:34:51Z",
+        "name": "node-agent-t5lqj.18eeebbb7ecb8913",
+        "namespace": "pwlab",
+        "resourceVersion": "1170",
+        "uid": "00000000-0000-4000-8000-000000000099"
+      },
+      "reason": "Pulled",
+      "reportingComponent": "kubelet",
+      "reportingInstance": "k8s-cp1",
+      "source": {
+        "component": "kubelet",
+        "host": "k8s-cp1"
+      },
+      "type": "Normal"
+    },
+    {
+      "count": 1,
+      "eventTime": null,
+      "firstTimestamp": "2026-12-07T08:34:51Z",
+      "involvedObject": {
+        "apiVersion": "v1",
+        "fieldPath": "spec.containers{agent}",
+        "kind": "Pod",
+        "name": "node-agent-t5lqj",
+        "namespace": "pwlab",
+        "resourceVersion": "1103",
+        "uid": "00000000-0000-4000-8000-00000000001d"
+      },
+      "lastTimestamp": "2026-12-07T08:34:51Z",
+      "message": "Container created",
+      "metadata": {
+        "creationTimestamp": "2026-12-07T08:34:51Z",
+        "name": "node-agent-t5lqj.18eeebbb7fb62b26",
+        "namespace": "pwlab",
+        "resourceVersion": "1171",
+        "uid": "00000000-0000-4000-8000-00000000009a"
+      },
+      "reason": "Created",
+      "reportingComponent": "kubelet",
+      "reportingInstance": "k8s-cp1",
+      "source": {
+        "component": "kubelet",
+        "host": "k8s-cp1"
+      },
+      "type": "Normal"
+    },
+    {
+      "count": 1,
+      "eventTime": null,
+      "firstTimestamp": "2026-12-07T08:34:51Z",
+      "involvedObject": {
+        "apiVersion": "v1",
+        "fieldPath": "spec.containers{agent}",
+        "kind": "Pod",
+        "name": "node-agent-t5lqj",
+        "namespace": "pwlab",
+        "resourceVersion": "1103",
+        "uid": "00000000-0000-4000-8000-00000000001d"
+      },
+      "lastTimestamp": "2026-12-07T08:34:51Z",
+      "message": "Container started",
+      "metadata": {
+        "creationTimestamp": "2026-12-07T08:34:51Z",
+        "name": "node-agent-t5lqj.18eeebbb827511dd",
+        "namespace": "pwlab",
+        "resourceVersion": "1172",
+        "uid": "00000000-0000-4000-8000-00000000009b"
+      },
+      "reason": "Started",
+      "reportingComponent": "kubelet",
+      "reportingInstance": "k8s-cp1",
+      "source": {
+        "component": "kubelet",
+        "host": "k8s-cp1"
+      },
+      "type": "Normal"
+    },
+    {
+      "count": 1,
+      "eventTime": null,
+      "firstTimestamp": "2026-12-07T08:34:44Z",
+      "involvedObject": {
+        "apiVersion": "apps/v1",
+        "kind": "DaemonSet",
+        "name": "node-agent",
+        "namespace": "pwlab",
+        "resourceVersion": "1072",
+        "uid": "00000000-0000-4000-8000-00000000001b"
+      },
+      "lastTimestamp": "2026-12-07T08:34:44Z",
+      "message": "Created pod: node-agent-t5lqj",
+      "metadata": {
+        "creationTimestamp": "2026-12-07T08:34:44Z",
+        "name": "node-agent.18eeebb9b51e8b60",
+        "namespace": "pwlab",
+        "resourceVersion": "1108",
+        "uid": "00000000-0000-4000-8000-00000000009c"
+      },
+      "reason": "SuccessfulCreate",
+      "reportingComponent": "daemonset-controller",
+      "reportingInstance": "",
+      "source": {
+        "component": "daemonset-controller"
+      },
+      "type": "Normal"
+    },
+    {
+      "count": 1,
+      "eventTime": null,
+      "firstTimestamp": "2026-12-07T08:34:44Z",
+      "involvedObject": {
+        "apiVersion": "apps/v1",
+        "kind": "DaemonSet",
+        "name": "node-agent",
+        "namespace": "pwlab",
+        "resourceVersion": "1072",
+        "uid": "00000000-0000-4000-8000-00000000001b"
+      },
+      "lastTimestamp": "2026-12-07T08:34:44Z",
+      "message": "Created pod: node-agent-4qxpf",
+      "metadata": {
+        "creationTimestamp": "2026-12-07T08:34:44Z",
+        "name": "node-agent.18eeebb9b7f6c351",
+        "namespace": "pwlab",
+        "resourceVersion": "1115",
+        "uid": "00000000-0000-4000-8000-00000000009d"
+      },
+      "reason": "SuccessfulCreate",
+      "reportingComponent": "daemonset-controller",
+      "reportingInstance": "",
+      "source": {
+        "component": "daemonset-controller"
+      },
+      "type": "Normal"
+    },
+    {
+      "count": 1,
+      "eventTime": null,
+      "firstTimestamp": "2026-12-07T08:34:44Z",
+      "involvedObject": {
+        "apiVersion": "apps/v1",
+        "kind": "DaemonSet",
+        "name": "node-agent",
+        "namespace": "pwlab",
+        "resourceVersion": "1072",
+        "uid": "00000000-0000-4000-8000-00000000001b"
+      },
+      "lastTimestamp": "2026-12-07T08:34:44Z",
+      "message": "Created pod: node-agent-fqxh7",
+      "metadata": {
+        "creationTimestamp": "2026-12-07T08:34:44Z",
+        "name": "node-agent.18eeebb9b809d4ef",
+        "namespace": "pwlab",
+        "resourceVersion": "1119",
+        "uid": "00000000-0000-4000-8000-00000000009e"
+      },
+      "reason": "SuccessfulCreate",
+      "reportingComponent": "daemonset-controller",
+      "reportingInstance": "",
+      "source": {
+        "component": "daemonset-controller"
+      },
+      "type": "Normal"
+    },
+    {
+      "action": "Binding",
+      "eventTime": "2026-12-07T08:34:44.085361Z",
+      "firstTimestamp": null,
+      "involvedObject": {
+        "apiVersion": "v1",
+        "kind": "Pod",
+        "name": "oomer-6f688db787-gtgpj",
+        "namespace": "pwlab",
+        "resourceVersion": "1052",
+        "uid": "00000000-0000-4000-8000-00000000001e"
+      },
+      "lastTimestamp": null,
+      "message": "Successfully assigned pwlab/oomer-6f688db787-gtgpj to k8s-w1",
+      "metadata": {
+        "creationTimestamp": "2026-12-07T08:34:44Z",
+        "name": "oomer-6f688db787-gtgpj.18eeebb9add5f39f",
+        "namespace": "pwlab",
+        "resourceVersion": "1090",
+        "uid": "00000000-0000-4000-8000-00000000009f"
+      },
+      "reason": "Scheduled",
+      "reportingComponent": "default-scheduler",
+      "reportingInstance": "default-scheduler-k8s-cp1",
+      "source": {},
+      "type": "Normal"
+    },
+    {
+      "count": 1,
+      "eventTime": null,
+      "firstTimestamp": "2026-12-07T08:34:44Z",
+      "involvedObject": {
+        "apiVersion": "v1",
+        "fieldPath": "spec.containers{oomer}",
+        "kind": "Pod",
+        "name": "oomer-6f688db787-gtgpj",
+        "namespace": "pwlab",
+        "resourceVersion": "1064",
+        "uid": "00000000-0000-4000-8000-00000000001e"
+      },
+      "lastTimestamp": "2026-12-07T08:34:44Z",
+      "message": "Pulling image \"busybox:1.37\"",
+      "metadata": {
+        "creationTimestamp": "2026-12-07T08:34:44Z",
+        "name": "oomer-6f688db787-gtgpj.18eeebb9dddc636e",
+        "namespace": "pwlab",
+        "resourceVersion": "1143",
+        "uid": "00000000-0000-4000-8000-0000000000a0"
+      },
+      "reason": "Pulling",
+      "reportingComponent": "kubelet",
+      "reportingInstance": "k8s-w1",
+      "source": {
+        "component": "kubelet",
+        "host": "k8s-w1"
+      },
+      "type": "Normal"
+    },
+    {
+      "count": 1,
+      "eventTime": null,
+      "firstTimestamp": "2026-12-07T08:34:54Z",
+      "involvedObject": {
+        "apiVersion": "v1",
+        "fieldPath": "spec.containers{oomer}",
+        "kind": "Pod",
+        "name": "oomer-6f688db787-gtgpj",
+        "namespace": "pwlab",
+        "resourceVersion": "1064",
+        "uid": "00000000-0000-4000-8000-00000000001e"
+      },
+      "lastTimestamp": "2026-12-07T08:34:54Z",
+      "message": "Successfully pulled image \"busybox:1.37\" in 9.921s (9.921s including waiting). Image size: 2222118 bytes.",
+      "metadata": {
+        "creationTimestamp": "2026-12-07T08:34:54Z",
+        "name": "oomer-6f688db787-gtgpj.18eeebbc2d337feb",
+        "namespace": "pwlab",
+        "resourceVersion": "1183",
+        "uid": "00000000-0000-4000-8000-0000000000a1"
+      },
+      "reason": "Pulled",
+      "reportingComponent": "kubelet",
+      "reportingInstance": "k8s-w1",
+      "source": {
+        "component": "kubelet",
+        "host": "k8s-w1"
+      },
+      "type": "Normal"
+    },
+    {
+      "count": 9,
+      "eventTime": null,
+      "firstTimestamp": "2026-12-07T08:34:54Z",
+      "involvedObject": {
+        "apiVersion": "v1",
+        "fieldPath": "spec.containers{oomer}",
+        "kind": "Pod",
+        "name": "oomer-6f688db787-gtgpj",
+        "namespace": "pwlab",
+        "resourceVersion": "1064",
+        "uid": "00000000-0000-4000-8000-00000000001e"
+      },
+      "lastTimestamp": "2026-12-07T08:51:10Z",
+      "message": "Container created",
+      "metadata": {
+        "creationTimestamp": "2026-12-07T08:34:54Z",
+        "name": "oomer-6f688db787-gtgpj.18eeebbc2eb3ad98",
+        "namespace": "pwlab",
+        "resourceVersion": "2390",
+        "uid": "00000000-0000-4000-8000-0000000000a2"
+      },
+      "reason": "Created",
+      "reportingComponent": "kubelet",
+      "reportingInstance": "k8s-w1",
+      "source": {
+        "component": "kubelet",
+        "host": "k8s-w1"
+      },
+      "type": "Normal"
+    },
+    {
+      "count": 9,
+      "eventTime": null,
+      "firstTimestamp": "2026-12-07T08:34:54Z",
+      "involvedObject": {
+        "apiVersion": "v1",
+        "fieldPath": "spec.containers{oomer}",
+        "kind": "Pod",
+        "name": "oomer-6f688db787-gtgpj",
+        "namespace": "pwlab",
+        "resourceVersion": "1064",
+        "uid": "00000000-0000-4000-8000-00000000001e"
+      },
+      "lastTimestamp": "2026-12-07T08:51:10Z",
+      "message": "Container started",
+      "metadata": {
+        "creationTimestamp": "2026-12-07T08:34:54Z",
+        "name": "oomer-6f688db787-gtgpj.18eeebbc33265fa5",
+        "namespace": "pwlab",
+        "resourceVersion": "2391",
+        "uid": "00000000-0000-4000-8000-0000000000a3"
+      },
+      "reason": "Started",
+      "reportingComponent": "kubelet",
+      "reportingInstance": "k8s-w1",
+      "source": {
+        "component": "kubelet",
+        "host": "k8s-w1"
+      },
+      "type": "Normal"
+    },
+    {
+      "count": 8,
+      "eventTime": null,
+      "firstTimestamp": "2026-12-07T08:35:00Z",
+      "involvedObject": {
+        "apiVersion": "v1",
+        "fieldPath": "spec.containers{oomer}",
+        "kind": "Pod",
+        "name": "oomer-6f688db787-gtgpj",
+        "namespace": "pwlab",
+        "resourceVersion": "1064",
+        "uid": "00000000-0000-4000-8000-00000000001e"
+      },
+      "lastTimestamp": "2026-12-07T08:51:10Z",
+      "message": "Container image \"busybox:1.37\" already present on machine and can be accessed by the pod",
+      "metadata": {
+        "creationTimestamp": "2026-12-07T08:35:00Z",
+        "name": "oomer-6f688db787-gtgpj.18eeebbd848fd6f9",
+        "namespace": "pwlab",
+        "resourceVersion": "2389",
+        "uid": "00000000-0000-4000-8000-0000000000a4"
+      },
+      "reason": "Pulled",
+      "reportingComponent": "kubelet",
+      "reportingInstance": "k8s-w1",
+      "source": {
+        "component": "kubelet",
+        "host": "k8s-w1"
+      },
+      "type": "Normal"
+    },
+    {
+      "count": 18,
+      "eventTime": null,
+      "firstTimestamp": "2026-12-07T08:35:06Z",
+      "involvedObject": {
+        "apiVersion": "v1",
+        "fieldPath": "spec.containers{oomer}",
+        "kind": "Pod",
+        "name": "oomer-6f688db787-gtgpj",
+        "namespace": "pwlab",
+        "resourceVersion": "1064",
+        "uid": "00000000-0000-4000-8000-00000000001e"
+      },
+      "lastTimestamp": "2026-12-07T08:51:16Z",
+      "message": "Back-off restarting failed container oomer in pod oomer-6f688db787-gtgpj_pwlab(9003e709-7506-4c60-841e-9c0e2b31dd02)",
+      "metadata": {
+        "creationTimestamp": "2026-12-07T08:35:06Z",
+        "name": "oomer-6f688db787-gtgpj.18eeebbeeab63944",
+        "namespace": "pwlab",
+        "resourceVersion": "2396",
+        "uid": "00000000-0000-4000-8000-0000000000a5"
+      },
+      "reason": "BackOff",
+      "reportingComponent": "kubelet",
+      "reportingInstance": "k8s-w1",
+      "source": {
+        "component": "kubelet",
+        "host": "k8s-w1"
+      },
+      "type": "Warning"
+    },
+    {
+      "count": 1,
+      "eventTime": null,
+      "firstTimestamp": "2026-12-07T08:34:44Z",
+      "involvedObject": {
+        "apiVersion": "apps/v1",
+        "kind": "ReplicaSet",
+        "name": "oomer-6f688db787",
+        "namespace": "pwlab",
+        "resourceVersion": "1045",
+        "uid": "00000000-0000-4000-8000-00000000001f"
+      },
+      "lastTimestamp": "2026-12-07T08:34:44Z",
+      "message": "Created pod: oomer-6f688db787-gtgpj",
+      "metadata": {
+        "creationTimestamp": "2026-12-07T08:34:44Z",
+        "name": "oomer-6f688db787.18eeebb9ac832d07",
+        "namespace": "pwlab",
+        "resourceVersion": "1062",
+        "uid": "00000000-0000-4000-8000-0000000000a6"
+      },
+      "reason": "SuccessfulCreate",
+      "reportingComponent": "replicaset-controller",
+      "reportingInstance": "",
+      "source": {
+        "component": "replicaset-controller"
+      },
+      "type": "Normal"
+    },
+    {
+      "count": 1,
+      "eventTime": null,
+      "firstTimestamp": "2026-12-07T08:34:44Z",
+      "involvedObject": {
+        "apiVersion": "apps/v1",
+        "kind": "Deployment",
+        "name": "oomer",
+        "namespace": "pwlab",
+        "resourceVersion": "1042",
+        "uid": "00000000-0000-4000-8000-000000000024"
+      },
+      "lastTimestamp": "2026-12-07T08:34:44Z",
+      "message": "Scaled up replica set oomer-6f688db787 from 0 to 1",
+      "metadata": {
+        "creationTimestamp": "2026-12-07T08:34:44Z",
+        "name": "oomer.18eeebb9a8e86108",
+        "namespace": "pwlab",
+        "resourceVersion": "1046",
+        "uid": "00000000-0000-4000-8000-0000000000a7"
+      },
+      "reason": "ScalingReplicaSet",
+      "reportingComponent": "deployment-controller",
+      "reportingInstance": "",
+      "source": {
+        "component": "deployment-controller"
+      },
+      "type": "Normal"
+    },
+    {
+      "count": 62,
+      "eventTime": null,
+      "firstTimestamp": "2026-12-07T08:34:44Z",
+      "involvedObject": {
+        "apiVersion": "v1",
+        "kind": "PersistentVolumeClaim",
+        "name": "orphan-claim",
+        "namespace": "pwlab",
+        "resourceVersion": "1055",
+        "uid": "00000000-0000-4000-8000-00000000002c"
+      },
+      "lastTimestamp": "2026-12-07T08:49:53Z",
+      "message": "storageclass.storage.k8s.io \"does-not-exist-pw\" not found",
+      "metadata": {
+        "creationTimestamp": "2026-12-07T08:34:44Z",
+        "name": "orphan-claim.18eeebb9ad3684d9",
+        "namespace": "pwlab",
+        "resourceVersion": "2276",
+        "uid": "00000000-0000-4000-8000-0000000000a8"
+      },
+      "reason": "ProvisioningFailed",
+      "reportingComponent": "persistentvolume-controller",
+      "reportingInstance": "",
+      "source": {
+        "component": "persistentvolume-controller"
+      },
+      "type": "Warning"
+    },
+    {
+      "action": "Scheduling",
+      "eventTime": "2026-12-07T08:34:44.399406Z",
+      "firstTimestamp": null,
+      "involvedObject": {
+        "apiVersion": "v1",
+        "kind": "Pod",
+        "name": "pending-pod",
+        "namespace": "pwlab",
+        "resourceVersion": "1126",
+        "uid": "00000000-0000-4000-8000-00000000000c"
+      },
+      "lastTimestamp": null,
+      "message": "0/3 nodes are available: 3 node(s) didn't match Pod's node affinity/selector. preemption: 0/3 nodes are available: 3 Preemption is not helpful for scheduling.",
+      "metadata": {
+        "creationTimestamp": "2026-12-07T08:34:44Z",
+        "name": "pending-pod.18eeebb9c08de946",
+        "namespace": "pwlab",
+        "resourceVersion": "1128",
+        "uid": "00000000-0000-4000-8000-0000000000a9"
+      },
+      "reason": "FailedScheduling",
+      "reportingComponent": "default-scheduler",
+      "reportingInstance": "default-scheduler-k8s-cp1",
+      "source": {},
+      "type": "Warning"
+    },
+    {
+      "action": "Scheduling",
+      "eventTime": "2026-12-07T08:39:52.593187Z",
+      "firstTimestamp": null,
+      "involvedObject": {
+        "apiVersion": "v1",
+        "kind": "Pod",
+        "name": "pending-pod",
+        "namespace": "pwlab",
+        "resourceVersion": "1130",
+        "uid": "00000000-0000-4000-8000-00000000000c"
+      },
+      "lastTimestamp": null,
+      "message": "0/3 nodes are available: 1 node(s) were unschedulable, 2 node(s) didn't match Pod's node affinity/selector. preemption: 0/3 nodes are available: 3 Preemption is not helpful for scheduling.",
+      "metadata": {
+        "creationTimestamp": "2026-12-07T08:39:52Z",
+        "name": "pending-pod.18eeec018255d5ac",
+        "namespace": "pwlab",
+        "resourceVersion": "1726",
+        "uid": "00000000-0000-4000-8000-0000000000aa"
+      },
+      "reason": "FailedScheduling",
+      "reportingComponent": "default-scheduler",
+      "reportingInstance": "default-scheduler-k8s-cp1",
+      "source": {},
+      "type": "Warning"
+    },
+    {
+      "action": "Scheduling",
+      "eventTime": "2026-12-07T08:44:52.598955Z",
+      "firstTimestamp": null,
+      "involvedObject": {
+        "apiVersion": "v1",
+        "kind": "Pod",
+        "name": "pending-pod",
+        "namespace": "pwlab",
+        "resourceVersion": "1727",
+        "uid": "00000000-0000-4000-8000-00000000000c"
+      },
+      "lastTimestamp": null,
+      "message": "0/3 nodes are available: 1 node(s) were unschedulable, 2 node(s) didn't match Pod's node affinity/selector. preemption: 0/3 nodes are available: 3 Preemption is not helpful for scheduling.",
+      "metadata": {
+        "creationTimestamp": "2026-12-07T08:44:52Z",
+        "name": "pending-pod.18eeec475c129dd7",
+        "namespace": "pwlab",
+        "resourceVersion": "2275",
+        "uid": "00000000-0000-4000-8000-0000000000ab"
+      },
+      "reason": "FailedScheduling",
+      "reportingComponent": "default-scheduler",
+      "reportingInstance": "default-scheduler-k8s-cp1",
+      "series": {
+        "count": 2,
+        "lastObservedTime": "2026-12-07T08:49:52.602882Z"
+      },
+      "source": {},
+      "type": "Warning"
+    },
+    {
+      "action": "Binding",
+      "eventTime": "2026-12-07T08:34:44.096488Z",
+      "firstTimestamp": null,
+      "involvedObject": {
+        "apiVersion": "v1",
+        "kind": "Pod",
+        "name": "web-ok-6d4bbdb9b4-47vrf",
+        "namespace": "pwlab",
+        "resourceVersion": "1058",
+        "uid": "00000000-0000-4000-8000-000000000020"
+      },
+      "lastTimestamp": null,
+      "message": "Successfully assigned pwlab/web-ok-6d4bbdb9b4-47vrf to k8s-w2",
+      "metadata": {
+        "creationTimestamp": "2026-12-07T08:34:44Z",
+        "name": "web-ok-6d4bbdb9b4-47vrf.18eeebb9ae7fbe26",
+        "namespace": "pwlab",
+        "resourceVersion": "1075",
+        "uid": "00000000-0000-4000-8000-0000000000ac"
+      },
+      "reason": "Scheduled",
+      "reportingComponent": "default-scheduler",
+      "reportingInstance": "default-scheduler-k8s-cp1",
+      "source": {},
+      "type": "Normal"
+    },
+    {
+      "count": 1,
+      "eventTime": null,
+      "firstTimestamp": "2026-12-07T08:34:44Z",
+      "involvedObject": {
+        "apiVersion": "v1",
+        "fieldPath": "spec.containers{nginx}",
+        "kind": "Pod",
+        "name": "web-ok-6d4bbdb9b4-47vrf",
+        "namespace": "pwlab",
+        "resourceVersion": "1066",
+        "uid": "00000000-0000-4000-8000-000000000020"
+      },
+      "lastTimestamp": "2026-12-07T08:34:44Z",
+      "message": "Pulling image \"nginx:1.27-alpine\"",
+      "metadata": {
+        "creationTimestamp": "2026-12-07T08:34:44Z",
+        "name": "web-ok-6d4bbdb9b4-47vrf.18eeebb9d713435f",
+        "namespace": "pwlab",
+        "resourceVersion": "1135",
+        "uid": "00000000-0000-4000-8000-0000000000ad"
+      },
+      "reason": "Pulling",
+      "reportingComponent": "kubelet",
+      "reportingInstance": "k8s-w2",
+      "source": {
+        "component": "kubelet",
+        "host": "k8s-w2"
+      },
+      "type": "Normal"
+    },
+    {
+      "count": 1,
+      "eventTime": null,
+      "firstTimestamp": "2026-12-07T08:35:00Z",
+      "involvedObject": {
+        "apiVersion": "v1",
+        "fieldPath": "spec.containers{nginx}",
+        "kind": "Pod",
+        "name": "web-ok-6d4bbdb9b4-47vrf",
+        "namespace": "pwlab",
+        "resourceVersion": "1066",
+        "uid": "00000000-0000-4000-8000-000000000020"
+      },
+      "lastTimestamp": "2026-12-07T08:35:00Z",
+      "message": "Successfully pulled image \"nginx:1.27-alpine\" in 16.124s (16.124s including waiting). Image size: 20984244 bytes.",
+      "metadata": {
+        "creationTimestamp": "2026-12-07T08:35:00Z",
+        "name": "web-ok-6d4bbdb9b4-47vrf.18eeebbd982ac7ff",
+        "namespace": "pwlab",
+        "resourceVersion": "1286",
+        "uid": "00000000-0000-4000-8000-0000000000ae"
+      },
+      "reason": "Pulled",
+      "reportingComponent": "kubelet",
+      "reportingInstance": "k8s-w2",
+      "source": {
+        "component": "kubelet",
+        "host": "k8s-w2"
+      },
+      "type": "Normal"
+    },
+    {
+      "count": 1,
+      "eventTime": null,
+      "firstTimestamp": "2026-12-07T08:35:00Z",
+      "involvedObject": {
+        "apiVersion": "v1",
+        "fieldPath": "spec.containers{nginx}",
+        "kind": "Pod",
+        "name": "web-ok-6d4bbdb9b4-47vrf",
+        "namespace": "pwlab",
+        "resourceVersion": "1066",
+        "uid": "00000000-0000-4000-8000-000000000020"
+      },
+      "lastTimestamp": "2026-12-07T08:35:00Z",
+      "message": "Container created",
+      "metadata": {
+        "creationTimestamp": "2026-12-07T08:35:00Z",
+        "name": "web-ok-6d4bbdb9b4-47vrf.18eeebbd98e73500",
+        "namespace": "pwlab",
+        "resourceVersion": "1287",
+        "uid": "00000000-0000-4000-8000-0000000000af"
+      },
+      "reason": "Created",
+      "reportingComponent": "kubelet",
+      "reportingInstance": "k8s-w2",
+      "source": {
+        "component": "kubelet",
+        "host": "k8s-w2"
+      },
+      "type": "Normal"
+    },
+    {
+      "count": 1,
+      "eventTime": null,
+      "firstTimestamp": "2026-12-07T08:35:00Z",
+      "involvedObject": {
+        "apiVersion": "v1",
+        "fieldPath": "spec.containers{nginx}",
+        "kind": "Pod",
+        "name": "web-ok-6d4bbdb9b4-47vrf",
+        "namespace": "pwlab",
+        "resourceVersion": "1066",
+        "uid": "00000000-0000-4000-8000-000000000020"
+      },
+      "lastTimestamp": "2026-12-07T08:35:00Z",
+      "message": "Container started",
+      "metadata": {
+        "creationTimestamp": "2026-12-07T08:35:00Z",
+        "name": "web-ok-6d4bbdb9b4-47vrf.18eeebbd9bf47441",
+        "namespace": "pwlab",
+        "resourceVersion": "1288",
+        "uid": "00000000-0000-4000-8000-0000000000b0"
+      },
+      "reason": "Started",
+      "reportingComponent": "kubelet",
+      "reportingInstance": "k8s-w2",
+      "source": {
+        "component": "kubelet",
+        "host": "k8s-w2"
+      },
+      "type": "Normal"
+    },
+    {
+      "count": 1,
+      "eventTime": null,
+      "firstTimestamp": "2026-12-07T08:35:00Z",
+      "involvedObject": {
+        "apiVersion": "v1",
+        "fieldPath": "spec.containers{nginx}",
+        "kind": "Pod",
+        "name": "web-ok-6d4bbdb9b4-47vrf",
+        "namespace": "pwlab",
+        "resourceVersion": "1066",
+        "uid": "00000000-0000-4000-8000-000000000020"
+      },
+      "lastTimestamp": "2026-12-07T08:35:00Z",
+      "message": "Readiness probe failed: Get \"http://192.0.2.28:80/\": dial tcp 192.0.2.28:80: connect: connection refused",
+      "metadata": {
+        "creationTimestamp": "2026-12-07T08:35:00Z",
+        "name": "web-ok-6d4bbdb9b4-47vrf.18eeebbd9c1ae269",
+        "namespace": "pwlab",
+        "resourceVersion": "1289",
+        "uid": "00000000-0000-4000-8000-0000000000b1"
+      },
+      "reason": "Unhealthy",
+      "reportingComponent": "kubelet",
+      "reportingInstance": "k8s-w2",
+      "source": {
+        "component": "kubelet",
+        "host": "k8s-w2"
+      },
+      "type": "Warning"
+    },
+    {
+      "action": "Binding",
+      "eventTime": "2026-12-07T08:34:44.081998Z",
+      "firstTimestamp": null,
+      "involvedObject": {
+        "apiVersion": "v1",
+        "kind": "Pod",
+        "name": "web-ok-6d4bbdb9b4-b9phc",
+        "namespace": "pwlab",
+        "resourceVersion": "1053",
+        "uid": "00000000-0000-4000-8000-000000000022"
+      },
+      "lastTimestamp": null,
+      "message": "Successfully assigned pwlab/web-ok-6d4bbdb9b4-b9phc to k8s-w1",
+      "metadata": {
+        "creationTimestamp": "2026-12-07T08:34:44Z",
+        "name": "web-ok-6d4bbdb9b4-b9phc.18eeebb9ada2a830",
+        "namespace": "pwlab",
+        "resourceVersion": "1071",
+        "uid": "00000000-0000-4000-8000-0000000000b2"
+      },
+      "reason": "Scheduled",
+      "reportingComponent": "default-scheduler",
+      "reportingInstance": "default-scheduler-k8s-cp1",
+      "source": {},
+      "type": "Normal"
+    },
+    {
+      "count": 1,
+      "eventTime": null,
+      "firstTimestamp": "2026-12-07T08:34:44Z",
+      "involvedObject": {
+        "apiVersion": "v1",
+        "fieldPath": "spec.containers{nginx}",
+        "kind": "Pod",
+        "name": "web-ok-6d4bbdb9b4-b9phc",
+        "namespace": "pwlab",
+        "resourceVersion": "1060",
+        "uid": "00000000-0000-4000-8000-000000000022"
+      },
+      "lastTimestamp": "2026-12-07T08:34:44Z",
+      "message": "Pulling image \"nginx:1.27-alpine\"",
+      "metadata": {
+        "creationTimestamp": "2026-12-07T08:34:44Z",
+        "name": "web-ok-6d4bbdb9b4-b9phc.18eeebb9dc9b9951",
+        "namespace": "pwlab",
+        "resourceVersion": "1140",
+        "uid": "00000000-0000-4000-8000-0000000000b3"
+      },
+      "reason": "Pulling",
+      "reportingComponent": "kubelet",
+      "reportingInstance": "k8s-w1",
+      "source": {
+        "component": "kubelet",
+        "host": "k8s-w1"
+      },
+      "type": "Normal"
+    },
+    {
+      "count": 1,
+      "eventTime": null,
+      "firstTimestamp": "2026-12-07T08:34:56Z",
+      "involvedObject": {
+        "apiVersion": "v1",
+        "fieldPath": "spec.containers{nginx}",
+        "kind": "Pod",
+        "name": "web-ok-6d4bbdb9b4-b9phc",
+        "namespace": "pwlab",
+        "resourceVersion": "1060",
+        "uid": "00000000-0000-4000-8000-000000000022"
+      },
+      "lastTimestamp": "2026-12-07T08:34:56Z",
+      "message": "Successfully pulled image \"nginx:1.27-alpine\" in 11.846s (11.846s including waiting). Image size: 20984244 bytes.",
+      "metadata": {
+        "creationTimestamp": "2026-12-07T08:34:56Z",
+        "name": "web-ok-6d4bbdb9b4-b9phc.18eeebbc9eb3c251",
+        "namespace": "pwlab",
+        "resourceVersion": "1204",
+        "uid": "00000000-0000-4000-8000-0000000000b4"
+      },
+      "reason": "Pulled",
+      "reportingComponent": "kubelet",
+      "reportingInstance": "k8s-w1",
+      "source": {
+        "component": "kubelet",
+        "host": "k8s-w1"
+      },
+      "type": "Normal"
+    },
+    {
+      "count": 1,
+      "eventTime": null,
+      "firstTimestamp": "2026-12-07T08:34:56Z",
+      "involvedObject": {
+        "apiVersion": "v1",
+        "fieldPath": "spec.containers{nginx}",
+        "kind": "Pod",
+        "name": "web-ok-6d4bbdb9b4-b9phc",
+        "namespace": "pwlab",
+        "resourceVersion": "1060",
+        "uid": "00000000-0000-4000-8000-000000000022"
+      },
+      "lastTimestamp": "2026-12-07T08:34:56Z",
+      "message": "Container created",
+      "metadata": {
+        "creationTimestamp": "2026-12-07T08:34:56Z",
+        "name": "web-ok-6d4bbdb9b4-b9phc.18eeebbc9f7c2255",
+        "namespace": "pwlab",
+        "resourceVersion": "1205",
+        "uid": "00000000-0000-4000-8000-0000000000b5"
+      },
+      "reason": "Created",
+      "reportingComponent": "kubelet",
+      "reportingInstance": "k8s-w1",
+      "source": {
+        "component": "kubelet",
+        "host": "k8s-w1"
+      },
+      "type": "Normal"
+    },
+    {
+      "count": 1,
+      "eventTime": null,
+      "firstTimestamp": "2026-12-07T08:34:56Z",
+      "involvedObject": {
+        "apiVersion": "v1",
+        "fieldPath": "spec.containers{nginx}",
+        "kind": "Pod",
+        "name": "web-ok-6d4bbdb9b4-b9phc",
+        "namespace": "pwlab",
+        "resourceVersion": "1060",
+        "uid": "00000000-0000-4000-8000-000000000022"
+      },
+      "lastTimestamp": "2026-12-07T08:34:56Z",
+      "message": "Container started",
+      "metadata": {
+        "creationTimestamp": "2026-12-07T08:34:56Z",
+        "name": "web-ok-6d4bbdb9b4-b9phc.18eeebbca23346cf",
+        "namespace": "pwlab",
+        "resourceVersion": "1206",
+        "uid": "00000000-0000-4000-8000-0000000000b6"
+      },
+      "reason": "Started",
+      "reportingComponent": "kubelet",
+      "reportingInstance": "k8s-w1",
+      "source": {
+        "component": "kubelet",
+        "host": "k8s-w1"
+      },
+      "type": "Normal"
+    },
+    {
+      "count": 1,
+      "eventTime": null,
+      "firstTimestamp": "2026-12-07T08:34:56Z",
+      "involvedObject": {
+        "apiVersion": "v1",
+        "fieldPath": "spec.containers{nginx}",
+        "kind": "Pod",
+        "name": "web-ok-6d4bbdb9b4-b9phc",
+        "namespace": "pwlab",
+        "resourceVersion": "1060",
+        "uid": "00000000-0000-4000-8000-000000000022"
+      },
+      "lastTimestamp": "2026-12-07T08:34:56Z",
+      "message": "Readiness probe failed: Get \"http://192.0.2.29:80/\": dial tcp 192.0.2.29:80: connect: connection refused",
+      "metadata": {
+        "creationTimestamp": "2026-12-07T08:34:56Z",
+        "name": "web-ok-6d4bbdb9b4-b9phc.18eeebbca262b310",
+        "namespace": "pwlab",
+        "resourceVersion": "1207",
+        "uid": "00000000-0000-4000-8000-0000000000b7"
+      },
+      "reason": "Unhealthy",
+      "reportingComponent": "kubelet",
+      "reportingInstance": "k8s-w1",
+      "source": {
+        "component": "kubelet",
+        "host": "k8s-w1"
+      },
+      "type": "Warning"
+    },
+    {
+      "count": 1,
+      "eventTime": null,
+      "firstTimestamp": "2026-12-07T08:34:44Z",
+      "involvedObject": {
+        "apiVersion": "apps/v1",
+        "kind": "ReplicaSet",
+        "name": "web-ok-6d4bbdb9b4",
+        "namespace": "pwlab",
+        "resourceVersion": "1026",
+        "uid": "00000000-0000-4000-8000-000000000021"
+      },
+      "lastTimestamp": "2026-12-07T08:34:44Z",
+      "message": "Created pod: web-ok-6d4bbdb9b4-b9phc",
+      "metadata": {
+        "creationTimestamp": "2026-12-07T08:34:44Z",
+        "name": "web-ok-6d4bbdb9b4.18eeebb9ac80a20f",
+        "namespace": "pwlab",
+        "resourceVersion": "1056",
+        "uid": "00000000-0000-4000-8000-0000000000b8"
+      },
+      "reason": "SuccessfulCreate",
+      "reportingComponent": "replicaset-controller",
+      "reportingInstance": "",
+      "source": {
+        "component": "replicaset-controller"
+      },
+      "type": "Normal"
+    },
+    {
+      "count": 1,
+      "eventTime": null,
+      "firstTimestamp": "2026-12-07T08:34:44Z",
+      "involvedObject": {
+        "apiVersion": "apps/v1",
+        "kind": "ReplicaSet",
+        "name": "web-ok-6d4bbdb9b4",
+        "namespace": "pwlab",
+        "resourceVersion": "1026",
+        "uid": "00000000-0000-4000-8000-000000000021"
+      },
+      "lastTimestamp": "2026-12-07T08:34:44Z",
+      "message": "Created pod: web-ok-6d4bbdb9b4-47vrf",
+      "metadata": {
+        "creationTimestamp": "2026-12-07T08:34:44Z",
+        "name": "web-ok-6d4bbdb9b4.18eeebb9ad9c820e",
+        "namespace": "pwlab",
+        "resourceVersion": "1087",
+        "uid": "00000000-0000-4000-8000-0000000000b9"
+      },
+      "reason": "SuccessfulCreate",
+      "reportingComponent": "replicaset-controller",
+      "reportingInstance": "",
+      "source": {
+        "component": "replicaset-controller"
+      },
+      "type": "Normal"
+    },
+    {
+      "count": 1,
+      "eventTime": null,
+      "firstTimestamp": "2026-12-07T08:34:43Z",
+      "involvedObject": {
+        "apiVersion": "apps/v1",
+        "kind": "Deployment",
+        "name": "web-ok",
+        "namespace": "pwlab",
+        "resourceVersion": "1025",
+        "uid": "00000000-0000-4000-8000-000000000025"
+      },
+      "lastTimestamp": "2026-12-07T08:34:43Z",
+      "message": "Scaled up replica set web-ok-6d4bbdb9b4 from 0 to 2",
+      "metadata": {
+        "creationTimestamp": "2026-12-07T08:34:43Z",
+        "name": "web-ok.18eeebb9a5d9e09c",
+        "namespace": "pwlab",
+        "resourceVersion": "1028",
+        "uid": "00000000-0000-4000-8000-0000000000ba"
+      },
+      "reason": "ScalingReplicaSet",
+      "reportingComponent": "deployment-controller",
+      "reportingInstance": "",
+      "source": {
+        "component": "deployment-controller"
+      },
+      "type": "Normal"
+    },
+    {
+      "action": "Binding",
+      "eventTime": "2026-12-07T08:34:44.103327Z",
+      "firstTimestamp": null,
+      "involvedObject": {
+        "apiVersion": "v1",
+        "kind": "Pod",
+        "name": "web-stalled-7b88f764b9-8ncdb",
+        "namespace": "pwlab",
+        "resourceVersion": "1059",
+        "uid": "00000000-0000-4000-8000-00000000000d"
+      },
+      "lastTimestamp": null,
+      "message": "Successfully assigned pwlab/web-stalled-7b88f764b9-8ncdb to k8s-w2",
+      "metadata": {
+        "creationTimestamp": "2026-12-07T08:34:44Z",
+        "name": "web-stalled-7b88f764b9-8ncdb.18eeebb9aee8183f",
+        "namespace": "pwlab",
+        "resourceVersion": "1078",
+        "uid": "00000000-0000-4000-8000-0000000000bb"
+      },
+      "reason": "Scheduled",
+      "reportingComponent": "default-scheduler",
+      "reportingInstance": "default-scheduler-k8s-cp1",
+      "source": {},
+      "type": "Normal"
+    },
+    {
+      "count": 5,
+      "eventTime": null,
+      "firstTimestamp": "2026-12-07T08:34:44Z",
+      "involvedObject": {
+        "apiVersion": "v1",
+        "fieldPath": "spec.containers{nginx}",
+        "kind": "Pod",
+        "name": "web-stalled-7b88f764b9-8ncdb",
+        "namespace": "pwlab",
+        "resourceVersion": "1067",
+        "uid": "00000000-0000-4000-8000-00000000000d"
+      },
+      "lastTimestamp": "2026-12-07T08:37:47Z",
+      "message": "Pulling image \"nginx:does-not-exist-pw\"",
+      "metadata": {
+        "creationTimestamp": "2026-12-07T08:34:44Z",
+        "name": "web-stalled-7b88f764b9-8ncdb.18eeebb9d8036cc7",
+        "namespace": "pwlab",
+        "resourceVersion": "1577",
+        "uid": "00000000-0000-4000-8000-0000000000bc"
+      },
+      "reason": "Pulling",
+      "reportingComponent": "kubelet",
+      "reportingInstance": "k8s-w2",
+      "source": {
+        "component": "kubelet",
+        "host": "k8s-w2"
+      },
+      "type": "Normal"
+    },
+    {
+      "count": 5,
+      "eventTime": null,
+      "firstTimestamp": "2026-12-07T08:34:45Z",
+      "involvedObject": {
+        "apiVersion": "v1",
+        "fieldPath": "spec.containers{nginx}",
+        "kind": "Pod",
+        "name": "web-stalled-7b88f764b9-8ncdb",
+        "namespace": "pwlab",
+        "resourceVersion": "1067",
+        "uid": "00000000-0000-4000-8000-00000000000d"
+      },
+      "lastTimestamp": "2026-12-07T08:37:48Z",
+      "message": "Failed to pull image \"nginx:does-not-exist-pw\": rpc error: code = NotFound desc = failed to pull and unpack image \"docker.io/library/nginx:does-not-exist-pw\": failed to resolve reference \"docker.io/library/nginx:does-not-exist-pw\": docker.io/library/nginx:does-not-exist-pw: not found",
+      "metadata": {
+        "creationTimestamp": "2026-12-07T08:34:45Z",
+        "name": "web-stalled-7b88f764b9-8ncdb.18eeebba099b93ff",
+        "namespace": "pwlab",
+        "resourceVersion": "1580",
+        "uid": "00000000-0000-4000-8000-0000000000bd"
+      },
+      "reason": "Failed",
+      "reportingComponent": "kubelet",
+      "reportingInstance": "k8s-w2",
+      "source": {
+        "component": "kubelet",
+        "host": "k8s-w2"
+      },
+      "type": "Warning"
+    },
+    {
+      "count": 5,
+      "eventTime": null,
+      "firstTimestamp": "2026-12-07T08:34:45Z",
+      "involvedObject": {
+        "apiVersion": "v1",
+        "fieldPath": "spec.containers{nginx}",
+        "kind": "Pod",
+        "name": "web-stalled-7b88f764b9-8ncdb",
+        "namespace": "pwlab",
+        "resourceVersion": "1067",
+        "uid": "00000000-0000-4000-8000-00000000000d"
+      },
+      "lastTimestamp": "2026-12-07T08:37:48Z",
+      "message": "Error: ErrImagePull",
+      "metadata": {
+        "creationTimestamp": "2026-12-07T08:34:45Z",
+        "name": "web-stalled-7b88f764b9-8ncdb.18eeebba099d202c",
+        "namespace": "pwlab",
+        "resourceVersion": "1581",
+        "uid": "00000000-0000-4000-8000-0000000000be"
+      },
+      "reason": "Failed",
+      "reportingComponent": "kubelet",
+      "reportingInstance": "k8s-w2",
+      "source": {
+        "component": "kubelet",
+        "host": "k8s-w2"
+      },
+      "type": "Warning"
+    },
+    {
+      "count": 65,
+      "eventTime": null,
+      "firstTimestamp": "2026-12-07T08:34:46Z",
+      "involvedObject": {
+        "apiVersion": "v1",
+        "fieldPath": "spec.containers{nginx}",
+        "kind": "Pod",
+        "name": "web-stalled-7b88f764b9-8ncdb",
+        "namespace": "pwlab",
+        "resourceVersion": "1067",
+        "uid": "00000000-0000-4000-8000-00000000000d"
+      },
+      "lastTimestamp": "2026-12-07T08:49:52Z",
+      "message": "Back-off pulling image \"nginx:does-not-exist-pw\"",
+      "metadata": {
+        "creationTimestamp": "2026-12-07T08:34:46Z",
+        "name": "web-stalled-7b88f764b9-8ncdb.18eeebba422f19ba",
+        "namespace": "pwlab",
+        "resourceVersion": "2273",
+        "uid": "00000000-0000-4000-8000-0000000000bf"
+      },
+      "reason": "BackOff",
+      "reportingComponent": "kubelet",
+      "reportingInstance": "k8s-w2",
+      "source": {
+        "component": "kubelet",
+        "host": "k8s-w2"
+      },
+      "type": "Normal"
+    },
+    {
+      "count": 65,
+      "eventTime": null,
+      "firstTimestamp": "2026-12-07T08:34:46Z",
+      "involvedObject": {
+        "apiVersion": "v1",
+        "fieldPath": "spec.containers{nginx}",
+        "kind": "Pod",
+        "name": "web-stalled-7b88f764b9-8ncdb",
+        "namespace": "pwlab",
+        "resourceVersion": "1067",
+        "uid": "00000000-0000-4000-8000-00000000000d"
+      },
+      "lastTimestamp": "2026-12-07T08:49:52Z",
+      "message": "Error: ImagePullBackOff",
+      "metadata": {
+        "creationTimestamp": "2026-12-07T08:34:46Z",
+        "name": "web-stalled-7b88f764b9-8ncdb.18eeebba422fbbed",
+        "namespace": "pwlab",
+        "resourceVersion": "2274",
+        "uid": "00000000-0000-4000-8000-0000000000c0"
+      },
+      "reason": "Failed",
+      "reportingComponent": "kubelet",
+      "reportingInstance": "k8s-w2",
+      "source": {
+        "component": "kubelet",
+        "host": "k8s-w2"
+      },
+      "type": "Warning"
+    },
+    {
+      "action": "Binding",
+      "eventTime": "2026-12-07T08:34:44.163257Z",
+      "firstTimestamp": null,
+      "involvedObject": {
+        "apiVersion": "v1",
+        "kind": "Pod",
+        "name": "web-stalled-7b88f764b9-skqzn",
+        "namespace": "pwlab",
+        "resourceVersion": "1077",
+        "uid": "00000000-0000-4000-8000-00000000000f"
+      },
+      "lastTimestamp": null,
+      "message": "Successfully assigned pwlab/web-stalled-7b88f764b9-skqzn to k8s-w1",
+      "metadata": {
+        "creationTimestamp": "2026-12-07T08:34:44Z",
+        "name": "web-stalled-7b88f764b9-skqzn.18eeebb9b27a9178",
+        "namespace": "pwlab",
+        "resourceVersion": "1094",
+        "uid": "00000000-0000-4000-8000-0000000000c1"
+      },
+      "reason": "Scheduled",
+      "reportingComponent": "default-scheduler",
+      "reportingInstance": "default-scheduler-k8s-cp1",
+      "source": {},
+      "type": "Normal"
+    },
+    {
+      "count": 5,
+      "eventTime": null,
+      "firstTimestamp": "2026-12-07T08:34:44Z",
+      "involvedObject": {
+        "apiVersion": "v1",
+        "fieldPath": "spec.containers{nginx}",
+        "kind": "Pod",
+        "name": "web-stalled-7b88f764b9-skqzn",
+        "namespace": "pwlab",
+        "resourceVersion": "1086",
+        "uid": "00000000-0000-4000-8000-00000000000f"
+      },
+      "lastTimestamp": "2026-12-07T08:37:50Z",
+      "message": "Pulling image \"nginx:does-not-exist-pw\"",
+      "metadata": {
+        "creationTimestamp": "2026-12-07T08:34:44Z",
+        "name": "web-stalled-7b88f764b9-skqzn.18eeebb9df092689",
+        "namespace": "pwlab",
+        "resourceVersion": "1582",
+        "uid": "00000000-0000-4000-8000-0000000000c2"
+      },
+      "reason": "Pulling",
+      "reportingComponent": "kubelet",
+      "reportingInstance": "k8s-w1",
+      "source": {
+        "component": "kubelet",
+        "host": "k8s-w1"
+      },
+      "type": "Normal"
+    },
+    {
+      "count": 5,
+      "eventTime": null,
+      "firstTimestamp": "2026-12-07T08:34:45Z",
+      "involvedObject": {
+        "apiVersion": "v1",
+        "fieldPath": "spec.containers{nginx}",
+        "kind": "Pod",
+        "name": "web-stalled-7b88f764b9-skqzn",
+        "namespace": "pwlab",
+        "resourceVersion": "1086",
+        "uid": "00000000-0000-4000-8000-00000000000f"
+      },
+      "lastTimestamp": "2026-12-07T08:37:51Z",
+      "message": "Failed to pull image \"nginx:does-not-exist-pw\": rpc error: code = NotFound desc = failed to pull and unpack image \"docker.io/library/nginx:does-not-exist-pw\": failed to resolve reference \"docker.io/library/nginx:does-not-exist-pw\": docker.io/library/nginx:does-not-exist-pw: not found",
+      "metadata": {
+        "creationTimestamp": "2026-12-07T08:34:45Z",
+        "name": "web-stalled-7b88f764b9-skqzn.18eeebba162ff522",
+        "namespace": "pwlab",
+        "resourceVersion": "1583",
+        "uid": "00000000-0000-4000-8000-0000000000c3"
+      },
+      "reason": "Failed",
+      "reportingComponent": "kubelet",
+      "reportingInstance": "k8s-w1",
+      "source": {
+        "component": "kubelet",
+        "host": "k8s-w1"
+      },
+      "type": "Warning"
+    },
+    {
+      "count": 5,
+      "eventTime": null,
+      "firstTimestamp": "2026-12-07T08:34:45Z",
+      "involvedObject": {
+        "apiVersion": "v1",
+        "fieldPath": "spec.containers{nginx}",
+        "kind": "Pod",
+        "name": "web-stalled-7b88f764b9-skqzn",
+        "namespace": "pwlab",
+        "resourceVersion": "1086",
+        "uid": "00000000-0000-4000-8000-00000000000f"
+      },
+      "lastTimestamp": "2026-12-07T08:37:51Z",
+      "message": "Error: ErrImagePull",
+      "metadata": {
+        "creationTimestamp": "2026-12-07T08:34:45Z",
+        "name": "web-stalled-7b88f764b9-skqzn.18eeebba1631a2eb",
+        "namespace": "pwlab",
+        "resourceVersion": "1584",
+        "uid": "00000000-0000-4000-8000-0000000000c4"
+      },
+      "reason": "Failed",
+      "reportingComponent": "kubelet",
+      "reportingInstance": "k8s-w1",
+      "source": {
+        "component": "kubelet",
+        "host": "k8s-w1"
+      },
+      "type": "Warning"
+    },
+    {
+      "count": 66,
+      "eventTime": null,
+      "firstTimestamp": "2026-12-07T08:34:46Z",
+      "involvedObject": {
+        "apiVersion": "v1",
+        "fieldPath": "spec.containers{nginx}",
+        "kind": "Pod",
+        "name": "web-stalled-7b88f764b9-skqzn",
+        "namespace": "pwlab",
+        "resourceVersion": "1086",
+        "uid": "00000000-0000-4000-8000-00000000000f"
+      },
+      "lastTimestamp": "2026-12-07T08:49:57Z",
+      "message": "Back-off pulling image \"nginx:does-not-exist-pw\"",
+      "metadata": {
+        "creationTimestamp": "2026-12-07T08:34:46Z",
+        "name": "web-stalled-7b88f764b9-skqzn.18eeebba406563e6",
+        "namespace": "pwlab",
+        "resourceVersion": "2278",
+        "uid": "00000000-0000-4000-8000-0000000000c5"
+      },
+      "reason": "BackOff",
+      "reportingComponent": "kubelet",
+      "reportingInstance": "k8s-w1",
+      "source": {
+        "component": "kubelet",
+        "host": "k8s-w1"
+      },
+      "type": "Normal"
+    },
+    {
+      "count": 66,
+      "eventTime": null,
+      "firstTimestamp": "2026-12-07T08:34:46Z",
+      "involvedObject": {
+        "apiVersion": "v1",
+        "fieldPath": "spec.containers{nginx}",
+        "kind": "Pod",
+        "name": "web-stalled-7b88f764b9-skqzn",
+        "namespace": "pwlab",
+        "resourceVersion": "1086",
+        "uid": "00000000-0000-4000-8000-00000000000f"
+      },
+      "lastTimestamp": "2026-12-07T08:49:57Z",
+      "message": "Error: ImagePullBackOff",
+      "metadata": {
+        "creationTimestamp": "2026-12-07T08:34:46Z",
+        "name": "web-stalled-7b88f764b9-skqzn.18eeebba40665d8e",
+        "namespace": "pwlab",
+        "resourceVersion": "2279",
+        "uid": "00000000-0000-4000-8000-0000000000c6"
+      },
+      "reason": "Failed",
+      "reportingComponent": "kubelet",
+      "reportingInstance": "k8s-w1",
+      "source": {
+        "component": "kubelet",
+        "host": "k8s-w1"
+      },
+      "type": "Warning"
+    },
+    {
+      "count": 1,
+      "eventTime": null,
+      "firstTimestamp": "2026-12-07T08:34:44Z",
+      "involvedObject": {
+        "apiVersion": "apps/v1",
+        "kind": "ReplicaSet",
+        "name": "web-stalled-7b88f764b9",
+        "namespace": "pwlab",
+        "resourceVersion": "1030",
+        "uid": "00000000-0000-4000-8000-00000000000e"
+      },
+      "lastTimestamp": "2026-12-07T08:34:44Z",
+      "message": "Created pod: web-stalled-7b88f764b9-8ncdb",
+      "metadata": {
+        "creationTimestamp": "2026-12-07T08:34:44Z",
+        "name": "web-stalled-7b88f764b9.18eeebb9ad995e77",
+        "namespace": "pwlab",
+        "resourceVersion": "1073",
+        "uid": "00000000-0000-4000-8000-0000000000c7"
+      },
+      "reason": "SuccessfulCreate",
+      "reportingComponent": "replicaset-controller",
+      "reportingInstance": "",
+      "source": {
+        "component": "replicaset-controller"
+      },
+      "type": "Normal"
+    },
+    {
+      "count": 1,
+      "eventTime": null,
+      "firstTimestamp": "2026-12-07T08:34:44Z",
+      "involvedObject": {
+        "apiVersion": "apps/v1",
+        "kind": "ReplicaSet",
+        "name": "web-stalled-7b88f764b9",
+        "namespace": "pwlab",
+        "resourceVersion": "1030",
+        "uid": "00000000-0000-4000-8000-00000000000e"
+      },
+      "lastTimestamp": "2026-12-07T08:34:44Z",
+      "message": "Created pod: web-stalled-7b88f764b9-skqzn",
+      "metadata": {
+        "creationTimestamp": "2026-12-07T08:34:44Z",
+        "name": "web-stalled-7b88f764b9.18eeebb9b04939e1",
+        "namespace": "pwlab",
+        "resourceVersion": "1099",
+        "uid": "00000000-0000-4000-8000-0000000000c8"
+      },
+      "reason": "SuccessfulCreate",
+      "reportingComponent": "replicaset-controller",
+      "reportingInstance": "",
+      "source": {
+        "component": "replicaset-controller"
+      },
+      "type": "Normal"
+    },
+    {
+      "count": 1,
+      "eventTime": null,
+      "firstTimestamp": "2026-12-07T08:34:43Z",
+      "involvedObject": {
+        "apiVersion": "apps/v1",
+        "kind": "Deployment",
+        "name": "web-stalled",
+        "namespace": "pwlab",
+        "resourceVersion": "1029",
+        "uid": "00000000-0000-4000-8000-000000000026"
+      },
+      "lastTimestamp": "2026-12-07T08:34:43Z",
+      "message": "Scaled up replica set web-stalled-7b88f764b9 from 0 to 2",
+      "metadata": {
+        "creationTimestamp": "2026-12-07T08:34:43Z",
+        "name": "web-stalled.18eeebb9a6a8a307",
+        "namespace": "pwlab",
+        "resourceVersion": "1032",
+        "uid": "00000000-0000-4000-8000-0000000000c9"
+      },
+      "reason": "ScalingReplicaSet",
+      "reportingComponent": "deployment-controller",
+      "reportingInstance": "",
+      "source": {
+        "component": "deployment-controller"
+      },
+      "type": "Normal"
+    }
+  ],
+  "kind": "EventList",
+  "metadata": {
+    "resourceVersion": "2448"
+  }
+}

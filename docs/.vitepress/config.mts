@@ -196,6 +196,16 @@ export default defineConfig({
             text: 'Docker',
             collapsed: true,
             items: [sensor('Container', 'docker-container')],
+          },
+          {
+            text: 'Kubernetes',
+            collapsed: true,
+            items: [
+              sensor('Overview and service account', 'kubernetes'),
+              sensor('Cluster', 'k8s-cluster'),
+            ],
+          },
+          {
             text: 'AWS CloudWatch',
             collapsed: true,
             items: [sensor('CloudWatch metrics', 'aws-cloudwatch')],

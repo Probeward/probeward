@@ -32,6 +32,7 @@ function effective(interval: {
     vsphere_credential: { source: dflt },
     tls_client_credential: { source: dflt },
     aws_credential: { source: dflt },
+    kubernetes_credential: { source: dflt },
     secret_credential: { source: dflt },
     login_credential: { source: dflt },
     monitoring_schedule: { source: dflt },

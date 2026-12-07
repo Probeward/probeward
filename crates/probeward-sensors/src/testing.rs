@@ -12,6 +12,7 @@ use crate::proto::flow::{FlowBatch, FlowClient, FlowQuery};
 use crate::proto::ftp::{FtpClient, FtpOutcome, FtpRequest};
 use crate::proto::http::{HttpClient, HttpRequest, HttpResponse};
 use crate::proto::icmp::{IcmpClient, PingRequest};
+use crate::proto::kube::{KubeClient, KubeEndpoint, KubeResponse};
 use crate::proto::ldap::{LdapClient, LdapRequest, LdapResponse};
 use crate::proto::mail::{
     FoundMessage, MailCheck, MailCheckRequest, MailClient, MailSession, MailboxRequest, Receipt,
@@ -777,6 +778,110 @@ impl WebClient for FakeWeb {
     }
 }
 
+/// A Kubernetes API server scripted per path, query included (`/api/v1/nodes?limit=500`): the
+/// answers for a path come in order and the last one repeats. Every answer carries the
+/// certificate chain given to [`FakeKube::certificates`]. A path nobody scripted fails as if the
+/// server could not be reached, so a test cannot rely on a request it did not mean to make.
+/// Records every path asked for, with the endpoint it was asked of.
+#[derive(Default)]
+pub struct FakeKube {
+    routes: Mutex<HashMap<String, VecDeque<Result<KubeResponse, ProtoError>>>>,
+    chain: Mutex<Vec<Vec<u8>>>,
+    pub seen: Mutex<Vec<(String, KubeEndpoint)>>,
+}
+
+impl FakeKube {
+    pub fn route(self, path: &str, answer: Result<KubeResponse, ProtoError>) -> Self {
+        lock(&self.routes)
+            .entry(path.to_owned())
+            .or_default()
+            .push_back(answer);
+        self
+    }
+    /// HTTP 200 with this body.
+    pub fn ok(self, path: &str, body: &str) -> Self {
+        self.route(path, Ok(kube_response(200, body)))
+    }
+    /// Another status, such as 403 with a [`kube_status`] body, or 500 from `/readyz`.
+    pub fn status(self, path: &str, status: u16, body: &str) -> Self {
+        self.route(path, Ok(kube_response(status, body)))
+    }
+    pub fn fail(self, path: &str, e: ProtoError) -> Self {
+        self.route(path, Err(e))
+    }
+    /// The chain every answer presents, leaf first, DER encoded.
+    pub fn certificates(self, chain: Vec<Vec<u8>>) -> Self {
+        *lock(&self.chain) = chain;
+        self
+    }
+    /// Replace what a path answers from now on, for a test that changes the cluster between
+    /// polls.
+    pub fn set(&self, path: &str, answer: Result<KubeResponse, ProtoError>) {
+        lock(&self.routes).insert(path.to_owned(), VecDeque::from([answer]));
+    }
+    /// Every path asked for, in order.
+    pub fn paths(&self) -> Vec<String> {
+        lock(&self.seen).iter().map(|(p, _)| p.clone()).collect()
+    }
+    pub fn endpoints(&self) -> Vec<KubeEndpoint> {
+        lock(&self.seen).iter().map(|(_, e)| e.clone()).collect()
+    }
+}
+
+#[async_trait]
+impl KubeClient for FakeKube {
+    async fn get(
+        &self,
+        endpoint: &KubeEndpoint,
+        path_and_query: &str,
+    ) -> Result<KubeResponse, ProtoError> {
+        lock(&self.seen).push((path_and_query.to_owned(), endpoint.clone()));
+        let answer = match lock(&self.routes).get_mut(path_and_query) {
+            Some(q) if q.len() > 1 => q.pop_front(),
+            Some(q) => q.front().cloned(),
+            None => None,
+        };
+        let mut answer = answer.unwrap_or_else(|| {
+            Err(ProtoError::unreachable(format!(
+                "no scripted answer for {path_and_query}"
+            )))
+        });
+        if let Ok(r) = answer.as_mut()
+            && r.peer_certificates.is_empty()
+        {
+            r.peer_certificates = lock(&self.chain).clone();
+        }
+        answer
+    }
+}
+
+pub fn kube_response(status: u16, body: &str) -> KubeResponse {
+    KubeResponse {
+        status,
+        body: body.as_bytes().to_vec(),
+        truncated: false,
+        elapsed: Duration::from_millis(8),
+        peer_certificates: Vec::new(),
+    }
+}
+
+/// The `Status` object the API server refuses or fails with.
+pub fn kube_status(code: u16, reason: &str, message: &str) -> String {
+    serde_json::json!({
+        "kind": "Status", "apiVersion": "v1", "metadata": {}, "status": "Failure",
+        "message": message, "reason": reason, "code": code,
+    })
+    .to_string()
+}
+
+/// A `kubernetes` credential with a made-up token and no authority.
+pub fn kubernetes() -> Credential {
+    Credential::Kubernetes {
+        token: "test-service-account-token".into(),
+        ca_certificate: None,
+    }
+}
+
 /// Database answers in order (the last one repeats); records every request.
 pub struct FakeDb {
     pub answers: Script<Result<DbResult, ProtoError>>,
@@ -1506,6 +1611,7 @@ pub struct Fakes {
     pub db: Arc<FakeDb>,
     pub exec: Arc<FakeExec>,
     pub web: Arc<FakeWeb>,
+    pub kube: Arc<FakeKube>,
     pub mail: Arc<FakeMail>,
     pub ftp: Arc<FakeFtp>,
     pub sftp: Arc<FakeSftp>,
@@ -1543,6 +1649,7 @@ impl Fakes {
             db: Arc::new(FakeDb::new([])),
             exec: Arc::new(FakeExec::default()),
             web: Arc::new(FakeWeb::default()),
+            kube: Arc::new(FakeKube::default()),
             mail: Arc::new(FakeMail::new(Err(ProtoError::unreachable(
                 "no scripted mail server",
             )))),
@@ -1602,6 +1709,7 @@ impl Fakes {
             db: self.db.clone(),
             exec: self.exec.clone(),
             web: self.web.clone(),
+            kube: self.kube.clone(),
             mail: self.mail.clone(),
             ftp: self.ftp.clone(),
             sftp: self.sftp.clone(),

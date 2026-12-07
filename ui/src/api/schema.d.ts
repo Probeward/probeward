@@ -2663,7 +2663,8 @@ export interface components {
             /**
              * @description Where the credential is taken from: an inherited node setting (`snmp_credential`,
              *     `ssh_credential`, `secret_credential`, `windows_credential`, `radius_credential`,
-             *     `vsphere_credential`, `login_credential`, `tls_client_credential`).
+             *     `vsphere_credential`, `login_credential`, `tls_client_credential`, `aws_credential`,
+             *     `kubernetes_credential`).
              */
             source: string;
         };
@@ -2758,6 +2759,16 @@ export interface components {
             kind: "aws";
             secret_access_key: string;
             session_token?: string | null;
+        } | {
+            /**
+             * @description PEM: the cluster's authority, to trust for the API server's certificate instead of
+             *     the system store.
+             */
+            ca_certificate?: string | null;
+            /** @enum {string} */
+            kind: "kubernetes";
+            /** @description The bearer token of the service account. */
+            token: string;
         };
         /** @description What a device depends on now, by hand. */
         CurrentDependency: {
@@ -3149,6 +3160,8 @@ export interface components {
             aws_credential: components["schemas"]["SourcedCredential"];
             failure_count: components["schemas"]["SourcedU32"];
             interval_secs: components["schemas"]["SourcedU32"];
+            /** @description The `kubernetes` credential (service account token) for the Kubernetes sensors. */
+            kubernetes_credential: components["schemas"]["SourcedCredential"];
             /** @description The `login` credential (user name and password) for the mail and FTP sensors. */
             login_credential: components["schemas"]["SourcedCredential"];
             max_concurrent_polls: components["schemas"]["SourcedU32"];
@@ -3795,6 +3808,11 @@ export interface components {
              * @description Scan interval in seconds.
              */
             interval_secs?: number | null;
+            /**
+             * Format: uuid
+             * @description A `kubernetes` credential (service account token) for the Kubernetes sensors.
+             */
+            kubernetes_credential?: string | null;
             /**
              * Format: uuid
              * @description A `login` credential (user name and password) for the mail and FTP sensors.

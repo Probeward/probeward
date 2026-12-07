@@ -1,0 +1,63 @@
+id: sensor.k8s_cluster
+version: 1
+kind: k8s_cluster
+name: Kubernetes cluster
+description: >-
+  Reads a Kubernetes cluster from its API server with a service account token that can only read:
+  whether the API server is ready (its readyz checks, and the names of those that fail), its version,
+  the days left on the certificate it serves, how many nodes are not ready or cordoned, and how many
+  pods are pending or have failed, in every namespace or in one. Where the cluster has the metrics
+  API, the share of the nodes' allocatable CPU and memory in use; without it those stay unknown.
+  Nothing is installed in the cluster.
+failure: >-
+  The API server could not be reached, its certificate is not trusted, or it refused the token
+  (wrong, expired, or without a permission the read-only role gives; the message names it). An API
+  server that answers but reports a failing readyz check is not a failed poll: it is Down.
+suggested_interval_secs: 60
+channels:
+  - key: ready
+    name: API server ready
+    unit: ""
+    value_map:
+      - { value: 1, label: Ready, health: up }
+      - { value: 0, label: Not ready, health: down }
+  - key: checks_failing
+    name: Readiness checks failing
+    unit: ""
+  - key: minor_version
+    name: Kubernetes minor version (1.x)
+    unit: ""
+  - key: cert_days_remaining
+    name: Days until the API server's certificate expires
+    unit: days
+    limits: { warn_min: 30, error_min: 7 }
+  - key: nodes_total
+    name: Nodes
+    unit: ""
+  - key: nodes_not_ready
+    name: Nodes not ready
+    unit: ""
+    limits: { warn_max: 0 }
+  - key: nodes_cordoned
+    name: Nodes cordoned
+    unit: ""
+  - key: pods_pending
+    name: Pods pending
+    unit: ""
+    limits: { warn_max: 0 }
+  - key: pods_failed
+    name: Pods failed
+    unit: ""
+    limits: { warn_max: 0 }
+  - key: cpu_used_pct
+    name: CPU in use of allocatable
+    unit: "%"
+    limits: { warn_max: 85, error_max: 95 }
+  - key: mem_used_pct
+    name: Memory in use of allocatable
+    unit: "%"
+    limits: { warn_max: 85, error_max: 95 }
+  - key: api_ms
+    name: API response time
+    unit: ms
+    limits: { warn_max: 3000 }

@@ -11,6 +11,12 @@ Milestones M2 (first public release) and M3 (broader site support). The version 
 
 ### Added
 
+- Kubernetes monitoring, starting with the `k8s_cluster` sensor: API server readiness and the names of failing checks,
+  version, days left on the serving certificate, nodes not ready or cordoned, pods pending or failed in every namespace
+  or one, and CPU and memory of the nodes' allocatable where the cluster has the metrics API. It reads with a
+  service account token held in the new `kubernetes` credential kind (with an optional certificate authority),
+  inherited through the `kubernetes_credential` setting; the read-only cluster role to bind it to is on
+  [the Kubernetes page](docs/sensors/kubernetes.md).
 - Installing from a published release with one command. `install.sh`, attached to every release, downloads the
   release's Compose files into `/opt/probeward`, checks them against `SHA256SUMS` (and its signature, where `cosign`
   is installed), and starts the stack with the image `ghcr.io/probeward/probeward`, which the release workflow now

@@ -62,6 +62,8 @@ pub fn secret_strings(c: &Credential) -> Vec<Zeroizing<String>> {
         | Credential::Vsphere { password, .. }
         | Credential::Windows { password, .. } => add(password),
         Credential::Secret { value } => add(value),
+        // The authority is public; only the token is a secret.
+        Credential::Kubernetes { token, .. } => add(token),
         Credential::Radius {
             shared_secret,
             password,

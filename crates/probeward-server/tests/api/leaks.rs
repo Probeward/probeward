@@ -108,6 +108,8 @@ async fn secrets_appear_nowhere_outside_the_vault() -> R {
         json!({"kind": "aws", "access_key_id": format!("{MARKER}-awskey"),
                "secret_access_key": format!("{MARKER}-awssecret"),
                "session_token": format!("{MARKER}-awstoken")}),
+        json!({"kind": "kubernetes", "token": format!("{MARKER}-k8stoken"),
+               "ca_certificate": "-----BEGIN CERTIFICATE-----\nQUFB\n-----END CERTIFICATE-----\n"}),
     ];
     let mut ids = Vec::new();
     for (i, cred) in inputs.iter().enumerate() {
@@ -156,7 +158,8 @@ async fn secrets_appear_nowhere_outside_the_vault() -> R {
                                 "vsphere_credential": ids[8],
                                 "login_credential": ids[9],
                                 "tls_client_credential": ids[10],
-                                "aws_credential": ids[11]}})
+                                "aws_credential": ids[11],
+                                "kubernetes_credential": ids[12]}})
         )
         .await,
         StatusCode::OK

@@ -30,6 +30,7 @@ pub struct PollSpec {
     pub vsphere_credential: Option<CredentialId>,
     pub tls_client_credential: Option<CredentialId>,
     pub aws_credential: Option<CredentialId>,
+    pub kubernetes_credential: Option<CredentialId>,
     pub secret_credential: Option<CredentialId>,
     pub login_credential: Option<CredentialId>,
     /// Inherited credentials left out above, slot by slot, because the device's address is
@@ -120,6 +121,7 @@ impl Bundle {
                 let vsphere = allowed(eff.vsphere_credential.value, &mut refused.vsphere);
                 let tls_client = allowed(eff.tls_client_credential.value, &mut refused.tls_client);
                 let aws = allowed(eff.aws_credential.value, &mut refused.aws);
+                let kubernetes = allowed(eff.kubernetes_credential.value, &mut refused.kubernetes);
                 let secret = allowed(eff.secret_credential.value, &mut refused.secret);
                 let login = allowed(eff.login_credential.value, &mut refused.login);
                 Some((
@@ -138,6 +140,7 @@ impl Bundle {
                         vsphere_credential: vsphere,
                         tls_client_credential: tls_client,
                         aws_credential: aws,
+                        kubernetes_credential: kubernetes,
                         secret_credential: secret,
                         login_credential: login,
                         refused,

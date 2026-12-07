@@ -27,7 +27,8 @@ use utoipa::ToSchema;
 pub struct CredentialRequirement {
     /// Where the credential is taken from: an inherited node setting (`snmp_credential`,
     /// `ssh_credential`, `secret_credential`, `windows_credential`, `radius_credential`,
-    /// `vsphere_credential`, `login_credential`, `tls_client_credential`).
+    /// `vsphere_credential`, `login_credential`, `tls_client_credential`, `aws_credential`,
+    /// `kubernetes_credential`).
     pub source: String,
     /// Acceptable credential kinds, e.g. `snmp_v2c`, `snmp_v3`.
     pub kinds: Vec<String>,
@@ -301,6 +302,11 @@ fn credential_of(r: Option<SensorCredential>) -> Option<CredentialRequirement> {
             kinds: vec!["aws".into()],
             required: true,
         }),
+        SensorCredential::Kubernetes => Some(CredentialRequirement {
+            source: "kubernetes_credential".into(),
+            kinds: vec!["kubernetes".into()],
+            required: true,
+        }),
         SensorCredential::Secret => Some(CredentialRequirement {
             source: "secret_credential".into(),
             kinds: vec!["secret".into()],
@@ -518,6 +524,14 @@ mod tests {
         assert_eq!(
             (aws.source.as_str(), aws.kinds.as_slice()),
             ("aws_credential", ["aws".to_owned()].as_slice())
+        );
+        let k8s = c.kind("k8s_cluster").unwrap().credential.unwrap();
+        assert_eq!(
+            (k8s.source.as_str(), k8s.kinds.as_slice()),
+            (
+                "kubernetes_credential",
+                ["kubernetes".to_owned()].as_slice()
+            )
         );
         assert_eq!(
             c.kind("ssh_disk").unwrap().credential.unwrap().kinds,

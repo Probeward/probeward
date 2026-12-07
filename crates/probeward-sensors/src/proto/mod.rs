@@ -10,6 +10,7 @@ pub mod flow;
 pub mod ftp;
 pub mod http;
 pub mod icmp;
+pub mod kube;
 pub mod ldap;
 pub mod login;
 pub mod mail;
@@ -53,6 +54,8 @@ pub struct Clients {
     pub db: Arc<dyn db::DbClient>,
     pub exec: Arc<dyn exec::ExecClient>,
     pub web: Arc<dyn web::WebClient>,
+    /// The Kubernetes API server. See [`kube`].
+    pub kube: Arc<dyn kube::KubeClient>,
     pub mail: Arc<dyn mail::MailClient>,
     pub ftp: Arc<dyn ftp::FtpClient>,
     pub sftp: Arc<dyn sftp::SftpClient>,
@@ -107,6 +110,7 @@ impl Clients {
             db: Arc::new(db::SystemDb),
             exec: Arc::new(exec::SystemExec::from_env()),
             web: Arc::new(web::SystemWeb),
+            kube: Arc::new(kube::SystemKube::default()),
             mail: Arc::new(mail::SystemMail::default()),
             ftp: Arc::new(ftp::SystemFtp::default()),
             sftp: Arc::new(sftp::SystemSftp),
