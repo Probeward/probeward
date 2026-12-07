@@ -142,6 +142,12 @@ pub enum Condition {
     /// A `tls_client` credential offered to discovery was accepted by the Docker daemon, which
     /// listed its containers.
     DockerApi(bool),
+    /// The API server port (6443) answered as Kubernetes, with its version or with the refusal
+    /// an API server gives a request without a token.
+    KubernetesWeb(bool),
+    /// A `kubernetes` credential offered to discovery could read the cluster's nodes and
+    /// workloads.
+    KubernetesApi(bool),
     /// The Windows caption and version read over WinRM (`Microsoft Windows Server 2022
     /// Standard 10.0.20348`) match the regular expression.
     WindowsRegex(String),
@@ -385,6 +391,11 @@ pub enum Expansion {
     WindowsHypervVms,
     /// One per container of the Docker host. Stopped containers are proposed but not selected.
     DockerContainers,
+    /// One per node of the Kubernetes cluster. Nodes that are not ready are proposed but not
+    /// selected.
+    KubernetesNodes,
+    /// One per Deployment, StatefulSet and DaemonSet in the namespaces discovery read.
+    KubernetesWorkloads,
     /// One per row of an SNMP table column the template names.
     SnmpTable(Box<SnmpTable>),
 }
@@ -976,6 +987,14 @@ fn validate_device(d: &DeviceTemplate, registry: &Registry) -> Result<(), String
             }
             Some(Expansion::DockerContainers) => {
                 params.insert("container".into(), "app".into());
+            }
+            Some(Expansion::KubernetesNodes) => {
+                params.insert("node".into(), "k8s-w1".into());
+            }
+            Some(Expansion::KubernetesWorkloads) => {
+                params.insert("namespace".into(), "default".into());
+                params.insert("kind".into(), "deployment".into());
+                params.insert("name".into(), "web".into());
             }
             Some(Expansion::SnmpTable(t)) => {
                 check_snmp_table(t)?;

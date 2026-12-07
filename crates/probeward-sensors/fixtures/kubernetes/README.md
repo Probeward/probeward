@@ -38,6 +38,8 @@ is what the server answered.
 | `deployment-web-ok.json`, `deployment-web-stalled.json`, `deployment-web-zero.json`, `deployment-crashy.json`, `statefulset-db.json`, `daemonset-node-agent.json` | `GET /apis/apps/v1/namespaces/pwlab/{kind}/{name}` | For the workload sensor: healthy, stalled (`ProgressDeadlineExceeded`), scaled to zero, in a crash loop; the stateful set and the daemon set, all ready. |
 | `pods-web-stalled.json`, `pods-crashy.json` | `GET /api/v1/namespaces/pwlab/pods?limit=500&labelSelector=app=web-stalled`, and `app=crashy` | The pods the workload sensor names when replicas are not ready. |
 | `error-404-statefulset.json` | `GET /apis/apps/v1/namespaces/pwlab/statefulsets/no-such-statefulset` | HTTP 404 with a `Status`. |
+| `version-anonymous.json` | `GET /version` without any token | HTTP 401: k3s turns anonymous requests off, and refuses them with a `Status`. What discovery recognises an API server by. |
+| `deployments-all.json`, `statefulsets-all.json`, `daemonsets-all.json` | `GET /apis/apps/v1/{kind}?limit=500` | Every namespace, for discovery: the `pwlab` workloads and k3s's own in `kube-system` (coredns, traefik, metrics-server, local-path-provisioner and a service load balancer daemon set). |
 
 Written by hand from the recordings, because the lab could not be put in that state without taking it apart:
 

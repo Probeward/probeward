@@ -122,6 +122,8 @@ pub fn condition_holds(c: &Condition, fp: &Fingerprint) -> bool {
         Condition::VmwareApi(want) => fp.vmware.as_ref().is_some_and(|v| v.api) == *want,
         Condition::DockerWeb(want) => fp.docker.is_some() == *want,
         Condition::DockerApi(want) => fp.docker.as_ref().is_some_and(|d| d.api) == *want,
+        Condition::KubernetesWeb(want) => fp.kubernetes.is_some() == *want,
+        Condition::KubernetesApi(want) => fp.kubernetes.as_ref().is_some_and(|k| k.api) == *want,
         Condition::WindowsRegex(p) => fp
             .winrm
             .as_ref()
@@ -349,6 +351,8 @@ fn expansions(ts: &TemplateSensor, fp: &Fingerprint) -> Vec<Expanded> {
         Some(Expansion::VmwareVms) => return vmware_vms(ts, fp),
         Some(Expansion::WindowsHypervVms) => return hyperv_vms(ts, fp),
         Some(Expansion::DockerContainers) => return docker_containers(ts, fp),
+        Some(Expansion::KubernetesNodes) => return kubernetes_nodes(ts, fp),
+        Some(Expansion::KubernetesWorkloads) => return kubernetes_workloads(ts, fp),
         Some(Expansion::SnmpInterfaces) => fp
             .snmp
             .iter()
@@ -807,6 +811,56 @@ fn docker_containers(ts: &TemplateSensor, fp: &Fingerprint) -> Vec<Expanded> {
         .collect()
 }
 
+fn kubernetes_nodes(ts: &TemplateSensor, fp: &Fingerprint) -> Vec<Expanded> {
+    fp.kubernetes
+        .iter()
+        .flat_map(|k| k.nodes.iter())
+        .map(|n| {
+            let mut params = ts.params.clone();
+            params.insert("node".into(), json!(n.name));
+            Expanded {
+                params,
+                service: None,
+                name: Some(fill_placeholders(
+                    &ts.name,
+                    &BTreeMap::from([("node".to_owned(), n.name.clone())]),
+                )),
+                // A node that is not ready now would page from the first poll for something
+                // that may be known (a node being replaced); a person decides.
+                selected: n.ready,
+                limits: ts.channel_limits.clone(),
+            }
+        })
+        .collect()
+}
+
+fn kubernetes_workloads(ts: &TemplateSensor, fp: &Fingerprint) -> Vec<Expanded> {
+    fp.kubernetes
+        .iter()
+        .flat_map(|k| k.workloads.iter())
+        .map(|w| {
+            let mut params = ts.params.clone();
+            params.insert("namespace".into(), json!(w.namespace));
+            params.insert("kind".into(), json!(w.kind));
+            params.insert("name".into(), json!(w.name));
+            Expanded {
+                params,
+                service: None,
+                name: Some(fill_placeholders(
+                    &ts.name,
+                    &BTreeMap::from([
+                        ("kind".to_owned(), w.kind_label().to_owned()),
+                        ("namespace".to_owned(), w.namespace.clone()),
+                        ("name".to_owned(), w.name.clone()),
+                    ]),
+                )),
+                selected: true,
+                limits: ts.channel_limits.clone(),
+            }
+        })
+        .collect()
+}
+
 fn name_suggestion(fp: &Fingerprint) -> String {
     let from_snmp = fp
         .snmp
@@ -970,6 +1024,20 @@ pub fn propose(templates: &Templates, registry: &Registry, fp: &Fingerprint) -> 
                         params.insert("port".into(), json!(df.port));
                     }
                 }
+                // The Kubernetes sensors use the port the API server was found on, and pin its
+                // certificate only when nothing vouched for it (see `discovery::kubernetes`).
+                if ts.kind.starts_with("k8s_")
+                    && let Some(kf) = fp.kubernetes.as_ref()
+                {
+                    if kf.pinned {
+                        params
+                            .entry("tls_fingerprint")
+                            .or_insert_with(|| json!(kf.fingerprint));
+                    }
+                    if kf.port != crate::proto::kube::DEFAULT_PORT {
+                        params.insert("port".into(), json!(kf.port));
+                    }
+                }
                 let value = Value::Object(params.clone());
                 let Ok(identity_key) = registry.identity_key(&ts.kind, &value) else {
                     continue;
@@ -995,12 +1063,13 @@ pub fn propose(templates: &Templates, registry: &Registry, fp: &Fingerprint) -> 
                     CredentialRequirement::OptionalTlsClient => {
                         fp.docker.as_ref().and_then(|d| d.credential_id)
                     }
-                    // Discovery has no RADIUS, mail, file transfer, AWS or Kubernetes login to
-                    // offer.
+                    CredentialRequirement::Kubernetes => {
+                        fp.kubernetes.as_ref().and_then(|k| k.credential_id)
+                    }
+                    // Discovery has no RADIUS, mail, file transfer or AWS login to offer.
                     CredentialRequirement::None
                     | CredentialRequirement::Radius
                     | CredentialRequirement::Aws
-                    | CredentialRequirement::Kubernetes
                     | CredentialRequirement::OptionalSecret
                     | CredentialRequirement::Login
                     | CredentialRequirement::OptionalLogin => None,

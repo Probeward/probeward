@@ -1,0 +1,45 @@
+id: device.kubernetes
+version: 1
+name: Kubernetes cluster
+description: >-
+  Port 6443 answers as a Kubernetes API server, with its version or with the refusal an API server
+  gives a request without a token. Checks that the port answers. When a kubernetes credential (a
+  read-only service account's token) is offered to discovery and can read the cluster, the nodes
+  and workloads are read and proposed as sensors: the cluster once, one per node, and one per
+  Deployment, StatefulSet and DaemonSet in the namespaces chosen for the scan (by default every
+  namespace but kube-system, kube-public and kube-node-lease). Nodes that are not ready are listed
+  but not selected. At most 100 nodes and 250 workloads are proposed for one cluster. Without a
+  credential the port and certificate checks are proposed. Added on top of the device's main
+  template.
+role: addon
+priority: 30
+match:
+  any:
+    - kubernetes_web: true
+protocol_chain: [http]
+sensors:
+  - kind: tcp_port
+    name: Kubernetes API (TCP 6443)
+    params:
+      port: 6443
+  # With a credential, the cluster sensor reports the days left on the same certificate.
+  - kind: tls_cert
+    name: Kubernetes API certificate
+    params:
+      port: 6443
+    when:
+      - kubernetes_api: false
+  - kind: k8s_cluster
+    name: Cluster
+    when:
+      - kubernetes_api: true
+  - kind: k8s_node
+    name: "Node {node}"
+    when:
+      - kubernetes_api: true
+    expand: kubernetes_nodes
+  - kind: k8s_workload
+    name: "{kind} {namespace}/{name}"
+    when:
+      - kubernetes_api: true
+    expand: kubernetes_workloads

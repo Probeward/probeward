@@ -144,6 +144,21 @@ impl KubeEndpoint {
         })
     }
 
+    /// An endpoint without a token and without checking the certificate, for discovery to ask
+    /// whether a port is an API server at all and to see the certificate it presents. Nothing a
+    /// sensor reads goes through it.
+    pub fn anonymous(target: &PollTarget, port: u16, timeout: Duration) -> Self {
+        Self {
+            target: target.clone(),
+            port,
+            token: String::new(),
+            roots: Vec::new(),
+            verify_tls: false,
+            tls_fingerprint: None,
+            timeout,
+        }
+    }
+
     /// The URL of a path: the device's host name when it has one, so that the certificate's name
     /// can be checked, else its address.
     pub fn url(&self, path_and_query: &str) -> Result<String, ProtoError> {
@@ -208,10 +223,15 @@ impl SystemKube {
         // The cluster sensor reports the days left on the serving certificate, and any sensor
         // may; keeping the chain costs nothing.
         req.read_certificates = true;
-        req.headers = vec![
-            ("Authorization".into(), format!("Bearer {}", endpoint.token)),
-            ("Accept".into(), "application/json".into()),
-        ];
+        req.headers = vec![("Accept".into(), "application/json".into())];
+        // An anonymous endpoint (discovery asking whether a port is an API server) sends no
+        // token at all; `Bearer ` with nothing after it would be refused as a malformed one.
+        if !endpoint.token.is_empty() {
+            req.headers.insert(
+                0,
+                ("Authorization".into(), format!("Bearer {}", endpoint.token)),
+            );
+        }
         Ok(req)
     }
 }
@@ -670,6 +690,15 @@ mod tests {
             e.url("/version").expect("url"),
             "https://k8s.example.org:443/version"
         );
+    }
+
+    #[test]
+    fn an_anonymous_endpoint_sends_no_token_and_checks_no_certificate() {
+        let e = KubeEndpoint::anonymous(&target(), 6443, Duration::from_secs(3));
+        let req = SystemKube::request(&e, "/version").expect("request");
+        assert_eq!(req.url, "https://192.0.2.20:6443/version");
+        assert!(!req.headers.iter().any(|(k, _)| k == "Authorization"));
+        assert!(!req.verify_tls && req.tls_fingerprint.is_none() && req.read_certificates);
     }
 
     #[test]

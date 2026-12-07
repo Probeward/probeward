@@ -19,7 +19,7 @@ use std::time::Duration;
 /// Ports probed when the caller gives none: the services the shipped templates know.
 pub const DEFAULT_TCP_PORTS: &[u16] = &[
     21, 22, 25, 53, 80, 110, 143, 389, 443, 445, 465, 587, 993, 995, 1433, 3306, 3389, 5432, 5985,
-    5986, 6379, 8006, 2376,
+    5986, 6379, 8006, 2376, 6443,
 ];
 
 /// A credential offered to discovery, with the id the server will store on the device.
@@ -44,6 +44,8 @@ pub struct DiscoveryRequest {
     pub vsphere_credentials: Vec<DiscoveryCredential>,
     /// `tls_client` credentials tried against a Docker daemon on its TLS port.
     pub tls_client_credentials: Vec<DiscoveryCredential>,
+    /// `kubernetes` credentials (service account tokens) tried against a Kubernetes API server.
+    pub kubernetes_credentials: Vec<DiscoveryCredential>,
     pub tcp_ports: Vec<u16>,
     pub snmp_port: u16,
     pub ssh_port: u16,
@@ -51,6 +53,11 @@ pub struct DiscoveryRequest {
     pub vsphere_port: u16,
     /// Where the Docker Engine API is looked for.
     pub docker_port: u16,
+    /// Where a Kubernetes API server is looked for.
+    pub kubernetes_port: u16,
+    /// The namespaces whose workloads a Kubernetes cluster is read for. Empty: every namespace
+    /// but the system ones (`kube-system`, `kube-public`, `kube-node-lease`).
+    pub kubernetes_namespaces: Vec<String>,
     /// WinRM over HTTP with message encryption.
     pub winrm_http_port: u16,
     /// WinRM over HTTPS.
@@ -72,11 +79,14 @@ impl DiscoveryRequest {
             secret_credentials: Vec::new(),
             vsphere_credentials: Vec::new(),
             tls_client_credentials: Vec::new(),
+            kubernetes_credentials: Vec::new(),
             tcp_ports: DEFAULT_TCP_PORTS.to_vec(),
             snmp_port: 161,
             ssh_port: 22,
             vsphere_port: super::vmware::VSPHERE_PORT,
             docker_port: super::docker::DOCKER_PORT,
+            kubernetes_port: super::kubernetes::KUBERNETES_PORT,
+            kubernetes_namespaces: Vec::new(),
             winrm_http_port: crate::proto::winrm::DEFAULT_HTTP_PORT,
             winrm_https_port: crate::proto::winrm::DEFAULT_HTTPS_PORT,
             check_timeout: Duration::from_secs(3),
@@ -298,6 +308,9 @@ pub struct Fingerprint {
     /// A Docker daemon on its TLS port.
     #[serde(default)]
     pub docker: Option<super::docker::DockerFinding>,
+    /// A Kubernetes API server, on port 6443 unless the request says otherwise.
+    #[serde(default)]
+    pub kubernetes: Option<super::kubernetes::KubernetesFinding>,
     pub checks: Vec<CheckResult>,
 }
 
@@ -352,6 +365,15 @@ pub async fn fingerprint(clients: &Clients, req: &DiscoveryRequest) -> Fingerpri
     )
     .await;
     checks.extend(docker_checks);
+    let (kubernetes, kubernetes_checks) = super::kubernetes::probe_kubernetes(
+        clients,
+        req,
+        tcp.0
+            .iter()
+            .any(|t| t.port == req.kubernetes_port && t.open),
+    )
+    .await;
+    checks.extend(kubernetes_checks);
     Fingerprint {
         address: req.address,
         hostname: req.hostname.clone(),
@@ -364,6 +386,7 @@ pub async fn fingerprint(clients: &Clients, req: &DiscoveryRequest) -> Fingerpri
         proxmox,
         vmware,
         docker,
+        kubernetes,
         checks,
     }
 }
