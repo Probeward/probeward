@@ -97,6 +97,12 @@ Milestones M2 (first public release) and M3 (broader site support). The version 
   in a group of N; a group is retried, and taken over after a restart, as a whole. Notifications that have not been
   tried yet are held `PROBEWARD_NOTIFY_GROUP_WAIT_SECS` (default 5, 0 to 60) so that a burst is found whole.
   Webhooks are never grouped and their payload is unchanged.
+- Microsoft Teams destination. It posts to a channel through a Teams workflow webhook ("When a Teams webhook
+  request is received") as an Adaptive Card: the summary coloured by severity, the device, sensor, status and the
+  other facts, and an **Open incident** button. The retired Office 365 connector card is not used. A burst is one
+  card within the 28 KB card limit, with the rest counted; simulated and test notifications stay marked; a 429 is
+  retried after its `Retry-After`. The workflow URL is kept in the vault and never appears in a log, an API
+  response, an export or a card. See [first alert](docs/first-alert.md#microsoft-teams).
 - Topology proposals. Probeward reads the LLDP, CDP, bridge forwarding and ARP tables of the devices that answer SNMP,
   works out which device each one sits behind, and lists the proposed parent with its evidence (protocol, port,
   confidence) on a new **Topology** page. Accepting a proposal adds the parent's master check to the device's

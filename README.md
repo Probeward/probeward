@@ -58,8 +58,8 @@ behind which, so an outage upstream pages once. You accept the proposals; nothin
   or a deb package with a hardened systemd unit.
 - **An overview you can read.** The tree page is a [sunburst](docs/overview.md) of the whole estate,
   coloured by status, that you zoom into.
-- **Alerting with calendars.** Incidents, reminders and recoveries by email, webhook, Discord and Telegram,
-  with [notification schedules and maintenance windows](docs/schedules-and-maintenance.md).
+- **Alerting with calendars.** Incidents, reminders and recoveries by email, webhook, Discord, Telegram and
+  Microsoft Teams, with [notification schedules and maintenance windows](docs/schedules-and-maintenance.md).
 - **Access for a team.** [Single sign-on](docs/sso.md) with OpenID Connect, and
   [roles scoped to a part of the tree](docs/access-control.md), for people and API tokens alike.
 - **Your configuration as files.** [Export and import the tree as YAML](docs/export-import.md) and keep

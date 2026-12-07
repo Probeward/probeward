@@ -1,11 +1,12 @@
 //! Human-readable forms of a [`Payload`]: email subject, plain text and HTML, the Discord
-//! embed and the Telegram message. All are built from the stored payload alone, so a retry
+//! embed, the Telegram message and the Teams card ([`teams`]). All are built from the stored payload alone, so a retry
 //! after a restart renders exactly what the first attempt did.
 //!
 //! A simulated or test notification says so in the subject, in the first line of every body
 //! and in the Discord title, so nobody mistakes it for a real outage.
 
 pub mod group;
+pub mod teams;
 
 use super::payload::{Payload, TriggerInfo, age_text, fmt_duration, fmt_number, trigger_text};
 use serde_json::{Value, json};

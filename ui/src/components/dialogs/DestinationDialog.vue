@@ -29,6 +29,7 @@ const KINDS: { value: DestinationKind; label: string }[] = [
   { value: 'webhook', label: 'Webhook' },
   { value: 'discord', label: 'Discord' },
   { value: 'telegram', label: 'Telegram' },
+  { value: 'teams', label: 'Microsoft Teams' },
 ]
 
 const cfg = (props.existing?.config ?? {}) as {
@@ -44,7 +45,7 @@ const enabled = ref(props.existing?.enabled ?? true)
 const to = ref((cfg.to ?? []).join('\n'))
 const prefix = ref(cfg.subject_prefix ?? '')
 const chatId = ref(cfg.chat_id ?? '')
-// Email, Telegram and Discord: more notifications than this at once go out as one message.
+// Every kind but webhook: more notifications than this at once go out as one message.
 const groupAbove = ref<string | number>(cfg.group_above ?? 5)
 const secret = ref('')
 const replaceSecret = ref(!props.existing)
@@ -63,9 +64,18 @@ const smtpOptions = computed(() => [
 
 const secretLabel = computed(
   () =>
-    ({ webhook: 'Webhook URL', discord: 'Discord webhook URL', telegram: 'Bot token', email: '' })[
-      kind.value
-    ],
+    ({
+      webhook: 'Webhook URL',
+      discord: 'Discord webhook URL',
+      telegram: 'Bot token',
+      teams: 'Workflow URL',
+      email: '',
+    })[kind.value],
+)
+const secretHint = computed(() =>
+  kind.value === 'teams'
+    ? 'The URL of a Teams workflow started by "When a Teams webhook request is received". Stored encrypted. It is never shown again.'
+    : 'Stored encrypted. It is never shown again.',
 )
 const needsSecret = computed(() => kind.value !== 'email')
 
@@ -239,7 +249,7 @@ async function submit() {
           v-slot="{ id, invalid }"
           :label="secretLabel"
           :error="form.field('credential_id')"
-          hint="Stored encrypted. It is never shown again."
+          :hint="secretHint"
           required
         >
           <AppInput

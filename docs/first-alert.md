@@ -45,6 +45,14 @@ and choose to replace or remove it.
 **Discord.** In the channel's settings, Integrations, Webhooks, create a webhook and copy its URL. Paste it as
 the destination's secret.
 
+**Microsoft Teams.** Probeward posts to a channel through a Teams workflow. In the channel, open **Workflows**
+(the channel's "..." menu) and choose the template **Post to a channel when a webhook request is received**, or
+build a flow in Power Automate whose trigger is **When a Teams webhook request is received** and whose action
+posts the card it receives (**Post card in a chat or channel**). Copy the workflow's URL and paste it as the
+destination's **Workflow URL**. The URL carries the workflow's signature, so it is the secret: it is kept in the
+vault and never shown, logged or exported. URLs of the retired Office 365 connectors (Incoming Webhook) are not
+supported; create a workflow instead. See [Microsoft Teams](#microsoft-teams) for what the card holds.
+
 **Telegram.** Create a bot with BotFather and copy its token (the secret). Add the bot to your chat or channel and
 enter the chat id (`-1001234567890` or `@channel`).
 
@@ -56,12 +64,13 @@ instead of the global one.
 ### Many notifications at once
 
 When a switch fails, many incidents can open within seconds, and a whole site coming back closes as many. So
-that a person is not sent a message for each, an **email, Telegram or Discord** destination sends one message
+that a person is not sent a message for each, an **email, Telegram, Discord or Teams** destination sends one message
 when more than its **Group above** setting of notifications fall due at once (default 5; 0 never groups; at
 most 100). The message says how many there are ("12 notifications: 9 opened, 3 recovered"), then lists them
 under Opened (Down), Opened (Warning), Reminder and Recovered, each with the device, the sensor, the group
 path and a link to the incident. It lists at most 50, or as many as fit the channel (4000 characters for
-Telegram, 1900 for Discord's 2000), and ends with "and N more" for the rest; a line is never cut in half.
+Telegram, 1900 for Discord's 2000, 27,000 bytes of card for Teams' 28 KB), and ends with "and N more" for the
+rest; a line is never cut in half.
 Simulated notifications stay marked `SIMULATED` on their own line and in the heading.
 
 To catch a burst that is written over a few seconds, a destination that groups holds a notification for
@@ -76,6 +85,35 @@ Every event keeps its own delivery. A grouped message is sent, retried and recor
 under each, so it is clear why no message was sent for that incident alone. A retry sends the same group again,
 and a group whose worker died is taken over whole. **Webhooks are never grouped**: a webhook destination gets
 exactly one request per event, with the payload described in [webhook](webhook.md).
+
+### Microsoft Teams
+
+A Teams destination sends each notification as one [Adaptive Card](https://adaptivecards.io/) (schema 1.4) in
+the body a workflow webhook takes:
+
+```json
+{"type": "message",
+ "attachments": [{"contentType": "application/vnd.microsoft.card.adaptive", "contentUrl": null,
+                  "content": {"type": "AdaptiveCard", "version": "1.4", "body": ["..."], "actions": ["..."]}}]}
+```
+
+- The card opens with the summary in large type: red for Down, amber for Warning, green for a recovery, plain for
+  tests and simulations. A simulated or test notification starts with a highlighted line saying nothing is wrong,
+  and its summary starts with `SIMULATED` or `TEST`.
+- Below it are the facts the other channels show: device and address, sensor and kind, group path, probe, what
+  triggered the incident, when it opened, recovered and how long it lasted, who acknowledged it, the last good
+  values and dependencies, then the event id.
+- An **Open incident** button (an `Action.OpenUrl`) opens the incident in Probeward. It needs the public URL set
+  in Global settings; without one there is no button.
+- A burst is one card with the heading, the kinds and a line per notification, each with an **Open** link, as
+  described under [many notifications at once](#many-notifications-at-once).
+- The whole body is kept under 27,000 bytes, inside the 28 KB Teams accepts. A single card that would be larger
+  (a long Warden report, very long names) loses the report first and then shortens the facts.
+- Names from the monitored side are shown as text: characters Teams would read as Markdown, a tag or a date
+  function are escaped, and no mention is ever sent.
+- A workflow that answers 429 is tried again after the `Retry-After` it gives; timeouts and 5xx answers are
+  retried with the usual back-off; another 4xx (a deleted or disabled workflow) is a permanent failure, shown
+  under delivery status with the workflow's own explanation and without the URL.
 
 ## 3. Send a test
 
