@@ -35,6 +35,11 @@ check:
 test: dev-up
     cargo test --workspace --all-features
 
+# The Kubernetes sensors against a single-node k3s cluster in a privileged container, about a
+# minute. PROBEWARD_TEST_K3S_CPUS limits its CPUs, default 2 (docs/dev/live-tests.md)
+k3s-test:
+    PROBEWARD_TEST_K3S=1 cargo test -p probeward-sensors --locked --test k8s_k3s -- --nocapture
+
 # Install the UI's dependencies from the lock file
 ui-install:
     cd ui && pnpm install --frozen-lockfile

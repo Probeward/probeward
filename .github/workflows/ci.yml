@@ -135,6 +135,23 @@ jobs:
       - name: Clippy for Windows
         run: just windows-check
 
+  # The Kubernetes sensors against a single-node k3s cluster that the test starts in a privileged
+  # container (docs/dev/live-tests.md, "Kubernetes in a container").
+  k3s:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install the Rust toolchain
+        run: rustup toolchain install stable --profile minimal
+      - name: Install just
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes just
+      - uses: Swatinem/rust-cache@v2
+      - name: Kubernetes sensors against k3s
+        run: just k3s-test
+
   # Fast feedback: the same check is part of `just ci`, which runs in the job above.
   docs:
     runs-on: ubuntu-latest

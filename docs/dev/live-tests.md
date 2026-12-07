@@ -292,6 +292,45 @@ class does not exist; and the cron jobs `backup-ok` and `backup-fail`, every fiv
 code 1 and a back-off limit of 0. The space test expects local-path's behaviour, the node's disk reported for a claim
 of 1 GiB.
 
+### Kubernetes in a container
+
+`crates/probeward-sensors/tests/k8s_k3s.rs` needs no lab. It starts a single-node k3s cluster (`rancher/k3s`
+v1.37.3-k3s1, pinned by digest) in a privileged Docker container, and runs all six Kubernetes sensors against it through
+the real client, with the token of the read-only account. The script next to it,
+`crates/probeward-sensors/tests/containers/k3s/cluster.sh`, starts the container, creates the account from the YAML on
+[the Kubernetes page](../sensors/kubernetes.md#the-service-account) as it stands, applies `scenarios.yaml` beside it
+(the lab's workloads under the same names, with busybox pinned by digest and deadlines of seconds), waits until each
+is in its state, and cordons the node last, which keeps running the pods it has. The test uncordons the node for one
+poll to see it schedulable, and also polls with a wrong token, a token of an account with no role (HTTP 403) and a
+wrong authority. The container is removed when the test ends, also when it panics; only an interrupted run (Ctrl-C)
+leaves it, and `docker rm -f -v $(docker ps -aq --filter name=probeward-k3s-test-)` removes it.
+
+It takes about a minute (a little over one locally with two CPUs, most of it k3s pulling its images and the metrics
+API's first measurements), so a plain `cargo test` does not run it:
+
+| Variable | Meaning | Default |
+| :--- | :--- | :--- |
+| `PROBEWARD_TEST_K3S` | `1` runs the test. Otherwise it prints one line and returns | Off |
+| `PROBEWARD_TEST_K3S_CPUS` | The CPUs the container may use (`docker run --cpus`) | `2` |
+| `PROBEWARD_SKIP_DAEMON_TESTS` | With `PROBEWARD_TEST_K3S=1`, a missing Docker fails the test, as for the [daemon tests](#local-daemons), unless this is `1` | Off |
+
+Run it with `just k3s-test`. CI runs the same recipe in the `k3s` job of `.github/workflows/ci.yml`; the GitHub runner
+has Docker. The pods pull busybox from Docker Hub, so the run needs network access.
+
+To keep the cluster for looking at it, or to [record fixtures](https://github.com/Probeward/probeward/blob/main/crates/probeward-sensors/fixtures/kubernetes/README.md)
+from it, start it by hand. The name must start with `probeward-k3s-test-`; the directory receives the URL, the token
+and the authority (mode 600) and a file that sets the variables of this section from them:
+
+```sh
+crates/probeward-sensors/tests/containers/k3s/cluster.sh start probeward-k3s-test-mine /tmp/k3s
+. /tmp/k3s/env
+docker exec probeward-k3s-test-mine kubectl get pods -A
+crates/probeward-sensors/tests/containers/k3s/cluster.sh stop probeward-k3s-test-mine
+```
+
+The cluster has one node, `k8s-cp1`, given as both `_NODE` and `_CORDONED_NODE`, so the lab tests above that need a
+schedulable node or a daemon set on three nodes fail against it; `k8s_k3s.rs` is the test for it.
+
 ## Veeam Backup & Replication
 
 Read by `crates/probeward-sensors/tests/veeam_live.rs`. The target is a Veeam Backup & Replication 13.x server with its

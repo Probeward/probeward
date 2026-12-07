@@ -19,7 +19,9 @@ file is scrubbed:
   k3s and flannel write about the host are dropped;
 
 and the script fails if a real address, a renamed name or the token is still present. It needs
-nothing but Python's standard library, so it can record from a cluster in a container as well.
+nothing but Python's standard library. To record from the k3s cluster in a container that the
+tests use, source the env file that `tests/containers/k3s/cluster.sh start` writes and run
+`python3 -I record.py <output directory> k8s-cp1=k8s-cp1`.
 """
 import json
 import os
@@ -193,6 +195,11 @@ def main():
     scrub = Scrubber(renames)
     os.makedirs(out_dir, exist_ok=True)
     real_host = re.sub(r"^https?://", "", base).split(":")[0].split("/")[0]
+    # A cluster in a container (tests/containers/k3s/cluster.sh) is reached on the loopback
+    # address, which tells nothing, and its node already has the name shown, given as
+    # `k8s-cp1=k8s-cp1` so that its kubelet summary is recorded.
+    host_gives_away = "" if real_host in ("127.0.0.1", "localhost") else real_host
+    renamed = [r for r, s in renames if r != s]
     for name, path, which in requests(ns, node, cordoned) + object_requests(ns, renames):
         if only and name not in only:
             continue
@@ -204,7 +211,7 @@ def main():
                 text = scrub.text(body.decode("utf-8", "replace"))
         else:
             text = scrub.text(body.decode("utf-8", "replace"))
-        leaks = [w for w in [token, real_host, *[r for r, _ in renames], *scrub.addresses] if w and w in text]
+        leaks = [w for w in [token, host_gives_away, *renamed, *scrub.addresses] if w and w in text]
         if leaks:
             sys.exit(f"{name}: something that gives the cluster away is still present")
         with open(os.path.join(out_dir, name), "w", encoding="utf-8") as f:
