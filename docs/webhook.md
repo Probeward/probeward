@@ -2,13 +2,13 @@
 
 Probeward posts one JSON document per notification to every webhook destination a notify rule
 selects. The same document is stored with the notification event and is the source for the
-email, Discord and Telegram renderings, so every channel says the same thing.
+email, Discord, Telegram and Microsoft Teams renderings, so every channel says the same thing.
 
 The machine-readable definition is [`webhook-payload.schema.json`](webhook-payload.schema.json)
 (JSON Schema 2020-12). A test validates real payloads, produced by the running system, against
 it.
 
-Webhooks are never grouped. Email, Telegram and Discord destinations can send a burst of notifications as one
+Webhooks are never grouped. Email, Telegram, Discord and Teams destinations can send a burst of notifications as one
 message (see [first alert](first-alert.md#many-notifications-at-once)); a webhook destination always gets one
 request per event, with the payload and schema below, however many fall due at once.
 
@@ -90,7 +90,7 @@ notification event, and a delivery whose worker stopped mid-send is retried once
 
 Simulated and test notifications are unmistakable in every channel: the payload flags them,
 `summary` starts with `SIMULATED` or `TEST`, the email subject carries the same words, and the
-first line of every email, Discord and Telegram message says that nothing is wrong. Automations
+first line of every email, Discord, Telegram and Teams message says that nothing is wrong. Automations
 that act on webhooks should ignore anything with `simulated` or `test` set to `true`.
 
 ## Fields
@@ -162,7 +162,7 @@ The `name` and `unit` of a channel are the ones the sensor page shows: the senso
 sensor kind's template, then what the sensor's polls reported (a script's or plugin's own names, a push sender's).
 For a script, plugin, push, Prometheus, REST or custom SNMP sensor they therefore name the channel as its owner
 did. The text is untrusted, bounded (names 80 characters, units 16, no control characters) and is escaped for each
-destination: HTML in email, Markdown in Discord, and Telegram messages carry no markup. A receiver of the webhook
+destination: HTML in email, Markdown in Discord and Teams, and Telegram messages carry no markup. A receiver of the webhook
 should treat the fields as text too. See [Channel names and units](sensors/README.md#channel-names-and-units).
 
 ## Notification schedules
@@ -179,7 +179,7 @@ rules are in [schedules and maintenance windows](schedules-and-maintenance.md). 
 ## What is never in a payload
 
 Credential values of any kind: SNMP communities and passwords, SSH passwords and keys, SMTP
-logins, bearer tokens, webhook, Discord and Telegram secrets, signing keys. The payload builder
+logins, bearer tokens, webhook, Discord, Teams and Telegram secrets, signing keys. The payload builder
 is never given them, and a test plants marker values in every credential kind and checks that
 none reaches a payload, email, timeline entry, API response or log.
 
