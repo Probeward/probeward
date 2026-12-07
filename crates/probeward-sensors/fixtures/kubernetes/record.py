@@ -36,7 +36,8 @@ NOT_FINISHED = "status.phase%21%3DSucceeded%2Cstatus.phase%21%3DFailed"
 
 
 def requests(ns, node, cordoned):
-    """(file, path, which token): what the sensors read, and the refusals they explain. `node` is
+    """(file, path, which token): what the sensors and discovery read, and the refusals they
+    explain. The token is the good one, a made-up one (`bad`) or none at all (`none`). `node` is
     a ready, schedulable node and `cordoned` a cordoned one; their real names stay out of the file
     names."""
     return [
@@ -81,6 +82,12 @@ def requests(ns, node, cordoned):
         ("pods-web-stalled.json", f"/api/v1/namespaces/{ns}/pods?limit=500&labelSelector=app%3Dweb-stalled", "good"),
         ("pods-crashy.json", f"/api/v1/namespaces/{ns}/pods?limit=500&labelSelector=app%3Dcrashy", "good"),
         ("error-404-statefulset.json", f"/apis/apps/v1/namespaces/{ns}/statefulsets/no-such-statefulset", "good"),
+        # Discovery: what the API server answers before any token, and the workloads of every
+        # namespace.
+        ("version-anonymous.json", "/version", "none"),
+        ("deployments-all.json", "/apis/apps/v1/deployments?limit=500", "good"),
+        ("statefulsets-all.json", "/apis/apps/v1/statefulsets?limit=500", "good"),
+        ("daemonsets-all.json", "/apis/apps/v1/daemonsets?limit=500", "good"),
     ]
 
 
@@ -110,10 +117,10 @@ def object_requests(ns, renames):
 
 
 def fetch(base, path, token, context):
-    req = urllib.request.Request(
-        base + path,
-        headers={"Authorization": f"Bearer {token}", "Accept": "application/json"},
-    )
+    headers = {"Accept": "application/json"}
+    if token is not None:
+        headers["Authorization"] = f"Bearer {token}"
+    req = urllib.request.Request(base + path, headers=headers)
     try:
         with urllib.request.urlopen(req, context=context, timeout=20) as r:
             return r.status, r.read()
@@ -208,7 +215,8 @@ def main():
     for name, path, which in requests(ns, node, cordoned) + object_requests(ns, renames):
         if only and name not in only:
             continue
-        status, body = fetch(base, path, token if which == "good" else "not-a-valid-token", context)
+        sent = {"good": token, "bad": "not-a-valid-token", "none": None}[which]
+        status, body = fetch(base, path, sent, context)
         if name.endswith(".json"):
             try:
                 text = json.dumps(scrub.value(json.loads(body)), indent=2, sort_keys=True) + "\n"

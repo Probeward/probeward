@@ -13,7 +13,7 @@ import FormError from '@/components/ui/FormError.vue'
 import FormField from '@/components/ui/FormField.vue'
 import StateBlock from '@/components/ui/StateBlock.vue'
 import { formatDateTime } from '@/lib/format'
-import { discoveryOrigin, isActive } from '@/lib/discovery'
+import { discoveryOrigin, isActive, namespaceList } from '@/lib/discovery'
 import { useSubmit } from '@/lib/useSubmit'
 import { useCatalogStore } from '@/stores/catalog'
 import { useLiveStore } from '@/stores/live'
@@ -40,6 +40,7 @@ const ranges = ref('')
 const ports = ref('')
 const groupId = ref('')
 const credentialIds = ref<Set<string>>(new Set())
+const namespaces = ref('')
 const destinationId = ref('')
 const addCredential = ref(false)
 const addDestination = ref(false)
@@ -83,10 +84,17 @@ const groups = computed(() => {
 
 const readCredentials = computed(() =>
   catalog.credentials.filter((c) =>
-    /^(snmp_|ssh_|windows$|vsphere$|tls_client$|secret$)/.test(c.kind),
+    /^(snmp_|ssh_|windows$|vsphere$|tls_client$|secret$|kubernetes$)/.test(c.kind),
   ),
 )
 const hasSecret = computed(() => readCredentials.value.some((c) => c.kind === 'secret'))
+/** A Kubernetes credential is ticked, so the namespaces to read can be chosen. */
+const kubernetesTicked = computed(() =>
+  readCredentials.value.some((c) => c.kind === 'kubernetes' && credentialIds.value.has(c.id)),
+)
+const namespaceNames = computed(() =>
+  kubernetesTicked.value ? namespaceList(namespaces.value) : [],
+)
 const destinationOptions = computed(() => [
   { value: '', label: 'Nobody for now' },
   ...catalog.destinations.map((d) => ({ value: d.id, label: `${d.name} (${d.kind})` })),
@@ -116,8 +124,20 @@ const portList = computed<number[] | null | 'bad'>(() => {
   return nums.every((n) => n >= 1 && n <= 65535) ? nums : 'bad'
 })
 const stepOk = computed(() =>
-  step.value === 0 ? rangeList.value.length > 0 && portList.value !== 'bad' : true,
+  step.value === 0
+    ? rangeList.value.length > 0 && portList.value !== 'bad'
+    : step.value === 1
+      ? namespaceNames.value !== 'bad'
+      : true,
 )
+/** The job's options: only what differs from the defaults. */
+const options = computed(() => {
+  const o: { tcp_ports?: number[]; kubernetes_namespaces?: string[] } = {}
+  if (Array.isArray(portList.value)) o.tcp_ports = portList.value
+  if (Array.isArray(namespaceNames.value) && namespaceNames.value.length)
+    o.kubernetes_namespaces = namespaceNames.value
+  return Object.keys(o).length ? { options: o } : {}
+})
 
 // Past jobs ------------------------------------------------------------------------------------
 const jobs = ref<DiscoveryJob[]>([])
@@ -153,7 +173,7 @@ async function start() {
       credential_ids: [...credentialIds.value],
       target_group_id: groupId.value || null,
       notify_destination_id: destinationId.value || null,
-      ...(Array.isArray(portList.value) ? { options: { tcp_ports: portList.value } } : {}),
+      ...options.value,
     }),
   )
   if (job) {
@@ -258,7 +278,8 @@ const STATUS_LABEL: Record<string, string> = {
             which worked. Skip this to find only what answers ping and TCP ports. To read a Proxmox
             VE host, tick a secret credential that holds its API token; to read an ESXi host or
             vCenter, tick a vSphere credential; to read a Docker host's containers, tick a TLS
-            client credential.
+            client credential; to read a Kubernetes cluster's nodes and workloads, tick a Kubernetes
+            credential.
           </p>
           <ul v-if="readCredentials.length" class="flex flex-col gap-1">
             <li v-for="c in readCredentials" :key="c.id">
@@ -284,8 +305,28 @@ const STATUS_LABEL: Record<string, string> = {
             answers as Proxmox, discovery reads its nodes, guests and storages with it and proposes
             sensors for them. Use a read-only token (the PVEAuditor role).
           </p>
+          <FormField
+            v-if="kubernetesTicked"
+            v-slot="{ id, invalid }"
+            label="Kubernetes namespaces"
+            :error="
+              namespaceNames === 'bad'
+                ? 'Each is a namespace name: lower-case letters, digits and -, at most 32 of them.'
+                : form.field('options.kubernetes_namespaces')
+            "
+            hint="Optional, separated by commas. The Deployments, StatefulSets and DaemonSets of these are proposed. Leave empty for every namespace but kube-system, kube-public and kube-node-lease."
+          >
+            <AppInput
+              :id="id"
+              v-model="namespaces"
+              mono
+              :invalid="invalid"
+              placeholder="shop, payments"
+              data-testid="k8s-namespaces"
+            />
+          </FormField>
           <p v-if="!readCredentials.length" class="text-muted-foreground">
-            No SNMP, SSH, Windows, vSphere, TLS client or secret credentials exist yet.
+            No SNMP, SSH, Windows, vSphere, TLS client, secret or Kubernetes credentials exist yet.
           </p>
           <div v-if="session.can('admin')">
             <AppButton size="sm" @click="addCredential = true"
@@ -398,6 +439,7 @@ const STATUS_LABEL: Record<string, string> = {
         'windows',
         'vsphere',
         'tls_client',
+        'kubernetes',
       ]"
       @close="addCredential = false"
       @saved="(c) => toggleCredential(c.id, true)"

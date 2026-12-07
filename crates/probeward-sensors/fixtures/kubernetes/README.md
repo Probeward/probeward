@@ -45,6 +45,8 @@ is what the server answered.
 | `stats-summary-k8s-w2.json` | `GET /api/v1/nodes/k8s-w2/proxy/stats/summary` | The kubelet's summary of the node that runs `db-0`. The volume of `data-db-0` is a local-path directory, so its figures are those of the node's disk (19.5 GiB), not of the 1 GiB claim. |
 | `cronjob-backup-ok.json`, `cronjob-backup-fail.json`, `error-404-cronjob.json` | `GET /apis/batch/v1/namespaces/pwlab/cronjobs/<name>` | A cron job that succeeds, one whose runs fail, and one that does not exist (HTTP 404). |
 | `cronjob-jobs-pwlab.json` | `GET /apis/batch/v1/namespaces/pwlab/jobs?limit=500` | The same request as `jobs-pwlab.json`, recorded with the two cron jobs above so that the jobs' owners agree with them. |
+| `version-anonymous.json` | `GET /version` without any token | HTTP 401: k3s turns anonymous requests off, and refuses them with a `Status`. What discovery recognises an API server by. |
+| `deployments-all.json`, `statefulsets-all.json`, `daemonsets-all.json` | `GET /apis/apps/v1/{kind}?limit=500` | Every namespace, for discovery: the `pwlab` workloads and k3s's own in `kube-system` (coredns, traefik, metrics-server, local-path-provisioner and a service load balancer daemon set). |
 
 Written by hand from the recordings, because the lab could not be put in that state without taking it apart:
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { choosable, defaultPicks, type Preview } from './discovery'
+import { checkLabel, choosable, defaultPicks, namespaceList, type Preview } from './discovery'
 
 const sensor = (key: string, selected = true) =>
   ({ discovery_key: key, kind: 'tcp', name: key, selected }) as NonNullable<
@@ -27,5 +27,29 @@ describe('choosable', () => {
   it('ticks only the additions by default', () => {
     expect([...defaultPicks(p)]).toEqual(['ping', 'tcp:22'])
     expect(choosable(null)).toEqual([])
+  })
+})
+
+describe('namespaceList', () => {
+  it('reads names separated by commas, spaces or lines, each once', () => {
+    expect(namespaceList('')).toEqual([])
+    expect(namespaceList('  ')).toEqual([])
+    expect(namespaceList('pwlab, shop\nkube-system pwlab')).toEqual([
+      'pwlab',
+      'shop',
+      'kube-system',
+    ])
+  })
+
+  it('refuses what cannot be a namespace, and too many', () => {
+    expect(namespaceList('Shop')).toBe('bad')
+    expect(namespaceList('a/b')).toBe('bad')
+    expect(namespaceList('-shop')).toBe('bad')
+    expect(namespaceList('x'.repeat(64))).toBe('bad')
+    expect(namespaceList(Array.from({ length: 33 }, (_, i) => `ns-${i}`).join(','))).toBe('bad')
+  })
+
+  it('labels the Kubernetes check', () => {
+    expect(checkLabel('kubernetes')).toBe('Kubernetes')
   })
 })

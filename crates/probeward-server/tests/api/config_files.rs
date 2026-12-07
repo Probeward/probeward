@@ -113,6 +113,8 @@ fn params_for(kind: &str) -> Value {
                 "dimensions": [{"name": "Host", "value": "web 01"}], "stat": "Sum",
                 "period_secs": 300, "unit": "Count"}]}),
         "vmware_datastore" => json!({"datastore": "datastore1"}),
+        "k8s_node" => json!({"node": "k8s-w1"}),
+        "k8s_workload" => json!({"namespace": "pwlab", "kind": "deployment", "name": "web-ok"}),
         "proxmox_storage" => json!({"node": "pve1", "storage": "local"}),
         "proxmox_backup" => json!({"node": "pve1", "exclude_vmids": [105]}),
         "veeam_job" => {

@@ -527,6 +527,7 @@ async fn discovery_stores_the_windows_credential_without_replacing_one_already_s
             vsphere_credential: None,
             tls_client_credential: None,
             secret_credential: None,
+            kubernetes_credential: None,
             notify_destination: None,
             reuse: Default::default(),
         }
@@ -569,6 +570,7 @@ async fn discovery_held_to_one_device_refuses_any_other_and_changes_nothing() ->
             vsphere_credential: None,
             tls_client_credential: None,
             secret_credential: None,
+            kubernetes_credential: None,
             notify_destination: None,
             reuse,
         }

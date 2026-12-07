@@ -20,6 +20,7 @@ mod config_scale;
 mod config_schema;
 mod contract;
 mod derived;
+mod discovery_kubernetes;
 mod discovery_scope;
 mod discovery_secret;
 mod leaks;

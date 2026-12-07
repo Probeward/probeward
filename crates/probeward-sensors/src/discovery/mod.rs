@@ -7,6 +7,7 @@ pub mod compare;
 mod docker;
 mod enrich;
 mod fingerprint;
+mod kubernetes;
 mod proposal;
 mod proxmox;
 mod scan;
@@ -18,6 +19,10 @@ pub use fingerprint::{
     CheckResult, DEFAULT_TCP_PORTS, DiscoveryCredential, DiscoveryRequest, Fingerprint, HypervVm,
     IcmpFinding, InterfaceInfo, MountInfo, SnmpFinding, SshFinding, StorageInfo, TableCell,
     TcpFinding, WindowsService, WinrmFinding, WinrmListener, fingerprint, real_mounts,
+};
+pub use kubernetes::{
+    KubeNodeEntry, KubeWorkloadEntry, KubernetesFinding, MAX_NAMESPACES,
+    MAX_NODES as MAX_KUBE_NODES, MAX_WORKLOADS as MAX_KUBE_WORKLOADS, SYSTEM_NAMESPACES,
 };
 pub use proposal::{
     DiscoveryProposal, ExistingSensor, ProposalDiff, ProposedSensor, ProtocolBadge, TemplateRef,

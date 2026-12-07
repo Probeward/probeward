@@ -271,6 +271,12 @@ short `progressDeadlineSeconds`), `web-zero` (scaled to zero) and `crashy` (a cr
 replica) and the daemon set `node-agent` (on every node). The recorded fixtures in
 `crates/probeward-sensors/fixtures/kubernetes` come from the same cluster, by the script next to them.
 
+`crates/probeward-sensors/tests/k8s_discovery_live.rs` runs [discovery](../sensors/kubernetes.md#discovery) against the
+same cluster with the same variables. It expects three nodes (including `_NODE` and `_CORDONED_NODE`), and in
+`_NAMESPACE` exactly the workloads above plus the deployment `oomer`, with nothing of `kube-system` unless that is
+named. It also discovers without the authority (the certificate is then pinned) and with a made-up token, and polls a
+few of the proposed sensors as they were proposed.
+
 | Variable | Meaning | Needed | Default |
 | :--- | :--- | :--- | :--- |
 | `PROBEWARD_TEST_K8S_URL` | The API server's URL, with an IP address as host, for example `https://192.0.2.10:6443` | Required | |

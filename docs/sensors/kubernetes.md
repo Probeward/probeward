@@ -136,3 +136,60 @@ network you control.
 CPU and memory come from the metrics API (`metrics.k8s.io`), which metrics-server provides. k3s and most managed
 clusters have it; kubeadm does not until it is installed. Without it those channels stay unknown and the message says
 so, and the rest of the sensor works as before.
+
+## Discovery
+
+Discovery recognises a Kubernetes API server on port 6443 (one of the default ports) by asking it for `/version`
+without a token. An API server answers with its version, or, where requests without a token are turned off (k3s and
+most managed clusters), with the `Status` object it refuses them with; any other HTTPS server answers something else
+and is left alone. Without a credential discovery proposes a TCP check and a certificate check for the port and says
+that a credential would find more. Offer the `kubernetes` credential of [the service account](#the-service-account)
+(Discovery, step Credentials) and discovery reads the cluster with it, and proposes:
+
+- `k8s_cluster` once, for the whole cluster;
+- `k8s_node` for each node. **A node that is not ready is listed but not selected**, so that a node being replaced does
+  not page from the first poll; tick it in the results if you want it. A cordoned node that is ready is selected like
+  the others;
+- `k8s_workload` for each Deployment, StatefulSet and DaemonSet in the namespaces read, named `Deployment pwlab/web-ok`
+  and so on. All of them are selected, those that are failing now too: a workload scaled to zero reads as a value, not
+  a failure, and one that is failing is what you want to hear about.
+
+**Which namespaces.** By default every namespace except `kube-system`, `kube-public` and `kube-node-lease`: what the
+cluster runs for itself (the DNS, the ingress controller, metrics-server) is left out, as it is looked after by
+whoever runs the cluster and is usually watched through the cluster sensor. To choose, type the namespaces in the
+wizard's **Kubernetes namespaces** field (step Credentials, shown once a `kubernetes` credential is ticked), or give
+`options.kubernetes_namespaces` when creating the job through the API; then exactly those are read, `kube-system`
+included if you name it. At most 32 namespaces.
+
+**How many.** One cluster gives at most 100 node sensors and 250 workload sensors. Beyond that the first ones by name
+(namespace, kind and name for workloads) are proposed, and the check line in the results says how many were left out;
+name the namespaces to choose which.
+
+**The certificate.** Discovery reads the cluster with the certificate checked against the credential's authority, or,
+without one, against the probe host's trust store, as the sensors do. When the credential holds no authority and the
+certificate is not trusted (a cluster's own authority usually is not), discovery pins the certificate it saw: the
+proposed sensors carry its fingerprint in `tls_fingerprint`, and the check line says so. Discovery trusts that
+certificate because you asked it to look at this address; compare the fingerprint in the results with the cluster's if
+the network between is not yours. A cluster renews its serving certificate by itself (k3s every year, kubeadm at each
+upgrade), which a pin does not survive, so **put the authority in the credential**: the sensors then check the
+certificate and nothing is pinned. When the credential has an authority and the certificate does not match it,
+discovery reports that and proposes nothing for the cluster; it does not fall back to a pin.
+
+The credential that worked is stored as the device's Kubernetes credential, and its token is never in the results, the
+proposals or the logs. A token the server refuses, or a role that lacks a permission, gets the same message as the
+sensors (`... may not list deployments.apps (HTTP 403) ...`), and the next credential offered is tried. A second run
+proposes nothing new. An API server on another port (443 for many managed clusters) is found with
+`options.kubernetes_port` and that port among `options.tcp_ports`; the proposed sensors then use it.
+
+### Verification
+
+Discovery was run against a real k3s cluster (Kubernetes 1.37, three nodes, one cordoned, metrics-server), whose API
+server refuses requests without a token, with the read-only service account above: with the authority in the
+credential (the cluster sensor, the three nodes, and in the test namespace the five deployments, the stateful set and
+the daemon set, with nothing of `kube-system`), naming the test namespace and naming `kube-system`, without the
+authority (the certificate was pinned), and with a made-up token (refused with HTTP 401). A few proposed sensors were
+polled as proposed, with and without the pin. The recorded answers of that cluster, and lists of 130 nodes and 300
+deployments made from them, test the rest without a cluster: an API server that answers `/version` without a token,
+other servers on the port, a role without a permission, a node that is not ready, the bounds, and a second run.
+
+Not seen: a managed cluster, an API server on port 443, and a cluster whose certificate the system trusts.
