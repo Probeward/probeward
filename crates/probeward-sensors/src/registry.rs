@@ -224,6 +224,8 @@ impl Registry {
                 e::<sensors::ssh_script::SshScript>(),
                 e::<sensors::docker::DockerContainer>(),
                 e::<sensors::k8s_cluster::K8sCluster>(),
+                e::<sensors::k8s_node::K8sNode>(),
+                e::<sensors::k8s_workload::K8sWorkload>(),
                 e::<sensors::prometheus::Prometheus>(),
                 e::<sensors::rest_json::RestJson>(),
                 e::<sensors::dns::Dns>(),

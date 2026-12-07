@@ -17,6 +17,13 @@ Milestones M2 (first public release) and M3 (broader site support). The version 
   service account token held in the new `kubernetes` credential kind (with an optional certificate authority),
   inherited through the `kubernetes_credential` setting; the read-only cluster role to bind it to is on
   [the Kubernetes page](docs/sensors/kubernetes.md).
+- The `k8s_node` sensor: one Kubernetes node's Ready condition, memory, disk and PID pressure, whether it is cordoned
+  (a warning by default, as cordoning is usually deliberate), pods against its capacity, and its CPU and memory from
+  the metrics API where the cluster has it. A node that no longer exists is Down.
+- The `k8s_workload` sensor: one Deployment, StatefulSet or DaemonSet, with replicas wanted, ready, available and
+  updated, and its rollout complete, paused, under way or stalled (Kubernetes' own deadline for a Deployment, one the
+  sensor keeps for the other two). None ready is Down, a stalled rollout a warning, a workload scaled to zero a
+  reading. The message names the pods that are not ready and why.
 - Installing from a published release with one command. `install.sh`, attached to every release, downloads the
   release's Compose files into `/opt/probeward`, checks them against `SHA256SUMS` (and its signature, where `cosign`
   is installed), and starts the stack with the image `ghcr.io/probeward/probeward`, which the release workflow now

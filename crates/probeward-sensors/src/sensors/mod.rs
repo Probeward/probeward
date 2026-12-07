@@ -47,6 +47,8 @@ pub mod http_content;
 pub mod http_page;
 pub mod http_transaction;
 pub mod k8s_cluster;
+pub mod k8s_node;
+pub mod k8s_workload;
 pub mod prometheus;
 pub mod proxmox;
 pub mod proxmox_backup;

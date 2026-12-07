@@ -1,0 +1,43 @@
+id: sensor.k8s_workload
+version: 1
+kind: k8s_workload
+name: Kubernetes workload
+description: >-
+  Reads one Deployment, StatefulSet or DaemonSet from a Kubernetes API server with a service account
+  token that can only read: the replicas it wants, and how many are ready, available and of the
+  current version, and whether its rollout is complete, under way, paused or stalled. When replicas
+  are not ready, the message names the pods and why (an image that cannot be pulled, a crash loop,
+  a container killed for memory). A workload scaled to zero is a reading, not a failure. Nothing is
+  installed in the cluster.
+failure: >-
+  The API server could not be reached, its certificate is not trusted, or it refused the token
+  (wrong, expired, or without a permission the read-only role gives; the message names it). A
+  workload that wants replicas and has none ready, or that no longer exists, is not a failed poll:
+  it is Down.
+suggested_interval_secs: 60
+channels:
+  - key: replicas_desired
+    name: Replicas wanted
+    unit: ""
+  - key: replicas_ready
+    name: Replicas ready
+    unit: ""
+  - key: replicas_available
+    name: Replicas available
+    unit: ""
+  - key: replicas_updated
+    name: Replicas of the current version
+    unit: ""
+  - key: replicas_unready
+    name: Replicas not ready
+    unit: ""
+    limits: { warn_max: 0 }
+  - key: rollout
+    name: Rollout
+    unit: ""
+    limits: { warn_max: 2 }
+    value_map:
+      - { value: 0, label: Complete, health: up }
+      - { value: 1, label: Paused, health: up }
+      - { value: 2, label: In progress, health: up }
+      - { value: 3, label: Stalled, health: warning }

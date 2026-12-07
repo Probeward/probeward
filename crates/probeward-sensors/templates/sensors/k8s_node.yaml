@@ -1,0 +1,68 @@
+id: sensor.k8s_node
+version: 1
+kind: k8s_node
+name: Kubernetes node
+description: >-
+  Reads one node of a Kubernetes cluster from its API server with a service account token that can
+  only read: whether it is ready, whether the kubelet reports memory, disk or PID pressure, whether
+  it is cordoned, how many pods it runs of the number it may, and, where the cluster has the metrics
+  API, the share of its allocatable CPU and memory in use; without it those stay unknown. Nothing is
+  installed in the cluster.
+failure: >-
+  The API server could not be reached, its certificate is not trusted, or it refused the token
+  (wrong, expired, or without a permission the read-only role gives; the message names it). A node
+  that is not ready, or that no longer exists, is not a failed poll: it is Down.
+suggested_interval_secs: 60
+channels:
+  - key: ready
+    name: Node ready
+    unit: ""
+    value_map:
+      - { value: 1, label: Ready, health: up }
+      - { value: 0, label: Not ready, health: down }
+  - key: memory_pressure
+    name: Memory pressure
+    unit: ""
+    limits: { warn_max: 0 }
+    value_map:
+      - { value: 0, label: "No", health: up }
+      - { value: 1, label: "Yes", health: warning }
+  - key: disk_pressure
+    name: Disk pressure
+    unit: ""
+    limits: { warn_max: 0 }
+    value_map:
+      - { value: 0, label: "No", health: up }
+      - { value: 1, label: "Yes", health: warning }
+  - key: pid_pressure
+    name: PID pressure
+    unit: ""
+    limits: { warn_max: 0 }
+    value_map:
+      - { value: 0, label: "No", health: up }
+      - { value: 1, label: "Yes", health: warning }
+  - key: cordoned
+    name: Cordoned
+    unit: ""
+    limits: { warn_max: 0 }
+    value_map:
+      - { value: 0, label: Schedulable, health: up }
+      - { value: 1, label: Cordoned, health: warning }
+  - key: pods
+    name: Pods on the node
+    unit: ""
+  - key: pods_capacity
+    name: Pods the node may run
+    unit: ""
+  - key: pods_used_pct
+    name: Pods of capacity
+    unit: "%"
+    limits: { warn_max: 90 }
+  - key: cpu_used_pct
+    name: CPU in use of allocatable
+    unit: "%"
+    limits: { warn_max: 85, error_max: 95 }
+  - key: mem_used_pct
+    name: Memory in use of allocatable
+    unit: "%"
+    limits: { warn_max: 85, error_max: 95 }

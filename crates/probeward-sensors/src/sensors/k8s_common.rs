@@ -3,9 +3,10 @@
 
 use super::web_common::validate_fingerprint;
 use crate::error::ProtoError;
-use crate::proto::kube::{self, KubeEndpoint};
+use crate::proto::kube::{self, KubeClient, KubeEndpoint, status_error};
 use crate::registry::ParamError;
 use crate::sensor::PollContext;
+use serde::de::DeserializeOwned;
 
 pub(crate) fn default_port() -> u16 {
     kube::DEFAULT_PORT
@@ -58,6 +59,33 @@ pub(crate) fn names(mut items: Vec<String>, max: usize) -> String {
 /// `1 pod`, `2 pods`.
 pub(crate) fn count(n: usize, one: &str, many: &str) -> String {
     format!("{n} {}", if n == 1 { one } else { many })
+}
+
+/// One named object (a node, a deployment), or `None` when the API server says there is no such
+/// object (HTTP 404), which the sensors that watch one object report as a reading.
+pub(crate) async fn get_object<T: DeserializeOwned>(
+    kube: &dyn KubeClient,
+    ep: &KubeEndpoint,
+    path: &str,
+) -> Result<Option<T>, ProtoError> {
+    let resp = kube.get(ep, path).await?;
+    if resp.status == 404 {
+        return Ok(None);
+    }
+    if !(200..300).contains(&resp.status) {
+        return Err(status_error(path, &resp));
+    }
+    if resp.truncated {
+        return Err(ProtoError::protocol(format!(
+            "the answer to {path} is larger than {} MiB",
+            kube::MAX_BODY / (1024 * 1024)
+        )));
+    }
+    serde_json::from_slice(&resp.body).map(Some).map_err(|e| {
+        ProtoError::protocol(format!(
+            "the answer to {path} is not what the Kubernetes API sends: {e}"
+        ))
+    })
 }
 
 #[cfg(test)]
