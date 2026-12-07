@@ -1,0 +1,218 @@
+# The workloads of the k3s test cluster (`cluster.sh`), the same as the Kubernetes lab's in
+# docs/dev/live-tests.md under the same names, made small and quick for one node: every image is
+# busybox, pinned by digest, and the deadlines are seconds rather than minutes.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: pwlab
+---
+# Healthy: two replicas that pass their readiness probe.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: web-ok
+  namespace: pwlab
+  labels: {app: web-ok}
+spec:
+  replicas: 2
+  selector: {matchLabels: {app: web-ok}}
+  template:
+    metadata: {labels: {app: web-ok}}
+    spec:
+      containers:
+        - name: web
+          image: busybox:1.37.0@sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec
+          command: [httpd, -f, -p, "8080"]
+          ports: [{containerPort: 8080}]
+          resources: {requests: {cpu: 5m, memory: 8Mi}, limits: {memory: 32Mi}}
+          readinessProbe: {tcpSocket: {port: 8080}, periodSeconds: 2}
+---
+# A stalled rollout: the image does not exist, and the deadline passes after ten seconds.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: web-stalled
+  namespace: pwlab
+  labels: {app: web-stalled}
+spec:
+  replicas: 2
+  progressDeadlineSeconds: 10
+  selector: {matchLabels: {app: web-stalled}}
+  template:
+    metadata: {labels: {app: web-stalled}}
+    spec:
+      containers:
+        - name: web
+          image: busybox:does-not-exist-probeward
+          resources: {requests: {cpu: 5m, memory: 8Mi}}
+---
+# Scaled to zero on purpose.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: web-zero
+  namespace: pwlab
+  labels: {app: web-zero}
+spec:
+  replicas: 0
+  selector: {matchLabels: {app: web-zero}}
+  template:
+    metadata: {labels: {app: web-zero}}
+    spec:
+      containers:
+        - name: web
+          image: busybox:1.37.0@sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec
+          command: [sleep, "2147483647"]
+---
+# A crash loop: exits with code 1 after two seconds.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: crashy
+  namespace: pwlab
+  labels: {app: crashy}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: crashy}}
+  template:
+    metadata: {labels: {app: crashy}}
+    spec:
+      containers:
+        - name: crashy
+          image: busybox:1.37.0@sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec
+          command: [sh, -c, "echo starting; sleep 2; echo failing; exit 1"]
+          resources: {requests: {cpu: 5m, memory: 8Mi}}
+---
+# Killed for memory: tail buffers /dev/zero, which has no newlines, past the 32 MiB limit.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: oomer
+  namespace: pwlab
+  labels: {app: oomer}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: oomer}}
+  template:
+    metadata: {labels: {app: oomer}}
+    spec:
+      containers:
+        - name: oomer
+          image: busybox:1.37.0@sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec
+          command: [sh, -c, "sleep 1; tail /dev/zero"]
+          resources: {requests: {cpu: 5m, memory: 32Mi}, limits: {memory: 32Mi}}
+---
+# A stateful set with a claim bound to a local-path volume, with 10 MB written to it.
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: db
+  namespace: pwlab
+  labels: {app: db}
+spec:
+  replicas: 1
+  serviceName: db
+  selector: {matchLabels: {app: db}}
+  template:
+    metadata: {labels: {app: db}}
+    spec:
+      containers:
+        - name: db
+          image: busybox:1.37.0@sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec
+          command: [sh, -c, "[ -f /data/blob ] || dd if=/dev/urandom of=/data/blob bs=1M count=10; sync; exec sleep 2147483647"]
+          resources: {requests: {cpu: 5m, memory: 8Mi}}
+          volumeMounts: [{name: data, mountPath: /data}]
+  volumeClaimTemplates:
+    - metadata: {name: data}
+      spec:
+        accessModes: [ReadWriteOnce]
+        storageClassName: local-path
+        resources: {requests: {storage: 1Gi}}
+---
+# Stays Pending: the storage class does not exist.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: orphan-claim
+  namespace: pwlab
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: does-not-exist-pw
+  resources: {requests: {storage: 1Gi}}
+---
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: node-agent
+  namespace: pwlab
+  labels: {app: node-agent}
+spec:
+  selector: {matchLabels: {app: node-agent}}
+  template:
+    metadata: {labels: {app: node-agent}}
+    spec:
+      containers:
+        - name: agent
+          image: busybox:1.37.0@sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec
+          command: [sleep, "2147483647"]
+          resources: {requests: {cpu: 5m, memory: 8Mi}}
+---
+# The two cron jobs run every five minutes, as in the lab; cluster.sh also starts one run of each
+# at once, so that the test need not wait for the schedule. The jobs carry the label too, so that a
+# run is found whichever started it: a scheduled failure deletes the earlier one, as the history
+# keeps one failed job.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: backup-ok
+  namespace: pwlab
+  labels: {app: backup-ok}
+spec:
+  schedule: "*/5 * * * *"
+  jobTemplate:
+    metadata: {labels: {app: backup-ok}}
+    spec:
+      backoffLimit: 0
+      template:
+        metadata: {labels: {app: backup-ok}}
+        spec:
+          restartPolicy: Never
+          containers:
+            - name: backup
+              image: busybox:1.37.0@sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec
+              command: [sh, -c, "echo backup done"]
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: backup-fail
+  namespace: pwlab
+  labels: {app: backup-fail}
+spec:
+  schedule: "*/5 * * * *"
+  jobTemplate:
+    metadata: {labels: {app: backup-fail}}
+    spec:
+      backoffLimit: 0
+      template:
+        metadata: {labels: {app: backup-fail}}
+        spec:
+          restartPolicy: Never
+          containers:
+            - name: backup
+              image: busybox:1.37.0@sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec
+              command: [sh, -c, "echo backup failed; exit 1"]
+---
+# Stays Pending: no node carries this label.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: pending-pod
+  namespace: pwlab
+  labels: {app: pending-pod}
+spec:
+  nodeSelector: {pwlab.probeward/never: "true"}
+  containers:
+    - name: pause
+      image: busybox:1.37.0@sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec
+      command: [sleep, "2147483647"]
