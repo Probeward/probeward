@@ -1,0 +1,55 @@
+id: sensor.k8s_pvc
+version: 1
+kind: k8s_pvc
+name: Kubernetes volume claim
+description: >-
+  Reads one PersistentVolumeClaim: whether it is bound, and when it is pending why (waiting for a
+  pod by design, or provisioning failing, from the claim's events), the capacity it was given, how
+  many running pods mount it, and how full the volume is where the kubelet of the node running such
+  a pod reports it. The kubelet measures the file system the volume is on: for storage that holds
+  each claim in a file system of its own that is the claim, for a plain directory (local-path,
+  hostPath) it is the node's disk, which the message then says. A claim that is missing, lost or
+  cannot be provisioned is Down; one pending for another reason is a warning.
+failure: >-
+  The API server could not be reached, its certificate is not trusted, or it refused the token
+  (wrong, expired, or without a permission the read-only role gives; the message names it). A
+  kubelet that cannot be read leaves the space unknown with the reason, and does not fail the poll.
+suggested_interval_secs: 300
+channels:
+  - key: phase
+    name: Claim state
+    unit: ""
+    value_map:
+      - { value: 0, label: Missing, health: down }
+      - { value: 1, label: Bound, health: up }
+      - { value: 2, label: Waiting for a pod, health: up }
+      - { value: 3, label: Pending, health: warning }
+      - { value: 4, label: Provisioning failed, health: down }
+      - { value: 5, label: Lost, health: down }
+  - key: capacity_bytes
+    name: Capacity of the bound volume
+    unit: B
+  - key: pods_mounting
+    name: Running pods that mount it
+    unit: ""
+  - key: size_bytes
+    name: Size of the file system the kubelet measures
+    unit: B
+  - key: used_bytes
+    name: Space used
+    unit: B
+  - key: free_bytes
+    name: Space free
+    unit: B
+  - key: used_pct
+    name: Space used of the file system
+    unit: "%"
+    limits: { warn_max: 80, error_max: 90 }
+  - key: inodes_used_pct
+    name: Inodes used
+    unit: "%"
+    limits: { warn_max: 80, error_max: 90 }
+  - key: api_ms
+    name: API response time
+    unit: ms
+    limits: { warn_max: 3000 }

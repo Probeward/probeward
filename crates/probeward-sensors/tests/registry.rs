@@ -26,6 +26,9 @@ fn every_kind_with_its_credential_requirement() {
             "http_transaction",
             "imap",
             "k8s_cluster",
+            "k8s_cronjob",
+            "k8s_pod",
+            "k8s_pvc",
             "ldap",
             "mail_roundtrip",
             "modbus",
@@ -187,6 +190,9 @@ fn every_kind_with_its_credential_requirement() {
         assert_eq!(r.required_credential(k), Some(Cred::Windows), "{k}");
     }
     assert_eq!(r.required_credential("k8s_cluster"), Some(Cred::Kubernetes));
+    for k in ["k8s_pod", "k8s_pvc", "k8s_cronjob"] {
+        assert_eq!(r.required_credential(k), Some(Cred::Kubernetes), "{k}");
+    }
     for k in ["vmware_host", "vmware_vm", "vmware_datastore"] {
         assert_eq!(r.required_credential(k), Some(Cred::Vsphere), "{k}");
     }
@@ -321,6 +327,18 @@ fn defaults_apply_when_parameters_are_omitted() {
         (
             "k8s_cluster",
             json!({"namespace": "pwlab", "port": 443, "verify_tls": false}),
+        ),
+        (
+            "k8s_pod",
+            json!({"namespace": "pwlab", "selector": "app=web"}),
+        ),
+        (
+            "k8s_pvc",
+            json!({"namespace": "pwlab", "claim": "data-db-0"}),
+        ),
+        (
+            "k8s_cronjob",
+            json!({"namespace": "pwlab", "cronjob": "backup"}),
         ),
         ("http_transaction", json!({"steps": [{"path": "/"}]})),
         (

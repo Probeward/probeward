@@ -18,6 +18,7 @@ pub struct ObjectMeta {
     pub creation_timestamp: Option<String>,
     pub labels: BTreeMap<String, String>,
     pub generation: Option<i64>,
+    pub owner_references: Vec<OwnerReference>,
 }
 
 /// A condition of a node, pod, deployment, job and so on: `type`, and `status` `True`, `False`
@@ -113,6 +114,8 @@ pub struct Pod {
 #[serde(default, rename_all = "camelCase")]
 pub struct PodSpec {
     pub node_name: Option<String>,
+    pub containers: Vec<ContainerSpec>,
+    pub volumes: Vec<Volume>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
@@ -284,6 +287,199 @@ impl HealthChecks {
             .map(|(n, _)| n.as_str())
             .collect()
     }
+}
+
+// ------------------------------------------------------------------ owners and references
+
+/// Who owns an object: a job's cron job, a pod's replica set.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct OwnerReference {
+    pub kind: String,
+    pub name: String,
+    pub uid: String,
+    pub controller: Option<bool>,
+}
+
+/// The object an event is about, or a job a cron job is running.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct ObjectReference {
+    pub kind: String,
+    pub name: String,
+    pub namespace: Option<String>,
+    pub uid: String,
+}
+
+// ------------------------------------------------------------------ pod spec parts
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct ContainerSpec {
+    pub name: String,
+}
+
+/// A volume of a pod. Only claims matter to the sensors; the other sources are left out.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Volume {
+    pub name: String,
+    pub persistent_volume_claim: Option<ClaimSource>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct ClaimSource {
+    pub claim_name: String,
+    pub read_only: bool,
+}
+
+// ------------------------------------------------------------------------ volumes
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct PersistentVolumeClaim {
+    pub metadata: ObjectMeta,
+    pub spec: ClaimSpec,
+    pub status: ClaimStatus,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct ClaimSpec {
+    pub storage_class_name: Option<String>,
+    pub volume_name: Option<String>,
+    pub access_modes: Vec<String>,
+    pub resources: ResourceRequirements,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct ResourceRequirements {
+    /// Quantities by resource name; a claim asks for `storage`.
+    pub requests: BTreeMap<String, String>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct ClaimStatus {
+    /// `Pending`, `Bound` or `Lost`.
+    pub phase: String,
+    /// What the bound volume holds, by resource name (`storage`).
+    pub capacity: BTreeMap<String, String>,
+    pub conditions: Vec<Condition>,
+}
+
+// ------------------------------------------------------------------------- events
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Event {
+    pub metadata: ObjectMeta,
+    pub involved_object: ObjectReference,
+    pub reason: String,
+    pub message: String,
+    /// `Normal` or `Warning`.
+    #[serde(rename = "type")]
+    pub kind: String,
+    pub count: Option<u64>,
+    /// RFC 3339. Events written through the newer events API leave these empty and set
+    /// `eventTime` instead.
+    pub first_timestamp: Option<String>,
+    pub last_timestamp: Option<String>,
+    pub event_time: Option<String>,
+}
+
+impl Event {
+    /// When it last happened, as the event says it.
+    pub fn when(&self) -> Option<&str> {
+        self.last_timestamp
+            .as_deref()
+            .or(self.event_time.as_deref())
+            .or(self.first_timestamp.as_deref())
+    }
+}
+
+// --------------------------------------------------------------------------- jobs
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct CronJob {
+    pub metadata: ObjectMeta,
+    pub spec: CronJobSpec,
+    pub status: CronJobStatus,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct CronJobSpec {
+    pub schedule: String,
+    pub time_zone: Option<String>,
+    pub suspend: Option<bool>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct CronJobStatus {
+    /// The jobs it is running now.
+    pub active: Vec<ObjectReference>,
+    /// RFC 3339.
+    pub last_schedule_time: Option<String>,
+    pub last_successful_time: Option<String>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Job {
+    pub metadata: ObjectMeta,
+    pub status: JobStatus,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct JobStatus {
+    /// `Complete` or `Failed` once it has finished (with `SuccessCriteriaMet` or
+    /// `FailureTarget` just before, from Kubernetes 1.31).
+    pub conditions: Vec<Condition>,
+    /// RFC 3339.
+    pub start_time: Option<String>,
+    pub completion_time: Option<String>,
+    pub active: Option<u64>,
+    pub succeeded: Option<u64>,
+    pub failed: Option<u64>,
+}
+
+// ------------------------------------------------------------- the kubelet's summary
+
+/// What a node's kubelet answers at `/api/v1/nodes/{node}/proxy/stats/summary`, as far as the
+/// volumes of its pods go.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct StatsSummary {
+    pub pods: Vec<PodStats>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct PodStats {
+    pub pod_ref: ObjectReference,
+    pub volume: Vec<VolumeStats>,
+}
+
+/// The space of one volume of a pod. The kubelet measures the file system the volume is on, so
+/// for a volume that is a plain directory (local-path, hostPath) these are the node's disk.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct VolumeStats {
+    pub name: String,
+    pub pvc_ref: Option<ObjectReference>,
+    pub time: Option<String>,
+    pub capacity_bytes: Option<u64>,
+    pub used_bytes: Option<u64>,
+    pub available_bytes: Option<u64>,
+    pub inodes: Option<u64>,
+    pub inodes_used: Option<u64>,
+    pub inodes_free: Option<u64>,
 }
 
 #[cfg(test)]

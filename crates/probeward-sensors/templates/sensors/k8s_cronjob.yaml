@@ -1,0 +1,48 @@
+id: sensor.k8s_cronjob
+version: 1
+kind: k8s_cronjob
+name: Kubernetes cron job
+description: >-
+  Reads one CronJob and the Jobs it owns: whether its last run succeeded or failed (and why, from
+  the job's condition), how long ago it last succeeded, how long ago it was last scheduled, how
+  long the last run took, how many runs are under way, and whether it is suspended. A last run
+  that failed is Down and a suspended cron job is a warning. The default limits on the time since
+  the last success suit a job that runs daily; set them to the job's own schedule.
+failure: >-
+  The API server could not be reached, its certificate is not trusted, or it refused the token
+  (wrong, expired, or without a permission the read-only role gives; the message names it). A
+  cron job that does not exist is not a failed poll: it is Down.
+suggested_interval_secs: 300
+channels:
+  - key: last_run
+    name: Last run
+    unit: ""
+    value_map:
+      - { value: 0, label: Missing, health: down }
+      - { value: 1, label: Succeeded, health: up }
+      - { value: 2, label: Failed, health: down }
+      - { value: 3, label: First run under way, health: up }
+      - { value: 4, label: Not run yet, health: up }
+  - key: since_success_s
+    name: Time since the last success
+    unit: s
+    limits: { warn_max: 93600, error_max: 180000 }
+  - key: since_schedule_s
+    name: Time since it was last scheduled
+    unit: s
+  - key: suspended
+    name: Suspended
+    unit: ""
+    value_map:
+      - { value: 0, label: Active, health: up }
+      - { value: 1, label: Suspended, health: warning }
+  - key: active
+    name: Runs under way
+    unit: ""
+  - key: last_duration_s
+    name: Duration of the last finished run
+    unit: s
+  - key: api_ms
+    name: API response time
+    unit: ms
+    limits: { warn_max: 3000 }
