@@ -165,7 +165,7 @@ async fn k8s_cluster_wrong_token() {
         return;
     };
     // The shape of a service account token, signed by nobody the server trusts.
-    let wrong = "eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJub2JvZHkifQ.c2lnbmF0dXJl";
+    let wrong = "eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJub2JvZHkifQ.c2lnbmF0dXJl"; // gitleaks:allow
     let o = lab.cluster(json!({}), wrong, Some(lab.ca.clone())).await;
     let (kind, m) = failure(&o);
     assert_eq!(kind, FailureKind::AuthFailed, "{m}");

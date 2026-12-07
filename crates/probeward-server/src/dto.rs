@@ -1792,7 +1792,7 @@ pub(crate) mod tests {
             |v: serde_json::Value| -> CredentialInput { serde_json::from_value(v).unwrap() };
         let ca = "-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----";
         let ok = parse(serde_json::json!({"kind": "kubernetes",
-            "token": " eyJhbGciOiJSUzI1NiJ9.e30.c2ln\n", "ca_certificate": format!("\n{ca}\n")}));
+            "token": " eyJhbGciOiJSUzI1NiJ9.e30.c2ln\n", "ca_certificate": format!("\n{ca}\n")})); // gitleaks:allow
         assert!(ok.problems().is_empty());
         let m::Credential::Kubernetes {
             token,
@@ -1801,7 +1801,7 @@ pub(crate) mod tests {
         else {
             panic!("not a kubernetes credential");
         };
-        assert_eq!(token, "eyJhbGciOiJSUzI1NiJ9.e30.c2ln");
+        assert_eq!(token, "eyJhbGciOiJSUzI1NiJ9.e30.c2ln"); // gitleaks:allow
         assert_eq!(ca_certificate.as_deref(), Some(ca));
         let blank = parse(serde_json::json!({"kind": "kubernetes", "token": "t",
             "ca_certificate": "  "}));

@@ -22,3 +22,8 @@
 
 # SNMPv3 passwords of a sender simulated inside the test.
 af651a7f206656b572ea9b7421b6d7fa37be6dd3:crates/probeward-sensors/tests/receivers_net.rs:generic-api-key:264
+
+# Service account tokens in shape only: {"alg":"RS256"}.{}.sig and {"sub":"nobody"}.signature, signed by nobody.
+c4add2a7da96649724cb2c71bcac8d34af87ae95:crates/probeward-server/src/dto.rs:generic-api-key:1795
+c4add2a7da96649724cb2c71bcac8d34af87ae95:crates/probeward-server/src/dto.rs:generic-api-key:1804
+678b27ba14db5388dbc7768bead8a479444fb798:crates/probeward-sensors/tests/k8s_live.rs:jwt:168
