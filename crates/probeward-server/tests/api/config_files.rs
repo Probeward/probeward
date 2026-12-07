@@ -430,6 +430,18 @@ pub async fn rich(app: &App) -> Rich {
         .destinations()
         .create(&NewDestination {
             id: DestinationId::new(),
+            name: "Slack #noc".into(),
+            kind: DestinationKind::Slack,
+            config: json!({"group_above": 7}),
+            credential_id: Some(creds["hook"]),
+            enabled: true,
+        })
+        .await
+        .expect("dest");
+    store
+        .destinations()
+        .create(&NewDestination {
+            id: DestinationId::new(),
             name: "Teams ops channel".into(),
             kind: DestinationKind::Teams,
             config: json!({"group_above": 8}),
@@ -876,6 +888,8 @@ async fn the_rich_tree_exports_and_every_kind_is_covered() -> R {
     assert!(text.contains("group_above: 12"), "{text}");
     assert!(text.contains("group_above: 0"), "{text}");
     assert!(text.contains("kind: teams"), "{text}");
+    assert!(text.contains("kind: slack"), "{text}");
+    assert!(text.contains("group_above: 7"), "{text}");
     // Operational state is not configuration: a pause and a one-off window stay out.
     assert!(
         !text.contains("One-off") && !text.contains("held"),

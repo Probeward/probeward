@@ -483,8 +483,8 @@ A session that a person cancelled or rejected sends nothing, and neither does on
 incident closed: the recovery notification already said that. A simulated incident gets no session, so it sends
 nothing either.
 
-Email and webhooks carry the whole report. Discord and Telegram carry its first 2,500 characters and a link to
-the incident. The report is a model's Markdown, so it is shown as text everywhere, never as HTML, and in Discord
+Email and webhooks carry the whole report. Discord, Telegram and Slack carry its first 2,500 characters and a link to
+the incident; Microsoft Teams carries up to 8,000, fewer when the card would pass its size limit. The report is a model's Markdown, so it is shown as text everywhere, never as HTML, and in Discord
 every formatting character is escaped and no mention can ping anyone. The report, reason and proposal are the
 texts the core stored, which it scrubbed of the released credentials' values when the Warden sent them. The
 fields are described in [webhook](webhook.md#event-types).

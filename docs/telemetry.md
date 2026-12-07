@@ -116,7 +116,7 @@ templates, channel kinds and, for the few remote probes, the probe's id.
 | `probeward.status.pending` | gauge, `{row}` | | Sensor status rows waiting to be written. |
 | `probeward.snapshot.duration` | gauge, `s` | | How long the last engine snapshot took to save. |
 | `probeward.snapshot.size` | gauge, `By` | | Size of the last engine snapshot. |
-| `probeward.notifications.attempts` | sum, `{attempt}` | `probeward.channel.kind` (`email`, `webhook`, `discord`, `telegram`, `teams`), `probeward.delivery.outcome` (`delivered`, `retry`, `failed`) | Delivery attempts. |
+| `probeward.notifications.attempts` | sum, `{attempt}` | `probeward.channel.kind` (`email`, `webhook`, `discord`, `telegram`, `slack`, `teams`), `probeward.delivery.outcome` (`delivered`, `retry`, `failed`) | Delivery attempts. |
 | `probeward.notification.attempt.duration` | histogram, `s` | `probeward.channel.kind` | How long an attempt took. This is the time to send, not the time since the incident opened. |
 | `probeward.notifications.in_flight` | gauge, `{delivery}` | | Deliveries being attempted now. |
 | `probeward.notifications.overdue` | gauge, `{delivery}` | | Deliveries due for a while that no worker has taken. |

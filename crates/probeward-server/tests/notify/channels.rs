@@ -1,5 +1,5 @@
-//! The real channels: SMTP against Mailpit, webhooks against an in-process receiver, Discord
-//! and Telegram against fakes of their APIs. Payloads come from the running system.
+//! The real channels: SMTP against Mailpit, webhooks against an in-process receiver, Discord,
+//! Telegram and Slack against fakes of their APIs. Payloads come from the running system.
 
 use crate::harness::{Behave, Rt};
 use crate::{assert_valid, logs};
@@ -651,5 +651,266 @@ async fn telegram_uses_send_message_and_its_token_never_leaks() {
     let tl = t.timeline().await;
     assert_no_markers("the timeline", &format!("{tl:?}"), &["TG-SECRET-TOKEN"]);
     assert_no_markers("logs", &logs(), &["TG-SECRET-TOKEN"]);
+    t.finish().await;
+}
+
+const SLACK_HOOK: &str = "https://hooks.slack.com/services/T0SLACK/B0SLACK/SL-SECRET-TOKEN";
+
+/// A Slack destination whose webhook URL is [`SLACK_HOOK`].
+async fn slack_destination(t: &mut Rt) -> String {
+    let cred = t.secret("slack hook", SLACK_HOOK).await;
+    let r = t
+        .admin
+        .post(
+            "/api/v1/destinations",
+            json!({"name": "slack", "kind": "slack", "credential_id": cred}),
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::CREATED, "{}", r.text);
+    assert_no_markers("the created destination", &r.text, &["SL-SECRET-TOKEN"]);
+    r.json["id"].as_str().expect("id").to_owned()
+}
+
+/// Every text in a Slack message's blocks, one per line.
+fn slack_text(body: &Value) -> String {
+    let mut out = Vec::new();
+    for b in body["blocks"].as_array().cloned().unwrap_or_default() {
+        out.extend(b["text"]["text"].as_str().map(str::to_owned));
+        for x in b["fields"]
+            .as_array()
+            .into_iter()
+            .chain(b["elements"].as_array())
+            .flatten()
+        {
+            out.extend(x["text"].as_str().map(str::to_owned));
+        }
+    }
+    out.join("\n")
+}
+
+fn header(body: &Value) -> String {
+    body["blocks"][0]["text"]["text"]
+        .as_str()
+        .unwrap_or_default()
+        .to_owned()
+}
+
+/// Everything a person or a receiver can read about deliveries, checked for `marker`.
+async fn assert_secret_kept(t: &mut Rt, dest: &str, marker: &str) {
+    let tl = t.timeline().await;
+    assert_no_markers("the timeline", &format!("{tl:?}"), &[marker]);
+    for path in [
+        "/api/v1/deliveries/attention".to_owned(),
+        "/api/v1/destinations".to_owned(),
+        format!("/api/v1/destinations/{dest}"),
+        "/api/v1/audit?limit=200".to_owned(),
+        "/api/v1/incidents?limit=100".to_owned(),
+    ] {
+        let r = t.admin.get(&path).await;
+        assert_eq!(r.status, StatusCode::OK, "{path}: {}", r.text);
+        assert_no_markers(&path, &r.text, &[marker]);
+    }
+    assert_no_markers("logs", &logs(), &[marker]);
+}
+
+#[tokio::test]
+async fn slack_gets_blocks_waits_as_long_as_a_rate_limit_says_and_its_url_never_leaks() {
+    let fake = Receiver::start().await;
+    let mut t = Rt::new().await;
+    let dest = slack_destination(&mut t).await;
+    let s = paged_sensor(&mut t, &dest).await;
+    t.script.set("192.0.2.10", "http_status", REFUSED);
+    // Slack's rate limit: 429 with the wait in Retry-After, longer than our own back-off.
+    fake.answer(429, &[("retry-after", "600")], "rate_limited");
+    let base = fake.base.clone();
+    t.start_with(move |o| {
+        let mut o = fast_retries(o);
+        o.transport = Some(Arc::new(
+            Channels::new().expect("channels").with_slack_base(base),
+        ));
+        o
+    })
+    .await;
+    t.advance(130).await;
+    let f = fake.clone();
+    t.until("the first Slack message", || async { !f.seen().is_empty() })
+        .await;
+    t.settle().await;
+    let att = t.admin.get("/api/v1/deliveries/attention").await;
+    let row = att.json[0].clone();
+    assert_eq!(row["status"], "retrying", "{}", att.text);
+    assert!(
+        row["last_error"]
+            .as_str()
+            .is_some_and(|e| e.contains("HTTP 429")),
+        "{row}"
+    );
+    let first: chrono::DateTime<chrono::Utc> =
+        serde_json::from_value(row["last_attempt_at"].clone()).expect("last attempt");
+    let next: chrono::DateTime<chrono::Utc> =
+        serde_json::from_value(row["next_attempt_at"].clone()).expect("next attempt");
+    assert!(
+        next - first >= chrono::TimeDelta::seconds(600),
+        "the retry waits the 600 s Slack named: {first} then {next}"
+    );
+    // Long past our own back-off of about five seconds, nothing has been sent again. The first
+    // attempt was at most 130 s ago.
+    t.advance(300).await;
+    assert_eq!(fake.seen().len(), 1, "no retry before Slack's time");
+    t.advance(320).await;
+    t.until("the retry", || async { f.seen().len() >= 2 }).await;
+
+    let seen = fake.seen();
+    assert_eq!(seen[0].path, "/services/T0SLACK/B0SLACK/SL-SECRET-TOKEN");
+    assert_eq!(seen[0].header("content-type"), "application/json");
+    assert_eq!(seen[0].body, seen[1].body, "a retry sends the same message");
+    let body = seen[1].json();
+    assert_eq!(body["text"], "DOWN web1 / HTTP — connection refused");
+    assert_eq!(header(&body), "DOWN web1 / HTTP — connection refused");
+    let text = slack_text(&body);
+    for want in [
+        "Status: Down",
+        "Device: web1 (192.0.2.10)",
+        "Sensor: HTTP (http_status)",
+        "|Open in Probeward>",
+        "/incidents/",
+    ] {
+        assert!(text.contains(want), "{want} in {text}");
+    }
+    for req in &seen {
+        assert_no_markers(
+            "a Slack message",
+            &String::from_utf8_lossy(&req.body),
+            &["SL-SECRET-TOKEN"],
+        );
+    }
+
+    // The recovery.
+    t.script.set("192.0.2.10", "http_status", Behave::Up(3.0));
+    t.advance(65).await;
+    t.until("the Slack recovery", || async {
+        f.seen()
+            .iter()
+            .any(|r| header(&r.json()).starts_with("RECOVERED web1 / HTTP"))
+    })
+    .await;
+    let rec = fake
+        .seen()
+        .into_iter()
+        .map(|r| r.json())
+        .find(|b| header(b).starts_with("RECOVERED"))
+        .expect("recovery");
+    assert!(slack_text(&rec).contains("Status: Recovered"), "{rec}");
+    t.until("no open incident", || async {
+        t.open_incidents().await.is_empty()
+    })
+    .await;
+
+    // A simulated error says so in the header, the notification text and the first section.
+    let r = t
+        .admin
+        .post(&format!("/api/v1/sensors/{s}/simulate-error"), json!({}))
+        .await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.text);
+    t.advance(5).await;
+    t.until("the simulated Slack message", || async {
+        f.seen()
+            .iter()
+            .any(|r| header(&r.json()).starts_with("SIMULATED"))
+    })
+    .await;
+    let sim = fake
+        .seen()
+        .into_iter()
+        .map(|r| r.json())
+        .find(|b| header(b).starts_with("SIMULATED"))
+        .expect("simulated");
+    assert!(
+        sim["text"]
+            .as_str()
+            .is_some_and(|t| t.starts_with("SIMULATED")),
+        "{sim}"
+    );
+    assert!(
+        sim["blocks"][1]["text"]["text"]
+            .as_str()
+            .is_some_and(|t| t.starts_with("SIMULATED. Nothing is wrong")),
+        "{sim}"
+    );
+
+    // A test message, then Slack refusing a URL that no longer exists and quoting it back.
+    let r = t
+        .admin
+        .post(&format!("/api/v1/destinations/{dest}/test"), json!({}))
+        .await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.text);
+    let test = fake.seen().last().expect("test").json();
+    assert!(header(&test).starts_with("TEST"), "{test}");
+    fake.answer(
+        404,
+        &[],
+        "no_service for /services/T0SLACK/B0SLACK/SL-SECRET-TOKEN",
+    );
+    let r = t
+        .admin
+        .post(&format!("/api/v1/destinations/{dest}/test"), json!({}))
+        .await;
+    assert_eq!(r.status, StatusCode::BAD_GATEWAY, "{}", r.text);
+    assert!(r.text.contains("HTTP 404: no_service"), "{}", r.text);
+    assert_no_markers("the API error", &r.text, &["SL-SECRET-TOKEN"]);
+    assert_secret_kept(&mut t, &dest, "SL-SECRET-TOKEN").await;
+    t.finish().await;
+}
+
+#[tokio::test]
+async fn slack_gives_up_after_the_last_attempt_and_stays_visible() {
+    let fake = Receiver::start().await;
+    let mut t = Rt::new().await;
+    let dest = slack_destination(&mut t).await;
+    paged_sensor(&mut t, &dest).await;
+    t.script.set("192.0.2.10", "http_status", REFUSED);
+    for _ in 0..3 {
+        fake.answer(
+            500,
+            &[],
+            "rollup_error at /services/T0SLACK/B0SLACK/SL-SECRET-TOKEN",
+        );
+    }
+    let base = fake.base.clone();
+    t.start_with(move |mut o| {
+        o.delivery = DeliveryConfig {
+            max_attempts: 3,
+            base_backoff: Duration::from_secs(5),
+            idle_poll: Duration::from_secs(2),
+            ..DeliveryConfig::default()
+        };
+        o.transport = Some(Arc::new(
+            Channels::new().expect("channels").with_slack_base(base),
+        ));
+        o
+    })
+    .await;
+    t.advance(130).await;
+    let f = fake.clone();
+    t.until("the first attempt", || async { !f.seen().is_empty() })
+        .await;
+    for _ in 0..30 {
+        if f.seen().len() >= 3 {
+            break;
+        }
+        t.advance(2).await;
+    }
+    t.advance(60).await;
+    let seen = fake.seen();
+    assert_eq!(seen.len(), 3, "three attempts, then no more");
+    assert!(seen.iter().all(|r| r.body == seen[0].body));
+    let att = t.admin.get("/api/v1/deliveries/attention").await;
+    let items = att.json.as_array().cloned().unwrap_or_default();
+    assert_eq!(items.len(), 1, "{}", att.text);
+    assert_eq!(items[0]["status"], "exhausted");
+    assert_eq!(items[0]["attempts"], 3);
+    let err = items[0]["last_error"].as_str().unwrap_or_default();
+    assert!(err.starts_with("HTTP 500: rollup_error"), "{err}");
+    assert_secret_kept(&mut t, &dest, "SL-SECRET-TOKEN").await;
     t.finish().await;
 }

@@ -137,7 +137,7 @@ pub struct DestinationDoc {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub id: Option<Uuid>,
     pub name: String,
-    /// `email`, `webhook`, `discord`, `telegram` or `teams`.
+    /// `email`, `webhook`, `discord`, `telegram`, `slack` or `teams`.
     pub kind: String,
     #[serde(default = "yes", skip_serializing_if = "is_true")]
     pub enabled: bool,

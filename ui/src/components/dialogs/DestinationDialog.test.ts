@@ -113,3 +113,29 @@ describe('DestinationDialog grouping', () => {
     expect(field('Group above')).toBeNull()
   })
 })
+
+describe('DestinationDialog for Slack', () => {
+  it('offers the grouping threshold and a webhook URL kept in the vault', async () => {
+    const fetch = stubFetch()
+    mount(DestinationDialog, {
+      props: { existing: existing('slack', { group_above: 3 }) },
+      attachTo: document.body,
+    })
+    await flushPromises()
+    expect(field('Group above')?.value).toBe('3')
+    expect(field('Chat ID')).toBeNull()
+    expect(document.body.textContent).toContain('Replace the stored slack webhook url')
+    // Unless asked to, the stored URL is kept: no new credential, no credential change.
+    expect(field('Slack webhook URL')).toBeNull()
+    document.getElementById('destination-form')!.dispatchEvent(new Event('submit'))
+    await flushPromises()
+    const patch = fetch.mock.calls.find(([, init]) => init?.method === 'PATCH')
+    const body = JSON.parse((patch![1] as RequestInit).body as string)
+    expect(body.config).toEqual({ group_above: 3 })
+    expect(body).not.toHaveProperty('credential_id')
+    const stored = fetch.mock.calls.filter(
+      ([url, init]) => String(url).includes('/api/v1/credentials') && init?.method === 'POST',
+    )
+    expect(stored).toHaveLength(0)
+  })
+})

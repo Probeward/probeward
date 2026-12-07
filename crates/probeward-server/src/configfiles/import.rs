@@ -855,12 +855,13 @@ impl<'a> Builder<'a> {
             "webhook" => DestinationKind::Webhook,
             "discord" => DestinationKind::Discord,
             "telegram" => DestinationKind::Telegram,
+            "slack" => DestinationKind::Slack,
             "teams" => DestinationKind::Teams,
             _ => {
                 self.problem(
                     o,
                     "kind",
-                    "must be email, webhook, discord, telegram or teams",
+                    "must be email, webhook, discord, telegram, slack or teams",
                 );
                 return;
             }

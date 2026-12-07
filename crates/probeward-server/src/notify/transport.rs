@@ -2,9 +2,9 @@
 //!
 //! Secrets arrive as [`Secret`] values that are zeroised when dropped, are never formatted by
 //! `Debug`, and are scrubbed from every error message: an error can quote what the receiver
-//! said, never the URL or token we used to reach it. The Discord and Telegram API base URLs
-//! are fixed in production, and a Teams workflow is reached at the stored URL; tests reach
-//! in-process fakes through the `with_base_urls` constructor and `with_teams_base`, which
+//! said, never the URL or token we used to reach it. The Discord, Telegram and Slack API base
+//! URLs are fixed in production, and a Teams workflow is reached at the stored URL; tests reach
+//! in-process fakes through `with_base_urls`, `with_slack_base` and `with_teams_base`, which
 //! nothing in the configuration can call.
 
 use super::payload::Payload;
@@ -50,7 +50,7 @@ pub struct SmtpLogin {
 #[derive(Clone, Debug)]
 pub struct Target {
     pub destination: Destination,
-    /// Webhook URL, Discord webhook URL, Teams workflow URL or Telegram bot token.
+    /// Webhook URL, Discord or Slack webhook URL, Teams workflow URL or Telegram bot token.
     pub secret: Option<Secret>,
     /// Webhook signing key, when configured.
     pub signing_key: Option<Secret>,
@@ -235,6 +235,7 @@ pub struct Channels {
     http: reqwest::Client,
     discord_base: Option<String>,
     telegram_base: String,
+    slack_base: Option<String>,
     teams_base: Option<String>,
 }
 
@@ -250,6 +251,14 @@ impl Channels {
     #[doc(hidden)]
     pub fn with_base_urls(discord: Option<String>, telegram: String) -> Result<Self, String> {
         Self::build(discord, telegram)
+    }
+
+    /// For tests: send Slack messages to `base` instead of the stored webhook URL's host,
+    /// keeping its path.
+    #[doc(hidden)]
+    pub fn with_slack_base(mut self, base: String) -> Self {
+        self.slack_base = Some(base);
+        self
     }
 
     /// For tests: send Teams messages to `base` instead of the stored workflow URL's scheme,
@@ -274,6 +283,7 @@ impl Channels {
             http,
             discord_base,
             telegram_base: telegram_base.trim_end_matches('/').to_owned(),
+            slack_base: None,
             teams_base: None,
         })
     }
@@ -309,6 +319,7 @@ impl Transport for Channels {
             DestinationKind::Webhook => self.webhook(target, msg).await,
             DestinationKind::Discord => self.discord(target, msg).await,
             DestinationKind::Telegram => self.telegram(target, msg).await,
+            DestinationKind::Slack => self.slack(target, msg).await,
             DestinationKind::Teams => self.teams(target, msg).await,
             DestinationKind::Email => email(target, msg).await,
         };
@@ -491,6 +502,39 @@ impl Channels {
                 .map(|s| Duration::from_secs_f64(s.ceil()).min(MAX_RETRY_AFTER));
         }
         Err(e)
+    }
+
+    async fn slack(&self, t: &Target, msg: &Outgoing) -> Result<(), SendError> {
+        let mut url = http_url(need_secret(t, "Slack webhook URL")?, "Slack webhook URL")?;
+        if let Some(base) = &self.slack_base {
+            let path = url.path().to_owned();
+            url = http_url(&format!("{}{path}", base.trim_end_matches('/')), "test URL")?;
+        }
+        let rendered = if msg.group.is_empty() {
+            render::slack(&msg.payload)
+        } else {
+            render::group::slack(&msg.group)
+        };
+        let body = serde_json::to_vec(&rendered)
+            .map_err(|e| SendError::permanent(format!("cannot serialise the message: {e}")))?;
+        let resp = self
+            .http
+            .post(url)
+            .header(reqwest::header::CONTENT_TYPE, "application/json")
+            .body(body)
+            .send()
+            .await
+            .map_err(request_error)?;
+        let status = resp.status();
+        if status.is_success() {
+            return Ok(());
+        }
+        // Slack answers with a short code such as `invalid_payload`, `no_service` or
+        // `channel_is_archived` in plain text, and a rate limit with 429 and `Retry-After` in
+        // seconds, which `status_error` keeps.
+        let headers = resp.headers().clone();
+        let text = read_body(resp).await;
+        Err(status_error(status, &headers, &text, msg.now))
     }
 
     async fn teams(&self, t: &Target, msg: &Outgoing) -> Result<(), SendError> {

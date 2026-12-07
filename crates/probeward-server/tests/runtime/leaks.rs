@@ -1,6 +1,6 @@
 //! Secrets never leave the vault while the runtime runs: not in notification payloads, the
-//! email, Discord, Telegram and Teams renderings, the timeline, live events, API responses, any
-//! database row (the snapshot included) or log lines. Every credential kind holds a marker.
+//! email, Discord, Telegram, Slack and Teams renderings, the timeline, live events, API
+//! responses, any database row (the snapshot included) or log lines. Every credential kind holds a marker.
 
 use crate::harness::{Behave, Rt};
 use axum::http::StatusCode;
@@ -137,6 +137,12 @@ async fn no_secret_reaches_payloads_renderings_timeline_events_rows_or_logs() {
         json!({"kind": "secret", "value": format!("https://discord.com/api/webhooks/1/{m}")}),
     )
     .await;
+    let slack = credential(
+        &mut t,
+        "slack",
+        json!({"kind": "secret", "value": format!("https://hooks.slack.com/services/T1/B1/{m}")}),
+    )
+    .await;
     let teams = credential(
         &mut t,
         "teams",
@@ -178,6 +184,7 @@ async fn no_secret_reaches_payloads_renderings_timeline_events_rows_or_logs() {
         ),
         ("chat", "discord", Some(&discord), json!({})),
         ("tg", "telegram", Some(&tg), json!({"chat_id": "42"})),
+        ("slack", "slack", Some(&slack), json!({})),
         ("channel", "teams", Some(&teams), json!({})),
         ("mail", "email", None, json!({"to": ["ops@example.org"]})),
     ] {
@@ -228,7 +235,7 @@ async fn no_secret_reaches_payloads_renderings_timeline_events_rows_or_logs() {
     t.start().await;
     t.advance(130).await;
     let tr = t.transport.clone();
-    t.until("both pages", || async { tr.of_type("opened").len() >= 10 })
+    t.until("both pages", || async { tr.of_type("opened").len() >= 12 })
         .await;
     // The credentials did reach the sensors: the test is not vacuous.
     let kinds = t.script.credentials_seen();
@@ -280,7 +287,20 @@ async fn no_secret_reaches_payloads_renderings_timeline_events_rows_or_logs() {
         clean("a Discord message", &render::discord(&p).to_string());
         clean("a Telegram message", &render::telegram(&p));
         clean("a Teams card", &render::teams::single(&p).to_string());
+        clean("a Slack message", &render::slack(&p).to_string());
     }
+    let all: Vec<Payload> = sent
+        .iter()
+        .map(|s| serde_json::from_value(s.payload.clone()).expect("payload"))
+        .collect();
+    clean(
+        "a grouped Slack message",
+        &render::group::slack(&all).to_string(),
+    );
+    clean(
+        "a grouped Teams card",
+        &render::teams::grouped(&all).to_string(),
+    );
     // The transport did get the secrets it needs: again, not vacuous.
     assert!(
         sent.iter()
@@ -314,7 +334,7 @@ async fn no_secret_reaches_payloads_renderings_timeline_events_rows_or_logs() {
         paths.push(format!("/api/v1/sensors/{s}"));
     }
     for c in [
-        &v2, &v3, &sshpw, &sshkey, &smtp, &hook, &sign, &discord, &tg, &teams,
+        &v2, &v3, &sshpw, &sshkey, &smtp, &hook, &sign, &discord, &tg, &slack, &teams,
     ] {
         paths.push(format!("/api/v1/credentials/{c}"));
     }

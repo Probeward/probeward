@@ -29,6 +29,7 @@ pub enum DestinationKindDto {
     Webhook,
     Discord,
     Telegram,
+    Slack,
     Teams,
 }
 
@@ -39,6 +40,7 @@ impl From<DestinationKind> for DestinationKindDto {
             DestinationKind::Webhook => DestinationKindDto::Webhook,
             DestinationKind::Discord => DestinationKindDto::Discord,
             DestinationKind::Telegram => DestinationKindDto::Telegram,
+            DestinationKind::Slack => DestinationKindDto::Slack,
             DestinationKind::Teams => DestinationKindDto::Teams,
         }
     }
@@ -51,6 +53,7 @@ impl From<DestinationKindDto> for DestinationKind {
             DestinationKindDto::Webhook => DestinationKind::Webhook,
             DestinationKindDto::Discord => DestinationKind::Discord,
             DestinationKindDto::Telegram => DestinationKind::Telegram,
+            DestinationKindDto::Slack => DestinationKind::Slack,
             DestinationKindDto::Teams => DestinationKind::Teams,
         }
     }
@@ -70,8 +73,8 @@ pub struct DestinationDto {
     #[schema(value_type = HashMap<String, serde_json::Value>, example = json!({"to": ["ops@example.org"]}))]
     pub config: Value,
     /// The vault credential with the secret part: a `secret` credential holding the URL or bot
-    /// token for webhook, discord, telegram and teams (the workflow webhook URL); optionally an
-    /// `smtp` login for email (the global SMTP login is used otherwise).
+    /// token for webhook, discord, telegram, slack and teams (the workflow webhook URL);
+    /// optionally an `smtp` login for email (the global SMTP login is used otherwise).
     pub credential_id: Option<Uuid>,
     pub enabled: bool,
     pub created_at: DateTime<Utc>,
@@ -187,7 +190,7 @@ pub(crate) fn check_with(
         DestinationKind::Telegram => &["chat_id", "group_above"],
         DestinationKind::Webhook => &[crate::notify::SIGNING_CREDENTIAL_KEY],
         DestinationKind::Discord => &["group_above"],
-        DestinationKind::Teams => &["group_above"],
+        DestinationKind::Slack | DestinationKind::Teams => &["group_above"],
     };
     for k in config.keys() {
         if !allowed.contains(&k.as_str()) {
@@ -286,7 +289,7 @@ pub(crate) fn check_with(
             )),
         },
         DestinationKind::Discord => {}
-        DestinationKind::Teams => {}
+        DestinationKind::Slack | DestinationKind::Teams => {}
     }
     let wanted = match kind {
         DestinationKind::Email => "smtp",

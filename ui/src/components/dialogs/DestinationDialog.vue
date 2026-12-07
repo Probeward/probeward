@@ -29,6 +29,7 @@ const KINDS: { value: DestinationKind; label: string }[] = [
   { value: 'webhook', label: 'Webhook' },
   { value: 'discord', label: 'Discord' },
   { value: 'telegram', label: 'Telegram' },
+  { value: 'slack', label: 'Slack' },
   { value: 'teams', label: 'Microsoft Teams' },
 ]
 
@@ -45,7 +46,7 @@ const enabled = ref(props.existing?.enabled ?? true)
 const to = ref((cfg.to ?? []).join('\n'))
 const prefix = ref(cfg.subject_prefix ?? '')
 const chatId = ref(cfg.chat_id ?? '')
-// Every kind but webhook: more notifications than this at once go out as one message.
+// Every kind but a webhook: more notifications than this at once go out as one message.
 const groupAbove = ref<string | number>(cfg.group_above ?? 5)
 const secret = ref('')
 const replaceSecret = ref(!props.existing)
@@ -62,16 +63,15 @@ const smtpOptions = computed(() => [
     .map((c) => ({ value: c.id, label: c.name })),
 ])
 
-const secretLabel = computed(
-  () =>
-    ({
-      webhook: 'Webhook URL',
-      discord: 'Discord webhook URL',
-      telegram: 'Bot token',
-      teams: 'Workflow URL',
-      email: '',
-    })[kind.value],
-)
+const SECRET_LABELS: Record<DestinationKind, string> = {
+  webhook: 'Webhook URL',
+  discord: 'Discord webhook URL',
+  telegram: 'Bot token',
+  slack: 'Slack webhook URL',
+  teams: 'Workflow URL',
+  email: '',
+}
+const secretLabel = computed(() => SECRET_LABELS[kind.value])
 const secretHint = computed(() =>
   kind.value === 'teams'
     ? 'The URL of a Teams workflow started by "When a Teams webhook request is received". Stored encrypted. It is never shown again.'

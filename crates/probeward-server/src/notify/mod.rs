@@ -90,6 +90,7 @@ pub async fn resolve_target(
         DestinationKind::Webhook
         | DestinationKind::Discord
         | DestinationKind::Telegram
+        | DestinationKind::Slack
         | DestinationKind::Teams => {
             let id = d
                 .credential_id

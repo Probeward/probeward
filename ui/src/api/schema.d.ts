@@ -2895,8 +2895,8 @@ export interface components {
             /**
              * Format: uuid
              * @description The vault credential with the secret part: a `secret` credential holding the URL or bot
-             *     token for webhook, discord, telegram and teams (the workflow webhook URL); optionally an
-             *     `smtp` login for email (the global SMTP login is used otherwise).
+             *     token for webhook, discord, telegram, slack and teams (the workflow webhook URL);
+             *     optionally an `smtp` login for email (the global SMTP login is used otherwise).
              */
             credential_id?: string | null;
             enabled: boolean;
@@ -2911,7 +2911,7 @@ export interface components {
             version: number;
         };
         /** @enum {string} */
-        DestinationKindDto: "email" | "webhook" | "discord" | "telegram" | "teams";
+        DestinationKindDto: "email" | "webhook" | "discord" | "telegram" | "slack" | "teams";
         Device: {
             /**
              * @description IPv4 or IPv6 address.

@@ -1,4 +1,4 @@
-//! One message for a burst of notifications: the form an email, Telegram, Discord or Teams
+//! One message for a burst of notifications: the form an email, Telegram, Discord, Slack or Teams
 //! destination gets when more than its `group_above` deliveries fall due at once.
 //!
 //! The message says how many there are, lists them under their kind (opened as Down, opened as
@@ -9,7 +9,10 @@
 //! same message. Simulated and test notifications stay marked on their own line, in the
 //! headline and in the banner.
 
-use super::{banner, clip, discord_text, esc, link};
+use super::{
+    SLACK_HEADER_CHARS, SLACK_MAX_BLOCKS, SLACK_SECTION_CHARS, SLACK_TEXT_CHARS, banner, clip,
+    discord_text, esc, link, plain, slack_text, slack_url,
+};
 use crate::notify::payload::{EventType, Payload, SimulatedEvent, fmt_duration};
 use probeward_engine::Severity;
 use serde_json::{Value, json};
@@ -20,6 +23,9 @@ pub const GROUP_MAX_LINES: usize = 50;
 const TELEGRAM_LIMIT: usize = 4000;
 /// Discord allows 2000 characters of content; the single message stops at 1900, and so does this.
 const DISCORD_LIMIT: usize = 1900;
+/// Most characters of one line of a Slack message before escaping, so that a line with its link
+/// always fits in a section.
+const SLACK_LINE_CHARS: usize = 300;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(super) enum Section {
@@ -228,6 +234,19 @@ fn fit(ps: &[Payload], max_chars: usize, render: impl Fn(&View) -> String) -> St
     clip(&render(&view(&all, ps, 0)), max_chars)
 }
 
+/// Like [`fit`], for a channel whose limit is not a number of characters: as many entries as
+/// `fits` allows, at most [`GROUP_MAX_LINES`].
+fn fit_by<T>(ps: &[Payload], render: impl Fn(&View) -> T, fits: impl Fn(&T) -> bool) -> T {
+    let all = entries(ps);
+    for shown in (1..=all.len().min(GROUP_MAX_LINES)).rev() {
+        let out = render(&view(&all, ps, shown));
+        if fits(&out) {
+            return out;
+        }
+    }
+    render(&view(&all, ps, 0))
+}
+
 pub(super) fn more_line(n: usize) -> String {
     format!("and {n} more")
 }
@@ -357,6 +376,54 @@ pub fn discord(ps: &[Payload]) -> Value {
         "content": content,
         "allowed_mentions": {"parse": []},
     })
+}
+
+/// The Slack incoming-webhook body: the headline as the header, the banner, then each kind as a
+/// section with one line per notification, linked to its incident. A section holds 3,000
+/// characters, so a long kind goes on in the next one; the message stays within Slack's 50
+/// blocks, with "and N more" for what does not fit. The lines are `mrkdwn`, so that each can link
+/// to its incident, with `&`, `<` and `>` escaped: a name cannot mention anyone or make a link,
+/// though it can still use `*` or `_`, which Slack has no escape for. The banner and the count
+/// are `plain_text`.
+pub fn slack(ps: &[Payload]) -> Value {
+    let blocks = fit_by(ps, slack_blocks, |b| b.len() <= SLACK_MAX_BLOCKS);
+    json!({
+        "text": slack_text(&clip(&headline(ps), SLACK_TEXT_CHARS)),
+        "blocks": blocks,
+        "unfurl_links": false,
+        "unfurl_media": false,
+    })
+}
+
+fn slack_blocks(v: &View) -> Vec<Value> {
+    let mrkdwn = |text: &str| json!({"type": "section", "text": {"type": "mrkdwn", "text": text}});
+    let mut blocks = vec![json!({
+        "type": "header",
+        "text": plain(&clip(&v.headline, SLACK_HEADER_CHARS)),
+    })];
+    if let Some(b) = &v.banner {
+        blocks.push(json!({"type": "section", "text": plain(&clip(b, SLACK_SECTION_CHARS))}));
+    }
+    for (section, total, list) in &v.sections {
+        let mut text = format!("*{} ({total})*", slack_text(section.title()));
+        for e in list {
+            let name = slack_text(&clip(&e.line, SLACK_LINE_CHARS));
+            let line = match e.link.as_deref().and_then(slack_url) {
+                Some(u) => format!("\n• <{u}|{name}>"),
+                None => format!("\n• {name}"),
+            };
+            if text.chars().count() + line.chars().count() > SLACK_SECTION_CHARS {
+                blocks.push(mrkdwn(text.trim_start()));
+                text.clear();
+            }
+            text.push_str(&line);
+        }
+        blocks.push(mrkdwn(text.trim_start()));
+    }
+    if v.more > 0 {
+        blocks.push(json!({"type": "context", "elements": [plain(&more_line(v.more))]}));
+    }
+    blocks
 }
 
 #[cfg(test)]
@@ -569,5 +636,111 @@ mod tests {
         assert_eq!(telegram(&v), telegram(&v));
         assert_eq!(discord(&v), discord(&v));
         assert_eq!(email_text(&v), email_text(&v));
+    }
+
+    #[test]
+    fn slack_lists_every_kind_with_linked_lines() {
+        use crate::notify::render::tests::{assert_slack_limits, slack_texts};
+        let m = slack(&mixed());
+        assert_slack_limits(&m);
+        assert_eq!(
+            m["text"],
+            "14 notifications: 10 opened, 1 reminder, 3 recovered"
+        );
+        assert_eq!(m["blocks"][0]["type"], "header");
+        let texts = slack_texts(&m);
+        let body: String = texts
+            .iter()
+            .filter(|(k, _)| k == "mrkdwn")
+            .map(|(_, t)| t.as_str())
+            .collect::<Vec<_>>()
+            .join("\n");
+        for h in [
+            "*Opened, Down (9)*",
+            "*Opened, Warning (1)*",
+            "*Reminder (1)*",
+            "*Recovered (3)*",
+        ] {
+            assert!(body.contains(h), "{h} in {body}");
+        }
+        assert!(
+            body.contains(
+                "• <https://probeward.example/incidents/0|host000 / Sensor 0 (Berlin / Servers)>"
+            ),
+            "{body}"
+        );
+        assert!(!body.contains(" more"), "{body}");
+        assert_eq!(slack(&mixed()), m, "a retry sends the same message");
+    }
+
+    #[test]
+    fn slack_fits_a_long_burst_into_its_blocks_and_counts_the_rest() {
+        use crate::notify::render::tests::{assert_slack_limits, slack_texts};
+        // Fifty lines fit when names are short: a long kind goes on in the next section.
+        let m = slack(&many(200, EventKind::Opened));
+        assert_slack_limits(&m);
+        let texts = slack_texts(&m);
+        let lines: usize = texts.iter().map(|(_, t)| t.matches("• ").count()).sum();
+        assert_eq!(lines, GROUP_MAX_LINES);
+        assert_eq!(texts.last().map(|(_, t)| t.as_str()), Some("and 150 more"));
+        // Lines as long as they may be, one to a section, make the blocks the limit.
+        let mut v = many(120, EventKind::Opened);
+        for p in &mut v {
+            if let Some(s) = &mut p.sensor {
+                s.name = "&".repeat(400);
+            }
+            p.links.ui_incident = Some(format!("https://probeward.example/{}", "i".repeat(900)));
+        }
+        let m = slack(&v);
+        assert_slack_limits(&m);
+        let texts = slack_texts(&m);
+        let shown: usize = texts.iter().map(|(_, t)| t.matches("• ").count()).sum();
+        assert!(shown > 5 && shown < GROUP_MAX_LINES, "{shown}");
+        assert_eq!(
+            texts.last().map(|(_, t)| t.clone()),
+            Some(format!("and {} more", 120 - shown))
+        );
+    }
+
+    #[test]
+    fn slack_keeps_simulated_marked_and_hostile_names_inert() {
+        use crate::notify::render::tests::{assert_slack_limits, slack_texts};
+        let all: Vec<Payload> = (0..7).map(simulated).collect();
+        let m = slack(&all);
+        assert_slack_limits(&m);
+        assert!(
+            m["text"]
+                .as_str()
+                .is_some_and(|t| t.starts_with("SIMULATED: 7"))
+        );
+        let texts = slack_texts(&m);
+        assert!(texts[0].1.starts_with("SIMULATED: 7 notifications"));
+        assert!(texts[1].1.starts_with("SIMULATED."), "{texts:?}");
+        let joined: String = texts.iter().map(|(_, t)| t.as_str()).collect();
+        assert_eq!(joined.matches("SIMULATED host").count(), 7, "{joined}");
+
+        const EVIL: &str = "<!channel> <@U123> <http://evil.example|click> & more";
+        let mut v = many(7, EventKind::Opened);
+        for p in &mut v {
+            if let Some(s) = &mut p.sensor {
+                s.name = EVIL.into();
+            }
+        }
+        v[0].links.ui_incident = Some("https://probeward.example/x|<!here>".into());
+        let m = slack(&v);
+        assert_slack_limits(&m);
+        for (_, t) in slack_texts(&m) {
+            assert!(
+                !t.contains("<!") && !t.contains("<@") && !t.contains("<http://evil"),
+                "{t}"
+            );
+        }
+        let joined: String = slack_texts(&m).into_iter().map(|(_, t)| t).collect();
+        assert!(
+            joined.contains("&lt;!channel&gt; &lt;@U123&gt;"),
+            "{joined}"
+        );
+        // The line whose link could break out of `<url|label>` is shown without it.
+        assert!(joined.contains("• host000 / &lt;!channel&gt;"), "{joined}");
     }
 }
