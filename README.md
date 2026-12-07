@@ -40,7 +40,7 @@ Nothing is installed on the monitored machines. Probeward reads them over the pr
 | Built from other sensors | combined sensors and business processes |
 | Your own checks | scripts, unchanged Nagios plugins, Prometheus exporters, JSON over REST |
 
-And much, much more: 90 sensor kinds in all, most of them proposed for you by [discovery](docs/first-alert.md).
+And much, much more: 97 sensor kinds in all, most of them proposed for you by [discovery](docs/first-alert.md).
 The [sensor catalogue](docs/sensors/README.md) lists each one, what it reads and how it was tested.
 
 [Remote probes](docs/probes.md), on Linux or Windows, dial out to the core and poll sites behind NAT.
