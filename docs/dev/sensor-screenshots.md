@@ -62,8 +62,9 @@ A target is defined in `ui/e2e/sensor-targets.ts`.
   signed `PutMetricData`, and the sensor's credential is made the group's AWS credential. The endpoint's address and port
   are shown as `192.0.2.10:9297`. The key is only ever in a password field, which a picture does not show.
 - `k8s` is a Kubernetes cluster's API server, described by the variables of the live tests:
-  `PROBEWARD_TEST_K8S_URL` (a URL with an IP address), `_TOKEN`, `_CA` (the authority's PEM) and `_NODE`; the case reads
-  `_NAMESPACE` too and is skipped without it. The token and the authority become the group's Kubernetes credential. The
+  `PROBEWARD_TEST_K8S_URL` (a URL with an IP address), `_TOKEN`, `_CA` (the authority's PEM) and `_NODE`; the cluster and
+  workload cases read `_NAMESPACE` too, the node case (which photographs the cordoned node) `_CORDONED_NODE`, and each
+  is skipped without it. The token and the authority become the group's Kubernetes credential. The
   address is shown as `192.0.2.50`, and the prefix the nodes' names share (what comes before the last `-` of `_NODE`)
   as `k8s-`. `PROBEWARD_TEST_K8S_HIDE` is an optional comma-separated list of further names to hide.
 - `postgres`, `mysql` and `mssql` are database servers. Each is described by `PROBEWARD_TEST_PGQ_*`,

@@ -203,6 +203,8 @@ export default defineConfig({
             items: [
               sensor('Overview and service account', 'kubernetes'),
               sensor('Cluster', 'k8s-cluster'),
+              sensor('Node', 'k8s-node'),
+              sensor('Workload', 'k8s-workload'),
             ],
           },
           {

@@ -265,7 +265,10 @@ were written against a k3s cluster of three nodes (a control plane and two worke
 `kubectl cordon`) with metrics-server, and a namespace that holds a pod which cannot be scheduled, a deployment whose
 image does not exist, one in a crash loop, one killed for memory, one scaled to zero, a stateful set with a volume, a
 claim that stays pending, a daemon set and two cron jobs, one of which fails. The cluster tests need only the cordoned
-node and one pending pod; the rest is there for the workload sensors. The recorded fixtures in
+node and one pending pod. The node tests read `_NODE` and `_CORDONED_NODE`; the workload tests expect, in
+`_NAMESPACE`, the deployments `web-ok` (two replicas, healthy), `web-stalled` (an image that does not exist, with a
+short `progressDeadlineSeconds`), `web-zero` (scaled to zero) and `crashy` (a crash loop), the stateful set `db` (one
+replica) and the daemon set `node-agent` (on every node). The recorded fixtures in
 `crates/probeward-sensors/fixtures/kubernetes` come from the same cluster, by the script next to them.
 
 | Variable | Meaning | Needed | Default |

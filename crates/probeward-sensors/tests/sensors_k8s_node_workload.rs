@@ -720,3 +720,43 @@ fn parameters_are_checked() {
         "k8s_workload:pwlab/statefulset/db"
     );
 }
+
+#[tokio::test]
+async fn a_container_killed_for_memory_is_named() {
+    // The crash loop deployment's recording pointed at the lab's `oomer` pod, from the recording
+    // of every pod in the namespace.
+    let only_oomer = |v: &mut Value| {
+        let items = v["items"].as_array_mut().expect("items");
+        items.retain(|p| {
+            p["metadata"]["name"]
+                .as_str()
+                .is_some_and(|n| n.starts_with("oomer"))
+        });
+    };
+    let oomer = edited("pods-pwlab.json", only_oomer);
+    let f = fakes(cluster());
+    f.kube
+        .set(&format!("{PODS}crashy"), Ok(kube_response(200, &oomer)));
+    let o = workload("deployment", "crashy", &f).await;
+    assert!(
+        message(&o).ends_with("; not ready: oomer-6f688db787-gtgpj (OOMKilled, 8 restarts)"),
+        "{}",
+        message(&o)
+    );
+    // Between two runs the container waits, and the reason it last ended is added.
+    let waiting = edited("pods-pwlab.json", |v| {
+        only_oomer(v);
+        v["items"][0]["status"]["containerStatuses"][0]["state"] =
+            json!({"waiting": {"reason": "CrashLoopBackOff"}});
+    });
+    f.kube
+        .set(&format!("{PODS}crashy"), Ok(kube_response(200, &waiting)));
+    let o = workload("deployment", "crashy", &f).await;
+    assert!(
+        message(&o).ends_with(
+            "; not ready: oomer-6f688db787-gtgpj (CrashLoopBackOff, 8 restarts, last OOMKilled)"
+        ),
+        "{}",
+        message(&o)
+    );
+}

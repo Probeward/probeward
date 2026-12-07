@@ -547,6 +547,24 @@ export const SENSOR_SHOTS: SensorShot[] = [
     params: () => ({ namespace: process.env.PROBEWARD_TEST_K8S_NAMESPACE ?? '' }),
     needs: ['PROBEWARD_TEST_K8S_NAMESPACE'],
   },
+  // The cordoned node, so that the picture shows the warning its limit gives.
+  {
+    kind: 'k8s_node',
+    target: 'k8s',
+    params: () => ({ node: process.env.PROBEWARD_TEST_K8S_CORDONED_NODE ?? '' }),
+    needs: ['PROBEWARD_TEST_K8S_CORDONED_NODE'],
+  },
+  // The lab's deployment whose image does not exist: a stalled rollout and the pods' reasons.
+  {
+    kind: 'k8s_workload',
+    target: 'k8s',
+    params: () => ({
+      namespace: process.env.PROBEWARD_TEST_K8S_NAMESPACE ?? '',
+      kind: 'deployment',
+      name: 'web-stalled',
+    }),
+    needs: ['PROBEWARD_TEST_K8S_NAMESPACE'],
+  },
 
   // The lab's industrial protocol targets on one machine: an MQTT broker, a Modbus TCP device and
   // an OPC UA server.

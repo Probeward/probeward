@@ -7,6 +7,10 @@ create, change or delete anything, and the role below gives them no way to.
 - [`k8s_cluster`](k8s-cluster.md): whether the API server is ready and which of its checks fail, its version, the days
   left on its certificate, nodes not ready or cordoned, pods pending or failed, and the share of the nodes' CPU and
   memory in use.
+- [`k8s_node`](k8s-node.md): one node: ready, memory, disk and PID pressure, cordoned, pods against its capacity, and
+  its CPU and memory in use.
+- [`k8s_workload`](k8s-workload.md): one Deployment, StatefulSet or DaemonSet: replicas wanted, ready, available and
+  updated, whether its rollout is complete, paused, under way or stalled, and why its pods are not ready.
 
 The sensors work with any conformant cluster: kubeadm, k3s, RKE2, and managed clusters whose API server the probe can
 reach. One Probeward device stands for one cluster: its address is the API server's.
