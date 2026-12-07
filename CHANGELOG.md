@@ -33,6 +33,10 @@ Milestones M2 (first public release) and M3 (broader site support). The version 
   `k8s_cronjob` reports whether a cron job's last run failed and why, the time since its last success and since it
   was scheduled, and whether it is suspended. See [pods](docs/sensors/k8s-pod.md),
   [volume claim](docs/sensors/k8s-pvc.md) and [cron job](docs/sensors/k8s-cronjob.md).
+- The six Kubernetes sensors are tested in CI against a single-node k3s cluster that the test starts in a container,
+  with the read-only account from the documentation and a failing pod, a stalled rollout, a pending claim, a failing
+  cron job and a cordoned node; `just k3s-test` runs it locally, and the fixtures' recording script records from the
+  same cluster. See [live tests](docs/dev/live-tests.md#kubernetes-in-a-container).
 - Installing from a published release with one command. `install.sh`, attached to every release, downloads the
   release's Compose files into `/opt/probeward`, checks them against `SHA256SUMS` (and its signature, where `cosign`
   is installed), and starts the stack with the image `ghcr.io/probeward/probeward`, which the release workflow now

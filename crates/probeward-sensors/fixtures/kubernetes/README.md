@@ -75,5 +75,23 @@ It fails, and writes nothing more, if an address, a renamed name or the token is
 files before copying them here. Besides the lists, it records the single objects the pod, claim and cron job sensors
 read, by the names the lab's workloads have (`app=web-ok`, `data-db-0`, `backup-ok` and the others above), and the
 kubelet summary of every node named as `real=shown`, as `stats-summary-<shown>.json`. Copy only what a test needs: a
-recording taken later holds other pod and job names, and the tests that use the older files name them. A k3s server in a container works as well as a lab cluster: start it, create the
-service account and the role binding from the documentation, and point the variables at it.
+recording taken later holds other pod and job names, and the tests that use the older files name them.
+
+### From the k3s cluster in a container
+
+The single-node cluster that `tests/k8s_k3s.rs` runs against can be recorded from without a lab
+([how to start it](../../../../docs/dev/live-tests.md#kubernetes-in-a-container)). Its node is already called `k8s-cp1`
+and it is reached on 127.0.0.1, so nothing is renamed; `k8s-cp1=k8s-cp1` only asks for the node's kubelet summary:
+
+```sh
+../../tests/containers/k3s/cluster.sh start probeward-k3s-test-rec /tmp/k3s
+. /tmp/k3s/env
+python3 -I record.py /tmp/k8s-recording k8s-cp1=k8s-cp1
+../../tests/containers/k3s/cluster.sh stop probeward-k3s-test-rec
+```
+
+Every request answers as it does in the lab, but the recording differs from the files here in ways a test may care
+about: one node, both the ready and the cordoned one, so `node.json` is cordoned too; each cron job's run is started by
+hand at once (`backup-ok-now`, `backup-fail-now`), so until the five-minute schedule fires the cron jobs have no
+`lastScheduleTime`; the web pods are busybox with a TCP readiness probe rather than nginx; and the node's
+`kernelVersion` is that of the machine running Docker, which the scrubbing keeps.
