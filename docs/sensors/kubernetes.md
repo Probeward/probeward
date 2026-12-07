@@ -11,6 +11,12 @@ create, change or delete anything, and the role below gives them no way to.
   its CPU and memory in use.
 - [`k8s_workload`](k8s-workload.md): one Deployment, StatefulSet or DaemonSet: replicas wanted, ready, available and
   updated, whether its rollout is complete, paused, under way or stalled, and why its pods are not ready.
+- [`k8s_pod`](k8s-pod.md): the pods a label selector matches in a namespace: how many are ready, their restarts since
+  the previous poll, crash loops, images that cannot be pulled, how a container last ended, CPU and memory.
+- [`k8s_pvc`](k8s-pvc.md): a volume claim: bound, waiting or failing to be provisioned, and how full its volume is
+  where the kubelet reports it (it needs `nodes/proxy`).
+- [`k8s_cronjob`](k8s-cronjob.md): a cron job: whether its last run failed and why, the time since its last success,
+  and whether it is suspended.
 
 The sensors work with any conformant cluster: kubeadm, k3s, RKE2, and managed clusters whose API server the probe can
 reach. One Probeward device stands for one cluster: its address is the API server's.

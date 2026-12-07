@@ -24,6 +24,15 @@ Milestones M2 (first public release) and M3 (broader site support). The version 
   updated, and its rollout complete, paused, under way or stalled (Kubernetes' own deadline for a Deployment, one the
   sensor keeps for the other two). None ready is Down, a stalled rollout a warning, a workload scaled to zero a
   reading. The message names the pods that are not ready and why.
+- Kubernetes volume and job sensors. `k8s_pod` follows the pods a label selector matches in a namespace: how many are
+  ready, their phases, restarts since the previous poll, crash loops, images that cannot be pulled, configuration
+  errors and unschedulable pods, how a container last ended (out of memory among the reasons), and CPU and memory
+  from the metrics API; a selector that matches fewer pods than `min_pods` is Down. `k8s_pvc` reports whether a claim
+  is bound, waiting for its first pod or failing to be provisioned, and how full its volume is from the kubelet of a
+  node that mounts it, saying when that is the node's disk rather than the claim (local-path, hostPath).
+  `k8s_cronjob` reports whether a cron job's last run failed and why, the time since its last success and since it
+  was scheduled, and whether it is suspended. See [pods](docs/sensors/k8s-pod.md),
+  [volume claim](docs/sensors/k8s-pvc.md) and [cron job](docs/sensors/k8s-cronjob.md).
 - Installing from a published release with one command. `install.sh`, attached to every release, downloads the
   release's Compose files into `/opt/probeward`, checks them against `SHA256SUMS` (and its signature, where `cosign`
   is installed), and starts the stack with the image `ghcr.io/probeward/probeward`, which the release workflow now

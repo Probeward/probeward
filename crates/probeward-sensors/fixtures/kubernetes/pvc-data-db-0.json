@@ -1,0 +1,56 @@
+{
+  "apiVersion": "v1",
+  "kind": "PersistentVolumeClaim",
+  "metadata": {
+    "annotations": {
+      "pv.kubernetes.io/bind-completed": "yes",
+      "pv.kubernetes.io/bound-by-controller": "yes",
+      "volume.beta.kubernetes.io/storage-provisioner": "rancher.io/local-path",
+      "volume.kubernetes.io/selected-node": "k8s-w2",
+      "volume.kubernetes.io/storage-provisioner": "rancher.io/local-path"
+    },
+    "creationTimestamp": "2026-12-07T08:34:44Z",
+    "finalizers": [
+      "kubernetes.io/pvc-protection"
+    ],
+    "labels": {
+      "app": "db"
+    },
+    "name": "data-db-0",
+    "namespace": "pwlab",
+    "resourceVersion": "1225",
+    "uid": "00000000-0000-4000-8000-00000000002b"
+  },
+  "spec": {
+    "accessModes": [
+      "ReadWriteOnce"
+    ],
+    "resources": {
+      "requests": {
+        "storage": "1Gi"
+      }
+    },
+    "storageClassName": "local-path",
+    "volumeMode": "Filesystem",
+    "volumeName": "pvc-2336f365-71df-43d3-881e-5898c35c5fe7"
+  },
+  "status": {
+    "accessModes": [
+      "ReadWriteOnce"
+    ],
+    "capacity": {
+      "storage": "1Gi"
+    },
+    "conditions": [
+      {
+        "lastProbeTime": null,
+        "lastTransitionTime": "2026-12-07T08:34:58Z",
+        "message": "A pod is currently referencing this PVC",
+        "reason": "PodUsingPVC",
+        "status": "False",
+        "type": "Unused"
+      }
+    ],
+    "phase": "Bound"
+  }
+}

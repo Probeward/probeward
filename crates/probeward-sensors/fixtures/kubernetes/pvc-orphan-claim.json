@@ -1,0 +1,30 @@
+{
+  "apiVersion": "v1",
+  "kind": "PersistentVolumeClaim",
+  "metadata": {
+    "annotations": {},
+    "creationTimestamp": "2026-12-07T08:34:44Z",
+    "finalizers": [
+      "kubernetes.io/pvc-protection"
+    ],
+    "name": "orphan-claim",
+    "namespace": "pwlab",
+    "resourceVersion": "1055",
+    "uid": "00000000-0000-4000-8000-00000000002c"
+  },
+  "spec": {
+    "accessModes": [
+      "ReadWriteOnce"
+    ],
+    "resources": {
+      "requests": {
+        "storage": "1Gi"
+      }
+    },
+    "storageClassName": "does-not-exist-pw",
+    "volumeMode": "Filesystem"
+  },
+  "status": {
+    "phase": "Pending"
+  }
+}

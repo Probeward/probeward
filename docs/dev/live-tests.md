@@ -283,6 +283,15 @@ replica) and the daemon set `node-agent` (on every node). The recorded fixtures 
 Give the authority and the token from files: `export PROBEWARD_TEST_K8S_CA="$(cat ca.pem)"`. The same variables are read
 by the [screenshots](sensor-screenshots.md) of the Kubernetes sensors, which hide the address and the node names.
 
+The pod, claim and cron job sensors are read by `crates/probeward-sensors/tests/k8s_objects_live.rs`, with the URL, token,
+authority and namespace above. They look for the lab's objects in the namespace by name: the deployments labelled
+`app=web-ok` (two healthy replicas), `app=crashy` (a container that exits with code 1 after a few seconds),
+`app=oomer` (a container over its 32 MiB memory limit) and `app=web-stalled` (an image tag that does not exist); the
+claim `data-db-0` of the stateful set `db`, bound to a local-path volume, and the claim `orphan-claim`, whose storage
+class does not exist; and the cron jobs `backup-ok` and `backup-fail`, every five minutes, the second exiting with
+code 1 and a back-off limit of 0. The space test expects local-path's behaviour, the node's disk reported for a claim
+of 1 GiB.
+
 ## Veeam Backup & Replication
 
 Read by `crates/probeward-sensors/tests/veeam_live.rs`. The target is a Veeam Backup & Replication 13.x server with its

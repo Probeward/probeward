@@ -205,6 +205,9 @@ export default defineConfig({
               sensor('Cluster', 'k8s-cluster'),
               sensor('Node', 'k8s-node'),
               sensor('Workload', 'k8s-workload'),
+              sensor('Pods', 'k8s-pod'),
+              sensor('Volume claim', 'k8s-pvc'),
+              sensor('Cron job', 'k8s-cronjob'),
             ],
           },
           {

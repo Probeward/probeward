@@ -32,7 +32,7 @@ Nothing is installed on the monitored machines. Probeward reads them over the pr
 | Windows over WinRM, or native WMI from a Windows probe | CPU, memory, disk space and I/O, network, services, event log, uptime, update age, performance counters, WQL, processes, files |
 | Windows server roles | IIS, SQL Server, Active Directory replication, Hyper-V host, virtual machines and virtual disks |
 | Databases | PostgreSQL, MySQL and MariaDB, SQL Server: a read-only query and its values |
-| Virtualisation and containers | Proxmox VE node, guest, storage, cluster quorum and backups; VMware vSphere host, virtual machine and datastore; Docker containers; Kubernetes clusters |
+| Virtualisation and containers | Proxmox VE node, guest, storage, cluster quorum and backups; VMware vSphere host, virtual machine and datastore; Docker containers; Kubernetes clusters, pods, volume claims and cron jobs |
 | Cloud | AWS CloudWatch metrics |
 | Hardware | Redfish health |
 | Industrial and IoT | MQTT broker and topic, Modbus TCP, OPC UA |

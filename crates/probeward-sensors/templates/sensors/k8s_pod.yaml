@@ -1,0 +1,83 @@
+id: sensor.k8s_pod
+version: 1
+kind: k8s_pod
+name: Kubernetes pods
+description: >-
+  Reads the pods a label selector matches in one namespace, so that it follows a deployment's pods
+  through every rollout: how many there are and are ready, their phases, the containers ready,
+  restarts in all and since the previous poll, why containers are not running (a crash loop, an
+  image that cannot be pulled, a configuration error, no node to run on), and how a container last
+  ended (out of memory among the reasons). Where the cluster has the metrics API, the CPU and
+  memory the pods use; without it those stay unknown. A selector that matches fewer pods than
+  min_pods (one by default), or pods of which none is ready, is Down.
+failure: >-
+  The API server could not be reached, its certificate is not trusted, or it refused the token
+  (wrong, expired, or without a permission the read-only role gives; the message names it). A
+  selector the server cannot parse fails with the server's words. Pods that crash or wait are
+  not a failed poll: they are the reading.
+suggested_interval_secs: 60
+channels:
+  - key: pods
+    name: Pods matching
+    unit: ""
+  - key: pods_ready
+    name: Pods ready
+    unit: ""
+  - key: pods_not_ready
+    name: Pods not ready
+    unit: ""
+    limits: { warn_max: 0 }
+  - key: pods_running
+    name: Pods running
+    unit: ""
+  - key: pods_pending
+    name: Pods pending
+    unit: ""
+  - key: pods_failed
+    name: Pods failed
+    unit: ""
+    limits: { warn_max: 0 }
+  - key: containers_ready
+    name: Containers ready
+    unit: ""
+  - key: containers_total
+    name: Containers
+    unit: ""
+  - key: restarts
+    name: Container restarts in all
+    unit: ""
+  - key: restarts_new
+    name: Container restarts since the previous poll
+    unit: ""
+    limits: { warn_max: 0 }
+  - key: problem
+    name: Why containers are not running
+    unit: ""
+    value_map:
+      - { value: 0, label: None, health: up }
+      - { value: 1, label: Starting, health: up }
+      - { value: 2, label: Waiting, health: warning }
+      - { value: 3, label: Evicted, health: warning }
+      - { value: 4, label: Crash loop, health: down }
+      - { value: 5, label: Image cannot be pulled, health: down }
+      - { value: 6, label: Configuration error, health: down }
+      - { value: 7, label: Not schedulable, health: down }
+  - key: last_termination
+    name: How a container last ended
+    unit: ""
+    value_map:
+      - { value: 0, label: Not ended }
+      - { value: 1, label: Completed }
+      - { value: 2, label: Error }
+      - { value: 3, label: Out of memory }
+      - { value: 4, label: Other }
+  - key: cpu_pct
+    name: CPU (100 is one core)
+    unit: "%"
+  - key: memory_bytes
+    name: Memory in use (working set)
+    unit: B
+  - key: api_ms
+    name: API response time
+    unit: ms
+    limits: { warn_max: 3000 }
