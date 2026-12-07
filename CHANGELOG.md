@@ -24,6 +24,14 @@ Milestones M2 (first public release) and M3 (broader site support). The version 
   updated, and its rollout complete, paused, under way or stalled (Kubernetes' own deadline for a Deployment, one the
   sensor keeps for the other two). None ready is Down, a stalled rollout a warning, a workload scaled to zero a
   reading. The message names the pods that are not ready and why.
+- Discovery of Kubernetes clusters. Port 6443 is among the default ports, and an API server is recognised by its answer
+  to `/version` without a token. With a `kubernetes` credential offered, discovery proposes the `k8s_cluster` sensor,
+  one `k8s_node` per node (nodes not ready are listed but not selected) and one `k8s_workload` per Deployment,
+  StatefulSet and DaemonSet in every namespace but `kube-system`, `kube-public` and `kube-node-lease`, or in the
+  namespaces the job names (`options.kubernetes_namespaces`, and the wizard's Kubernetes namespaces field). At most 100
+  nodes and 250 workloads per cluster. The certificate is checked against the credential's authority; it is pinned only
+  when the credential has none and nothing else vouches for it. Applying stores the credential as the device's
+  Kubernetes credential. See [the Kubernetes page](docs/sensors/kubernetes.md#discovery).
 - Installing from a published release with one command. `install.sh`, attached to every release, downloads the
   release's Compose files into `/opt/probeward`, checks them against `SHA256SUMS` (and its signature, where `cosign`
   is installed), and starts the stack with the image `ghcr.io/probeward/probeward`, which the release workflow now

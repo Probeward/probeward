@@ -95,6 +95,8 @@ sensors:
 | `vmware_api: true` | A `vsphere` credential offered to discovery logged in and could read the hosts, datastores and machines. |
 | `docker_web: true` | Port 2376, the Docker daemon's TLS port, accepted a TLS connection. |
 | `docker_api: true` | A `tls_client` credential offered to discovery was accepted by the daemon, which listed its containers. |
+| `kubernetes_web: true` | Port 6443 (or the port the scan names) answered `/version` as a Kubernetes API server: with its version, or with the `Status` an API server refuses a request without a token with. |
+| `kubernetes_api: true` | A `kubernetes` credential offered to discovery could read the cluster's version, nodes and workloads. |
 | `windows_regex: "Server 2022"` | The Windows caption and version match. |
 | `windows_service: W3SVC` | A server-role service (one of `DNS`, `DHCPServer`, `NTDS`, `Netlogon`, `DFSR`, `W32Time`, `W3SVC`, `MSSQLSERVER`, `SQLSERVERAGENT`, `Spooler`, `vmms`, `MSExchangeTransport`, `MSExchangeIS`) is installed and set to start automatically, as found over WinRM. Case does not matter. |
 | `not: <condition>` | The condition does not hold. |
@@ -164,6 +166,8 @@ for the business process, its four channels) that the "Add sensor" form uses.
 | `vmware_vms` | virtual machine (machines that are off and templates are proposed but not selected) | the machine's name is in the sensor's name |
 | `windows_hyperv_vms` | virtual machine of a Hyper-V host (machines that are off are proposed but not selected, and set not to expect running) | the machine's name is in the sensor's name |
 | `docker_containers` | container of the Docker host (stopped ones are proposed but not selected) | `{container}` |
+| `kubernetes_nodes` | node of the Kubernetes cluster (nodes that are not ready are proposed but not selected; at most 100) | `{node}` |
+| `kubernetes_workloads` | Deployment, StatefulSet and DaemonSet in the namespaces the scan reads (at most 250) | `{kind}` (`Deployment`, `StatefulSet`, `DaemonSet`), `{namespace}`, `{name}` |
 | `windows_services` | service that starts automatically and was running | `{service}` |
 | `snmp_table: {...}` | row of an SNMP table column | see below |
 
