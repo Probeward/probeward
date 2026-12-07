@@ -703,7 +703,7 @@ async function submit() {
           v-slot="{ id, invalid }"
           :label="SECRET_LABEL"
           :error="form.field('value')"
-          hint="A webhook URL, a Discord webhook URL, a Telegram bot token, a bearer token, or a login written as user:password (Redfish, HTTP basic, LDAP bind name and password)."
+          hint="A webhook URL, a Discord webhook URL, a Teams workflow URL, a Telegram bot token, a bearer token, or a login written as user:password (Redfish, HTTP basic, LDAP bind name and password)."
           required
         >
           <AppInput

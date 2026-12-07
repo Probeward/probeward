@@ -25,7 +25,7 @@ async function type(label: string, value: string) {
   await flushPromises()
 }
 
-const existing = (kind: 'email' | 'webhook', config: object): Destination =>
+const existing = (kind: Destination['kind'], config: object): Destination =>
   ({
     id: 'd1',
     name: 'On-call',
@@ -79,6 +79,28 @@ describe('DestinationDialog grouping', () => {
     })
     await flushPromises()
     expect(field('Group above')?.value).toBe('5')
+  })
+
+  it('keeps the stored Teams workflow URL and saves the threshold of a Teams channel', async () => {
+    const fetch = stubFetch()
+    mount(DestinationDialog, {
+      props: { existing: existing('teams', { group_above: 3 }) },
+      attachTo: document.body,
+    })
+    await flushPromises()
+    expect(field('Group above')?.value).toBe('3')
+    expect(document.body.textContent).toContain('Replace the stored workflow url')
+    expect(field('Workflow URL')).toBeNull()
+    document.getElementById('destination-form')!.dispatchEvent(new Event('submit'))
+    await flushPromises()
+    const patch = fetch.mock.calls.find(([, init]) => init?.method === 'PATCH')
+    const body = JSON.parse((patch![1] as RequestInit).body as string)
+    expect(body.config).toEqual({ group_above: 3 })
+    expect(body).not.toHaveProperty('credential_id')
+    const posted = fetch.mock.calls.filter(([, init]) => init?.method === 'POST')
+    expect(posted.map(([url]) => String(url))).not.toContainEqual(
+      expect.stringContaining('/api/v1/credentials'),
+    )
   })
 
   it('has no such field for a webhook, which is never grouped', async () => {
