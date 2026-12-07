@@ -2465,9 +2465,11 @@ export interface components {
         CreateJob: {
             /**
              * @description SNMP, SSH, Windows and `vsphere` credentials to try (the last against ESXi and vCenter on
-             *     port 443), `tls_client` credentials (against a Docker daemon on port 2376), and `secret` credentials holding Proxmox VE API
-             *     tokens (`user@realm!tokenid=secret`), which a host answering on port 8006 as Proxmox is read
-             *     with. The one that works is stored on the device.
+             *     port 443), `tls_client` credentials (against a Docker daemon on port 2376), `secret`
+             *     credentials holding Proxmox VE API tokens (`user@realm!tokenid=secret`), which a host
+             *     answering on port 8006 as Proxmox is read with, and `kubernetes` credentials (service
+             *     account tokens), which a Kubernetes API server on port 6443 is read with. The one that works
+             *     is stored on the device.
              */
             credential_ids?: string[];
             /**
@@ -3032,6 +3034,17 @@ export interface components {
              * @description Budget for each check, 100 to 30000 ms; default 3000.
              */
             check_timeout_ms?: number | null;
+            /**
+             * @description The namespaces whose Deployments, StatefulSets and DaemonSets a Kubernetes cluster is read
+             *     for; at most 32. Absent or empty: every namespace but `kube-system`, `kube-public` and
+             *     `kube-node-lease`, which are read only when named.
+             */
+            kubernetes_namespaces?: string[] | null;
+            /**
+             * Format: int32
+             * @description TCP port of a Kubernetes API server; default 6443. It must be among the TCP ports probed.
+             */
+            kubernetes_port?: number | null;
             /**
              * Format: int32
              * @description UDP port of the SNMP agent; default 161.
@@ -4255,6 +4268,12 @@ export interface components {
             /** @description Add-on templates that matched on top of the primary one. */
             addons?: string[];
             hostname?: string | null;
+            /**
+             * Format: uuid
+             * @description The `kubernetes` credential (a service account token) that could read the cluster; stored
+             *     on the device when applied.
+             */
+            kubernetes_credential_id?: string | null;
             name: string;
             /** @description Protocol badge, e.g. `snmp`, `ssh`, `http`, `icmp`. */
             protocol?: string | null;

@@ -92,6 +92,10 @@ pub struct ProposedDevice {
     /// applied.
     #[serde(default)]
     pub secret_credential_id: Option<uuid::Uuid>,
+    /// The `kubernetes` credential (a service account token) that could read the cluster; stored
+    /// on the device when applied.
+    #[serde(default)]
+    pub kubernetes_credential_id: Option<uuid::Uuid>,
 }
 
 /// One check discovery attempted, and how it went.
@@ -160,6 +164,14 @@ pub struct DiscoveryOptions {
     /// Budget for each check, 100 to 30000 ms; default 3000.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub check_timeout_ms: Option<u32>,
+    /// TCP port of a Kubernetes API server; default 6443. It must be among the TCP ports probed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kubernetes_port: Option<u16>,
+    /// The namespaces whose Deployments, StatefulSets and DaemonSets a Kubernetes cluster is read
+    /// for; at most 32. Absent or empty: every namespace but `kube-system`, `kube-public` and
+    /// `kube-node-lease`, which are read only when named.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kubernetes_namespaces: Option<Vec<String>>,
 }
 
 /// One entered range, as a closed interval of IPv4 addresses.

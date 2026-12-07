@@ -42,6 +42,7 @@ struct Found {
     vsphere: Vec<DiscoveryCredential>,
     tls_client: Vec<DiscoveryCredential>,
     secret: Vec<DiscoveryCredential>,
+    kubernetes: Vec<DiscoveryCredential>,
 }
 
 pub struct Discoverer {
@@ -233,6 +234,7 @@ impl Discoverer {
                         Credential::Vsphere { .. } => found.vsphere.push(entry),
                         Credential::TlsClient { .. } => found.tls_client.push(entry),
                         Credential::Secret { .. } => found.secret.push(entry),
+                        Credential::Kubernetes { .. } => found.kubernetes.push(entry),
                         _ => {}
                     }
                 }
@@ -291,6 +293,7 @@ impl Discoverer {
         base.vsphere_credentials = found.vsphere;
         base.tls_client_credentials = found.tls_client;
         base.secret_credentials = found.secret;
+        base.kubernetes_credentials = found.kubernetes;
         if let Some(p) = &options.tcp_ports {
             base.tcp_ports = p.clone();
         }
@@ -299,6 +302,12 @@ impl Discoverer {
         }
         if let Some(p) = options.ssh_port {
             base.ssh_port = p;
+        }
+        if let Some(p) = options.kubernetes_port {
+            base.kubernetes_port = p;
+        }
+        if let Some(ns) = &options.kubernetes_namespaces {
+            base.kubernetes_namespaces = ns.clone();
         }
         if let Some(ms) = options.check_timeout_ms {
             base.check_timeout = Duration::from_millis(u64::from(ms.clamp(100, 30_000)));
@@ -463,6 +472,11 @@ pub fn convert(r: &ScanResult) -> DiscoveryProposal {
                 .proxmox
                 .as_ref()
                 .and_then(|p| p.credential_id)
+                .map(|c| c.0),
+            kubernetes_credential_id: fp
+                .kubernetes
+                .as_ref()
+                .and_then(|k| k.credential_id)
                 .map(|c| c.0),
         },
         sensors,

@@ -1542,6 +1542,10 @@ impl<'a> TreeRepo<'a> {
             settings.secret_credential = d.secret_credential;
             credentials_set = true;
         }
+        if settings.kubernetes_credential.is_none() && d.kubernetes_credential.is_some() {
+            settings.kubernetes_credential = d.kubernetes_credential;
+            credentials_set = true;
+        }
         if credentials_set {
             sqlx::query(
                 "UPDATE devices SET settings = $2, version = version + 1, updated_at = now()
@@ -1632,6 +1636,8 @@ pub struct DiscoveredDevice {
     pub tls_client_credential: Option<probeward_model::CredentialId>,
     /// The API token that Proxmox accepted, stored as the device's secret credential.
     pub secret_credential: Option<probeward_model::CredentialId>,
+    /// The service account token that could read a Kubernetes cluster.
+    pub kubernetes_credential: Option<probeward_model::CredentialId>,
     /// Becomes the notification rule of the target group (or of the probe, without one) if it has none.
     pub notify_destination: Option<probeward_model::DestinationId>,
     pub reuse: Reuse,

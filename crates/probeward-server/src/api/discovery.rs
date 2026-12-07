@@ -197,9 +197,11 @@ pub struct CreateJob {
     #[schema(example = json!(["192.0.2.0/24"]))]
     pub ranges: Vec<String>,
     /// SNMP, SSH, Windows and `vsphere` credentials to try (the last against ESXi and vCenter on
-    /// port 443), `tls_client` credentials (against a Docker daemon on port 2376), and `secret` credentials holding Proxmox VE API
-    /// tokens (`user@realm!tokenid=secret`), which a host answering on port 8006 as Proxmox is read
-    /// with. The one that works is stored on the device.
+    /// port 443), `tls_client` credentials (against a Docker daemon on port 2376), `secret`
+    /// credentials holding Proxmox VE API tokens (`user@realm!tokenid=secret`), which a host
+    /// answering on port 8006 as Proxmox is read with, and `kubernetes` credentials (service
+    /// account tokens), which a Kubernetes API server on port 6443 is read with. The one that works
+    /// is stored on the device.
     #[serde(default)]
     pub credential_ids: Vec<Uuid>,
     /// Where incidents of the new devices are sent: on apply, becomes the notification rule of
@@ -252,14 +254,15 @@ pub async fn create(
                     || m.kind == "windows"
                     || m.kind == "vsphere"
                     || m.kind == "tls_client"
-                    || m.kind == "secret" =>
+                    || m.kind == "secret"
+                    || m.kind == "kubernetes" =>
             {
                 creds.push(CredentialId(*c));
             }
             Ok(m) => errors.push(FieldError::new(
                 format!("credential_ids[{i}]"),
                 format!(
-                    "must be an SNMP, SSH, Windows, vSphere, TLS client or secret credential, not {}",
+                    "must be an SNMP, SSH, Windows, vSphere, TLS client, secret or Kubernetes credential, not {}",
                     m.kind
                 ),
             )),
@@ -284,6 +287,31 @@ pub async fn create(
     }
     if options.ssh_port == Some(0) {
         errors.push(FieldError::new("options.ssh_port", "must be 1 to 65535"));
+    }
+    if options.kubernetes_port == Some(0) {
+        errors.push(FieldError::new(
+            "options.kubernetes_port",
+            "must be 1 to 65535",
+        ));
+    }
+    if let Some(list) = &options.kubernetes_namespaces {
+        if list.len() > probeward_sensors::discovery::MAX_NAMESPACES {
+            errors.push(FieldError::new(
+                "options.kubernetes_namespaces",
+                format!(
+                    "give at most {} namespaces",
+                    probeward_sensors::discovery::MAX_NAMESPACES
+                ),
+            ));
+        }
+        for (i, ns) in list.iter().enumerate() {
+            if let Err(m) = probeward_sensors::proto::kube::validate_namespace(ns) {
+                errors.push(FieldError::new(
+                    format!("options.kubernetes_namespaces[{i}]"),
+                    m,
+                ));
+            }
+        }
     }
     if let Some(ms) = options.check_timeout_ms
         && !(100..=30_000).contains(&ms)
@@ -768,6 +796,7 @@ async fn apply_one(
             vsphere_credential: proposal.device.vsphere_credential_id.map(CredentialId),
             tls_client_credential: proposal.device.tls_client_credential_id.map(CredentialId),
             secret_credential: proposal.device.secret_credential_id.map(CredentialId),
+            kubernetes_credential: proposal.device.kubernetes_credential_id.map(CredentialId),
             notify_destination: job.notify_destination_id,
             reuse,
         })
