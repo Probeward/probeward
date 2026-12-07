@@ -93,5 +93,5 @@ python3 -I record.py /tmp/k8s-recording k8s-cp1=k8s-cp1
 Every request answers as it does in the lab, but the recording differs from the files here in ways a test may care
 about: one node, both the ready and the cordoned one, so `node.json` is cordoned too; each cron job's run is started by
 hand at once (`backup-ok-now`, `backup-fail-now`), so until the five-minute schedule fires the cron jobs have no
-`lastScheduleTime`; the web pods are busybox with a TCP readiness probe rather than nginx; and the node's
-`kernelVersion` is that of the machine running Docker, which the scrubbing keeps.
+`lastScheduleTime`; and the web pods are busybox with a TCP readiness probe rather than nginx. The node's `kernelVersion`, which in a
+container is that of the machine running Docker, is replaced with `6.12.0` when recording.

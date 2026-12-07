@@ -163,6 +163,11 @@ class Scrubber:
                 if k in ("machineID", "systemUUID", "bootID") and isinstance(x, str):
                     out[k] = "0" * 32
                     continue
+                # In a k3s container this is the kernel of the machine running Docker, which says
+                # something about whoever recorded; no sensor reads it.
+                if k == "kernelVersion" and isinstance(x, str):
+                    out[k] = "6.12.0"
+                    continue
                 if k == "providerID" and isinstance(x, str):
                     out[k] = "k3s://node"
                     continue
