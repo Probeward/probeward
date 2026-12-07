@@ -7,6 +7,12 @@ create, change or delete anything, and the role below gives them no way to.
 - [`k8s_cluster`](k8s-cluster.md): whether the API server is ready and which of its checks fail, its version, the days
   left on its certificate, nodes not ready or cordoned, pods pending or failed, and the share of the nodes' CPU and
   memory in use.
+- [`k8s_pod`](k8s-pod.md): the pods a label selector matches in a namespace: how many are ready, their restarts since
+  the previous poll, crash loops, images that cannot be pulled, how a container last ended, CPU and memory.
+- [`k8s_pvc`](k8s-pvc.md): a volume claim: bound, waiting or failing to be provisioned, and how full its volume is
+  where the kubelet reports it (it needs `nodes/proxy`).
+- [`k8s_cronjob`](k8s-cronjob.md): a cron job: whether its last run failed and why, the time since its last success,
+  and whether it is suspended.
 
 The sensors work with any conformant cluster: kubeadm, k3s, RKE2, and managed clusters whose API server the probe can
 reach. One Probeward device stands for one cluster: its address is the API server's.

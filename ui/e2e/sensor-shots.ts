@@ -547,6 +547,38 @@ export const SENSOR_SHOTS: SensorShot[] = [
     params: () => ({ namespace: process.env.PROBEWARD_TEST_K8S_NAMESPACE ?? '' }),
     needs: ['PROBEWARD_TEST_K8S_NAMESPACE'],
   },
+  // The lab's workloads by the names live-tests.md gives them: a crash loop, a claim on local-path,
+  // and a cron job that succeeds.
+  {
+    kind: 'k8s_pod',
+    target: 'k8s',
+    name: 'Worker pods',
+    params: () => ({
+      namespace: process.env.PROBEWARD_TEST_K8S_NAMESPACE ?? '',
+      selector: 'app=crashy',
+    }),
+    needs: ['PROBEWARD_TEST_K8S_NAMESPACE'],
+  },
+  {
+    kind: 'k8s_pvc',
+    target: 'k8s',
+    name: 'Database volume',
+    params: () => ({
+      namespace: process.env.PROBEWARD_TEST_K8S_NAMESPACE ?? '',
+      claim: 'data-db-0',
+    }),
+    needs: ['PROBEWARD_TEST_K8S_NAMESPACE'],
+  },
+  {
+    kind: 'k8s_cronjob',
+    target: 'k8s',
+    name: 'Backup job',
+    params: () => ({
+      namespace: process.env.PROBEWARD_TEST_K8S_NAMESPACE ?? '',
+      cronjob: 'backup-ok',
+    }),
+    needs: ['PROBEWARD_TEST_K8S_NAMESPACE'],
+  },
 
   // The lab's industrial protocol targets on one machine: an MQTT broker, a Modbus TCP device and
   // an OPC UA server.

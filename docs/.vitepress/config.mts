@@ -203,6 +203,9 @@ export default defineConfig({
             items: [
               sensor('Overview and service account', 'kubernetes'),
               sensor('Cluster', 'k8s-cluster'),
+              sensor('Pods', 'k8s-pod'),
+              sensor('Volume claim', 'k8s-pvc'),
+              sensor('Cron job', 'k8s-cronjob'),
             ],
           },
           {
