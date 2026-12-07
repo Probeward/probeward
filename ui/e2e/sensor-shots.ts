@@ -53,6 +53,7 @@ export type TargetName =
   | 'snmp_example'
   | 'sshscript'
   | 'dockersvc'
+  | 'k8s'
   | 'websvc'
   | 'iot'
   | 'netem_ping'
@@ -539,6 +540,12 @@ export const SENSOR_SHOTS: SensorShot[] = [
     target: 'dockersvc',
     params: () => ({ container: process.env.PROBEWARD_TEST_DOCKER_SHOT ?? '' }),
     needs: ['PROBEWARD_TEST_DOCKER_SHOT'],
+  },
+  {
+    kind: 'k8s_cluster',
+    target: 'k8s',
+    params: () => ({ namespace: process.env.PROBEWARD_TEST_K8S_NAMESPACE ?? '' }),
+    needs: ['PROBEWARD_TEST_K8S_NAMESPACE'],
   },
 
   // The lab's industrial protocol targets on one machine: an MQTT broker, a Modbus TCP device and

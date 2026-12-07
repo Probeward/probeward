@@ -71,6 +71,7 @@ the target, and what its failures mean. The pages follow the sensor's code and i
 | [`vmware_host`](vmware-host.md) | ESXi host (directly or through vCenter): connection, health, CPU, memory, uptime | vSphere | 60 s |
 | [`vmware_vm`](vmware-vm.md) | Virtual machine: power state, health, CPU, memory, disk space, disk and network rates | vSphere | 60 s |
 | [`vmware_datastore`](vmware-datastore.md) | Datastore: accessibility, capacity, free space, provisioned share | vSphere | 300 s |
+| [`k8s_cluster`](k8s-cluster.md) | Kubernetes cluster: API server readiness and failing checks, version, certificate days, nodes not ready or cordoned, pods pending or failed, CPU and memory | Kubernetes | 60 s |
 | [`docker_container`](docker-container.md) | State, health check, restarts, CPU and memory of one Docker container, over TLS with a client certificate | optional TLS client | 60 s |
 | [`aws_cloudwatch`](aws-cloudwatch.md) | Newest datapoint of CloudWatch metrics (namespace, dimensions, statistic, period), one channel each; no data reads as unknown | AWS access key | 300 s |
 | [`redfish`](redfish.md) | Server hardware health from the management controller | secret (`user:password`) | 300 s |
@@ -166,6 +167,7 @@ The variables that point the live tests at a lab are listed in [live tests](../d
 | `script`, incumbent result formats | Representative JSON and XML documents, and real programs in a script directory |
 | `nagios_plugin` | Representative plugin output, and the real Monitoring Plugins 2.3.3 (Debian) run unchanged |
 | `ssh_script` | Scripted SSH servers for the formats, the command line, the host key rules and the parameter checks, and a real OpenSSH server (Debian 13) running a test program in each format with hostile arguments, wrong pins and a wrong password. See its Verification section |
+| `k8s_cluster` | Answers recorded from a real k3s cluster (Kubernetes 1.37, three nodes, one cordoned, pods that cannot pull their image or be scheduled, a failed job, metrics-server) by a read-only service account, with its 401, 403 and 404 answers, and that cluster live, cluster-wide and for one namespace, with a wrong token and a wrong authority. A failing readiness check and a node that stopped reporting are written by hand from the recordings. Not seen: a managed cluster, a cluster without the metrics API. See [its page](k8s-cluster.md#verification) |
 | `docker_container` | Answers recorded from a real Docker Engine 26.1 daemon (running, healthy, unhealthy and exited containers, CPU and memory under limits), and that daemon live over TLS with client certificates from a lab authority, with refused certificates, a wrong pin and plain HTTP sent to the TLS port. Not seen: Windows hosts, cgroup v1, authorisation plugins. See its Verification section |
 | `prometheus` | A local exporter started by the test, and scripted bodies |
 | `rest_json` | A local server, and scripted answers |
@@ -221,6 +223,9 @@ devices it finds.
 - **RADIUS** sensors need a `radius` credential: the shared secret, and the user name and password of the
   login to try. It is inherited through the RADIUS credential setting.
 - **Docker** sensors need a `tls_client` credential (client certificate, its key and optionally the authority of the daemon's certificate), inherited through the TLS client credential setting. It is not needed when the sensor is set to plain HTTP. See [Docker container](docker-container.md#the-credential-a-client-certificate).
+- **Kubernetes** sensors need a `kubernetes` credential (a service account token and optionally the cluster's certificate
+  authority), inherited through the Kubernetes credential setting. The account needs only the read-only role on
+  [the Kubernetes page](kubernetes.md#the-service-account).
 - **vSphere** sensors need a `vsphere` credential (user name and password of a read-only account on the ESXi host
   or vCenter), inherited through the vSphere credential setting. See [VMware vSphere](vmware.md#the-account).
 - **AWS** sensors need an `aws` credential (access key id, secret access key and, for temporary credentials, a session
@@ -255,6 +260,7 @@ Credential values are stored encrypted and are never shown by the API; see [secu
 | Veeam Backup & Replication | TCP 9419 of the backup server | an account with the Veeam Backup Viewer role; see [Veeam backup job](veeam-job.md#the-account) |
 | VMware vSphere | TCP 443 of the ESXi host or vCenter | a read-only account; see [VMware vSphere](vmware.md#the-account) |
 | Docker | TCP 2376 of the Docker host | the daemon started with `--tlsverify`, and a client certificate its authority issued; see [Docker container](docker-container.md#on-the-target) |
+| Kubernetes | TCP 6443 of the API server (often 443 for a managed cluster) | a service account bound to the read-only cluster role; see [Kubernetes](kubernetes.md#the-service-account) |
 | AWS CloudWatch | TCP 443 of the regional endpoint, a VPC endpoint or an emulator | an IAM key with `cloudwatch:GetMetricData` and `cloudwatch:ListMetrics`; see [AWS CloudWatch](aws-cloudwatch.md#the-access-key) |
 | Redfish | TCP 443 of the management controller | a read-only account |
 | MQTT | TCP 1883, or 8883 for TLS | the client, and the topic it subscribes to or publishes the round trip to |
