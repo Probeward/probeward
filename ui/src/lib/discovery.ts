@@ -19,6 +19,7 @@ const CHECK_LABEL: Record<string, string> = {
   proxmox: 'Proxmox VE',
   vmware: 'VMware vSphere',
   docker: 'Docker',
+  kubernetes: 'Kubernetes',
 }
 
 export function checkLabel(check: string): string {
@@ -172,6 +173,29 @@ export const defaultPicks = (p: Preview | null): Set<string> =>
       .filter((c) => c.ticked)
       .map((c) => c.key),
   )
+
+/** At most this many Kubernetes namespaces can be named for one discovery. */
+export const MAX_NAMESPACES = 32
+
+const NAMESPACE = /^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$/
+
+/**
+ * The Kubernetes namespaces typed for a discovery, separated by commas, spaces or lines: `[]` for
+ * none (every namespace but the system ones), or `'bad'` when one is not a namespace's name or
+ * there are too many.
+ */
+export function namespaceList(text: string): string[] | 'bad' {
+  const names = [
+    ...new Set(
+      text
+        .split(/[\s,;]+/)
+        .map((n) => n.trim())
+        .filter(Boolean),
+    ),
+  ]
+  if (names.length > MAX_NAMESPACES || !names.every((n) => NAMESPACE.test(n))) return 'bad'
+  return names
+}
 
 export const JOB_ACTIVE = ['queued', 'running']
 export const isActive = (status: string) => JOB_ACTIVE.includes(status)
