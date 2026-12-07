@@ -257,6 +257,29 @@ that permission too. The wrong-secret test expects the endpoint to check signatu
 The same five variables are read by the [screenshots](sensor-screenshots.md) of the sensor, where `_PIN` is required: the
 picture run seeds the metrics it shows with `PutMetricData` first.
 
+## Kubernetes
+
+Read by `crates/probeward-sensors/tests/k8s_live.rs`. The target is a cluster's API server and a service account bound
+to the read-only role on [the Kubernetes page](../sensors/kubernetes.md#the-service-account). The tests only read. They
+were written against a k3s cluster of three nodes (a control plane and two workers, the second cordoned with
+`kubectl cordon`) with metrics-server, and a namespace that holds a pod which cannot be scheduled, a deployment whose
+image does not exist, one in a crash loop, one killed for memory, one scaled to zero, a stateful set with a volume, a
+claim that stays pending, a daemon set and two cron jobs, one of which fails. The cluster tests need only the cordoned
+node and one pending pod; the rest is there for the workload sensors. The recorded fixtures in
+`crates/probeward-sensors/fixtures/kubernetes` come from the same cluster, by the script next to them.
+
+| Variable | Meaning | Needed | Default |
+| :--- | :--- | :--- | :--- |
+| `PROBEWARD_TEST_K8S_URL` | The API server's URL, with an IP address as host, for example `https://192.0.2.10:6443` | Required | |
+| `PROBEWARD_TEST_K8S_TOKEN` | The service account's token | Required | |
+| `PROBEWARD_TEST_K8S_CA` | The PEM of the cluster's certificate authority (the contents, not a path) | Required | |
+| `PROBEWARD_TEST_K8S_NAMESPACE` | The namespace with the test workloads | Required | |
+| `PROBEWARD_TEST_K8S_NODE` | A node that is ready and schedulable | Required | |
+| `PROBEWARD_TEST_K8S_CORDONED_NODE` | A node that is ready and cordoned | Required | |
+
+Give the authority and the token from files: `export PROBEWARD_TEST_K8S_CA="$(cat ca.pem)"`. The same variables are read
+by the [screenshots](sensor-screenshots.md) of the Kubernetes sensors, which hide the address and the node names.
+
 ## Veeam Backup & Replication
 
 Read by `crates/probeward-sensors/tests/veeam_live.rs`. The target is a Veeam Backup & Replication 13.x server with its
@@ -358,6 +381,7 @@ says which. The list is the lab's host names, domains and account names, so keep
 | `PROBEWARD_TEST_NETSVC_ACCOUNTS` | The accounts of that machine |
 | `PROBEWARD_TEST_IOT_HIDE` | Names of the MQTT, Modbus and OPC UA machine |
 | `PROBEWARD_TEST_WEB_HIDE` | Names of the web server and its identity server |
+| `PROBEWARD_TEST_K8S_HIDE` | Names of the Kubernetes cluster beyond its nodes' common prefix, which is always shown as `k8s-` (the address becomes `192.0.2.50`) |
 
 The pictures also read these variables that no live test does:
 
