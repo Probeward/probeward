@@ -129,8 +129,8 @@ pub enum Credential {
         username: String,
         password: String,
     },
-    /// A secret URL or token for a notification channel (webhook URL, Discord webhook URL,
-    /// Telegram bot token) or a bearer token for an HTTP check.
+    /// A secret URL or token for a notification channel (webhook URL, Discord webhook URL, Teams
+    /// workflow URL, Telegram bot token) or a bearer token for an HTTP check.
     Secret {
         value: String,
     },

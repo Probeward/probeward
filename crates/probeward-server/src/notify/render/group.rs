@@ -1,5 +1,5 @@
-//! One message for a burst of notifications: the form an email, Telegram or Discord destination
-//! gets when more than its `group_above` deliveries fall due at once.
+//! One message for a burst of notifications: the form an email, Telegram, Discord or Teams
+//! destination gets when more than its `group_above` deliveries fall due at once.
 //!
 //! The message says how many there are, lists them under their kind (opened as Down, opened as
 //! Warning, reminder, recovered) with the sensor, the device, the group path and the link the
@@ -22,7 +22,7 @@ const TELEGRAM_LIMIT: usize = 4000;
 const DISCORD_LIMIT: usize = 1900;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-enum Section {
+pub(super) enum Section {
     OpenedDown,
     OpenedWarning,
     Reminder,
@@ -32,7 +32,7 @@ enum Section {
 }
 
 impl Section {
-    fn title(self) -> &'static str {
+    pub(super) fn title(self) -> &'static str {
         match self {
             Section::OpenedDown => "Opened, Down",
             Section::OpenedWarning => "Opened, Warning",
@@ -66,10 +66,10 @@ fn section_of(p: &Payload) -> Section {
 }
 
 /// One notification in the list.
-struct Entry {
-    section: Section,
-    line: String,
-    link: Option<String>,
+pub(super) struct Entry {
+    pub(super) section: Section,
+    pub(super) line: String,
+    pub(super) link: Option<String>,
 }
 
 fn entry(p: &Payload) -> Entry {
@@ -114,7 +114,7 @@ fn entry(p: &Payload) -> Entry {
 
 /// The notifications in the order the message lists them: by kind, and within a kind in the
 /// order they were claimed.
-fn entries(ps: &[Payload]) -> Vec<Entry> {
+pub(super) fn entries(ps: &[Payload]) -> Vec<Entry> {
     let mut v: Vec<Entry> = ps.iter().map(entry).collect();
     v.sort_by_key(|e| e.section);
     v
@@ -186,14 +186,14 @@ fn group_banner(ps: &[Payload]) -> Option<String> {
 }
 
 /// What a message shows: the first `shown` entries under their kinds, and how many were left out.
-struct View<'a> {
-    banner: Option<String>,
-    headline: String,
-    sections: Vec<(Section, usize, Vec<&'a Entry>)>,
-    more: usize,
+pub(super) struct View<'a> {
+    pub(super) banner: Option<String>,
+    pub(super) headline: String,
+    pub(super) sections: Vec<(Section, usize, Vec<&'a Entry>)>,
+    pub(super) more: usize,
 }
 
-fn view<'a>(entries: &'a [Entry], ps: &[Payload], shown: usize) -> View<'a> {
+pub(super) fn view<'a>(entries: &'a [Entry], ps: &[Payload], shown: usize) -> View<'a> {
     let mut sections: Vec<(Section, usize, Vec<&Entry>)> = Vec::new();
     for e in entries {
         match sections.last_mut() {
@@ -228,7 +228,7 @@ fn fit(ps: &[Payload], max_chars: usize, render: impl Fn(&View) -> String) -> St
     clip(&render(&view(&all, ps, 0)), max_chars)
 }
 
-fn more_line(n: usize) -> String {
+pub(super) fn more_line(n: usize) -> String {
     format!("and {n} more")
 }
 

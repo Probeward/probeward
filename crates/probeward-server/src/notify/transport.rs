@@ -3,8 +3,9 @@
 //! Secrets arrive as [`Secret`] values that are zeroised when dropped, are never formatted by
 //! `Debug`, and are scrubbed from every error message: an error can quote what the receiver
 //! said, never the URL or token we used to reach it. The Discord and Telegram API base URLs
-//! are fixed in production; tests reach in-process fakes through the `with_base_url`
-//! constructors, which nothing in the configuration can call.
+//! are fixed in production, and a Teams workflow is reached at the stored URL; tests reach
+//! in-process fakes through the `with_base_urls` constructor and `with_teams_base`, which
+//! nothing in the configuration can call.
 
 use super::payload::Payload;
 use super::render;
@@ -49,7 +50,7 @@ pub struct SmtpLogin {
 #[derive(Clone, Debug)]
 pub struct Target {
     pub destination: Destination,
-    /// Webhook URL, Discord webhook URL or Telegram bot token.
+    /// Webhook URL, Discord webhook URL, Teams workflow URL or Telegram bot token.
     pub secret: Option<Secret>,
     /// Webhook signing key, when configured.
     pub signing_key: Option<Secret>,
@@ -86,7 +87,7 @@ pub struct Outgoing {
     pub attempt: u32,
     pub now: Timestamp,
     /// For a grouped message, every notification it stands for (`payload` is the first of
-    /// them); empty for one sent alone. Only email, Telegram and Discord are given groups.
+    /// them); empty for one sent alone. Every channel but the webhook is given groups.
     pub group: Vec<Payload>,
 }
 
@@ -234,6 +235,7 @@ pub struct Channels {
     http: reqwest::Client,
     discord_base: Option<String>,
     telegram_base: String,
+    teams_base: Option<String>,
 }
 
 const TELEGRAM_API: &str = "https://api.telegram.org";
@@ -250,6 +252,14 @@ impl Channels {
         Self::build(discord, telegram)
     }
 
+    /// For tests: send Teams messages to `base` instead of the stored workflow URL's scheme,
+    /// host and port, keeping its path and query.
+    #[doc(hidden)]
+    pub fn with_teams_base(mut self, base: String) -> Self {
+        self.teams_base = Some(base);
+        self
+    }
+
     fn build(discord_base: Option<String>, telegram_base: String) -> Result<Self, String> {
         let _ = rustls::crypto::ring::default_provider().install_default();
         let http = reqwest::Client::builder()
@@ -264,6 +274,7 @@ impl Channels {
             http,
             discord_base,
             telegram_base: telegram_base.trim_end_matches('/').to_owned(),
+            teams_base: None,
         })
     }
 }
@@ -298,6 +309,7 @@ impl Transport for Channels {
             DestinationKind::Webhook => self.webhook(target, msg).await,
             DestinationKind::Discord => self.discord(target, msg).await,
             DestinationKind::Telegram => self.telegram(target, msg).await,
+            DestinationKind::Teams => self.teams(target, msg).await,
             DestinationKind::Email => email(target, msg).await,
         };
         r.map_err(|e| e.scrub(&secrets))
@@ -479,6 +491,42 @@ impl Channels {
                 .map(|s| Duration::from_secs_f64(s.ceil()).min(MAX_RETRY_AFTER));
         }
         Err(e)
+    }
+
+    async fn teams(&self, t: &Target, msg: &Outgoing) -> Result<(), SendError> {
+        let mut url = http_url(need_secret(t, "Teams workflow URL")?, "Teams workflow URL")?;
+        if let Some(base) = &self.teams_base {
+            // The signature of a workflow URL is in its query, so both path and query are kept.
+            let rest = &url[url::Position::BeforePath..];
+            url = http_url(&format!("{}{rest}", base.trim_end_matches('/')), "test URL")?;
+        }
+        let rendered = if msg.group.is_empty() {
+            render::teams::single(&msg.payload)
+        } else {
+            render::teams::grouped(&msg.group)
+        };
+        let body = serde_json::to_vec(&rendered)
+            .map_err(|e| SendError::permanent(format!("cannot serialise the message: {e}")))?;
+        let resp = self
+            .http
+            .post(url)
+            .header(reqwest::header::CONTENT_TYPE, "application/json")
+            .body(body)
+            .send()
+            .await
+            .map_err(request_error)?;
+        let status = resp.status();
+        if status.is_success() {
+            return Ok(());
+        }
+        let headers = resp.headers().clone();
+        let text = read_body(resp).await;
+        // A workflow explains a refusal in `error.message`; anything else is quoted as it came.
+        let described = serde_json::from_str::<serde_json::Value>(&text)
+            .ok()
+            .and_then(|v| v["error"]["message"].as_str().map(str::to_owned))
+            .unwrap_or(text);
+        Err(status_error(status, &headers, &described, msg.now))
     }
 
     async fn telegram(&self, t: &Target, msg: &Outgoing) -> Result<(), SendError> {

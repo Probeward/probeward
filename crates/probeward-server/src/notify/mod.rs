@@ -87,7 +87,10 @@ pub async fn resolve_target(
             }
             target.smtp = smtp;
         }
-        DestinationKind::Webhook | DestinationKind::Discord | DestinationKind::Telegram => {
+        DestinationKind::Webhook
+        | DestinationKind::Discord
+        | DestinationKind::Telegram
+        | DestinationKind::Teams => {
             let id = d
                 .credential_id
                 .ok_or_else(|| SendError::permanent("the destination has no credential"))?;

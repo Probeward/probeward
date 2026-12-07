@@ -1174,7 +1174,8 @@ pub enum CredentialInput {
         username: String,
         password: String,
     },
-    /// A secret URL or token: webhook URL, Discord webhook URL, Telegram bot token, HTTP bearer.
+    /// A secret URL or token: webhook URL, Discord webhook URL, Teams workflow URL, Telegram bot
+    /// token, HTTP bearer.
     Secret {
         value: String,
     },

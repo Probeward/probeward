@@ -953,6 +953,7 @@ mod tests {
             g(DestinationKind::Telegram, json!({"group_above": "x"})),
             Some(5)
         );
+        assert_eq!(g(DestinationKind::Teams, json!({})), Some(5));
         assert_eq!(g(DestinationKind::Webhook, json!({"group_above": 3})), None);
         assert_eq!(g(DestinationKind::Webhook, json!({})), None);
     }
