@@ -1066,6 +1066,22 @@ impl<'a> MaintenanceSessions<'a> {
         })
     }
 
+    /// Take back a release whose values could not be handed out (a credential kept in an
+    /// external store could not be read), so the Warden may ask again in the same step. Only
+    /// the exact record `begin_release` appended is removed, and only while it is the last.
+    pub async fn withdraw_release(&self, id: SessionId, record: &ReleaseRecord) -> Result<bool> {
+        let done = sqlx::query(
+            "UPDATE maintenance_sessions
+                SET releases = releases - (jsonb_array_length(releases) - 1)
+              WHERE id = $1 AND jsonb_array_length(releases) > 0 AND releases -> -1 = $2::jsonb",
+        )
+        .bind(id.0)
+        .bind(Json(record))
+        .execute(self.pool)
+        .await?;
+        Ok(done.rows_affected() == 1)
+    }
+
     /// Append events after the last one, at most up to `MAX_EVENTS_PER_SESSION` in all. Returns
     /// how many were stored; the rest are dropped.
     pub async fn append_events(&self, id: SessionId, events: &[NewSessionEvent]) -> Result<usize> {

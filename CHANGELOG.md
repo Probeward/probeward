@@ -11,6 +11,17 @@ Milestones M2 (first public release) and M3 (broader site support). The version 
 
 ### Added
 
+- Credentials kept in OpenBao. A credential can be a reference to a secret in OpenBao (or another server with the
+  Vault HTTP API, through its KV version 2 engine) instead of a value held in the vault: the mount, the path and the
+  key of the secret that fills each field, with plain settings such as an SNMPv3 level allowed in the reference.
+  Only the reference is stored; the value is read at poll time, re-read every 60 seconds so a rotation needs no
+  change in Probeward, and kept in memory only. While the store cannot be read the last value is used for 15
+  minutes, then the sensor is `Unknown` with the reason, keeps its health, counts no failure and pages nobody.
+  The core logs in with AppRole, a TLS client certificate or a token file (`PROBEWARD_OPENBAO_*`). A remote probe
+  with settings of its own reads its sensors' secrets with its own identity, so the core never sees them; an older
+  probe, or one without settings, is sent the value the core read. Exports carry the reference under
+  `external_store`, never a value. See [OpenBao credentials](docs/setup/openbao.md) and
+  [security](docs/security.md#credentials-kept-in-openbao).
 - A start delay for the Warden policy: how long an incident must stay open before a maintenance session is queued
   for it, 5 minutes unless the policy says otherwise, from 0 (at once) to 24 hours. A backup, reboot or failover
   that heals within it costs no session, no model tokens, no credential release and no approval request, and the

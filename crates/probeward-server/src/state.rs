@@ -26,6 +26,9 @@ use std::sync::atomic::AtomicU64;
 pub struct AppState {
     pub store: Store,
     pub vault: Arc<Vault>,
+    /// Reads credentials kept in an external store. Without `PROBEWARD_OPENBAO_ADDR` it has no
+    /// store and refuses every reference.
+    pub secrets: Arc<crate::extstore::Resolver>,
     /// One per process: it caches partitions and channel sets.
     pub metrics: PgMetricsStore,
     pub config: Arc<ServerConfig>,
@@ -71,6 +74,7 @@ impl AppState {
             metrics: store.metrics(),
             store,
             vault: Arc::new(vault),
+            secrets: Arc::new(crate::extstore::Resolver::none()),
             config: Arc::new(config),
             started_at: clock.now(),
             clock,
@@ -93,6 +97,12 @@ impl AppState {
             )),
             push_limiter: Arc::new(PushLimiter::new()),
         })
+    }
+
+    /// Read credential references through this resolver.
+    pub fn with_secrets(mut self, secrets: crate::extstore::Resolver) -> Self {
+        self.secrets = Arc::new(secrets);
+        self
     }
 
     /// Use another single sign-on client: tests script the provider's answers through it.

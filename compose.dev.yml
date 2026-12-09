@@ -44,3 +44,17 @@ services:
     ports:
       - "127.0.0.1:54325:1025"
       - "127.0.0.1:54326:8025"
+  # OpenBao in development mode, for the external credential store's integration tests
+  # (crates/probeward-server/tests/runtime/openbao.rs). In memory, unsealed, root token
+  # `probeward-dev`, plain HTTP on this machine only. Never a way to run OpenBao for real.
+  openbao:
+    image: openbao/openbao:2.4.4
+    environment:
+      BAO_DEV_ROOT_TOKEN_ID: probeward-dev
+    ports:
+      - "127.0.0.1:54332:8200"
+    healthcheck:
+      test: ["CMD", "bao", "status", "-address=http://127.0.0.1:8200"]
+      interval: 2s
+      timeout: 2s
+      retries: 30

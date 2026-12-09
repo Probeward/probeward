@@ -210,7 +210,9 @@ operator cannot make a sensor in their branch report the state or the values of 
   incrementally by the housekeeping task, with a watermark per level and a mark for late scans, and have
   their own partitions and retention (90 days and 730 days). See [storage](storage.md#rollups).
 - The credential vault uses envelope encryption: a data key per credential, wrapped by a master
-  key that is read from a file outside PostgreSQL.
+  key that is read from a file outside PostgreSQL. A credential may instead be a reference to a secret in
+  OpenBao (`source` and `reference` on the row, migration 0018), kept in the clear because it holds no value;
+  `vault.load` returns `Stored::Held` or `Stored::Reference`.
 - Metrics storage is behind a trait so another backend can be added.
 
 ## Server
@@ -241,6 +243,14 @@ operator cannot make a sensor in their branch report the state or the values of 
   becomes the plan), `service` (loading and applying) and `cli`. The writes are one transaction in
   `probeward-store::config_apply`, which compares the configuration revision under its lock. See
   [export and import](export-import.md).
+- Credentials kept in an external store are read through `extstore/`: `config` (the `PROBEWARD_OPENBAO_*`
+  settings, shared by the core and a remote probe), `openbao` (the KV version 2 client behind the
+  `SecretStore` trait: login, token renewal, no redirects, a capped answer), `resolver` (a cache per secret with
+  one read in flight, re-read after the refresh time, the last value kept for its lifetime while the store cannot
+  be read) and `credentials` (the one way the core gets a credential's value, held or referenced). A poll whose
+  credential cannot be had fails with `credential_unavailable`, which the engine shows as `Unknown` without
+  counting a failure. A remote probe that announces `external_credentials` gets references and has a resolver
+  of its own; others are sent the value the core read. See [security](security.md#credentials-kept-in-openbao).
 - Live updates are pushed to the UI over Server-Sent Events at `/api/v1/events`.
 - Notification delivery is its own pipeline with an injectable clock and a transport trait:
   per-destination delivery records, retries that reuse the event id, and a visible final state.

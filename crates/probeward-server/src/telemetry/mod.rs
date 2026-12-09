@@ -238,6 +238,7 @@ pub fn outcome_label(o: &probeward_model::PollOutcome) -> &'static str {
             FailureKind::Protocol => "protocol",
             FailureKind::Config => "config",
             FailureKind::Internal => "internal",
+            FailureKind::CredentialUnavailable => "credential_unavailable",
         },
     }
 }

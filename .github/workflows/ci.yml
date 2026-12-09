@@ -59,6 +59,19 @@ jobs:
           --health-interval 2s
           --health-timeout 2s
           --health-retries 60
+      # The external credential store's integration tests, on the dev stack's port. Development
+      # mode: in memory, root token below.
+      openbao:
+        image: openbao/openbao:2.4.4
+        env:
+          BAO_DEV_ROOT_TOKEN_ID: probeward-dev
+        ports:
+          - 127.0.0.1:54332:8200
+        options: >-
+          --health-cmd "bao status -address=http://127.0.0.1:8200"
+          --health-interval 2s
+          --health-timeout 2s
+          --health-retries 30
       # The email tests deliver through it and read the messages back, on the dev stack's ports.
       mailpit:
         image: axllent/mailpit:v1.33
@@ -74,6 +87,8 @@ jobs:
       PROBEWARD_TEST_MARIADB_ADDR: 127.0.0.1:54331
       PROBEWARD_TEST_MARIADB_USER: root
       PROBEWARD_TEST_MARIADB_PASSWORD: probeward
+      PROBEWARD_TEST_OPENBAO_ADDR: http://127.0.0.1:54332
+      PROBEWARD_TEST_OPENBAO_TOKEN: probeward-dev
     steps:
       - uses: actions/checkout@v4
 

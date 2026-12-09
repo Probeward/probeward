@@ -51,6 +51,10 @@ pub enum FailureKind {
     Config,
     /// A fault inside Probeward.
     Internal,
+    /// The credential is kept in an external store that could not be read, or no longer has
+    /// the secret, and the last value read has expired. A configuration problem of Probeward's
+    /// own, not a verdict on the target: the engine counts no failure and pages nobody.
+    CredentialUnavailable,
 }
 
 /// The result of one poll, as produced by a sensor and consumed by the engine.

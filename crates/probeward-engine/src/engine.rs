@@ -1819,6 +1819,51 @@ impl Engine {
         self.drain_queue(now, did, out);
     }
 
+    /// The poll did not reach the target because its credential could not be read from the
+    /// external store. The result goes into history, but nothing is decided: no failure counted, health and last good
+    /// sample kept, an open incident left as it is (neither repeated into a new one nor
+    /// recovered). The sensor shows as `Unknown` with the reason, and the next poll that has a
+    /// credential decides again. The result still counts as a completed poll, so the sensor
+    /// does not also go stale.
+    #[allow(clippy::too_many_arguments)]
+    fn credential_unavailable(
+        &mut self,
+        id: SensorId,
+        poll: Option<PollId>,
+        poll_started: Timestamp,
+        started: Timestamp,
+        finished: Timestamp,
+        outcome: PollOutcome,
+        message: &str,
+        out: &mut Vec<Effect>,
+    ) {
+        let Some(s) = self.sensors.get_mut(&id) else {
+            return;
+        };
+        out.push(Effect::RecordSample(SampleRecord {
+            sensor: id,
+            device: s.cfg.device,
+            poll,
+            started,
+            finished,
+            duration_ms: (finished - started).num_milliseconds(),
+            outcome,
+            health: None,
+            replayed: false,
+        }));
+        s.st.last_result = Some(LastResult {
+            started,
+            finished,
+            ok: false,
+            failure: Some(FailureKind::CredentialUnavailable),
+            message: Some(message.to_owned()),
+        });
+        s.st.freshness = Freshness::Unknown;
+        s.st.unknown_reason = Some(UnknownReason::CredentialUnavailable);
+        s.last_poll_started = Some(poll_started);
+        self.arm_stale(id);
+    }
+
     /// Take a result into the sensor's state and decide what it means: the sample, health,
     /// failure streaks, suppression and incidents. A finished poll and a push report both end
     /// here; `poll` is `None` for a push, and `poll_started` is when the engine began the work
@@ -1836,6 +1881,24 @@ impl Engine {
         out: &mut Vec<Effect>,
     ) {
         self.touch(id);
+        if let PollOutcome::Failed {
+            kind: FailureKind::CredentialUnavailable,
+            message,
+        } = &outcome
+        {
+            let message = message.clone();
+            self.credential_unavailable(
+                id,
+                poll,
+                poll_started,
+                started,
+                finished,
+                outcome,
+                &message,
+                out,
+            );
+            return;
+        }
         let was_blocking = self.blocks(id);
         let Some(s) = self.sensors.get_mut(&id) else {
             return;

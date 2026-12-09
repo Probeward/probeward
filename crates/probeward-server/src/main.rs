@@ -880,6 +880,11 @@ async fn serve(config: ServerConfig, telemetry: Option<Telemetry>) -> Result<(),
     let listen = config.listen;
     let run_runtime = config.run_runtime;
     let mut state = AppState::new(store, vault, config)?;
+    let secrets = probeward_server::extstore::resolver_from(
+        &|k| std::env::var(k).ok(),
+        Some(state.vault.clone()),
+    )?;
+    state = state.with_secrets(secrets);
     // Bind first: a port already in use must not leave a runtime polling in the background.
     let listener = tokio::net::TcpListener::bind(listen)
         .await

@@ -154,6 +154,9 @@ pub enum UnknownReason {
     AwaitingPollAfterMaintenance,
     /// A derived sensor has no source it can read, so there is nothing to decide from.
     SourcesUnknown,
+    /// The sensor's credential is kept in an external store that cannot be read, so the target
+    /// was not polled. Probeward's own configuration problem, not a verdict on the target.
+    CredentialUnavailable,
 }
 
 /// The maintenance window a sensor is in.

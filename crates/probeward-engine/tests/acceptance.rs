@@ -525,3 +525,114 @@ fn a_credential_stops_working_during_polling() {
     );
     check_invariants(&sim);
 }
+
+/// The external credential store becomes unreachable, or the secret disappears, and the last value
+/// read has expired: the poll cannot reach the target. The sensor shows as `Unknown` with the
+/// reason, keeps its health and last good sample, counts no failure and pages nobody, however
+/// long it lasts. An incident that was already open stays open, unrepeated by a new opening and
+/// not recovered, until a poll with a credential decides.
+#[test]
+fn an_unreadable_credential_store_is_shown_and_pages_nobody() {
+    let mut t = TreeBuilder::new();
+    let probe = t.probe("local");
+    let dev = t.device(NodeRef::Probe(probe), "router");
+    let ping = t.sensor(dev, "ping");
+    let ssh = t.sensor(dev, "ssh_load");
+    let other = t.sensor(dev, "ssh_disk");
+    t.master(dev, ping);
+    t.timing(NodeRef::Probe(probe), 60, 2, 3600);
+    let mut sim = Sim::new(t.build(start()), start());
+    let store_down = start() + secs(300);
+    let store_back = start() + secs(1800);
+    let unavailable = || {
+        probeward_model::PollOutcome::failed(
+            FailureKind::CredentialUnavailable,
+            "the credential store cannot be reached: connection refused",
+        )
+    };
+    sim.script(
+        ssh,
+        Script::func(move |r| {
+            if r.started >= store_down && r.started < store_back {
+                Step::quick(unavailable())
+            } else {
+                Step::quick(ok_value("load", 0.4))
+            }
+        }),
+    );
+    // A second sensor whose target is down when the store goes away: its incident is open.
+    let target_down = start() + secs(60);
+    let target_up = start() + secs(2400);
+    sim.script(
+        other,
+        Script::func(move |r| {
+            if r.started >= store_down && r.started < store_back {
+                Step::quick(unavailable())
+            } else if r.started >= target_down && r.started < target_up {
+                Step::quick(fail(FailureKind::Unreachable))
+            } else {
+                Step::quick(ok_value("used_pct", 40.0))
+            }
+        }),
+    );
+
+    sim.run_until(store_down + secs(120));
+    let v = sim.engine.sensor(ssh).unwrap();
+    assert_eq!(v.status.freshness, Freshness::Unknown);
+    assert_eq!(
+        v.status.unknown_reason,
+        Some(probeward_engine::UnknownReason::CredentialUnavailable)
+    );
+    assert_eq!(v.status.health, Some(Health::Up), "health is kept");
+    assert!(!v.status.failing);
+    assert_eq!(v.consecutive_failures, 0, "no failure is counted");
+    assert!(v.last_good.is_some(), "the last good sample is kept");
+    let last = v.last_result.clone().unwrap();
+    assert_eq!(last.failure, Some(FailureKind::CredentialUnavailable));
+    assert!(last.message.unwrap().contains("credential store"));
+    assert_eq!(
+        sim.pages(EventKind::Opened, other),
+        1,
+        "opened before the store went"
+    );
+
+    // Twenty-five minutes without a readable credential: no page, and not stale either.
+    sim.run_until(store_back - secs(1));
+    assert_eq!(sim.pages(EventKind::Opened, ssh), 0);
+    assert_eq!(sim.pages(EventKind::Opened, other), 1, "no second opening");
+    assert_eq!(
+        sim.pages(EventKind::Recovered, other),
+        0,
+        "not recovered by silence"
+    );
+    let v = sim.engine.sensor(ssh).unwrap();
+    assert_eq!(
+        v.status.unknown_reason,
+        Some(probeward_engine::UnknownReason::CredentialUnavailable),
+        "not turned into stale"
+    );
+    assert_eq!(
+        squash(trace(&sim, ssh))
+            .iter()
+            .filter(|s| **s != "ok" && **s != "fail")
+            .count(),
+        0,
+        "the outage is in history, and nothing is notified"
+    );
+
+    // The store answers again: the next poll decides.
+    sim.run_until(store_back + secs(120));
+    let v = sim.engine.sensor(ssh).unwrap();
+    assert_eq!(v.status.freshness, Freshness::Fresh);
+    assert_eq!(v.status.unknown_reason, None);
+    assert_eq!(
+        sim.engine.sensor(other).unwrap().status.freshness,
+        Freshness::CollectionFailure,
+        "the target is still down"
+    );
+    sim.run_until(target_up + secs(120));
+    assert_eq!(sim.pages(EventKind::Recovered, other), 1);
+    assert_eq!(sim.pages(EventKind::Opened, ssh), 0);
+    assert_eq!(sim.pages(EventKind::Opened, ping), 0);
+    check_invariants(&sim);
+}

@@ -7,6 +7,7 @@ mod anomaly;
 mod calendar;
 mod channel;
 mod credential;
+mod credential_ref;
 mod derived;
 mod event;
 mod hostname;
@@ -31,6 +32,10 @@ pub use channel::{
 };
 pub use credential::{
     Credential, SnmpAuthProtocol, SnmpPrivProtocol, SnmpV3Level, WindowsAuth, WindowsTransport,
+};
+pub use credential_ref::{
+    AssembleError, CredentialReference, ExternalStore, MAX_STORE_KEY, MAX_STORE_PATH,
+    ReferenceError, check_store_path,
 };
 pub use derived::{
     Aggregate, BUSINESS_PROCESS_KIND, COMBINED_KIND, CombinedChannel, CombinedSpec, DerivedSpec,

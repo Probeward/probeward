@@ -251,6 +251,7 @@ impl Runtime {
         let poller = Poller::new(
             clock.clone(),
             state.vault.clone(),
+            state.secrets.clone(),
             factory.clone(),
             opts.clients,
             opts.poll_concurrency,

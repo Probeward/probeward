@@ -12,12 +12,14 @@ use super::bundle::{Bundle, PollSpec};
 use super::health::LoopHealth;
 use super::writers::is_transient;
 use crate::clock::Clock;
+use crate::extstore::Resolver;
 use probeward_engine::{PollId, PollRequest};
 use probeward_model::{
-    Credential, CredentialId, FailureKind, PollOutcome, PollTarget, SensorId, Timestamp,
+    Credential, CredentialId, CredentialReference, FailureKind, PollOutcome, PollTarget, SensorId,
+    Timestamp,
 };
 use probeward_sensors::{Clients, CredentialRequirement, PollContext, Registry, Sensor};
-use probeward_store::vault::Vault;
+use probeward_store::vault::{Stored, Vault};
 use serde_json::Value;
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::Ordering;
@@ -184,9 +186,17 @@ const REFRESH_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(2);
 /// tried again.
 const REFRESH_RETRY: chrono::TimeDelta = chrono::TimeDelta::seconds(15);
 
+/// What the vault holds for a credential, as cached: the value, or the reference to resolve.
+/// References are resolved at every poll through the resolver, which keeps its own cache.
+#[derive(Clone)]
+enum Cached {
+    Held(Arc<Held>),
+    Reference(Arc<CredentialReference>),
+}
+
 #[derive(Default)]
 struct Caches {
-    credentials: HashMap<CredentialId, (Timestamp, Arc<Held>)>,
+    credentials: HashMap<CredentialId, (Timestamp, Cached)>,
     sensors: HashMap<(String, String), Arc<dyn Sensor>>,
     revision: i64,
 }
@@ -202,6 +212,7 @@ struct States {
 pub struct Poller {
     clock: Arc<dyn Clock>,
     vault: Arc<Vault>,
+    secrets: Arc<Resolver>,
     factory: Arc<dyn SensorFactory>,
     clients: Clients,
     permits: Arc<Semaphore>,
@@ -220,6 +231,7 @@ impl Poller {
     pub fn new(
         clock: Arc<dyn Clock>,
         vault: Arc<Vault>,
+        secrets: Arc<Resolver>,
         factory: Arc<dyn SensorFactory>,
         clients: Clients,
         concurrency: usize,
@@ -238,6 +250,7 @@ impl Poller {
         Arc::new(Poller {
             clock,
             vault,
+            secrets,
             factory,
             clients,
             permits: Arc::new(Semaphore::new(concurrency.max(1))),
@@ -377,6 +390,29 @@ impl Poller {
     }
 
     async fn credential(&self, id: CredentialId, now: Timestamp) -> Result<Arc<Held>, PollOutcome> {
+        match self.stored(id, now).await? {
+            Cached::Held(h) => Ok(h),
+            Cached::Reference(r) => match self.secrets.resolve(&r, now).await {
+                Ok(res) => {
+                    if !res.stale
+                        && res.read_at == now
+                        && let Err(e) = self.vault.mark_resolved(id, now).await
+                    {
+                        tracing::debug!(credential = %id, error = %e, "cannot note when a credential was read");
+                    }
+                    Ok(Arc::new(Held(res.credential)))
+                }
+                Err(e) => Err(PollOutcome::failed(
+                    FailureKind::CredentialUnavailable,
+                    format!("the credential cannot be read from its external store: {e}"),
+                )),
+            },
+        }
+    }
+
+    /// What the vault holds for the credential: cached briefly, and kept while the vault cannot
+    /// be read.
+    async fn stored(&self, id: CredentialId, now: Timestamp) -> Result<Cached, PollOutcome> {
         let cached = match self.caches.lock() {
             Ok(c) => c.credentials.get(&id).cloned(),
             Err(_) => None,
@@ -386,20 +422,23 @@ impl Poller {
         {
             return Ok(held.clone());
         }
-        let revealed = match tokio::time::timeout(REFRESH_TIMEOUT, self.vault.reveal(id)).await {
+        let loaded = match tokio::time::timeout(REFRESH_TIMEOUT, self.vault.load(id)).await {
             Ok(r) => r,
             Err(_) => Err(probeward_store::Error::Database(sqlx::Error::PoolTimedOut)),
         };
-        match revealed {
-            Ok(cred) => {
-                let held = Arc::new(Held(cred));
+        match loaded {
+            Ok(stored) => {
+                let item = match stored {
+                    Stored::Held(c) => Cached::Held(Arc::new(Held(c))),
+                    Stored::Reference(r) => Cached::Reference(Arc::new(r)),
+                };
                 if let Ok(mut c) = self.caches.lock() {
-                    c.credentials.insert(id, (now, held.clone()));
+                    c.credentials.insert(id, (now, item.clone()));
                 }
                 if self.vault_stale.swap(false, Ordering::Relaxed) {
                     tracing::info!("the credential vault can be read again");
                 }
-                Ok(held)
+                Ok(item)
             }
             Err(probeward_store::Error::NotFound { .. }) => Err(PollOutcome::failed(
                 FailureKind::Config,

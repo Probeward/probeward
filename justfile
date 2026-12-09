@@ -15,10 +15,14 @@ export PROBEWARD_TEST_MARIADB_ADDR := env_var_or_default("PROBEWARD_TEST_MARIADB
 export PROBEWARD_TEST_MARIADB_USER := env_var_or_default("PROBEWARD_TEST_MARIADB_USER", "root")
 export PROBEWARD_TEST_MARIADB_PASSWORD := env_var_or_default("PROBEWARD_TEST_MARIADB_PASSWORD", "probeward")
 
+# The OpenBao of `just dev-up`, for the external credential store's tests. Development mode only.
+export PROBEWARD_TEST_OPENBAO_ADDR := env_var_or_default("PROBEWARD_TEST_OPENBAO_ADDR", "http://127.0.0.1:54332")
+export PROBEWARD_TEST_OPENBAO_TOKEN := env_var_or_default("PROBEWARD_TEST_OPENBAO_TOKEN", "probeward-dev")
+
 default:
     @just --list
 
-# Start PostgreSQL and Mailpit for development and tests
+# Start PostgreSQL, Mailpit and the other test services for development and tests
 dev-up:
     docker compose -f compose.dev.yml up -d --wait
 
@@ -39,6 +43,11 @@ test: dev-up
 # minute. PROBEWARD_TEST_K3S_CPUS limits its CPUs, default 2 (docs/dev/live-tests.md)
 k3s-test:
     PROBEWARD_TEST_K3S=1 cargo test -p probeward-sensors --locked --test k8s_k3s -- --nocapture
+
+# OpenBao TLS certificate login against a development OpenBao with TLS in its own container, a few
+# seconds (docs/dev/live-tests.md)
+openbao-tls-test:
+    PROBEWARD_TEST_OPENBAO_TLS=1 cargo test -p probeward-server --locked --test runtime openbao::tls -- --nocapture
 
 # Install the UI's dependencies from the lock file
 ui-install:

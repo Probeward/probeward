@@ -87,6 +87,48 @@ test.describe('credentials are write-only', () => {
     await ssh.getByTestId('save-override').click()
     await expect(ssh.getByTestId('effective-value')).toHaveText('Linux hosts')
   })
+
+  test('a credential read from OpenBao keeps only where to find it', async ({ page }) => {
+    await page.goto('/settings/credentials')
+    await page.getByTestId('add-credential').click()
+    const dialog = page.getByRole('dialog')
+    await dialog.getByLabel('Name').fill('Linux hosts in OpenBao')
+    await dialog.getByTestId('credential-kind').selectOption('ssh_password')
+    await dialog.getByTestId('credential-source').selectOption('openbao')
+    await expect(dialog.getByTestId('write-only-note')).toContainText('OpenBao')
+    await dialog.getByTestId('reference-mount').fill('monitoring')
+    await dialog.getByTestId('reference-path').fill('probeward/linux')
+    // No value is asked for: the form takes the keys of the secret, not what they hold.
+    await expect(dialog.getByLabel('Password', { exact: true })).toHaveCount(0)
+    await page.screenshot({ path: 'e2e/screenshots/docs/openbao-credential-dialog-light.png' })
+    await dialog.getByRole('button', { name: 'Add credential' }).click()
+
+    const row = page.getByTestId('credential-row').filter({ hasText: 'Linux hosts in OpenBao' })
+    await expect(row.getByTestId('credential-reference')).toContainText(
+      'OpenBao: monitoring/probeward/linux',
+    )
+    await expect(row.getByTestId('credential-reference')).toContainText('not read by the core yet')
+    await page.screenshot({ path: 'e2e/screenshots/docs/openbao-credential-row-light.png' })
+
+    const list = await page.request.get('/api/v1/credentials')
+    const created = (
+      (await list.json()) as { name: string; source: string; reference: unknown }[]
+    ).find((c) => c.name === 'Linux hosts in OpenBao')
+    expect(created?.source).toBe('openbao')
+    expect(created?.reference).toMatchObject({ mount: 'monitoring', path: 'probeward/linux' })
+
+    // Editing starts from the reference, which holds no secret.
+    await row.getByRole('button', { name: 'Replace Linux hosts in OpenBao' }).click()
+    await page.getByRole('dialog').getByLabel('Change where the value is read from').check()
+    await expect(page.getByRole('dialog').getByTestId('reference-path')).toHaveValue(
+      'probeward/linux',
+    )
+    await page.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click()
+    await row.getByRole('button', { name: 'Delete Linux hosts in OpenBao' }).click()
+    await expect(page.getByRole('dialog')).toContainText('The secret stays in OpenBao')
+    await page.getByRole('dialog').getByRole('button', { name: 'Delete' }).click()
+    await expect(row).toHaveCount(0)
+  })
 })
 
 test.describe('notification destinations', () => {

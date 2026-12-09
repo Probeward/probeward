@@ -5,7 +5,9 @@
 //! Binary frames carry only update file chunks.
 
 use probeward_engine::{PollId, PollReason};
-use probeward_model::{Credential, CredentialId, DeviceId, PollOutcome, SensorId, Timestamp};
+use probeward_model::{
+    Credential, CredentialId, CredentialReference, DeviceId, PollOutcome, SensorId, Timestamp,
+};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::net::IpAddr;
@@ -15,6 +17,11 @@ use uuid::Uuid;
 pub const PROTOCOL_VERSION: u32 = 1;
 /// The oldest protocol version this build still accepts from the other side.
 pub const MIN_PROTOCOL_VERSION: u32 = 1;
+
+/// A feature a probe announces in its hello: it reads credentials kept in an external store
+/// itself, with its own identity, so the core sends it references instead of values. A probe
+/// announces it only when it has a store configured.
+pub const FEATURE_EXTERNAL_CREDENTIALS: &str = "external_credentials";
 
 pub const PAIR_PATH: &str = "/probe/v1/pair";
 pub const SESSION_PATH: &str = "/probe/v1/session";
@@ -132,6 +139,10 @@ pub enum ProbeMessage {
         buffer: BufferReport,
         /// The probe's wall clock when it sent this.
         now: Timestamp,
+        /// What this probe can do beyond the protocol version, such as
+        /// [`FEATURE_EXTERNAL_CREDENTIALS`]. Absent from older probes; unknown names are ignored.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        features: Vec<String>,
     },
     /// The result of a poll the core asked for.
     Result { sample: Sample },
@@ -229,6 +240,15 @@ impl std::fmt::Debug for AssignedCredential {
     }
 }
 
+/// A credential kept in an external store, for a probe that reads it itself. Only where to find
+/// it: no value. Kept on the probe's disk with the assignment, so a probe that restarts without
+/// the core can still poll.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct AssignedReference {
+    pub id: CredentialId,
+    pub reference: CredentialReference,
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Assignment {
     pub revision: i64,
@@ -237,6 +257,10 @@ pub struct Assignment {
     pub concurrency: u32,
     #[serde(default)]
     pub credentials: Vec<AssignedCredential>,
+    /// Sent only to a probe that announced [`FEATURE_EXTERNAL_CREDENTIALS`]; older cores never
+    /// send it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub references: Vec<AssignedReference>,
 }
 
 #[derive(Debug, Serialize, Deserialize)]

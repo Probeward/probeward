@@ -69,7 +69,10 @@ async function remove(c: Credential) {
   }
   const ok = await confirm.ask({
     title: `Delete ${c.name}?`,
-    message: 'The stored value is destroyed and cannot be recovered.',
+    message:
+      c.source === 'openbao'
+        ? 'Only the reference is removed. The secret stays in OpenBao.'
+        : 'The stored value is destroyed and cannot be recovered.',
     confirmLabel: 'Delete',
     destructive: true,
   })
@@ -89,7 +92,8 @@ async function remove(c: Credential) {
     <div class="flex items-start justify-between gap-4">
       <p class="text-muted-foreground max-w-prose">
         Credentials are what Probeward uses to read your devices and to send notifications. Their
-        values are write-only: once saved they are never shown again.
+        values are write-only: once saved they are never shown again. A value can also stay in
+        OpenBao, and then Probeward keeps only where to read it from.
       </p>
       <AppButton v-if="canEdit" variant="primary" data-testid="add-credential" @click="dialog = {}">
         <Plus class="size-3.5" aria-hidden="true" /> Add credential
@@ -132,6 +136,20 @@ async function remove(c: Credential) {
                 data-testid="warden-release-note"
                 >May be released to a Warden</span
               >
+              <span
+                v-if="c.source === 'openbao' && c.reference"
+                class="text-muted-foreground block text-[0.82rem]"
+                data-testid="credential-reference"
+              >
+                OpenBao:
+                <span class="font-mono">{{ c.reference.mount }}/{{ c.reference.path }}</span
+                >,
+                {{
+                  c.resolved_at
+                    ? `read ${formatDateTime(c.resolved_at)}`
+                    : 'not read by the core yet'
+                }}
+              </span>
             </td>
             <td class="px-2 py-2 font-mono text-[0.9rem]">{{ c.in_use }}</td>
             <td class="text-muted-foreground px-2 py-2 font-mono text-[0.85rem]">

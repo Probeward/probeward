@@ -15,6 +15,7 @@ mod discovery;
 mod harness;
 mod incidents;
 mod leaks;
+mod openbao;
 mod outages;
 mod probes;
 mod push;

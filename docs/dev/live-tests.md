@@ -371,6 +371,34 @@ returned.
 | `PROBEWARD_TEST_WARDEN_SSH_UNIT` | A systemd unit that is safe to restart, such as `cron.service` | Required | |
 | `PROBEWARD_TEST_WARDEN_SSH_LOG_PATH` | A log file the account can read, such as `/var/log/dpkg.log`; it becomes the playbook's only log path | Required | |
 
+## OpenBao (`OPENBAO`)
+
+Read by `crates/probeward-server/tests/runtime/openbao.rs` and the OpenBao tests in `tests/runtime/probes.rs`, in the
+`runtime` test target. They need no lab: `just dev-up` starts OpenBao in development mode (in memory, unsealed, plain
+HTTP on `127.0.0.1:54332`, root token `probeward-dev`), and the justfile and CI set both variables. Each test makes a
+KV version 2 mount and an AppRole mount of its own and removes them at the end, as each gets a database of its own.
+Without the variables the tests print one line and return.
+
+| Variable | Meaning | Needed | Default |
+| :--- | :--- | :--- | :--- |
+| `PROBEWARD_TEST_OPENBAO_ADDR` | The development OpenBao | Required | `http://127.0.0.1:54332` in the justfile |
+| `PROBEWARD_TEST_OPENBAO_TOKEN` | Its root token | Required | `probeward-dev` in the justfile |
+| `PROBEWARD_TEST_OPENBAO_TLS` | `1` runs `tls::a_client_certificate_logs_in_and_reads` | Optional | Not run |
+
+| Test | What it checks |
+| :--- | :--- |
+| `openbao.rs` `a_local_sensor_polls_with_a_credential_from_openbao_and_follows_a_rotation` | A sensor on the local probe polls with a value read through AppRole, picks up a rotation at the next refresh, and the values reach no row, export, API answer or log line. |
+| `openbao.rs` `an_unreachable_store_or_a_deleted_secret_is_shown_and_pages_nobody` | The store is cut off, then the secret is deleted: the last value is used for its lifetime, then the sensor is `Unknown` with the reason and pages nobody, and polls again once the store answers. |
+| `openbao.rs` `references_are_checked_and_switch_with_values` | A reference is checked before it is saved, a credential switches between a value and a reference, and a reference polled with no store configured is `Unknown` and says what to set. |
+| `probes.rs` `a_remote_probe_reads_its_own_references_and_the_core_never_has_the_value` | A remote probe with its own AppRole is sent the reference only, reads the secret the core may not, follows a rotation and keeps no value on its disk. |
+| `probes.rs` `a_probe_without_a_store_of_its_own_is_sent_the_value_by_the_core` | A probe without OpenBao settings is sent the value the core read. |
+| `openbao.rs` `tls::a_client_certificate_logs_in_and_reads` | Certificate login over TLS, a path the policy refuses, a new login after the token's lease, and a store whose authority is not trusted. |
+
+Run them with `cargo test -p probeward-server --test runtime openbao -- --nocapture`; the two probe tests are
+`probes::a_remote_probe_reads_its_own_references` and `probes::a_probe_without_a_store`. The certificate login needs an OpenBao with TLS, which the shared development server is not: `just
+openbao-tls-test` sets `PROBEWARD_TEST_OPENBAO_TLS=1` and the test starts `openbao/openbao` with `-dev-tls` in a container of
+its own with `docker`, on a free port, and removes it at the end. It takes a few seconds.
+
 ## Receivers (`TRAP`, `SYSLOG`)
 
 Read by `crates/probeward-sensors/tests/live_receivers.rs`. The tests listen on the ports devices use and wait for a

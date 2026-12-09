@@ -1974,3 +1974,66 @@ pub(crate) mod tests {
         assert!(!format!("{i:?}").contains("secret-value"));
     }
 }
+
+/// The external store a reference reads from.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+#[schema(as = ExternalStore)]
+pub enum ExternalStoreDto {
+    /// OpenBao, or another server with the Vault HTTP API, through a KV version 2 mount.
+    Openbao,
+}
+
+/// Where a credential kept in an external store is read from. Holds no secret: the values are
+/// read at poll time, by the core or by the remote probe that polls with them.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+#[schema(as = CredentialReference)]
+pub struct CredentialReferenceDto {
+    /// The credential kind the values make up, as for a value: `ssh_password`, `snmp_v3` and so on.
+    #[schema(example = "ssh_password")]
+    pub kind: String,
+    pub store: ExternalStoreDto,
+    /// The KV version 2 mount.
+    #[schema(example = "secret")]
+    pub mount: String,
+    /// The secret's path below the mount.
+    #[schema(example = "probeward/linux-hosts")]
+    pub path: String,
+    /// Credential field to the key of the secret that holds it. Secrets and account names must
+    /// be read this way.
+    #[schema(example = json!({"username": "username", "password": "password"}))]
+    pub fields: std::collections::BTreeMap<String, String>,
+    /// Plain settings of the kind given here instead: an SNMPv3 `level`, `auth_protocol`,
+    /// `priv_protocol`; a Windows `domain`, `realm`, `kdc`, `auth`, `tls_accept_self_signed`.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub settings: std::collections::BTreeMap<String, Value>,
+}
+
+impl CredentialReferenceDto {
+    pub fn into_model(self) -> m::CredentialReference {
+        m::CredentialReference {
+            kind: self.kind,
+            store: match self.store {
+                ExternalStoreDto::Openbao => m::ExternalStore::Openbao,
+            },
+            mount: self.mount,
+            path: self.path,
+            fields: self.fields,
+            settings: self.settings,
+        }
+    }
+
+    pub fn from_model(r: &m::CredentialReference) -> Self {
+        CredentialReferenceDto {
+            kind: r.kind.clone(),
+            store: match r.store {
+                m::ExternalStore::Openbao => ExternalStoreDto::Openbao,
+            },
+            mount: r.mount.clone(),
+            path: r.path.clone(),
+            fields: r.fields.clone(),
+            settings: r.settings.clone(),
+        }
+    }
+}

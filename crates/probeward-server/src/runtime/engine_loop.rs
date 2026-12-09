@@ -559,6 +559,9 @@ fn unknown_text(r: &UnknownReason) -> String {
         }
         UnknownReason::AwaitingPollAfterMaintenance => "polling after a maintenance window".into(),
         UnknownReason::SourcesUnknown => "none of its sources can be read".into(),
+        UnknownReason::CredentialUnavailable => {
+            "its credential cannot be read from the external store".into()
+        }
     }
 }
 

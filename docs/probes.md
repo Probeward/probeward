@@ -224,6 +224,8 @@ poll) reaches the core: a flow never leaves the probe, and the probe keeps no fl
 - **Credentials.** Assignments carry every inherited credential slot the sensor uses: SNMP, SSH, Windows, RADIUS, vSphere, TLS client, AWS, Kubernetes and
   the secret slot of the web API sensors (Prometheus, REST JSON, Redfish, Proxmox, HTTP content with a secret
   header). They are held in the probe's memory only, as described [below](#held-samples-and-the-buffer).
+  A credential kept in OpenBao is read by the probe itself when it has
+  [settings of its own](#credentials-from-openbao), and otherwise sent by the core like any other.
 - **Script and Nagios plugin sensors** run on the probe, from the probe host's own directory: set
   `PROBEWARD_SCRIPT_DIR` in the probe's environment (`probe.env`). The core's directory plays no part and
   nothing is copied to the probe; put the programs on the probe host yourself. When it is unset on that
@@ -233,6 +235,33 @@ poll) reaches the core: a flow never leaves the probe, and the probe keeps no fl
   remote probe behaves exactly as under the local probe: it does not become "the probe is not reporting"
   when its probe is cut off, nothing of it is buffered or replayed, and its own interval and grace decide
   when it is silent.
+
+## Credentials from OpenBao
+
+A credential can be a reference to a secret in OpenBao instead of a value held by the core
+([OpenBao credentials](setup/openbao.md)). A probe can read such secrets itself, with its own identity in
+OpenBao, so that the core never sees the credentials of a site whose policy it is not given.
+
+Set the same `PROBEWARD_OPENBAO_*` variables as on the core in the probe's environment (`probe.env`, or
+`probe.conf` on Windows); [configuration](configuration.md#credentials-from-openbao) lists them. Give each
+probe its own AppRole or client certificate, with a policy that reads only the paths of the credentials its
+sensors use. Two differences from the core:
+
+- The AppRole secret id comes from a file (`PROBEWARD_OPENBAO_SECRET_ID_FILE`, mode 0600 on Linux);
+  `PROBEWARD_OPENBAO_SECRET_ID_CREDENTIAL` is refused, since a probe has no vault.
+- The settings are read at start. A value that cannot be used stops the probe with a message naming the
+  variable.
+
+A probe with a store configured says so when it connects, and the core then sends it references to those
+credentials instead of their values (see [the protocol](probe-protocol.md#messages-from-the-core)). The
+references are saved with the assignment, so after a restart without the core the probe still polls; the
+values stay in memory and are re-read every refresh time. When the probe cannot read a secret, it uses the last
+value read for its lifetime, then the sensor is `Unknown` with the reason and pages nobody, as on the core.
+The credential's page shows when the core last read it, so a credential read only by probes shows none.
+
+A probe without these settings, or one older than this feature, is sent the value read by the core with the
+core's identity, as for any other credential. Leave the settings out on such a probe if the core may read the
+secrets anyway; set them where it should not.
 
 ## What you see
 

@@ -154,6 +154,9 @@ impl StateDir {
             sensors: a.sensors.clone(),
             concurrency: a.concurrency,
             credentials: Vec::new(),
+            // Where to read a credential is not secret, and lets a restarted probe poll before
+            // the core is back.
+            references: a.references.clone(),
         };
         let bytes = serde_json::to_vec(&stripped).map_err(|e| e.to_string())?;
         write_private(&self.root.join("assignment.json"), &bytes)
@@ -231,6 +234,7 @@ mod tests {
                     community: "NeverOnDisk-42".into(),
                 },
             }],
+            references: vec![],
         };
         st.save_assignment(&a).expect("save");
         let raw = std::fs::read_to_string(root.join("assignment.json")).expect("read");

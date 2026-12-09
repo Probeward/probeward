@@ -13,7 +13,7 @@
 use crate::error::{Error, Result};
 use chacha20poly1305::aead::{Aead, Generate, KeyInit, Payload};
 use chacha20poly1305::{Key, XChaCha20Poly1305, XNonce};
-use probeward_model::{Credential, CredentialId, Timestamp, UserId};
+use probeward_model::{Credential, CredentialId, CredentialReference, Timestamp, UserId};
 use sha2::{Digest, Sha256};
 use sqlx::{FromRow, PgPool};
 use std::fmt;
@@ -248,6 +248,11 @@ fn data_aad(id: CredentialId) -> Vec<u8> {
 fn wrap_aad(id: CredentialId, key_id: &str) -> Vec<u8> {
     format!("probeward/data-key/v1/{id}/{key_id}").into_bytes()
 }
+fn parse_reference(v: serde_json::Value) -> Result<CredentialReference> {
+    serde_json::from_value(v)
+        .map_err(|e| Error::Invalid(format!("a stored credential reference does not read: {e}")))
+}
+
 const PROBE_CA_AAD: &[u8] = b"probeward/probe-ca-key/v1";
 fn probe_ca_wrap_aad(key_id: &str) -> Vec<u8> {
     format!("probeward/probe-ca-data-key/v1/{key_id}").into_bytes()
@@ -267,6 +272,50 @@ pub struct CredentialMeta {
     /// An administrator allows handing it to a Warden for a maintenance session. Only SSH
     /// credentials with this flag are ever released.
     pub warden_release: bool,
+    /// `vault` when the value is held here, otherwise the external store it is read from.
+    pub source: String,
+    /// Where the value is read from, for a credential kept in an external store.
+    pub reference: Option<CredentialReference>,
+    /// When the core last read it from the external store.
+    pub resolved_at: Option<Timestamp>,
+}
+
+/// A credential as the vault holds it: the value itself, or where to read it.
+pub enum Stored {
+    Held(Credential),
+    Reference(CredentialReference),
+}
+
+impl fmt::Debug for Stored {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Stored::Held(c) => write!(f, "Held({c:?})"),
+            Stored::Reference(r) => write!(f, "Reference({r:?})"),
+        }
+    }
+}
+
+/// A new value for a credential.
+#[derive(Clone, Copy, Debug)]
+pub enum NewValue<'a> {
+    Held(&'a Credential),
+    Reference(&'a CredentialReference),
+}
+
+impl NewValue<'_> {
+    pub fn kind(&self) -> &str {
+        match self {
+            NewValue::Held(c) => c.kind(),
+            NewValue::Reference(r) => &r.kind,
+        }
+    }
+
+    fn source(&self) -> &'static str {
+        match self {
+            NewValue::Held(_) => "vault",
+            NewValue::Reference(r) => r.store.as_str(),
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -290,6 +339,14 @@ impl fmt::Debug for ProbeCa {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("ProbeCa").finish_non_exhaustive()
     }
+}
+
+#[derive(FromRow)]
+struct StoredRow {
+    key_id: Option<String>,
+    wrapped_key: Option<Vec<u8>>,
+    ciphertext: Option<Vec<u8>>,
+    reference: Option<serde_json::Value>,
 }
 
 #[derive(FromRow)]
@@ -454,19 +511,44 @@ impl Vault {
         credential: &Credential,
         now: Timestamp,
     ) -> Result<CredentialMeta> {
+        self.create_value(name, NewValue::Held(credential), now)
+            .await
+    }
+
+    /// Store a new credential that is a reference to an external store. The caller has checked
+    /// the reference ([`CredentialReference::problems`]).
+    pub async fn create_reference(
+        &self,
+        name: &str,
+        reference: &CredentialReference,
+        now: Timestamp,
+    ) -> Result<CredentialMeta> {
+        self.create_value(name, NewValue::Reference(reference), now)
+            .await
+    }
+
+    /// Store a new credential, held or referred to.
+    pub async fn create_value(
+        &self,
+        name: &str,
+        value: NewValue<'_>,
+        now: Timestamp,
+    ) -> Result<CredentialMeta> {
         let id = CredentialId::new();
-        let (wrapped, ciphertext) = self.seal_credential(id, credential)?;
+        let (key_id, wrapped, ciphertext, reference) = self.columns(id, value)?;
         sqlx::query(
             "INSERT INTO credentials (id, name, kind, purpose, key_id, wrapped_key, ciphertext,
-                                      created_at, updated_at)
-             VALUES ($1, $2, $3, 'general', $4, $5, $6, $7, $7)",
+                                      source, reference, created_at, updated_at)
+             VALUES ($1, $2, $3, 'general', $4, $5, $6, $7, $8, $9, $9)",
         )
         .bind(id.0)
         .bind(name)
-        .bind(credential.kind())
-        .bind(&self.key.id)
+        .bind(value.kind())
+        .bind(key_id)
         .bind(wrapped)
         .bind(ciphertext)
+        .bind(value.source())
+        .bind(reference)
         .bind(now)
         .execute(&self.pool)
         .await
@@ -474,6 +556,32 @@ impl Vault {
             crate::error::on_unique(e, || format!("a credential named {name:?} already exists"))
         })?;
         self.meta(id).await
+    }
+
+    /// The columns that hold a value: the sealed value, or the reference in the clear.
+    #[allow(clippy::type_complexity)]
+    fn columns(
+        &self,
+        id: CredentialId,
+        value: NewValue<'_>,
+    ) -> Result<(
+        Option<String>,
+        Option<Vec<u8>>,
+        Option<Vec<u8>>,
+        Option<serde_json::Value>,
+    )> {
+        Ok(match value {
+            NewValue::Held(c) => {
+                let (w, ct) = self.seal_credential(id, c)?;
+                (Some(self.key.id.clone()), Some(w), Some(ct), None)
+            }
+            NewValue::Reference(r) => (
+                None,
+                None,
+                None,
+                Some(serde_json::to_value(r).map_err(|e| Error::Invalid(e.to_string()))?),
+            ),
+        })
     }
 
     /// Rename and/or replace the value. A new value gets a new data key.
@@ -484,26 +592,42 @@ impl Vault {
         credential: Option<&Credential>,
         now: Timestamp,
     ) -> Result<CredentialMeta> {
-        let sealed = credential
-            .map(|c| self.seal_credential(id, c))
-            .transpose()?;
-        let (wrapped, ciphertext) = match sealed {
-            Some((w, c)) => (Some(w), Some(c)),
-            None => (None, None),
-        };
+        self.update_value(id, name, credential.map(NewValue::Held), now)
+            .await
+    }
+
+    /// Rename and/or replace the value, which may turn a held credential into a reference or
+    /// back. Replacing a held value with a reference removes the sealed value.
+    pub async fn update_value(
+        &self,
+        id: CredentialId,
+        name: Option<&str>,
+        value: Option<NewValue<'_>>,
+        now: Timestamp,
+    ) -> Result<CredentialMeta> {
+        let cols = value.map(|v| self.columns(id, v)).transpose()?;
+        let replace = cols.is_some();
+        let (key_id, wrapped, ciphertext, reference) = cols.unwrap_or((None, None, None, None));
         let n = sqlx::query(
             "UPDATE credentials SET name = coalesce($2, name), kind = coalesce($3, kind),
-                    key_id = CASE WHEN $4::bytea IS NULL THEN key_id ELSE $6 END,
-                    wrapped_key = coalesce($4, wrapped_key), ciphertext = coalesce($5, ciphertext),
-                    updated_at = $7
+                    key_id = CASE WHEN $8 THEN $4 ELSE key_id END,
+                    wrapped_key = CASE WHEN $8 THEN $5 ELSE wrapped_key END,
+                    ciphertext = CASE WHEN $8 THEN $6 ELSE ciphertext END,
+                    source = coalesce($9, source),
+                    reference = CASE WHEN $8 THEN $7 ELSE reference END,
+                    resolved_at = CASE WHEN $8 THEN NULL ELSE resolved_at END,
+                    updated_at = $10
              WHERE id = $1 AND purpose = 'general'",
         )
         .bind(id.0)
         .bind(name)
-        .bind(credential.map(|c| c.kind()))
+        .bind(value.as_ref().map(NewValue::kind))
+        .bind(key_id)
         .bind(wrapped)
         .bind(ciphertext)
-        .bind(&self.key.id)
+        .bind(reference)
+        .bind(replace)
+        .bind(value.as_ref().map(NewValue::source))
         .bind(now)
         .execute(&self.pool)
         .await
@@ -562,11 +686,24 @@ impl Vault {
     }
 
     async fn metas(&self, id: Option<CredentialId>) -> Result<Vec<CredentialMeta>> {
-        type MetaRow = (Uuid, String, String, Timestamp, Timestamp, i64, bool);
+        #[derive(FromRow)]
+        struct MetaRow {
+            id: Uuid,
+            name: String,
+            kind: String,
+            created_at: Timestamp,
+            updated_at: Timestamp,
+            in_use: i64,
+            warden_release: bool,
+            source: String,
+            reference: Option<serde_json::Value>,
+            resolved_at: Option<Timestamp>,
+        }
         let rows: Vec<MetaRow> = sqlx::query_as(&format!(
             "WITH {REFS_CTE}
              SELECT c.id, c.name, c.kind, c.created_at, c.updated_at,
-                    (SELECT count(*) FROM refs r WHERE r.id = c.id), c.warden_release
+                    (SELECT count(*) FROM refs r WHERE r.id = c.id) AS in_use, c.warden_release,
+                    c.source, c.reference, c.resolved_at
              FROM credentials c
              WHERE c.purpose = 'general' AND ($1::uuid IS NULL OR c.id = $1)
              ORDER BY lower(c.name), c.id"
@@ -574,20 +711,23 @@ impl Vault {
         .bind(id.map(|i| i.0))
         .fetch_all(&self.pool)
         .await?;
-        Ok(rows
-            .into_iter()
-            .map(
-                |(id, name, kind, created_at, updated_at, in_use, warden_release)| CredentialMeta {
-                    id: CredentialId(id),
-                    name,
-                    kind,
-                    created_at,
-                    updated_at,
-                    in_use,
-                    warden_release,
-                },
-            )
-            .collect())
+        rows.into_iter()
+            .map(|r| {
+                let reference = r.reference.map(parse_reference).transpose()?;
+                Ok(CredentialMeta {
+                    id: CredentialId(r.id),
+                    name: r.name,
+                    kind: r.kind,
+                    created_at: r.created_at,
+                    updated_at: r.updated_at,
+                    in_use: r.in_use,
+                    warden_release: r.warden_release,
+                    source: r.source,
+                    reference,
+                    resolved_at: r.resolved_at,
+                })
+            })
+            .collect()
     }
 
     /// Allow or stop handing a credential to a Warden. A credential that is not an SSH kind is
@@ -615,17 +755,62 @@ impl Vault {
         self.meta(id).await
     }
 
-    /// Decrypt a credential for use. This is the only way a value leaves the vault; callers
-    /// pass it straight to the poller or the notification sender and never log or return it.
+    /// Decrypt a credential held here. A credential kept in an external store is refused:
+    /// resolving it is the server's job, so callers that may meet one use [`Vault::load`].
     pub async fn reveal(&self, id: CredentialId) -> Result<Credential> {
-        let row = sqlx::query_as::<_, SealedRow>(
-            "SELECT key_id, wrapped_key, ciphertext FROM credentials WHERE id = $1 AND purpose = 'general'",
+        match self.load(id).await? {
+            Stored::Held(c) => Ok(c),
+            Stored::Reference(_) => Err(Error::Invalid(format!(
+                "credential {id} is kept in an external store"
+            ))),
+        }
+    }
+
+    /// The credential as held: decrypted when it is held here, the reference when it is kept
+    /// in an external store. This is the only way a value leaves the vault; callers pass it
+    /// straight to the poller or the notification sender and never log or return it.
+    pub async fn load(&self, id: CredentialId) -> Result<Stored> {
+        let row = sqlx::query_as::<_, StoredRow>(
+            "SELECT key_id, wrapped_key, ciphertext, reference FROM credentials
+             WHERE id = $1 AND purpose = 'general'",
         )
         .bind(id.0)
         .fetch_optional(&self.pool)
         .await?
         .ok_or_else(|| Error::not_found("credential", id))?;
-        self.open_credential(id, &row)
+        match row {
+            StoredRow {
+                reference: Some(r), ..
+            } => Ok(Stored::Reference(parse_reference(r)?)),
+            StoredRow {
+                key_id: Some(key_id),
+                wrapped_key: Some(wrapped_key),
+                ciphertext: Some(ciphertext),
+                ..
+            } => Ok(Stored::Held(self.open_credential(
+                id,
+                &SealedRow {
+                    key_id,
+                    wrapped_key,
+                    ciphertext,
+                },
+            )?)),
+            _ => Err(VaultError::Tampered { id }.into()),
+        }
+    }
+
+    /// Note that the core has just read a credential from its external store. Only the time is
+    /// written; the value never is.
+    pub async fn mark_resolved(&self, id: CredentialId, at: Timestamp) -> Result<()> {
+        sqlx::query(
+            "UPDATE credentials SET resolved_at = $2
+             WHERE id = $1 AND reference IS NOT NULL AND (resolved_at IS NULL OR resolved_at < $2)",
+        )
+        .bind(id.0)
+        .bind(at)
+        .execute(&self.pool)
+        .await?;
+        Ok(())
     }
 
     /// Store the sign-in provider's client secret. It is kept apart from the credentials
@@ -927,7 +1112,8 @@ impl Vault {
             ));
         }
         let rows: Vec<(Uuid, String, Vec<u8>)> = sqlx::query_as(
-            "SELECT id, key_id, wrapped_key FROM credentials ORDER BY id FOR UPDATE",
+            "SELECT id, key_id, wrapped_key FROM credentials WHERE source = 'vault'
+             ORDER BY id FOR UPDATE",
         )
         .fetch_all(&mut *tx)
         .await?;

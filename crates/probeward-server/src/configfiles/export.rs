@@ -30,6 +30,10 @@ pub const SIGNING_NAME_KEY: &str = "signing_credential";
 /// Where a credential's allowed address ranges are written: among its non-secret settings.
 pub const ALLOWED_RANGES_KEY: &str = "allowed_ranges";
 
+/// Where a credential kept in an external store says where: the whole reference (store, mount,
+/// path, the key of each field and its plain settings), which holds no secret.
+pub const REFERENCE_KEY: &str = "external_store";
+
 /// What an export does with a field of the model.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Treatment {
@@ -224,6 +228,18 @@ pub const CREDENTIAL_FIELDS: &[(&str, Treatment)] = &[
             "whether a Warden may be handed it is decided by an administrator of the \
              installation that holds the value, like the value itself",
         ),
+    ),
+    (
+        "source",
+        Treatment::Elsewhere("details.external_store is present for a reference"),
+    ),
+    (
+        "reference",
+        Treatment::Elsewhere("details.external_store, written on export, not applied by import"),
+    ),
+    (
+        "resolved_at",
+        Treatment::NotConfiguration("when the core last read the store"),
     ),
 ];
 
