@@ -68,6 +68,7 @@ export default defineConfig({
               { text: 'Linux over SSH', link: '/setup/linux-ssh' },
               { text: 'Windows over WinRM', link: '/setup/windows-winrm' },
               { text: 'Windows over native WMI', link: '/setup/windows-wmi' },
+              { text: 'OpenBao credentials', link: '/setup/openbao' },
             ],
           },
           {

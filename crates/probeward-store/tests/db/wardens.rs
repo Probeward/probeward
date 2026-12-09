@@ -4,8 +4,8 @@ use probeward_model::{
     SessionHost, SessionId, SessionState, WardenId, WardenMode, WardenPolicy,
 };
 use probeward_store::{
-    Error, NewMaintenanceSession, NewSessionEvent, NewWarden, NodeRef, Release, SessionChange,
-    SessionQuery, SessionStepKind, Store, Visible,
+    Error, NewMaintenanceSession, NewSessionEvent, NewWarden, NodeRef, Release, ReleaseRecord,
+    SessionChange, SessionQuery, SessionStepKind, Store, Visible,
 };
 
 fn warden(probe: probeward_model::ProbeId, hash: u8) -> NewWarden {
@@ -191,6 +191,27 @@ async fn credentials_are_released_once_per_step_and_only_when_flagged() -> R {
         Release::AlreadyReleased(_)
     ));
     assert_eq!(ms.get(s.id).await?.released_ids(), vec![flagged.id]);
+    // A release whose values could not be read is taken back, and may be asked for again.
+    let record = ReleaseRecord {
+        step: SessionStepKind::Investigate,
+        at: t0() + secs(1),
+        credentials: vec![flagged.id],
+    };
+    let other = ReleaseRecord {
+        at: t0() + secs(3),
+        ..record.clone()
+    };
+    assert!(
+        !ms.withdraw_release(s.id, &other).await?,
+        "not the record appended"
+    );
+    assert!(ms.withdraw_release(s.id, &record).await?);
+    assert!(ms.get(s.id).await?.releases.is_empty());
+    assert!(!ms.withdraw_release(s.id, &record).await?, "only once");
+    assert!(matches!(
+        ms.begin_release(s.id, f.warden, t0() + secs(4)).await?,
+        Release::Granted { .. }
+    ));
     // Past the deadline it is over.
     assert!(matches!(
         ms.begin_release(s.id, f.warden, t0() + secs(901)).await?,

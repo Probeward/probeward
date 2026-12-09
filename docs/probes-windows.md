@@ -103,6 +103,10 @@ refused there. Environment variables of the service win over the file. The setti
 | `PROBEWARD_PROBE_STATE_DIR` | `%ProgramData%\Probeward` |
 | `PROBEWARD_PROBE_LOG_DIR` | `%ProgramData%\Probeward\logs` |
 
+The [OpenBao settings](probes.md#credentials-from-openbao) (`PROBEWARD_OPENBAO_*`) go in `probe.conf` too. Windows
+does not have the file modes the Linux probe checks on the secret id, token and key files, so keep them in the
+state directory, whose ACL the probe checks.
+
 Restart the service after a change: `Restart-Service ProbewardProbe`.
 
 **State.** The state directory holds the identity, the assignment, the clock estimate, the buffer and

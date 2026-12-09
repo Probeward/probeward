@@ -425,6 +425,7 @@ impl Raw {
             target: "x86_64-unknown-linux-musl".into(),
             buffer: Default::default(),
             now: chrono::Utc::now(),
+            features: Vec::new(),
         })
         .await;
     }
@@ -1939,4 +1940,149 @@ async fn failures_the_probe_buffered_inside_a_window_are_replayed_as_history_and
         "no sensor incident"
     );
     r.finish().await;
+}
+
+/// Put a credential read from OpenBao on the remote device, with an SSH sensor, and return
+/// the credential's and the sensor's ids.
+async fn bao_sensor(r: &mut Remote, bao: &crate::openbao::Bao, path: &str) -> (String, String) {
+    let c =
+        r.t.admin
+            .post(
+                "/api/v1/credentials",
+                json!({"name": "branch ssh", "reference": bao.reference(path)}),
+            )
+            .await;
+    assert_eq!(c.status, StatusCode::CREATED, "{}", c.text);
+    let cred = c.json["id"].as_str().expect("id").to_owned();
+    let d = r.device.clone();
+    r.t.settings("device", &d, json!({"ssh_credential": cred}))
+        .await;
+    let s = r.t.sensor(&d, "ssh_load", "Load", json!({})).await;
+    r.t.caught_up().await;
+    (cred, s)
+}
+
+async fn poll_until_seen(r: &mut Remote, sensor: &str, value: &'static str) {
+    for _ in 0..20 {
+        let x =
+            r.t.admin
+                .post(&format!("/api/v1/sensors/{sensor}/scan-now"), json!({}))
+                .await;
+        assert!(x.status.is_success(), "{}", x.text);
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        if r.script
+            .secrets_seen()
+            .last()
+            .is_some_and(|v| v.as_deref() == Some(value))
+        {
+            return;
+        }
+        r.advance(10).await;
+    }
+    panic!(
+        "the probe never polled with {value}: {:?}",
+        r.script.secrets_seen().len()
+    );
+}
+
+/// A remote probe with OpenBao settings of its own reads the credential itself: the core sends
+/// it the reference only, cannot read the secret (its policy does not allow it), and never has
+/// the value; the probe follows a rotation and keeps nothing on its disk.
+#[tokio::test]
+async fn a_remote_probe_reads_its_own_references_and_the_core_never_has_the_value() {
+    let Some(bao) = crate::openbao::Bao::new().await else {
+        return;
+    };
+    bao.put(
+        "site-a",
+        json!({"username": "mon", "password": "SiteAPass-1"}),
+    )
+    .await;
+    let core_role = bao.role("core", &["somewhere-else"]).await;
+    let probe_role = bao.role("probe-a", &["site-a"]).await;
+    let mut r = Remote::new().await;
+    r.t.stop().await;
+    r.t.with_secrets(bao.resolver(&bao.settings(&bao.addr, &core_role, 30, 300)));
+    r.start_core().await;
+    let mut opts = r.agent_options(Some(r.token.clone()));
+    opts.secrets = Arc::new(bao.resolver(&bao.settings(&bao.addr, &probe_role, 30, 300)));
+    let clock = r.t.app.clock.clone();
+    r.start_agent_with(opts, clock);
+    r.connected().await;
+    let (cred, sensor) = bao_sensor(&mut r, &bao, "site-a").await;
+    r.advance(70).await;
+    poll_until_seen(&mut r, &sensor, "SiteAPass-1").await;
+    assert_eq!(r.t.status(&sensor).await["freshness"], "fresh");
+    assert_eq!(
+        r.t.script.polls_of(ADDR, "ssh_load"),
+        0,
+        "polled by the probe"
+    );
+    let c = r.t.admin.get(&format!("/api/v1/credentials/{cred}")).await;
+    assert!(
+        c.json["resolved_at"].is_null(),
+        "the core never read it: {}",
+        c.text
+    );
+
+    // Rotated in the store: the probe uses the new value after its refresh.
+    bao.put(
+        "site-a",
+        json!({"username": "mon", "password": "SiteAPass-2"}),
+    )
+    .await;
+    r.advance(40).await;
+    poll_until_seen(&mut r, &sensor, "SiteAPass-2").await;
+
+    for f in walk(&r.state_dir()) {
+        let text = String::from_utf8_lossy(&std::fs::read(&f).unwrap_or_default()).into_owned();
+        assert!(
+            !text.contains("SiteAPass"),
+            "{} holds the value",
+            f.display()
+        );
+    }
+    // The reference itself is on the disk, so a probe restarted without the core can poll.
+    let saved = std::fs::read_to_string(r.state_dir().join("assignment.json")).expect("saved");
+    assert!(saved.contains("site-a"), "{saved}");
+    crate::openbao::nowhere_in_the_database(r.t.app.db.pool(), "SiteAPass").await;
+    r.finish().await;
+    bao.finish().await;
+}
+
+/// A probe without OpenBao settings, like one that predates them, is sent the value as before:
+/// the core reads it with its own identity and ships it in the assignment.
+#[tokio::test]
+async fn a_probe_without_a_store_of_its_own_is_sent_the_value_by_the_core() {
+    let Some(bao) = crate::openbao::Bao::new().await else {
+        return;
+    };
+    bao.put(
+        "site-b",
+        json!({"username": "mon", "password": "SiteBPass-1"}),
+    )
+    .await;
+    let core_role = bao.role("core", &["site-b"]).await;
+    let mut r = Remote::new().await;
+    r.t.stop().await;
+    r.t.with_secrets(bao.resolver(&bao.settings(&bao.addr, &core_role, 30, 300)));
+    r.start_core().await;
+    r.start_agent();
+    r.connected().await;
+    let (cred, sensor) = bao_sensor(&mut r, &bao, "site-b").await;
+    r.advance(70).await;
+    poll_until_seen(&mut r, &sensor, "SiteBPass-1").await;
+    let c = r.t.admin.get(&format!("/api/v1/credentials/{cred}")).await;
+    assert!(c.json["resolved_at"].is_string(), "{}", c.text);
+    for f in walk(&r.state_dir()) {
+        let text = String::from_utf8_lossy(&std::fs::read(&f).unwrap_or_default()).into_owned();
+        assert!(
+            !text.contains("SiteBPass"),
+            "{} holds the value",
+            f.display()
+        );
+    }
+    crate::openbao::nowhere_in_the_database(r.t.app.db.pool(), "SiteBPass").await;
+    r.finish().await;
+    bao.finish().await;
 }

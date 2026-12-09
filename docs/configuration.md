@@ -58,9 +58,36 @@ a plain `http` loopback address. It exists for tests against a local provider; l
 The test and development variables (`PROBEWARD_TEST_DATABASE_URL`, `PROBEWARD_TEST_PG_CONTAINER`,
 `PROBEWARD_TEST_PG_USER`, `PROBEWARD_BENCH_DATABASE_URL`, `PROBEWARD_SKIP_DAEMON_TESTS`,
 `PROBEWARD_TEST_HIDE_BINARY`, `PROBEWARD_TEST_PLUGIN_DIR`, `PROBEWARD_TEST_WMI_HOST`, `_USER` and
-`_PASSWORD`, `PROBEWARD_TEST_VSPHERE_HOST`, `_USER` and `_PASSWORD`, the `PROBEWARD_TEST_WARDEN_SSH_*` variables of
-[live tests](dev/live-tests.md) and, for the UI, `PROBEWARD_DEV_BACKEND`) are only read by tests and the
+`_PASSWORD`, `PROBEWARD_TEST_VSPHERE_HOST`, `_USER` and `_PASSWORD`, the `PROBEWARD_TEST_WARDEN_SSH_*` and
+`PROBEWARD_TEST_OPENBAO_*` variables of [live tests](dev/live-tests.md) and, for the UI, `PROBEWARD_DEV_BACKEND`) are only read by tests and the
 development server. They have no effect on a running instance.
+
+### Credentials from OpenBao
+
+A credential can be a reference to a secret in OpenBao (or another server with the Vault HTTP API) instead of a
+value held in the vault; see [OpenBao credentials](setup/openbao.md) and [security](security.md#credentials-kept-in-openbao).
+The integration is **off unless `PROBEWARD_OPENBAO_ADDR` is set**. The core and a remote probe read the same
+variables, each from its own environment and with its own identity in OpenBao. Any other `PROBEWARD_OPENBAO_*`
+variable set without the address, or a value that cannot be used, stops the server or the probe at start with a
+message that names the variable. A credential that is a reference and is polled where no store is configured
+makes its sensor `Unknown`, saying what to set.
+
+| Variable | Default | Meaning |
+| :--- | :--- | :--- |
+| `PROBEWARD_OPENBAO_ADDR` | unset | The store's base address, for example `https://bao.example.org:8200`. Must be `https`; plain `http` is accepted only to this machine (`localhost`, `127.0.0.1`, `::1`). Only the scheme, host, port and path: no user name, password or query. Redirects are never followed. |
+| `PROBEWARD_OPENBAO_CA_FILE` | unset (the system's authorities) | A PEM certificate: the authority trusted for the store's certificate instead of the system store. |
+| `PROBEWARD_OPENBAO_NAMESPACE` | unset | An OpenBao namespace, sent as the `X-Vault-Namespace` header with every request. |
+| `PROBEWARD_OPENBAO_AUTH` | `approle` | How to log in: `approle`, `cert` (TLS client certificate, needs an `https` address) or `token_file` (a token kept in a file by something else, such as OpenBao Agent). |
+| `PROBEWARD_OPENBAO_AUTH_MOUNT` | `approle` or `cert` | The path the auth method is mounted at, without `auth/`. Not used with `token_file`. |
+| `PROBEWARD_OPENBAO_ROLE_ID` | required for `approle` | The AppRole role id. Not secret. |
+| `PROBEWARD_OPENBAO_SECRET_ID_FILE` | one of these two for `approle` | A file holding the AppRole secret id. It must not be readable by group or others (mode 0600). Read again at every login, so a rotated secret id needs no restart. |
+| `PROBEWARD_OPENBAO_SECRET_ID_CREDENTIAL` | one of these two for `approle` | Core only: the name of a `secret` credential in the vault that holds the secret id, read at every login. A probe refuses it. Not with `PROBEWARD_OPENBAO_SECRET_ID_FILE`. |
+| `PROBEWARD_OPENBAO_CLIENT_CERT_FILE`, `PROBEWARD_OPENBAO_CLIENT_KEY_FILE` | required for `cert` | The PEM client certificate presented to the store, and its private key. |
+| `PROBEWARD_OPENBAO_CERT_ROLE` | unset (any role that matches) | For `cert`: the name of the certificate role to log in as. |
+| `PROBEWARD_OPENBAO_TOKEN_FILE` | required for `token_file` | A file holding a token. Read again whenever the store refuses the one in memory; Probeward does not renew it. |
+| `PROBEWARD_OPENBAO_REFRESH_SECS` | `60` | A value read is used this long before it is read again, so a rotation in the store is picked up within this time. 5 to 86,400. |
+| `PROBEWARD_OPENBAO_LIFETIME_SECS` | `900` | How long the last value read is still used while the store cannot be read (unreachable, sealed, refusing, or the secret deleted). Past it the sensor is `Unknown` with the reason, counts no failure and pages nobody. 0 to 604,800, and not shorter than the refresh time. |
+| `PROBEWARD_OPENBAO_TIMEOUT_SECS` | `10` | Time limit of one request to the store. 1 to 120. |
 
 ### The Warden
 

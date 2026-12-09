@@ -10,6 +10,7 @@ use super::plan::Plan;
 use crate::error::{ApiError, ApiResult};
 use crate::state::AppState;
 use probeward_model::CredentialId;
+use probeward_store::vault::Stored;
 use probeward_store::{ApplyStats, Destination, Tree};
 use std::collections::BTreeSet;
 
@@ -64,8 +65,16 @@ pub async fn export_root(state: &AppState, target: Target, layout: Layout) -> Ap
     let used: BTreeSet<CredentialId> = first.credentials_used;
     for info in &mut world.credentials {
         if used.contains(&info.id) {
-            match state.vault.reveal(info.id).await {
-                Ok(c) => info.details = credential_details(&c),
+            // A reference is exported as it is; the store is not read.
+            match state.vault.load(info.id).await {
+                Ok(Stored::Held(c)) => info.details = credential_details(&c),
+                Ok(Stored::Reference(r)) => {
+                    info.details = serde_json::Map::new();
+                    info.details.insert(
+                        crate::configfiles::export::REFERENCE_KEY.to_owned(),
+                        r.describe(),
+                    );
+                }
                 Err(e) => return Err(e.into()),
             }
             // Not secret, and part of what the credential is: whoever creates it at the

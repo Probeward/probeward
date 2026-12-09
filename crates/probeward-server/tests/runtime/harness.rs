@@ -42,6 +42,9 @@ pub struct Script {
     polls: Mutex<Vec<(IpAddr, String)>>,
     /// Credential kinds seen per poll, to show which credential a poll got.
     credentials: Mutex<Vec<Option<String>>>,
+    /// The secret part of the credential each poll got (a password, a community, a secret's
+    /// value), to show which value of a rotated credential was used.
+    secrets: Mutex<Vec<Option<String>>>,
 }
 
 impl Script {
@@ -66,6 +69,20 @@ impl Script {
     pub fn credentials_seen(&self) -> Vec<Option<String>> {
         self.credentials.lock().expect("lock").clone()
     }
+
+    pub fn secrets_seen(&self) -> Vec<Option<String>> {
+        self.secrets.lock().expect("lock").clone()
+    }
+}
+
+fn secret_part(c: &probeward_model::Credential) -> Option<String> {
+    use probeward_model::Credential as C;
+    match c {
+        C::SshPassword { password, .. } | C::Login { password, .. } => Some(password.clone()),
+        C::SnmpV2c { community } => Some(community.clone()),
+        C::Secret { value } => Some(value.clone()),
+        _ => None,
+    }
 }
 
 struct Scripted {
@@ -87,6 +104,11 @@ impl Sensor for Scripted {
             .lock()
             .expect("lock")
             .push(ctx.credential.as_ref().map(|c| c.kind().to_owned()));
+        self.script
+            .secrets
+            .lock()
+            .expect("lock")
+            .push(ctx.credential.as_ref().and_then(secret_part));
         let b = self
             .script
             .behaviour
@@ -301,6 +323,14 @@ impl Rt {
 
     pub async fn start(&mut self) {
         self.start_with(|o| o).await;
+    }
+
+    /// Read credential references through `secrets`. Before [`Self::start`].
+    pub fn with_secrets(&mut self, secrets: probeward_server::extstore::Resolver) {
+        let state = self.app.state.clone().with_secrets(secrets);
+        self.app.state = state.clone();
+        self.app.router = build_router(state);
+        self.admin.router = self.app.router.clone();
     }
 
     pub async fn start_with(&mut self, f: impl FnOnce(RuntimeOptions) -> RuntimeOptions) {

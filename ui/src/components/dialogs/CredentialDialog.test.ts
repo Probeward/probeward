@@ -1,6 +1,7 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
+import type { Credential } from '@/api/types'
 import CredentialDialog from './CredentialDialog.vue'
 
 afterEach(() => {
@@ -17,6 +18,39 @@ function input(label: string): HTMLInputElement | HTMLTextAreaElement {
   if (!(el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement))
     throw new Error(`no field labelled ${label}`)
   return el
+}
+
+function byTestId<T extends HTMLElement>(id: string): T {
+  const el = document.body.querySelector(`[data-testid="${id}"]`)
+  if (!el) throw new Error(`no element ${id}`)
+  return el as T
+}
+
+async function setValue(id: string, value: string) {
+  const el = byTestId<HTMLInputElement | HTMLSelectElement>(id)
+  el.value = value
+  el.dispatchEvent(new Event(el instanceof HTMLSelectElement ? 'change' : 'input'))
+  await flushPromises()
+}
+
+/** Answers the first request with `saved` and every later one (the list reload) with none. */
+function stubFetch(saved: Partial<Credential>) {
+  const fetch = vi.fn(async () =>
+    fetch.mock.calls.length === 1
+      ? new Response(
+          JSON.stringify({
+            in_use: 0,
+            created_at: '',
+            updated_at: '',
+            warden_release: false,
+            ...saved,
+          }),
+          { status: 200 },
+        )
+      : new Response('[]', { status: 200 }),
+  )
+  vi.stubGlobal('fetch', fetch)
+  return fetch
 }
 
 async function type(label: string, value: string) {
@@ -104,7 +138,7 @@ describe('CredentialDialog', () => {
     auth.dispatchEvent(new Event('change'))
     await flushPromises()
     expect(() => input('User name')).toThrow()
-    expect(() => input('Password')).toThrow()
+    expect(document.body.querySelector('input[type="password"]')).toBeNull()
     expect(document.body.querySelector('[data-testid="service-account-hint"]')).not.toBeNull()
     document.getElementById('credential-form')!.dispatchEvent(new Event('submit'))
     await flushPromises()
@@ -156,6 +190,138 @@ describe('CredentialDialog', () => {
       allowed_ranges: null,
     })
     expect(w.emitted('saved')).toHaveLength(1)
+    w.unmount()
+  })
+
+  it('sends a reference to OpenBao, not a value, when the value is read from there', async () => {
+    const fetch = stubFetch({
+      id: 'c4',
+      name: 'Linux hosts',
+      kind: 'ssh_password',
+      source: 'openbao',
+    })
+    setActivePinia(createPinia())
+    const w = mount(CredentialDialog, {
+      props: { kinds: ['ssh_password', 'snmp_v3'] },
+      attachTo: document.body,
+    })
+    await flushPromises()
+    await setValue('credential-source', 'openbao')
+    await setValue('credential-kind', 'ssh_password')
+    expect(byTestId('write-only-note').textContent).toContain('reads it itself')
+    expect(document.body.querySelector('input[type="password"]')).toBeNull()
+    await type('Name', 'Linux hosts')
+    await setValue('reference-mount', 'secret')
+    await setValue('reference-path', 'probeward/linux-hosts')
+    expect(byTestId<HTMLInputElement>('reference-key-username').value).toBe('username')
+    await setValue('reference-key-password', 'ssh_password')
+    document.getElementById('credential-form')!.dispatchEvent(new Event('submit'))
+    await flushPromises()
+    const [url, init] = fetch.mock.calls[0] as unknown as [string, RequestInit]
+    expect(url).toBe('/api/v1/credentials')
+    expect(JSON.parse(init.body as string)).toEqual({
+      name: 'Linux hosts',
+      reference: {
+        kind: 'ssh_password',
+        store: 'openbao',
+        mount: 'secret',
+        path: 'probeward/linux-hosts',
+        fields: { username: 'username', password: 'ssh_password' },
+      },
+      allowed_ranges: null,
+      warden_release: false,
+    })
+    expect(w.emitted('saved')).toHaveLength(1)
+    w.unmount()
+  })
+
+  it('sends the SNMPv3 level and protocols as settings, and only the keys the level uses', async () => {
+    const fetch = stubFetch({ id: 'c5', name: 'Switches', kind: 'snmp_v3', source: 'openbao' })
+    setActivePinia(createPinia())
+    const w = mount(CredentialDialog, { props: { kinds: ['snmp_v3'] }, attachTo: document.body })
+    await flushPromises()
+    await setValue('credential-source', 'openbao')
+    await type('Name', 'Switches')
+    await setValue('reference-mount', 'kv')
+    await setValue('reference-path', 'snmp/switches')
+    await setValue('reference-setting-level', 'auth_no_priv')
+    expect(() => byTestId('reference-key-priv_password')).toThrow()
+    document.getElementById('credential-form')!.dispatchEvent(new Event('submit'))
+    await flushPromises()
+    const [, init] = fetch.mock.calls[0] as unknown as [string, RequestInit]
+    expect(JSON.parse(init.body as string).reference).toEqual({
+      kind: 'snmp_v3',
+      store: 'openbao',
+      mount: 'kv',
+      path: 'snmp/switches',
+      fields: { username: 'username', auth_password: 'auth_password' },
+      settings: { level: 'auth_no_priv', auth_protocol: 'sha256' },
+    })
+    w.unmount()
+  })
+
+  it('opens an OpenBao credential with its reference filled in, and shows field errors', async () => {
+    const existing: Credential = {
+      id: 'c6',
+      name: 'Windows servers',
+      kind: 'windows',
+      source: 'openbao',
+      reference: {
+        kind: 'windows',
+        store: 'openbao',
+        mount: 'secret',
+        path: 'windows/servers',
+        fields: { username: 'user', password: 'pass' },
+        settings: { auth: 'kerberos', realm: 'EXAMPLE.ORG' } as never,
+      },
+      resolved_at: null,
+      in_use: 1,
+      created_at: '',
+      updated_at: '',
+      warden_release: false,
+    }
+    const fetch = vi.fn(
+      async () =>
+        new Response(
+          JSON.stringify({
+            error: {
+              code: 'validation_failed',
+              message: 'The request is invalid',
+              fields: [{ field: 'reference.path', message: 'must not be empty' }],
+            },
+          }),
+          { status: 400 },
+        ),
+    )
+    vi.stubGlobal('fetch', fetch)
+    setActivePinia(createPinia())
+    const w = mount(CredentialDialog, { props: { existing }, attachTo: document.body })
+    await flushPromises()
+    expect(byTestId<HTMLSelectElement>('credential-source').value).toBe('openbao')
+    expect(byTestId<HTMLInputElement>('reference-mount').value).toBe('secret')
+    expect(byTestId<HTMLInputElement>('reference-path').value).toBe('windows/servers')
+    expect(byTestId<HTMLInputElement>('reference-key-username').value).toBe('user')
+    expect(byTestId<HTMLInputElement>('reference-key-password').value).toBe('pass')
+    expect(byTestId<HTMLSelectElement>('reference-setting-auth').value).toBe('kerberos')
+    expect(byTestId<HTMLInputElement>('reference-setting-realm').value).toBe('EXAMPLE.ORG')
+    await setValue('reference-path', '')
+    document.getElementById('credential-form')!.dispatchEvent(new Event('submit'))
+    await flushPromises()
+    const [url, init] = fetch.mock.calls[0] as unknown as [string, RequestInit]
+    expect(url).toBe('/api/v1/credentials/c6')
+    const body = JSON.parse(init.body as string)
+    expect(body.credential).toBeUndefined()
+    expect(body.reference).toEqual({
+      kind: 'windows',
+      store: 'openbao',
+      mount: 'secret',
+      path: '',
+      fields: { username: 'user', password: 'pass' },
+      settings: { auth: 'kerberos', realm: 'EXAMPLE.ORG', tls_accept_self_signed: false },
+    })
+    expect(byTestId('reference-path').getAttribute('aria-invalid')).toBe('true')
+    expect(document.body.textContent).toContain('must not be empty')
+    expect(w.emitted('saved')).toBeUndefined()
     w.unmount()
   })
 })

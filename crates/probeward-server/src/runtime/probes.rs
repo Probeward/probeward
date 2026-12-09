@@ -19,9 +19,9 @@ use super::poller::{CredentialSlots, PollDone, SensorFactory, credential_choice,
 use crate::events::ServerEvent;
 use crate::probe::pki::{CoreCa, generate_ca};
 use crate::probe::protocol::{
-    AssignedCredential, AssignedSensor, Assignment, BufferReport, CoreMessage, HaltSpan, PAIR_PATH,
-    PairRequest, PairResponse, ProbeMessage, RefusalCode, SESSION_PATH, Sample, UpdateOffer,
-    millis, negotiate, ranges,
+    AssignedCredential, AssignedReference, AssignedSensor, Assignment, BufferReport, CoreMessage,
+    HaltSpan, PAIR_PATH, PairRequest, PairResponse, ProbeMessage, RefusalCode, SESSION_PATH,
+    Sample, UpdateOffer, millis, negotiate, ranges,
 };
 use crate::probe::tls::{TrustList, server_config};
 use crate::probe::update::{Available, HashCache, available};
@@ -32,6 +32,7 @@ use probeward_engine::calendar::halted_spans;
 use probeward_engine::{Input, PollId, PollRequest, poll_offset_ms};
 use probeward_model::{ProbeId, SensorId, Timestamp};
 use probeward_store::metrics::{MetricsStore, Scan};
+use probeward_store::vault::Stored;
 use probeward_store::{Actor, NewAuditEntry, ProbeStatus};
 use sha2::{Digest, Sha256};
 use std::collections::{HashMap, HashSet};
@@ -146,6 +147,8 @@ struct Session {
     version: String,
     target: String,
     offered: Option<String>,
+    /// The probe reads credentials kept in an external store itself.
+    resolves_references: bool,
 }
 
 struct StatusEntry {
@@ -679,11 +682,43 @@ impl ProbeHub {
         }
         sensors.sort_by_key(|s| s.id.0);
         let mut credentials = Vec::new();
+        let mut references = Vec::new();
+        let resolves = lock(&self.sessions)
+            .get(&probe)
+            .is_some_and(|s| s.resolves_references);
         let mut wanted: Vec<_> = wanted.into_iter().collect();
         wanted.sort_by_key(|c| c.0);
         for id in wanted {
-            match self.state.vault.reveal(id).await {
-                Ok(credential) => credentials.push(AssignedCredential { id, credential }),
+            match self.state.vault.load(id).await {
+                Ok(Stored::Held(credential)) => {
+                    credentials.push(AssignedCredential { id, credential });
+                }
+                // The probe reads it with its own identity; the core never sees the value.
+                Ok(Stored::Reference(reference)) if resolves => {
+                    references.push(AssignedReference { id, reference });
+                }
+                // A probe without a store of its own, or one that predates references, is sent
+                // the value as before, read by the core. The assignment is rebuilt every minute,
+                // so a rotation reaches it that way.
+                Ok(Stored::Reference(reference)) => {
+                    match self.state.secrets.resolve(&reference, now).await {
+                        Ok(r) => {
+                            if !r.stale
+                                && r.read_at == now
+                                && let Err(e) = self.state.vault.mark_resolved(id, now).await
+                            {
+                                tracing::debug!(credential = %id, error = %e, "cannot note when a credential was read");
+                            }
+                            credentials.push(AssignedCredential {
+                                id,
+                                credential: r.credential,
+                            });
+                        }
+                        Err(e) => {
+                            tracing::warn!(credential = %id, probe = %probe, "cannot read a credential for a remote probe that does not read the external store itself: {e}");
+                        }
+                    }
+                }
                 Err(e) => {
                     tracing::warn!(credential = %id, error = %e, "cannot read a credential for a remote probe");
                 }
@@ -694,6 +729,7 @@ impl ProbeHub {
             sensors,
             concurrency: self.opts.concurrency,
             credentials,
+            references,
         }
     }
 
@@ -1009,6 +1045,7 @@ impl ProbeHub {
             target,
             buffer,
             now: probe_now,
+            features,
         }) = serde_json::from_str::<ProbeMessage>(&t)
         else {
             let _ = send_refusal(&mut sink, RefusalCode::Protocol, "expected hello", None).await;
@@ -1140,6 +1177,9 @@ impl ProbeHub {
                     version: version.clone(),
                     target: target.clone(),
                     offered: None,
+                    resolves_references: features
+                        .iter()
+                        .any(|f| f == crate::probe::protocol::FEATURE_EXTERNAL_CREDENTIALS),
                 },
             );
         }

@@ -2403,9 +2403,10 @@ export interface components {
         CreateCredential: {
             /** @description Limit it to these addresses (CIDR ranges). Leave out for no limit. */
             allowed_ranges?: string[] | null;
-            credential: components["schemas"]["CredentialValue"];
+            credential?: components["schemas"]["CredentialValue"] | null;
             /** @example Core switches SNMP */
             name: string;
+            reference?: components["schemas"]["CredentialReference"] | null;
             /** @description Allow handing it to a Warden (SSH credentials only). Default false. */
             warden_release?: boolean;
         };
@@ -2636,6 +2637,18 @@ export interface components {
             kind: string;
             /** @example Core switches SNMP */
             name: string;
+            reference?: components["schemas"]["CredentialReference"] | null;
+            /**
+             * Format: date-time
+             * @description When the core last read it from the external store. Remote probes that read it
+             *     themselves do not change this.
+             */
+            resolved_at?: string | null;
+            /**
+             * @description `vault` when the value is held by Probeward, `openbao` when it is read from OpenBao.
+             * @example vault
+             */
+            source: string;
             /** Format: date-time */
             updated_at: string;
             /**
@@ -2643,6 +2656,46 @@ export interface components {
              *     credentials are ever handed out, and only for the session's hosts.
              */
             warden_release: boolean;
+        };
+        /**
+         * @description Where a credential kept in an external store is read from. Holds no secret: the values are
+         *     read at poll time, by the core or by the remote probe that polls with them.
+         */
+        CredentialReference: {
+            /**
+             * @description Credential field to the key of the secret that holds it. Secrets and account names must
+             *     be read this way.
+             * @example {
+             *       "password": "password",
+             *       "username": "username"
+             *     }
+             */
+            fields: {
+                [key: string]: string;
+            };
+            /**
+             * @description The credential kind the values make up, as for a value: `ssh_password`, `snmp_v3` and so on.
+             * @example ssh_password
+             */
+            kind: string;
+            /**
+             * @description The KV version 2 mount.
+             * @example secret
+             */
+            mount: string;
+            /**
+             * @description The secret's path below the mount.
+             * @example probeward/linux-hosts
+             */
+            path: string;
+            /**
+             * @description Plain settings of the kind given here instead: an SNMPv3 `level`, `auth_protocol`,
+             *     `priv_protocol`; a Windows `domain`, `realm`, `kdc`, `auth`, `tls_accept_self_signed`.
+             */
+            settings?: {
+                [key: string]: unknown;
+            };
+            store: components["schemas"]["ExternalStore"];
         };
         /** @description When credentials were handed to the Warden, in which step, and which. Never a value. */
         CredentialRelease: {
@@ -3301,6 +3354,11 @@ export interface components {
             /** Format: int64 */
             version: number;
         };
+        /**
+         * @description The external store a reference reads from.
+         * @enum {string}
+         */
+        ExternalStore: "openbao";
         /** @description A failed poll, for marking on a chart. */
         FailedPollDto: {
             /**
@@ -5392,6 +5450,7 @@ export interface components {
             allowed_ranges?: string[] | null;
             credential?: components["schemas"]["CredentialValue"] | null;
             name?: string | null;
+            reference?: components["schemas"]["CredentialReference"] | null;
             /** @description Allow or stop handing it to a Warden; absent keeps it. */
             warden_release?: boolean | null;
         };

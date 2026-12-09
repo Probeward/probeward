@@ -24,12 +24,15 @@ pub const SIGNING_CREDENTIAL_KEY: &str = "signing_credential_id";
 /// Take a credential out of the vault for sending. The plain strings move into [`Secret`]s,
 /// which zeroise their buffers when dropped.
 async fn reveal(state: &AppState, id: CredentialId) -> Result<Credential, SendError> {
-    match state.vault.reveal(id).await {
+    use crate::extstore::CredentialError;
+    match crate::extstore::credential(&state.vault, &state.secrets, id, state.now()).await {
         Ok(c) => Ok(c),
-        Err(probeward_store::Error::NotFound { .. }) => Err(SendError::permanent(
-            "the destination's credential no longer exists",
-        )),
-        Err(e) => Err(SendError::transient(format!(
+        Err(CredentialError::Store(probeward_store::Error::NotFound { .. })) => Err(
+            SendError::permanent("the destination's credential no longer exists"),
+        ),
+        // The store may answer again before the retries run out.
+        Err(e @ CredentialError::Unavailable(_)) => Err(SendError::transient(e.to_string())),
+        Err(CredentialError::Store(e)) => Err(SendError::transient(format!(
             "cannot read the credential vault: {}",
             e.sql_state()
                 .map(|s| format!("database error {s}"))

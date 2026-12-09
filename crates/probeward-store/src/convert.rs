@@ -71,6 +71,7 @@ pub(crate) fn failure_code(k: FailureKind) -> i16 {
         FailureKind::Protocol => 4,
         FailureKind::Config => 5,
         FailureKind::Internal => 6,
+        FailureKind::CredentialUnavailable => 7,
     }
 }
 
@@ -82,6 +83,7 @@ pub(crate) fn failure_from_code(c: i16) -> Result<FailureKind> {
         4 => FailureKind::Protocol,
         5 => FailureKind::Config,
         6 => FailureKind::Internal,
+        7 => FailureKind::CredentialUnavailable,
         other => return Err(Error::decode("outcome code", other)),
     })
 }
@@ -118,6 +120,7 @@ mod tests {
             FailureKind::Protocol,
             FailureKind::Config,
             FailureKind::Internal,
+            FailureKind::CredentialUnavailable,
         ] {
             assert_eq!(failure_from_code(failure_code(k)).ok(), Some(k));
         }

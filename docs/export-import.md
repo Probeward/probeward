@@ -297,6 +297,32 @@ an existing credential keeps the ranges it has, and a new one gets them only whe
 See [credentials stay on their targets](access-control.md#credentials-stay-on-their-targets) for what
 the ranges do.
 
+A credential kept in OpenBao ([OpenBao credentials](setup/openbao.md)) is exported with the whole reference in
+its details, under `external_store`, since it holds no secret: the store, the mount, the path, the key of the
+secret that fills each field, and the plain settings given in the reference. The export writes what is saved
+and never reads the store, so nothing read through the reference is in a file or a plan.
+
+```yaml
+credentials:
+- name: linux-hosts
+  kind: ssh_password
+  details:
+    external_store:
+      kind: ssh_password
+      store: openbao
+      mount: secret
+      path: probeward/linux-hosts
+      fields:
+        password: password
+        username: username
+    allowed_ranges:
+    - 10.20.0.0/16
+```
+
+The import treats it like any other credential: it is looked up by name and never created. Create it at the
+importing end as a reference with the same location (`POST /api/v1/credentials` with `reference`), or as a
+value if that installation does not use OpenBao.
+
 Also not exported, because they are not configuration:
 
 | What | Why |

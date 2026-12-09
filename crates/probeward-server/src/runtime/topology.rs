@@ -222,10 +222,23 @@ impl TopologyScanner {
     }
 
     async fn read(&self, t: &Target) -> Result<Collected, String> {
-        let credential: Credential = match self.state.vault.reveal(t.credential).await {
+        let now = self.state.now();
+        let credential: Credential = match crate::extstore::credential(
+            &self.state.vault,
+            &self.state.secrets,
+            t.credential,
+            now,
+        )
+        .await
+        {
             Ok(c) => c,
-            Err(probeward_store::Error::NotFound { .. }) => {
+            Err(crate::extstore::CredentialError::Store(probeward_store::Error::NotFound {
+                ..
+            })) => {
                 return Err("its SNMP credential no longer exists".into());
+            }
+            Err(crate::extstore::CredentialError::Unavailable(_)) => {
+                return Err("its SNMP credential cannot be read from its external store".into());
             }
             Err(_) => return Err("the credential vault could not be read".into()),
         };
@@ -256,6 +269,9 @@ fn describe(e: &ProtoError) -> String {
         FailureKind::Config => "the SNMP credential cannot be used for SNMP",
         FailureKind::Protocol => "its SNMP answer could not be read",
         FailureKind::Internal => "the SNMP read failed inside Probeward",
+        FailureKind::CredentialUnavailable => {
+            "the SNMP credential could not be read from its external store"
+        }
     }
     .into()
 }

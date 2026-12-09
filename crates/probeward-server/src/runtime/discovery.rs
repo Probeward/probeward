@@ -10,6 +10,7 @@ use crate::discovery::{
 };
 use crate::dto::LimitsDto;
 use crate::events::ServerEvent;
+use crate::extstore::CredentialError;
 use crate::state::AppState;
 use async_trait::async_trait;
 use probeward_model::Credential;
@@ -217,7 +218,10 @@ impl Discoverer {
     async fn credentials(&self, job: &DiscoveryJob) -> Result<Found, String> {
         let mut found = Found::default();
         for id in &job.credential_ids {
-            match self.state.vault.reveal(*id).await {
+            let now = self.state.now();
+            match crate::extstore::credential(&self.state.vault, &self.state.secrets, *id, now)
+                .await
+            {
                 Ok(c) => {
                     let entry = DiscoveryCredential {
                         id: *id,
@@ -238,8 +242,13 @@ impl Discoverer {
                         _ => {}
                     }
                 }
-                Err(probeward_store::Error::NotFound { .. }) => {}
-                Err(e) => {
+                Err(CredentialError::Store(probeward_store::Error::NotFound { .. })) => {}
+                // One credential that cannot be read from its store does not stop the job: the
+                // devices it would have opened are found without it, and the log says why.
+                Err(CredentialError::Unavailable(m)) => {
+                    tracing::warn!(job = %job.id, credential = %id, "discovery goes on without a credential: {m}");
+                }
+                Err(CredentialError::Store(e)) => {
                     return Err(format!(
                         "cannot read the credential vault ({})",
                         e.sql_state().unwrap_or_else(|| "vault error".into())

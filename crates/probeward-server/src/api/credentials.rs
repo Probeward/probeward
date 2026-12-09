@@ -7,7 +7,7 @@
 use crate::audit::Audit;
 use crate::auth::Ctx;
 use crate::authz::{Action, Authz, Node};
-use crate::dto::CredentialInput;
+use crate::dto::{CredentialInput, CredentialReferenceDto};
 use crate::engine_config::TreeIndex;
 use crate::error::{ApiError, ApiResult, ErrorBody, FieldError, UsageRef};
 use crate::extract::{Json, Path};
@@ -17,7 +17,7 @@ use axum::http::StatusCode;
 use chrono::{DateTime, Utc};
 use probeward_model::CredentialId;
 use probeward_store::ipnetwork::IpNetwork;
-use probeward_store::vault::CredentialMeta;
+use probeward_store::vault::{CredentialMeta, NewValue};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use utoipa::ToSchema;
@@ -45,6 +45,14 @@ pub struct CredentialDto {
     /// An administrator allows handing it to a Warden for a maintenance session. Only SSH
     /// credentials are ever handed out, and only for the session's hosts.
     pub warden_release: bool,
+    /// `vault` when the value is held by Probeward, `openbao` when it is read from OpenBao.
+    #[schema(example = "vault")]
+    pub source: String,
+    /// Where the value is read from, for a credential kept in an external store.
+    pub reference: Option<CredentialReferenceDto>,
+    /// When the core last read it from the external store. Remote probes that read it
+    /// themselves do not change this.
+    pub resolved_at: Option<DateTime<Utc>>,
 }
 
 impl From<&CredentialMeta> for CredentialDto {
@@ -58,6 +66,9 @@ impl From<&CredentialMeta> for CredentialDto {
             in_use: m.in_use,
             allowed_ranges: None,
             warden_release: m.warden_release,
+            source: m.source.clone(),
+            reference: m.reference.as_ref().map(CredentialReferenceDto::from_model),
+            resolved_at: m.resolved_at,
         }
     }
 }
@@ -171,7 +182,12 @@ fn parse_ranges(field: &str, list: &[String]) -> ApiResult<Vec<IpNetwork>> {
 pub struct CreateCredential {
     #[schema(example = "Core switches SNMP")]
     pub name: String,
-    pub credential: CredentialInput,
+    /// The value, held encrypted by Probeward. Give this or `reference`.
+    #[serde(default)]
+    pub credential: Option<CredentialInput>,
+    /// Where to read the value from an external store instead. Give this or `credential`.
+    #[serde(default)]
+    pub reference: Option<CredentialReferenceDto>,
     /// Limit it to these addresses (CIDR ranges). Leave out for no limit.
     #[serde(default)]
     pub allowed_ranges: Option<Vec<String>>,
@@ -185,9 +201,14 @@ pub struct CreateCredential {
 pub struct UpdateCredential {
     #[serde(default)]
     pub name: Option<String>,
-    /// Replaces the value, and may change the kind. Absent keeps the value.
+    /// Replaces the value, and may change the kind. Absent keeps the value. A credential kept
+    /// in an external store becomes one held by Probeward.
     #[serde(default)]
     pub credential: Option<CredentialInput>,
+    /// Makes it a reference to an external store, or changes where it points. Not with
+    /// `credential`.
+    #[serde(default)]
+    pub reference: Option<CredentialReferenceDto>,
     /// Replaces the allowed ranges; `null` removes the limit, absent keeps them.
     #[serde(default, deserialize_with = "crate::api::double_option")]
     #[schema(value_type = Option<Vec<String>>)]
@@ -210,7 +231,54 @@ fn image(dto: &CredentialDto) -> serde_json::Value {
         "kind": dto.kind,
         "allowed_ranges": dto.allowed_ranges,
         "warden_release": dto.warden_release,
+        "source": dto.source,
+        "reference": dto.reference,
     })
+}
+
+/// The new value of a request: held, a reference, or neither. Both is refused.
+fn new_value(
+    credential: Option<CredentialInput>,
+    reference: Option<CredentialReferenceDto>,
+) -> ApiResult<Option<NewValueOwned>> {
+    match (credential, reference) {
+        (Some(_), Some(_)) => Err(ApiError::validation(vec![FieldError::new(
+            "reference",
+            "give the value or a reference to an external store, not both",
+        )])),
+        (Some(c), None) => {
+            check_value(&c)?;
+            Ok(Some(NewValueOwned::Held(c.into_model())))
+        }
+        (None, Some(r)) => {
+            let r = r.into_model();
+            let problems = r.problems();
+            if !problems.is_empty() {
+                return Err(ApiError::validation(
+                    problems
+                        .into_iter()
+                        .map(|p| FieldError::new(format!("reference.{}", p.field), p.message))
+                        .collect(),
+                ));
+            }
+            Ok(Some(NewValueOwned::Reference(r)))
+        }
+        (None, None) => Ok(None),
+    }
+}
+
+enum NewValueOwned {
+    Held(probeward_model::Credential),
+    Reference(probeward_model::CredentialReference),
+}
+
+impl NewValueOwned {
+    fn as_new(&self) -> NewValue<'_> {
+        match self {
+            NewValueOwned::Held(c) => NewValue::Held(c),
+            NewValueOwned::Reference(r) => NewValue::Reference(r),
+        }
+    }
 }
 
 fn check_value(c: &CredentialInput) -> ApiResult<()> {
@@ -354,14 +422,21 @@ pub async fn create(
     Json(body): Json<CreateCredential>,
 ) -> ApiResult<(StatusCode, axum::Json<CredentialDto>)> {
     let name = check_name(&body.name)?;
-    check_value(&body.credential)?;
+    let value = new_value(body.credential, body.reference)?.ok_or_else(|| {
+        ApiError::validation(vec![FieldError::new(
+            "credential",
+            "give the value, or a reference to an external store",
+        )])
+    })?;
     let ranges = body
         .allowed_ranges
         .as_deref()
         .map(|r| parse_ranges("allowed_ranges", r))
         .transpose()?;
-    let credential = body.credential.into_model();
-    let m = state.vault.create(&name, &credential, state.now()).await?;
+    let m = state
+        .vault
+        .create_value(&name, value.as_new(), state.now())
+        .await?;
     if let Some(r) = &ranges {
         state.vault.set_targets(m.id, Some(r)).await?;
     }
@@ -405,6 +480,7 @@ pub async fn update(
     let name = body.name.as_deref().map(check_name).transpose()?;
     if name.is_none()
         && body.credential.is_none()
+        && body.reference.is_none()
         && body.allowed_ranges.is_none()
         && body.warden_release.is_none()
     {
@@ -419,15 +495,17 @@ pub async fn update(
         Some(None) => Some(None),
         None => None,
     };
-    if let Some(c) = &body.credential {
-        check_value(c)?;
-    }
-    let replaced = body.credential.is_some();
-    let credential = body.credential.map(CredentialInput::into_model);
-    let m = if name.is_some() || credential.is_some() {
+    let value = new_value(body.credential, body.reference)?;
+    let replaced = value.is_some();
+    let m = if name.is_some() || value.is_some() {
         state
             .vault
-            .update(id, name.as_deref(), credential.as_ref(), state.now())
+            .update_value(
+                id,
+                name.as_deref(),
+                value.as_ref().map(NewValueOwned::as_new),
+                state.now(),
+            )
             .await?
     } else {
         state.vault.meta(id).await?

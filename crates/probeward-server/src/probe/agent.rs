@@ -34,7 +34,8 @@ use chrono::TimeDelta;
 use futures_util::{SinkExt, StreamExt};
 use probeward_engine::PollId;
 use probeward_model::{
-    Credential, CredentialId, FailureKind, PollOutcome, PollTarget, SensorId, Timestamp,
+    Credential, CredentialId, CredentialReference, FailureKind, PollOutcome, PollTarget, SensorId,
+    Timestamp,
 };
 use probeward_sensors::{Clients, PollContext, Sensor};
 use rustls_pki_types::{CertificateDer, PrivateKeyDer, PrivatePkcs8KeyDer};
@@ -76,6 +77,9 @@ pub struct AgentOptions {
     pub idle_timeout: Duration,
     /// A replay batch not acknowledged within this time is sent again.
     pub ack_timeout: Duration,
+    /// Reads credentials kept in an external store with this probe's own identity. With no
+    /// store configured the probe does not announce the feature, and the core sends values.
+    pub secrets: Arc<crate::extstore::Resolver>,
 }
 
 impl AgentOptions {
@@ -93,6 +97,7 @@ impl AgentOptions {
             status_every: Duration::from_secs(10),
             idle_timeout: Duration::from_secs(60),
             ack_timeout: Duration::from_secs(30),
+            secrets: Arc::new(crate::extstore::Resolver::none()),
         }
     }
 }
@@ -116,6 +121,7 @@ impl AgentOptions {
             .unwrap_or_else(super::conf::default_state_dir);
         let mut o = AgentOptions::new(core, dir);
         o.pairing_token = get("PROBEWARD_PROBE_PAIRING_TOKEN");
+        o.secrets = Arc::new(crate::extstore::resolver_from(&get, None)?);
         if let Some(v) = get("PROBEWARD_PROBE_BUFFER_MAX_MB") {
             let mb = v
                 .parse::<u64>()
@@ -160,6 +166,8 @@ struct Inner {
     assignment_revision: i64,
     concurrency: u32,
     credentials: HashMap<CredentialId, Arc<Held>>,
+    /// Credentials this probe reads from the external store itself.
+    references: HashMap<CredentialId, Arc<CredentialReference>>,
     buffer: Buffer,
     offset_ms: i64,
     session: Option<mpsc::UnboundedSender<Message>>,
@@ -261,6 +269,11 @@ impl Shared {
             .into_iter()
             .map(|c| (c.id, Arc::new(Held(c.credential))))
             .collect();
+        g.references = a
+            .references
+            .into_iter()
+            .map(|r| (r.id, Arc::new(r.reference)))
+            .collect();
         g.built.clear();
         let keep: HashSet<SensorId> = g.sensors.keys().copied().collect();
         g.states.retain(|k, _| keep.contains(k));
@@ -359,9 +372,26 @@ impl Shared {
             let Some(id) = want else {
                 return done(no_credential(label));
             };
-            let (held, connected) = {
+            let (held, reference, connected) = {
                 let g = self.lock();
-                (g.credentials.get(&id).cloned(), g.session.is_some())
+                (
+                    g.credentials.get(&id).cloned(),
+                    g.references.get(&id).cloned(),
+                    g.session.is_some(),
+                )
+            };
+            let held = match (held, reference) {
+                (Some(h), _) => Some(h),
+                (None, Some(r)) => match self.opts.secrets.resolve(&r, self.clock.now()).await {
+                    Ok(res) => Some(Arc::new(Held(res.credential))),
+                    Err(e) => {
+                        return done(PollOutcome::failed(
+                            FailureKind::CredentialUnavailable,
+                            format!("the credential cannot be read from its external store: {e}"),
+                        ));
+                    }
+                },
+                (None, None) => None,
             };
             let Some(held) = held else {
                 if connected {
@@ -684,6 +714,15 @@ pub async fn run(
             assignment_revision: assignment.as_ref().map_or(-1, |a| a.revision),
             concurrency,
             credentials: HashMap::new(),
+            references: assignment
+                .as_ref()
+                .map(|a| {
+                    a.references
+                        .iter()
+                        .map(|r| (r.id, Arc::new(r.reference.clone())))
+                        .collect()
+                })
+                .unwrap_or_default(),
             buffer,
             offset_ms: clock_state.offset_ms,
             session: None,
@@ -1057,6 +1096,11 @@ async fn session(
         target: this_target().to_owned(),
         buffer,
         now: s.clock.now(),
+        features: if s.opts.secrets.configured() {
+            vec![super::protocol::FEATURE_EXTERNAL_CREDENTIALS.to_owned()]
+        } else {
+            Vec::new()
+        },
     };
     let Ok(text) = serde_json::to_string(&hello) else {
         return SessionEnd::Lost("cannot encode hello".into());

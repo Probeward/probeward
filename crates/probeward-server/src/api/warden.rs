@@ -39,8 +39,8 @@ use probeward_model::{
     WardenMode, WardenWelcome, is_slug,
 };
 use probeward_store::{
-    MaintenanceSession, NewSessionEvent, Release, SessionChange, SessionStepKind, Warden,
-    WardenHelloRecord,
+    MaintenanceSession, NewSessionEvent, Release, ReleaseRecord, SessionChange, SessionStepKind,
+    Warden, WardenHelloRecord,
 };
 use serde::{Deserialize, Serialize};
 use subtle::ConstantTimeEq;
@@ -340,12 +340,17 @@ fn stop() -> axum::Json<SessionPulse> {
 async fn scrubber(state: &AppState, s: &MaintenanceSession) -> ApiResult<Scrubber> {
     let mut creds = Vec::new();
     for id in s.released_ids() {
-        match state.vault.reveal(id).await {
+        match crate::extstore::credential(&state.vault, &state.secrets, id, state.now()).await {
             Ok(c) => creds.push(c),
             // A credential deleted since was released with its value: that value can no longer
-            // be read back, so it cannot be looked for. The Warden's own scrubbing still ran.
-            Err(probeward_store::Error::NotFound { .. }) => {}
-            Err(e) => return Err(e.into()),
+            // be read back, so it cannot be looked for. The same goes for one kept in an external
+            // store that cannot be read now, or was rotated since. The Warden's own scrubbing
+            // still ran.
+            Err(crate::extstore::CredentialError::Store(probeward_store::Error::NotFound {
+                ..
+            }))
+            | Err(crate::extstore::CredentialError::Unavailable(_)) => {}
+            Err(crate::extstore::CredentialError::Store(e)) => return Err(e.into()),
         }
     }
     Ok(Scrubber::new(creds.iter()))
@@ -553,10 +558,32 @@ pub async fn credentials(
         } => {
             let mut released = Vec::with_capacity(credentials.len());
             for c in &credentials {
-                released.push(ReleasedCredential {
-                    id: *c,
-                    credential: state.vault.reveal(*c).await?,
-                });
+                let credential = match crate::extstore::credential(
+                    &state.vault,
+                    &state.secrets,
+                    *c,
+                    state.now(),
+                )
+                .await
+                {
+                    Ok(v) => v,
+                    Err(crate::extstore::CredentialError::Store(e)) => return Err(e.into()),
+                    Err(e @ crate::extstore::CredentialError::Unavailable(_)) => {
+                        // Nothing was handed out, so the Warden may ask again in this step.
+                        let record = ReleaseRecord {
+                            step,
+                            at: now,
+                            credentials: credentials.clone(),
+                        };
+                        state
+                            .store
+                            .maintenance_sessions()
+                            .withdraw_release(session.id, &record)
+                            .await?;
+                        return Err(ApiError::unavailable(e.to_string()));
+                    }
+                };
+                released.push(ReleasedCredential { id: *c, credential });
             }
             let mut plain = Zeroizing::new(Vec::with_capacity(4096));
             serde_json::to_writer(&mut *plain, &released)

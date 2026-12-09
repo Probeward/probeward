@@ -29,6 +29,7 @@
 //! | `PROBEWARD_PROBE_LISTEN` | unset | Listener for remote probes (mutual TLS); unset, none can connect |
 //! | `PROBEWARD_PROBE_GRACE_SECS` | `60` | How long a remote probe may be gone before its incident opens (0 to 3600) |
 //! | `PROBEWARD_PROBE_BINARIES_DIR` | unset | Probe binaries and `manifest.json` for probe self-update |
+//! | `PROBEWARD_OPENBAO_*` | unset (off) | Read credentials kept in OpenBao; off unless `PROBEWARD_OPENBAO_ADDR` is set. Also read by a remote probe. Listed in `extstore::config::VARS` and `docs/configuration.md` |
 //!
 //! Telemetry export is off unless `OTEL_EXPORTER_OTLP_ENDPOINT` (or a per-signal endpoint) is set; the other
 //! `OTEL_*` variables and `PROBEWARD_OTEL_SIGNALS` are described in [`telemetry`] and `docs/telemetry.md`.
@@ -53,6 +54,7 @@ pub mod engine_config;
 pub mod error;
 pub mod events;
 pub mod extract;
+pub mod extstore;
 pub mod notify;
 pub mod openapi;
 pub mod probe;

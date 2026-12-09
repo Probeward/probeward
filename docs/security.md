@@ -72,6 +72,48 @@ Use read-only accounts everywhere: SNMP communities and v3 users with read acces
 shell privileges beyond `cat`, `df` and `getconf`. A monitoring server is a high-value target and the
 credentials in it should be worth little.
 
+## Credentials kept in OpenBao
+
+A credential can instead be a reference to a secret in [OpenBao](https://openbao.org/) (or another server
+that speaks the Vault HTTP API), through its KV version 2 secrets engine. [OpenBao credentials](setup/openbao.md)
+explains the setup; this is what it changes for security.
+
+- **What is stored.** Only the reference: the store, the mount, the path, which key of the secret fills each
+  field, and plain settings such as an SNMPv3 level or a Windows realm. Secrets and account names must come
+  from the store, so the reference holds nothing an export must not show. It is kept in the clear, shown on the
+  credential's page and exported. The value is never written to the database, a log, an event, an export or an
+  API answer, and errors name the mount, the path and the keys, never a value.
+- **What is held in memory.** The core reads a reference when a sensor it polls, a notification or a Warden
+  release needs it, and keeps the answer in memory (overwritten when dropped): re-read after the refresh time
+  (60 seconds by default), and used for at most its lifetime (15 minutes by default) while the store cannot be
+  read. After that the sensor is `Unknown` and says why; it pages nobody. A remote probe that reads its own
+  references does the same in its own memory.
+- **The trust boundary.** The point of an external store is that a compromise of the Probeward host does not
+  hand over every credential at once. Run OpenBao on another machine, with its own administrators and its own
+  unseal keys: on the Probeward host it adds nothing, since whoever holds the host holds both. Probeward still
+  holds, for as long as the lifetime, the values it has read, so a compromised core exposes the credentials in
+  use but not the rest of the store, and a policy change or a rotation in the store ends that.
+- **Per-probe identities.** Give the core and each remote probe its own AppRole or certificate, with a policy
+  that reads only the paths it polls with. A probe with OpenBao settings of its own announces it, is sent
+  references instead of values and reads them itself, so the core never sees a site's secrets when its policy
+  does not allow them. A probe without settings, or one older than this feature, is sent the value read by the
+  core, as before; if the core may not read it either, that probe gets no credential and the sensor fails
+  visibly.
+- **Talking to the store.** The address must be https, except plain http to this machine (`localhost`,
+  `127.0.0.1`, `::1`) for development. The store's certificate is checked against the system store or
+  `PROBEWARD_OPENBAO_CA_FILE`. Redirects are never followed, so the token is only ever sent to the configured
+  host. An answer larger than 1 MiB is refused. A token is renewed at two thirds of its lease and replaced by a
+  new login when renewal is refused or its maximum lifetime is near.
+- **The login secret.** An AppRole secret id is read from a file that must be readable by its owner only
+  (`chmod 600`), and read again at each login so a rotated one is picked up without a restart. On the core it
+  may instead be a `secret` credential held in the vault (`PROBEWARD_OPENBAO_SECRET_ID_CREDENTIAL`), so it is
+  protected by the master key like any other value. A token file written by OpenBao Agent is also accepted.
+- **The vault master key.** Rotating it re-encrypts held values only; references have nothing to re-encrypt.
+- **Warden.** An SSH credential kept in OpenBao and marked for release is read by the core at release time and
+  sealed to the Warden as any other; if it cannot be read, the release fails. The core scrubs a session's
+  reports by looking for the current value, so a value rotated in the store during the session cannot be
+  looked for by the core. The Warden's own scrubbing still runs.
+
 ## Trap and syslog receivers
 
 The trap and syslog sensors make a probe listen on UDP 162 and UDP and TCP 514 (or the ports you set), open to the
@@ -91,6 +133,10 @@ log line is stored as written. [Receivers](receivers.md#security) has the detail
 - A probe receives the credentials its sensors need, over the session only, and keeps them in memory. It
   never writes them to disk. **A revoked or stolen probe must be assumed to have seen them**: rotate them
   if the machine is not trusted.
+- A probe with [OpenBao settings](probes.md#credentials-from-openbao) of its own is sent references to
+  credentials kept in OpenBao instead of their values and reads them with its own identity. The references are
+  saved with its assignment on disk; the values are not. Revoke the probe's AppRole or certificate in OpenBao
+  as well as the probe itself. A probe without settings is sent the value read by the core.
 - Revocation takes effect at once, for new handshakes and the open session. See [probes](probes.md).
 
 ## What is never logged

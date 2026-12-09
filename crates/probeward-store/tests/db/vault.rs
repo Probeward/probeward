@@ -481,3 +481,96 @@ async fn rotation_is_all_or_nothing() -> R {
     assert_eq!(v.reveal(good.id).await?, community());
     Ok(())
 }
+
+fn reference() -> probeward_model::CredentialReference {
+    serde_json::from_value(serde_json::json!({
+        "kind": "ssh_password",
+        "store": "openbao",
+        "mount": "secret",
+        "path": "probeward/linux",
+        "fields": {"username": "user", "password": "password"}
+    }))
+    .expect("reference")
+}
+
+#[tokio::test]
+async fn a_reference_is_kept_in_the_clear_and_switches_to_a_held_value_and_back() -> R {
+    use probeward_store::vault::{NewValue, Stored};
+    let db = db().await;
+    let dir = tempfile::tempdir()?;
+    let mut vault = db
+        .store()
+        .open_vault(&dir.path().join("vault.key"), t0())
+        .await?;
+    let held = vault.create("held", &community(), t0()).await?;
+    let r = vault
+        .create_reference("from the store", &reference(), t0())
+        .await?;
+    assert_eq!(r.kind, "ssh_password");
+    assert_eq!(r.source, "openbao");
+    assert_eq!(r.reference.as_ref(), Some(&reference()));
+    assert_eq!(r.resolved_at, None);
+    assert_eq!(held.source, "vault");
+    assert!(held.reference.is_none());
+    assert!(matches!(vault.load(r.id).await?, Stored::Reference(x) if x == reference()));
+    assert!(matches!(vault.reveal(r.id).await, Err(Error::Invalid(_))));
+    let sealed: (Option<Vec<u8>>, Option<String>) =
+        sqlx::query_as("SELECT ciphertext, key_id FROM credentials WHERE id = $1")
+            .bind(r.id.0)
+            .fetch_one(db.pool())
+            .await?;
+    assert_eq!(sealed, (None, None), "a reference has no sealed value");
+
+    // Only the time of a read is kept, never earlier than one already noted.
+    let later = t0() + chrono::TimeDelta::seconds(60);
+    vault.mark_resolved(r.id, later).await?;
+    vault.mark_resolved(r.id, t0()).await?;
+    vault.mark_resolved(held.id, later).await?;
+    assert_eq!(vault.meta(r.id).await?.resolved_at, Some(later));
+    assert_eq!(vault.meta(held.id).await?.resolved_at, None);
+
+    // Key rotation leaves references alone.
+    let new_key = MasterKey::generate();
+    new_key.write_new(&dir.path().join("new.key"))?;
+    let report = vault.rotate_master_key(new_key, t0()).await?;
+    assert_eq!(report.credentials_rewrapped, 1);
+
+    // Held, then a reference again; the kind follows the value.
+    let m = vault
+        .update_value(r.id, None, Some(NewValue::Held(&ssh())), t0())
+        .await?;
+    assert_eq!((m.source.as_str(), m.reference.is_none()), ("vault", true));
+    assert_eq!(vault.reveal(r.id).await?, ssh());
+    let m = vault
+        .update_value(
+            held.id,
+            Some("now a reference"),
+            Some(NewValue::Reference(&reference())),
+            t0(),
+        )
+        .await?;
+    assert_eq!(m.kind, "ssh_password");
+    assert_eq!(m.source, "openbao");
+    let left: Option<Vec<u8>> =
+        sqlx::query_scalar("SELECT ciphertext FROM credentials WHERE id = $1")
+            .bind(held.id.0)
+            .fetch_one(db.pool())
+            .await?;
+    assert_eq!(left, None, "the old sealed value is removed");
+    let dump: Vec<String> = sqlx::query_scalar("SELECT row_to_json(c)::text FROM credentials c")
+        .fetch_all(db.pool())
+        .await?;
+    for row in dump {
+        assert_no_secret(&row);
+    }
+
+    // The database refuses a row that is half one and half the other.
+    let bad = sqlx::query(
+        "UPDATE credentials SET reference = '{}'::jsonb, source = 'vault' WHERE id = $1",
+    )
+    .bind(r.id.0)
+    .execute(db.pool())
+    .await;
+    assert!(bad.is_err());
+    Ok(())
+}

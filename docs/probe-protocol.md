@@ -81,8 +81,15 @@ The probe's first message is `hello`:
 ```json
 {"type": "hello", "min_protocol": 1, "max_protocol": 1, "version": "0.2.0", "target": "x86_64-unknown-linux-musl",
  "buffer": {"samples": 0, "bytes": 0, "cap_bytes": 268435456, "lost": 0, "lost_from": null, "lost_until": null},
- "now": "2026-11-28T10:00:00.120Z"}
+ "now": "2026-11-28T10:00:00.120Z", "features": ["external_credentials"]}
 ```
+
+`features` (added within version 1, absent when empty) names what the probe can do beyond the protocol
+version. The core ignores names it does not know, and a probe that predates the field sends none. There is
+one today:
+
+- `external_credentials`: the probe has [OpenBao settings](probes.md#credentials-from-openbao) of its own and
+  reads credentials kept in OpenBao itself. A probe announces it only when a store is configured.
 
 Each side has a range of protocol versions it speaks. The session uses the **highest version in both
 ranges**. If there is none the core answers `refused` with code `incompatible_version` and a reason that
@@ -120,7 +127,7 @@ Other refusal codes: `revoked` (the probe was revoked or deleted), `unknown` (no
 | :--- | :--- | :--- |
 | `welcome` | `protocol`, `core_version`, `probe_id`, `probe_name`, `now` | The session is open. |
 | `refused` | `code`, `reason`, `update` | The session is not accepted, or is being closed. |
-| `assignment` | `revision`, `sensors`, `concurrency`, `credentials` | The full set of sensors the probe runs; replaces the previous one. Sent after `welcome` and whenever it changes. |
+| `assignment` | `revision`, `sensors`, `concurrency`, `credentials`, `references` | The full set of sensors the probe runs; replaces the previous one. Sent after `welcome` and whenever it changes. |
 | `poll` | `poll`, `sensor`, `reason`, `started`, `deadline` | Poll this sensor now; `reason` is `scheduled`, `scan_now` and the like. |
 | `cancel` | `sensor`, `poll` | Stop that poll; its result is no longer wanted. |
 | `ack` | `seqs` (inclusive ranges) | These buffered samples are stored (or deliberately refused); forget them. |
@@ -137,6 +144,21 @@ version 1 as optional fields, so a probe that predates them reads them as absent
 those the sensor's kind uses. The values are sent
 only on this mutually authenticated session, are never written to disk by the probe, and are not included
 in logs (their debug form is redacted). Push sensors are never assigned: their reports go to the core.
+
+`references` (added within version 1, absent when empty) is sent only to a probe that announced
+`external_credentials`. It lists the credentials kept in an external store as `{id, reference}`, where
+`reference` says where the values are (`kind`, `store`, `mount`, `path`, `fields`, and plain `settings`; the
+same object as the credential API's `reference`) and holds no value. Such a probe reads the secret with its
+own identity, caches it as the core does (`PROBEWARD_OPENBAO_REFRESH_SECS`, `_LIFETIME_SECS`), and never
+sends it back. Because references are not secret, the probe saves them with the assignment in
+`assignment.json`, so it can still poll after a restart without the core; the values are never written.
+
+A probe without the feature, and every probe that predates it, is sent the value of a referenced credential
+in `credentials`, read by the core with the core's own identity, as for a value held in the vault. The core
+rebuilds the assignment every 60 s, so a rotation in the store reaches such a probe within a minute or so.
+If the core cannot read the secret either, that credential is left out and the sensor fails as with a
+missing credential. A core that predates references never sends them, so a new probe polls with the values
+it is sent.
 
 `halted` (added within version 1, absent when empty) lists the spans `{from, until}` in which the sensor is
 outside its monitoring schedule or inside a maintenance window that stops polling, sorted and not
@@ -171,6 +193,12 @@ A sample:
 - `poll` is the core's poll id for a live result, and `null` for a poll the probe scheduled itself while it
   had no session.
 - `seq` is the probe's buffer sequence number; `ack` refers to it.
+- A failed poll's `outcome` is `{"result": "failed", "kind": ..., "message": ...}`. `kind` is `timeout`,
+  `unreachable`, `auth_failed`, `protocol`, `config`, `internal` or `credential_unavailable`. The last
+  (added within version 1) means the credential is kept in an external store that the probe could not read,
+  or that no longer has the secret, and the last value read has passed its lifetime. The engine counts no
+  failure for it, opens and recovers no incident and pages nobody; the sensor shows as `Unknown` with the
+  message. Only a probe that was sent `references` sends it, and only a core that sends them does so.
 
 ### Live results and replay
 
