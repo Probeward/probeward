@@ -411,6 +411,7 @@ mod tests {
         assert!(parse(&w).is_err());
     }
 
+    #[cfg(unix)]
     #[test]
     fn a_secret_id_file_must_be_private() {
         use std::os::unix::fs::PermissionsExt;
