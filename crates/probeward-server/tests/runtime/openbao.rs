@@ -229,14 +229,12 @@ impl Bao {
 
 pub fn write_private(path: &Path, text: &str) {
     use std::io::Write;
-    use std::os::unix::fs::OpenOptionsExt;
-    let mut f = std::fs::OpenOptions::new()
-        .write(true)
-        .create(true)
-        .truncate(true)
-        .mode(0o600)
-        .open(path)
-        .expect("create");
+    let mut o = std::fs::OpenOptions::new();
+    o.write(true).create(true).truncate(true);
+    // Windows has no mode bits; the probe checks its state directory's permissions instead.
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut o, 0o600);
+    let mut f = o.open(path).expect("create");
     f.write_all(text.as_bytes()).expect("write");
 }
 
@@ -610,6 +608,8 @@ mod tls {
         let dir = tempfile::tempdir().expect("dir");
         let certs = dir.path().join("certs");
         std::fs::create_dir(&certs).expect("certs");
+        // The container's user writes the certificates into it.
+        #[cfg(unix)]
         std::fs::set_permissions(&certs, std::os::unix::fs::PermissionsExt::from_mode(0o777))
             .expect("chmod");
         let port = std::net::TcpListener::bind("127.0.0.1:0")
