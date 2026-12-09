@@ -296,6 +296,7 @@ async fn a_playbook_named_by_a_setting_cannot_be_deleted() -> R {
             mode: WardenMode::Propose,
             playbook: Some(a.id),
             harness: None,
+            start_delay_secs: 0,
         }),
         ..Default::default()
     };

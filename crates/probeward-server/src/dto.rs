@@ -241,6 +241,15 @@ pub struct WardenPolicyDto {
     /// Without one the Warden starts the first harness it is configured with.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub harness: Option<HarnessKindDto>,
+    /// Seconds an incident must stay open before a session is queued for it, 0 to 86400.
+    /// Without it, 300. 0 queues at once.
+    #[serde(default = "default_start_delay_secs")]
+    #[schema(default = 300, minimum = 0, maximum = 86400, required = false)]
+    pub start_delay_secs: u32,
+}
+
+fn default_start_delay_secs() -> u32 {
+    m::WardenPolicy::DEFAULT_START_DELAY_SECS
 }
 
 impl From<m::WardenMode> for WardenModeDto {
@@ -289,6 +298,7 @@ impl From<&m::WardenPolicy> for WardenPolicyDto {
             mode: p.mode.into(),
             playbook: p.playbook.map(|b| b.0),
             harness: p.harness.map(Into::into),
+            start_delay_secs: p.start_delay_secs,
         }
     }
 }
@@ -299,6 +309,7 @@ impl From<&WardenPolicyDto> for m::WardenPolicy {
             mode: p.mode.into(),
             playbook: p.playbook.map(m::PlaybookId),
             harness: p.harness.map(Into::into),
+            start_delay_secs: p.start_delay_secs,
         }
     }
 }
@@ -1609,6 +1620,7 @@ pub(crate) mod tests {
                 mode: m::WardenMode::Propose,
                 playbook: Some(m::PlaybookId(Uuid::from_u128(15))),
                 harness: Some(m::HarnessKind::Codex),
+                start_delay_secs: 600,
             }),
         };
         let dto = NodeSettingsDto::from(&s);

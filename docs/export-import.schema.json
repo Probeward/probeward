@@ -129,7 +129,14 @@
           "properties": {
             "mode": { "enum": ["off", "report", "propose", "fix"] },
             "playbook": { "type": "string", "description": "The name of a Warden playbook." },
-            "harness": { "enum": ["claude", "codex"] }
+            "harness": { "enum": ["claude", "codex"] },
+            "start_delay_secs": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 86400,
+              "default": 300,
+              "description": "Seconds an incident must stay open before a session is queued for it; 0 queues at once."
+            }
           }
         }
       }

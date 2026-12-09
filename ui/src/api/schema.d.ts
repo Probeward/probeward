@@ -5598,6 +5598,13 @@ export interface components {
              * @description A playbook id. Without one, or once it is deleted, `propose` and `fix` run as `report`.
              */
             playbook?: string | null;
+            /**
+             * Format: int32
+             * @description Seconds an incident must stay open before a session is queued for it, 0 to 86400.
+             *     Without it, 300. 0 queues at once.
+             * @default 300
+             */
+            start_delay_secs: number;
         };
         /** @description The switch for every Warden at once. */
         WardenSwitch: {

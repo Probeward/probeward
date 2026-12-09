@@ -1146,6 +1146,50 @@ impl<'a> MaintenanceSessions<'a> {
         )
     }
 
+    /// Hold back the session of `incident` until `due_at`, the end of its policy's start delay.
+    /// Deferring an incident again moves its due time.
+    pub async fn defer(
+        &self,
+        incident: IncidentId,
+        due_at: Timestamp,
+        delay_secs: u32,
+    ) -> Result<()> {
+        sqlx::query(
+            "INSERT INTO warden_deferrals (incident_id, due_at, delay_secs) VALUES ($1, $2, $3)
+             ON CONFLICT (incident_id) DO UPDATE SET due_at = $2, delay_secs = $3",
+        )
+        .bind(incident.0)
+        .bind(due_at)
+        .bind(i32::try_from(delay_secs).unwrap_or(i32::MAX))
+        .execute(self.pool)
+        .await?;
+        Ok(())
+    }
+
+    /// Take every deferred incident due at or before `now`, oldest first. Each is handed out
+    /// once: two sweeps never take the same one.
+    pub async fn take_due_deferrals(&self, now: Timestamp) -> Result<Vec<IncidentId>> {
+        let mut ids: Vec<(Uuid, Timestamp)> = sqlx::query_as(
+            "DELETE FROM warden_deferrals WHERE due_at <= $1 RETURNING incident_id, due_at",
+        )
+        .bind(now)
+        .fetch_all(self.pool)
+        .await?;
+        ids.sort_by_key(|&(id, due)| (due, id));
+        Ok(ids.into_iter().map(|(id, _)| IncidentId(id)).collect())
+    }
+
+    /// Drop the deferral of `incident`, returning the delay it waited out if there was one.
+    pub async fn take_deferral(&self, incident: IncidentId) -> Result<Option<u32>> {
+        let delay: Option<i32> = sqlx::query_scalar(
+            "DELETE FROM warden_deferrals WHERE incident_id = $1 RETURNING delay_secs",
+        )
+        .bind(incident.0)
+        .fetch_optional(self.pool)
+        .await?;
+        Ok(delay.map(|d| u32::try_from(d).unwrap_or(0)))
+    }
+
     /// Sessions of the incident in one of `states`.
     pub async fn for_incident(
         &self,

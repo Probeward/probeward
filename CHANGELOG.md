@@ -11,6 +11,14 @@ Milestones M2 (first public release) and M3 (broader site support). The version 
 
 ### Added
 
+- A start delay for the Warden policy: how long an incident must stay open before a maintenance session is queued
+  for it, 5 minutes unless the policy says otherwise, from 0 (at once) to 24 hours. A backup, reboot or failover
+  that heals within it costs no session, no model tokens, no credential release and no approval request, and the
+  sensor's timeline says the incident closed before the Warden delay. The device limits and the session deadlines
+  count from when the session is queued. It is the fourth field of the Warden policy row, is inherited with the
+  policy as a whole and survives export and import. A policy set before this change has no delay stored and now
+  waits 5 minutes; set `start_delay_secs` to 0 to keep queueing at once. See
+  [the Warden](docs/warden.md#setting-a-policy).
 - Slack notification destinations. A destination of kind `slack` posts to a channel through a Slack incoming
   webhook, whose URL is kept in the vault like any other secret: the summary as a heading, the status, the device,
   the sensor and the other facts, and a link to the incident, laid out with blocks within Slack's limits. Opened,

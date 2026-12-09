@@ -7,6 +7,7 @@ import {
   isTerminal,
   playbookFromForm,
   policyText,
+  delayText,
   rolesOf,
 } from './warden'
 
@@ -88,11 +89,23 @@ describe('describing a policy and an action', () => {
   it('says what a missing playbook means', () => {
     const name = () => 'Shop'
     expect(policyText(null, name)).toBe('Off')
-    expect(policyText({ mode: 'off' }, name)).toBe('Off')
-    expect(policyText({ mode: 'propose', playbook: 'p', harness: 'codex' }, name)).toBe(
-      'Propose, playbook Shop, Codex',
+    expect(policyText({ mode: 'off', start_delay_secs: 300 }, name)).toBe('Off')
+    expect(
+      policyText({ mode: 'propose', playbook: 'p', harness: 'codex', start_delay_secs: 0 }, name),
+    ).toBe('Propose, playbook Shop, Codex, starts at once')
+    expect(policyText({ mode: 'fix', start_delay_secs: 300 }, name)).toContain(
+      'no playbook, so it only reports',
     )
-    expect(policyText({ mode: 'fix' }, name)).toContain('no playbook, so it only reports')
+  })
+
+  it('says how long an incident must be open before a session starts', () => {
+    const name = () => 'Shop'
+    expect(policyText({ mode: 'report', start_delay_secs: 300 }, name)).toBe(
+      'Report, first harness the Warden has, starts after 5 m open',
+    )
+    expect(delayText(0)).toBe('starts at once')
+    expect(delayText(90)).toBe('starts after 1 m 30 s open')
+    expect(delayText(86400)).toBe('starts after 1 d open')
   })
 
   it('writes an action as the command a person would approve', () => {
