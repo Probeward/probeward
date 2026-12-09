@@ -160,9 +160,9 @@ pub fn start(policy: &WardenPolicy, opened_at: Timestamp, now: Timestamp) -> Sta
 
 /// A start delay in words, for the timeline.
 pub fn delay_words(secs: u32) -> String {
-    let (n, unit) = if secs > 0 && secs % 3600 == 0 {
+    let (n, unit) = if secs > 0 && secs.is_multiple_of(3600) {
         (secs / 3600, "hour")
-    } else if secs > 0 && secs % 60 == 0 {
+    } else if secs > 0 && secs.is_multiple_of(60) {
         (secs / 60, "minute")
     } else {
         (secs, "second")
