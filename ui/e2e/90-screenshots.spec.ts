@@ -5,7 +5,15 @@ import { demoAnswer, demoEstate } from '../src/lib/demoEstate.ts'
 import { ADMIN_PASSWORD, ADMIN_USER, UI_DIR } from './harness'
 import { expect, login, test } from './fixtures'
 import { setTheme, shoot as shootTo } from './shots'
-import { NAMES, sensorNamed, startWebTarget, statusOf, stopWebTarget, treeOf } from './runtime'
+import {
+  CSRF,
+  NAMES,
+  sensorNamed,
+  startWebTarget,
+  statusOf,
+  stopWebTarget,
+  treeOf,
+} from './runtime'
 
 // Pictures of the main screens in both themes, taken from the real runtime after the scenarios
 // before this one, with the web target stopped so there is an open incident to show. They are
@@ -13,6 +21,8 @@ import { NAMES, sensorNamed, startWebTarget, statusOf, stopWebTarget, treeOf } f
 // settled. Nothing photographed holds a credential: the destinations and credentials pages
 // are left out.
 const OUT = join(UI_DIR, 'e2e', 'screenshots')
+// Pictures embedded in the documentation pages.
+const DOCS = join(OUT, 'docs')
 
 test.describe.configure({ mode: 'serial' })
 test.use({ viewport: { width: 1440, height: 900 } })
@@ -23,7 +33,7 @@ let deviceId = ''
 let deviceName = ''
 
 test('the web target stops and an incident opens', async ({ page }) => {
-  mkdirSync(OUT, { recursive: true })
+  mkdirSync(DOCS, { recursive: true })
   await stopWebTarget()
   await login(page, ADMIN_USER, ADMIN_PASSWORD)
   const sensor = await sensorNamed(page.request, NAMES.http)
@@ -156,6 +166,22 @@ for (const theme of ['dark', 'light'] as const) {
       await shoot(page, `discovery-${theme}.png`)
     })
 
+    // The policy row being edited, for docs/warden.md. Nothing is saved.
+    test('warden policy', async ({ page }) => {
+      const playbook = await playbookNamed(page, 'Shop')
+      const group = (await treeOf(page.request)).groups[0]!
+      await page.goto(`/groups/${group.id}`)
+      const row = page.getByTestId('setting-warden')
+      await row.getByTestId('override-warden').click()
+      await row.getByTestId('warden-mode').selectOption('propose')
+      await row.getByTestId('warden-playbook').selectOption(playbook)
+      await row.getByTestId('warden-harness').selectOption('codex')
+      await expect(row.getByTestId('warden-delay')).toHaveValue('5')
+      await row.scrollIntoViewIfNeeded()
+      await page.evaluate(() => window.scrollBy(0, 200))
+      await shootTo(page, join(DOCS, `warden-policy-${theme}.png`))
+    })
+
     test('system panel', async ({ page }) => {
       await page.goto('/settings/system')
       await expect(page.getByTestId('engine')).toBeVisible()
@@ -163,4 +189,35 @@ for (const theme of ['dark', 'light'] as const) {
       await shoot(page, `system-${theme}.png`)
     })
   })
+}
+
+/** The id of the playbook called `name`, made with one action if there is none yet. */
+async function playbookNamed(page: Page, name: string): Promise<string> {
+  const list = await page.request.get('/api/v1/playbooks')
+  expect(list.ok()).toBe(true)
+  const found = ((await list.json()) as { id: string; playbook: { name: string } }[]).find(
+    (p) => p.playbook.name === name,
+  )
+  if (found) return found.id
+  const r = await page.request.post('/api/v1/playbooks', {
+    headers: CSRF,
+    data: {
+      name,
+      body: 'nginx in front of the shop application.',
+      hosts: [],
+      log_paths: ['/var/log/nginx'],
+      actions: [
+        {
+          id: 'restart-web',
+          title: 'Restart nginx',
+          role: 'incident',
+          kind: 'restart_unit',
+          unit: 'nginx.service',
+          auto: false,
+        },
+      ],
+    },
+  })
+  expect(r.status(), await r.text()).toBe(201)
+  return ((await r.json()) as { id: string }).id
 }

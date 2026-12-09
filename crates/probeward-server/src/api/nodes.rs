@@ -216,6 +216,13 @@ pub(crate) fn settings_errors(s: &NodeSettings, refs: &dyn SettingsRefs) -> Vec<
         0,
         NodeSettings::MAX_SETTLE_SECS,
     );
+    range(
+        &mut e,
+        "warden.start_delay_secs",
+        s.warden.as_ref().map(|w| w.start_delay_secs),
+        0,
+        probeward_model::WardenPolicy::MAX_START_DELAY_SECS,
+    );
     for (field, id, prefix) in [
         ("snmp_credential", s.snmp_credential, "snmp_"),
         ("ssh_credential", s.ssh_credential, "ssh_"),

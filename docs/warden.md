@@ -43,10 +43,13 @@ the settings in [configuration](configuration.md#the-warden), and what is tested
 The path of one session:
 
 1. An incident opens on a sensor. The core resolves the sensor's Warden policy. If the mode is not `off`, Wardens
-   are switched on, the sensor's probe has an enabled Warden and no limit is hit (see
-   [limits and deadlines](#limits-and-deadlines)), it queues one session. It takes a copy of the playbook and
-   lists the hosts: the incident's own device first, then the playbook's hosts, each with the SSH credential it
-   may release.
+   are switched on and the sensor's probe has an enabled Warden, it waits for the policy's **start delay**, 5
+   minutes unless the policy says otherwise. If the incident closes within it, nothing is queued and nothing is
+   sent, and the sensor's timeline says that the incident closed before the Warden delay. Once the incident has
+   been open that long, the core reads the policy again and, if no limit is hit (see
+   [limits and deadlines](#limits-and-deadlines)), queues one session. It takes a copy of the playbook and lists
+   the hosts: the incident's own device first, then the playbook's hosts, each with the SSH credential it may
+   release. A delay of 0 queues the session as the incident opens.
 2. The Warden claims the session. It makes a one-time key, asks the core for the credentials, and gets them
    sealed to that key. They go into the broker and nowhere else.
 3. The Warden starts the harness with only the broker's tools. The harness calls `incident` to read the brief,
@@ -289,16 +292,21 @@ there; everyone else sees it read-only with its source. A policy has:
 - a **mode** (see [the four modes](#the-four-modes));
 - an optional **playbook**;
 - an optional **harness**, `claude` or `codex`. Without one the Warden starts the first harness in its
-  configuration.
+  configuration;
+- a **start delay**, `start_delay_secs`: how long an incident must stay open before a session is queued for it,
+  from 0 to 86400 seconds (a day). Without one, 300 seconds. The settings row asks for it in minutes. A backup, a
+  reboot or a failover that heals within the delay costs no session, no model tokens, no credential release and
+  no approval request; 0 queues at once.
 
 A node that sets a policy replaces the inherited one **as a whole**: a device policy of `report` does not inherit
-the group's playbook. A node with no policy anywhere above it means `off`. Only administrators set it; anyone else
+the group's playbook, nor its start delay. A node with no policy anywhere above it means `off`. Only administrators set it; anyone else
 gets `403 warden_admin_only`. In an [export](export-import.md) the playbook is named by its name; playbooks
 themselves are not exported.
 
-![The settings of a group with the Warden policy row open: mode, playbook and harness](../ui/e2e/screenshots/docs/warden-policy-light.png)
+![The settings of a group with the Warden policy row open: mode, playbook, harness and start delay](../ui/e2e/screenshots/docs/warden-policy-light.png)
 
-The Warden policy of the group `Shop` being set: propose, with the playbook `Shop` and Codex. The dark theme:
+The Warden policy of a group being set: propose, with the playbook `Shop`, Codex, and a session only for an
+incident still open after 5 minutes. The dark theme:
 [warden-policy-dark.png](https://github.com/Probeward/probeward/blob/main/ui/e2e/screenshots/docs/warden-policy-dark.png).
 
 ## Writing a playbook
@@ -443,6 +451,7 @@ audited with who did it.
 
 | What | Value |
 | :--- | :--- |
+| An incident before a session is queued for it | the policy's start delay, **5 minutes** unless set, 0 to 24 hours; checked every 30 seconds |
 | A queued session nobody claims | expires after **10 minutes** |
 | An investigation | must finish **15 minutes** after its claim, or it fails |
 | A proposal nobody decides on | expires after **24 hours** |
@@ -456,7 +465,11 @@ audited with who did it.
 | A harness that calls nothing | stopped after 600 s (`PROBEWARD_WARDEN_HARNESS_IDLE_SECS`) |
 | Margin before a deadline | the harness is stopped 60 s early, so the Warden can still report (`PROBEWARD_WARDEN_DEADLINE_MARGIN_SECS`) |
 
-After a deadline the core fails or expires the session and **releases nothing more**. When a limit stops a
+Every deadline counts from when the session is queued, not from when the incident opened: with a start delay of
+5 minutes, a session nobody claims expires 15 minutes after the incident opened.
+
+After a deadline the core fails or expires the session and **releases nothing more**. The limits are checked when
+the session would be queued, at the end of the start delay, not when the incident opens. When a limit stops a
 session from being created for a device (a session already under way, three in the hour, or ten waiting), the
 sensor's timeline says so. A busy device is the most common reason a second incident gets no session. An incident that closes
 cancels a session that has not started.

@@ -12,8 +12,9 @@ use crate::events::{EventBus, ServerEvent};
 use chrono::TimeDelta;
 use probeward_engine::{NodeRef as ENode, resolve_settings};
 use probeward_model::{
-    CredentialId, DeviceId, INCIDENT_ROLE, IncidentId, NodeSettings, Playbook, SessionHost,
-    SessionId, SessionOutcome, SessionState, Timestamp, WardenId, WardenMode, WardenPolicy,
+    CredentialId, DeviceId, INCIDENT_ROLE, IncidentId, NodeSettings, Playbook, SensorId,
+    SessionHost, SessionId, SessionOutcome, SessionState, Timestamp, WardenId, WardenMode,
+    WardenPolicy,
 };
 use probeward_store::{
     Incident, MaintenanceSession, NewMaintenanceSession, NewTimelineEntry, NodeRef, OPEN_STATES,
@@ -42,7 +43,8 @@ pub const MAX_WAITING_PER_WARDEN: i64 = 10;
 pub const POLL_SECS: u32 = 15;
 /// How long a recovery check waits for the sensor's next poll.
 pub const RECOVERY_WAIT: std::time::Duration = std::time::Duration::from_secs(30);
-/// How often the sweep looks for sessions past their deadline.
+/// How often the sweep looks for sessions past their deadline and incidents whose start delay
+/// is over.
 pub const SWEEP_EVERY: std::time::Duration = std::time::Duration::from_secs(30);
 
 // Deciding whether to queue ------------------------------------------------------------------------
@@ -104,8 +106,9 @@ pub struct Facts {
     pub waiting_for_warden: i64,
 }
 
-/// Whether to queue a session, and for which Warden.
-pub fn decide(f: &Facts) -> Result<WardenId, Skip> {
+/// Whether the setup lets a session be queued at all, and for which Warden: the policy, the
+/// switch and the probe's Warden. The limits are left to [`decide`].
+pub fn setup(f: &Facts) -> Result<WardenId, Skip> {
     if f.mode == WardenMode::Off {
         return Err(Skip::Off);
     }
@@ -118,6 +121,12 @@ pub fn decide(f: &Facts) -> Result<WardenId, Skip> {
     if !enabled {
         return Err(Skip::WardenDisabled);
     }
+    Ok(warden)
+}
+
+/// Whether to queue a session, and for which Warden.
+pub fn decide(f: &Facts) -> Result<WardenId, Skip> {
+    let warden = setup(f)?;
     if f.device_busy {
         return Err(Skip::DeviceBusy);
     }
@@ -128,6 +137,41 @@ pub fn decide(f: &Facts) -> Result<WardenId, Skip> {
         return Err(Skip::Backlog);
     }
     Ok(warden)
+}
+
+/// When the core decides on a session for an incident that opened at `opened_at`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Start {
+    /// The policy's start delay is over (or zero): decide now.
+    Now,
+    /// Wait until then; if the incident closes first, no session is queued.
+    At(Timestamp),
+}
+
+/// When to decide on a session under `policy` for an incident that opened at `opened_at`.
+pub fn start(policy: &WardenPolicy, opened_at: Timestamp, now: Timestamp) -> Start {
+    let due = opened_at + TimeDelta::seconds(i64::from(policy.start_delay_secs));
+    if due <= now {
+        Start::Now
+    } else {
+        Start::At(due)
+    }
+}
+
+/// A start delay in words, for the timeline.
+pub fn delay_words(secs: u32) -> String {
+    let (n, unit) = if secs > 0 && secs % 3600 == 0 {
+        (secs / 3600, "hour")
+    } else if secs > 0 && secs % 60 == 0 {
+        (secs / 60, "minute")
+    } else {
+        (secs, "second")
+    };
+    if n == 1 {
+        format!("1 {unit}")
+    } else {
+        format!("{n} {unit}s")
+    }
 }
 
 /// The mode a session runs in: without a playbook nothing can be proposed or run, so propose
@@ -157,7 +201,7 @@ async fn effective(
 /// The policy in force for a sensor.
 pub async fn policy_for(
     store: &Store,
-    sensor: probeward_model::SensorId,
+    sensor: SensorId,
     now: Timestamp,
 ) -> probeward_store::Result<Option<WardenPolicy>> {
     Ok(effective(store, NodeRef::Sensor(sensor), now)
@@ -211,30 +255,37 @@ fn polled_at(a: IpAddr) -> String {
     a.to_string()
 }
 
-/// Queue a session for a newly opened incident, if everything allows it. Probe incidents and
-/// simulated incidents get none: there is no host to look at, or nothing really failed. Skips
-/// for a busy device, the device limit and a full queue are written to the sensor's timeline.
-pub async fn incident_opened(
+/// What a session for `inc` would be about: its sensor, its device and the policy in force,
+/// or `None` when it gets no session whatever the facts. Probe incidents and simulated
+/// incidents get none: there is no host to look at, or nothing really failed.
+async fn eligible(
     store: &Store,
-    events: &EventBus,
     inc: &Incident,
     now: Timestamp,
-) -> probeward_store::Result<Option<MaintenanceSession>> {
+) -> probeward_store::Result<Option<(SensorId, DeviceId, WardenPolicy)>> {
     let (Some(sensor), Some(device)) = (inc.sensor_id, inc.device_id) else {
         return Ok(None);
     };
     if inc.simulated || !inc.is_open() {
         return Ok(None);
     }
-    let Some(policy) = policy_for(store, sensor, now).await? else {
-        return Ok(None);
-    };
-    if policy.mode == WardenMode::Off {
-        return Ok(None);
+    match policy_for(store, sensor, now).await? {
+        Some(policy) if policy.mode != WardenMode::Off => Ok(Some((sensor, device, policy))),
+        _ => Ok(None),
     }
+}
+
+/// What [`decide`] needs to know about `inc` at `now`.
+async fn facts(
+    store: &Store,
+    inc: &Incident,
+    device: DeviceId,
+    policy: &WardenPolicy,
+    now: Timestamp,
+) -> probeward_store::Result<Facts> {
     let sessions = store.maintenance_sessions();
     let warden = store.wardens().for_probe(inc.probe_id).await?;
-    let facts = Facts {
+    Ok(Facts {
         mode: policy.mode,
         switched_on: store.settings().wardens_enabled().await?,
         warden: warden.as_ref().map(|w| (w.id, w.enabled)),
@@ -246,7 +297,84 @@ pub async fn incident_opened(
             Some(w) => sessions.waiting_for_warden(w.id).await?,
             None => 0,
         },
+    })
+}
+
+/// A newly opened incident: queue its session, if everything allows it, or hold it back until
+/// the policy's start delay is over. A held-back incident is only remembered when the setup
+/// would let it have a session; the limits are checked when it is queued.
+pub async fn incident_opened(
+    store: &Store,
+    events: &EventBus,
+    inc: &Incident,
+    now: Timestamp,
+) -> probeward_store::Result<Option<MaintenanceSession>> {
+    let Some((sensor, device, policy)) = eligible(store, inc, now).await? else {
+        return Ok(None);
     };
+    if let Start::At(due) = start(&policy, inc.opened_at, now) {
+        if setup(&facts(store, inc, device, &policy, now).await?).is_ok() {
+            store
+                .maintenance_sessions()
+                .defer(inc.id, due, policy.start_delay_secs)
+                .await?;
+        }
+        return Ok(None);
+    }
+    queue(store, events, inc, sensor, device, &policy, now).await
+}
+
+/// Queue the sessions of every held-back incident whose start delay is over at `now`, deciding
+/// on each as if it had just opened. The policy is read again: what holds now is what counts.
+/// One incident that cannot be queued does not hold up the others.
+pub async fn start_deferred(
+    store: &Store,
+    events: &EventBus,
+    now: Timestamp,
+) -> probeward_store::Result<Vec<MaintenanceSession>> {
+    let mut queued = Vec::new();
+    for id in store.maintenance_sessions().take_due_deferrals(now).await? {
+        match start_one(store, events, id, now).await {
+            Ok(Some(s)) => queued.push(s),
+            Ok(None) => {}
+            Err(e) => {
+                tracing::warn!(error = %e, incident = %id, "could not queue a delayed Warden session");
+            }
+        }
+    }
+    Ok(queued)
+}
+
+async fn start_one(
+    store: &Store,
+    events: &EventBus,
+    id: IncidentId,
+    now: Timestamp,
+) -> probeward_store::Result<Option<MaintenanceSession>> {
+    let inc = match store.incidents().get(id).await {
+        Ok(i) => i,
+        Err(probeward_store::Error::NotFound { .. }) => return Ok(None),
+        Err(e) => return Err(e),
+    };
+    let Some((sensor, device, policy)) = eligible(store, &inc, now).await? else {
+        return Ok(None);
+    };
+    queue(store, events, &inc, sensor, device, &policy, now).await
+}
+
+/// Queue a session for `inc` now, if the setup and the limits allow it. Skips for a busy
+/// device, the device limit and a full queue are written to the sensor's timeline. Deadlines
+/// count from `now`.
+async fn queue(
+    store: &Store,
+    events: &EventBus,
+    inc: &Incident,
+    sensor: SensorId,
+    device: DeviceId,
+    policy: &WardenPolicy,
+    now: Timestamp,
+) -> probeward_store::Result<Option<MaintenanceSession>> {
+    let facts = facts(store, inc, device, policy, now).await?;
     let warden = match decide(&facts) {
         Ok(w) => w,
         Err(skip) => {
@@ -268,7 +396,7 @@ pub async fn incident_opened(
         Some(id) => store.playbooks().find(id).await?,
         None => None,
     };
-    let mode = effective_mode(&policy, stored.is_some());
+    let mode = effective_mode(policy, stored.is_some());
     let playbook: Option<Playbook> = stored.as_ref().map(|p| p.playbook.clone());
     let mut hosts = Vec::new();
     if let Some(h) = host(store, INCIDENT_ROLE, device, NodeRef::Sensor(sensor), now).await? {
@@ -279,7 +407,8 @@ pub async fn incident_opened(
             hosts.push(h);
         }
     }
-    let s = sessions
+    let s = store
+        .maintenance_sessions()
         .create(&NewMaintenanceSession {
             id: SessionId::new(),
             incident_id: inc.id,
@@ -502,7 +631,8 @@ async fn sweep_sessions(
     Ok(ended)
 }
 
-/// Sweep every [`SWEEP_EVERY`] until stopped.
+/// Every [`SWEEP_EVERY`] until stopped: queue the sessions whose start delay is over, then end
+/// the sessions past their deadline.
 pub async fn run_sweeper(
     state: crate::state::AppState,
     mut stop: tokio::sync::watch::Receiver<bool>,
@@ -513,6 +643,9 @@ pub async fn run_sweeper(
         tokio::select! {
             _ = stop.changed() => return,
             _ = tick.tick() => {}
+        }
+        if let Err(e) = start_deferred(&state.store, &state.events, state.now()).await {
+            tracing::warn!(error = %e, "starting delayed Warden sessions failed");
         }
         if let Err(e) = sweep_and_notify(&state, state.now()).await {
             tracing::warn!(error = %e, "Warden session sweep failed");
@@ -528,6 +661,22 @@ pub async fn incident_closed(
     incident: IncidentId,
     now: Timestamp,
 ) -> probeward_store::Result<()> {
+    if let Some(delay) = store.maintenance_sessions().take_deferral(incident).await? {
+        let inc = store.incidents().get(incident).await?;
+        let reason = format!(
+            "the incident closed before the Warden delay of {} was over",
+            delay_words(delay)
+        );
+        let mut e = NewTimelineEntry::new(
+            now,
+            TimelineKind::Warden,
+            format!("No Warden session: {reason}"),
+        );
+        e.sensor_id = inc.sensor_id;
+        e.incident_id = Some(incident);
+        e.detail = json!({"skipped": reason});
+        store.timeline().append(&[e]).await?;
+    }
     let open = store
         .maintenance_sessions()
         .for_incident(incident, OPEN_STATES)
@@ -679,6 +828,90 @@ mod tests {
     }
 
     #[test]
+    fn the_setup_ignores_the_limits_that_decide_applies() {
+        let mut f = facts();
+        f.device_busy = true;
+        f.created_for_device_last_hour = MAX_SESSIONS_PER_DEVICE;
+        f.waiting_for_warden = MAX_WAITING_PER_WARDEN;
+        assert!(setup(&f).is_ok());
+        assert_eq!(decide(&f), Err(Skip::DeviceBusy));
+        f.warden = None;
+        assert_eq!(setup(&f), Err(Skip::NoWarden));
+        let mut f = facts();
+        f.switched_on = false;
+        assert_eq!(setup(&f), Err(Skip::SwitchedOff));
+        f.mode = WardenMode::Off;
+        assert_eq!(setup(&f), Err(Skip::Off));
+    }
+
+    fn policy(start_delay_secs: u32) -> WardenPolicy {
+        WardenPolicy {
+            mode: WardenMode::Report,
+            playbook: None,
+            harness: None,
+            start_delay_secs,
+        }
+    }
+
+    #[test]
+    fn a_session_starts_once_the_incident_has_been_open_for_the_delay() {
+        let opened = chrono::DateTime::parse_from_rfc3339("2026-12-05T02:00:00Z")
+            .map(|t| t.to_utc())
+            .unwrap_or_default();
+        let five = policy(300);
+        assert_eq!(
+            start(&five, opened, opened),
+            Start::At(opened + TimeDelta::minutes(5))
+        );
+        assert_eq!(
+            start(&five, opened, opened + TimeDelta::seconds(299)),
+            Start::At(opened + TimeDelta::minutes(5))
+        );
+        assert_eq!(
+            start(&five, opened, opened + TimeDelta::minutes(5)),
+            Start::Now
+        );
+        assert_eq!(
+            start(&five, opened, opened + TimeDelta::hours(2)),
+            Start::Now
+        );
+        // No delay keeps the old behaviour: at once.
+        assert_eq!(start(&policy(0), opened, opened), Start::Now);
+        let day = policy(WardenPolicy::MAX_START_DELAY_SECS);
+        assert_eq!(
+            start(&day, opened, opened),
+            Start::At(opened + TimeDelta::days(1))
+        );
+    }
+
+    #[test]
+    fn a_policy_without_a_delay_waits_five_minutes() -> Result<(), serde_json::Error> {
+        let p: WardenPolicy = serde_json::from_value(json!({"mode": "report"}))?;
+        assert_eq!(p.start_delay_secs, 300);
+        let p: WardenPolicy =
+            serde_json::from_value(json!({"mode": "report", "start_delay_secs": 0}))?;
+        assert_eq!(p.start_delay_secs, 0);
+        assert_eq!(serde_json::to_value(&p)?["start_delay_secs"], 0);
+        Ok(())
+    }
+
+    #[test]
+    fn delays_read_in_the_largest_whole_unit() {
+        for (secs, want) in [
+            (0, "0 seconds"),
+            (1, "1 second"),
+            (90, "90 seconds"),
+            (60, "1 minute"),
+            (300, "5 minutes"),
+            (3600, "1 hour"),
+            (5400, "90 minutes"),
+            (86_400, "24 hours"),
+        ] {
+            assert_eq!(delay_words(secs), want);
+        }
+    }
+
+    #[test]
     fn without_a_playbook_propose_and_fix_only_report() {
         for (mode, found, want) in [
             (WardenMode::Fix, false, WardenMode::Report),
@@ -691,6 +924,7 @@ mod tests {
                 mode,
                 playbook: None,
                 harness: None,
+                start_delay_secs: 0,
             };
             assert_eq!(effective_mode(&p, found), want);
         }

@@ -5,7 +5,7 @@
 use crate::common::{App, Client, R, Resp, fixture};
 use crate::expect;
 use axum::http::{Method, StatusCode};
-use chrono::TimeDelta;
+use chrono::{SubsecRound, TimeDelta};
 use probeward_model::{
     Credential, IncidentId, ReleasedCredential, SealedBundle, SensorId, SessionId, SessionState,
 };
@@ -342,7 +342,7 @@ async fn lab(mode: &str) -> Lab {
         lab.settings(
             "group",
             &group,
-            json!({"warden": {"mode": mode, "playbook": playbook}})
+            json!({"warden": {"mode": mode, "playbook": playbook, "start_delay_secs": 0}})
         )
         .await,
         StatusCode::OK
@@ -622,7 +622,7 @@ async fn fix_mode_may_fix_while_investigating_and_other_modes_may_not() -> R {
         lab.settings(
             "group",
             &group,
-            json!({"warden": {"mode": "report", "playbook": playbook}})
+            json!({"warden": {"mode": "report", "playbook": playbook, "start_delay_secs": 0}})
         )
         .await,
         StatusCode::OK
@@ -993,8 +993,12 @@ async fn the_policy_is_inherited_admin_only_and_falls_back_to_report() -> R {
 
     // The device's own policy replaces the group's as a whole: fix without a playbook reports.
     expect!(
-        lab.settings("device", &device, json!({"warden": {"mode": "fix"}}))
-            .await,
+        lab.settings(
+            "device",
+            &device,
+            json!({"warden": {"mode": "fix", "start_delay_secs": 0}})
+        )
+        .await,
         StatusCode::OK
     );
     let ping = lab.ping.clone();
@@ -1200,8 +1204,12 @@ async fn a_busy_device_the_hourly_limit_and_a_full_queue_each_skip_and_say_why()
     // The group's policy does not reach a device under the probe: give the probe one.
     let p = probe["id"].as_str().unwrap_or_default().to_owned();
     expect!(
-        lab.settings("probe", &p, json!({"warden": {"mode": "report"}}))
-            .await,
+        lab.settings(
+            "probe",
+            &p,
+            json!({"warden": {"mode": "report", "start_delay_secs": 0}})
+        )
+        .await,
         StatusCode::OK
     );
     let (_, made) = lab.incident_on(&s).await;
@@ -1458,6 +1466,16 @@ async fn the_switch_and_a_disabled_warden_stop_everything() -> R {
 #[tokio::test]
 async fn export_and_import_carry_the_policy_by_playbook_name() -> R {
     let mut lab = lab("propose").await;
+    let (group, playbook) = (lab.group.clone(), lab.playbook.clone());
+    expect!(
+        lab.settings(
+            "group",
+            &group,
+            json!({"warden": {"mode": "propose", "playbook": playbook, "start_delay_secs": 600}})
+        )
+        .await,
+        StatusCode::OK
+    );
     let r = lab
         .a(
             Method::GET,
@@ -1473,7 +1491,6 @@ async fn export_and_import_carry_the_policy_by_playbook_name() -> R {
     );
     assert!(!text.contains(&lab.playbook));
     // Clear the setting, then import the files back.
-    let group = lab.group.clone();
     expect!(
         lab.settings("group", &group, json!({"warden": null})).await,
         StatusCode::OK
@@ -1506,6 +1523,7 @@ async fn export_and_import_carry_the_policy_by_playbook_name() -> R {
     };
     assert_eq!(settings["warden"]["mode"], "propose", "{}", g.text);
     assert_eq!(settings["warden"]["playbook"], lab.playbook.as_str());
+    assert_eq!(settings["warden"]["start_delay_secs"], 600);
     lab.assert_no_canary().await;
     Ok(())
 }
@@ -1723,5 +1741,216 @@ async fn a_proposal_is_sent_with_the_action_it_waits_on() -> R {
         p["summary"]
     );
     lab.assert_no_canary().await;
+    Ok(())
+}
+
+/// Give the group a policy in report mode with the playbook and `delay` seconds of start delay.
+async fn set_delay(lab: &mut Lab, delay: u32) {
+    let (group, playbook) = (lab.group.clone(), lab.playbook.clone());
+    expect!(
+        lab.settings(
+            "group",
+            &group,
+            json!({"warden": {"mode": "report", "playbook": playbook, "start_delay_secs": delay}})
+        )
+        .await,
+        StatusCode::OK
+    );
+}
+
+async fn session_count(lab: &Lab) -> i64 {
+    sqlx::query_scalar("SELECT count(*) FROM maintenance_sessions")
+        .fetch_one(lab.app.db.pool())
+        .await
+        .expect("count")
+}
+
+#[tokio::test]
+async fn an_incident_still_open_after_the_start_delay_gets_exactly_one_session() -> R {
+    let mut lab = lab("report").await;
+    set_delay(&mut lab, 300).await;
+    let store = lab.app.state.store.clone();
+    let events = lab.app.state.events.clone();
+    let r = lab
+        .a(Method::GET, &format!("/api/v1/sensors/{}", lab.ping), None)
+        .await;
+    assert_eq!(
+        expect!(r, StatusCode::OK).json["effective"]["warden"]["value"]["start_delay_secs"],
+        300
+    );
+
+    // Nothing is queued when the incident opens, nor before it has been open five minutes.
+    let ping = lab.ping.clone();
+    let (inc, s) = lab.incident_on(&ping).await;
+    assert!(s.is_none());
+    assert_eq!(session_count(&lab).await, 0);
+    expect!(lab.claim().await, StatusCode::NO_CONTENT);
+    lab.app.clock.advance(TimeDelta::seconds(299));
+    assert!(
+        wardens::start_deferred(&store, &events, lab.app.state.now())
+            .await?
+            .is_empty()
+    );
+    assert_eq!(session_count(&lab).await, 0);
+
+    // At five minutes it is queued as it would have been at once, and only once.
+    lab.app.clock.advance(TimeDelta::seconds(1));
+    let started = wardens::start_deferred(&store, &events, lab.app.state.now()).await?;
+    // PostgreSQL keeps microseconds.
+    let queued_at = lab.app.state.now().trunc_subsecs(6);
+    assert_eq!(started.len(), 1);
+    let s = &started[0];
+    assert_eq!(s.incident_id, inc.id);
+    assert_eq!(s.state, SessionState::Queued);
+    assert_eq!(s.created_at, queued_at);
+    assert_eq!(s.deadline_at, queued_at + wardens::CLAIM_WITHIN);
+    lab.app.clock.advance(TimeDelta::minutes(1));
+    assert!(
+        wardens::start_deferred(&store, &events, lab.app.state.now())
+            .await?
+            .is_empty()
+    );
+    assert_eq!(session_count(&lab).await, 1);
+
+    // Its claim deadline counts from when it was queued, not from when the incident opened.
+    lab.app
+        .clock
+        .set(queued_at + wardens::CLAIM_WITHIN - TimeDelta::seconds(1));
+    assert_eq!(
+        wardens::sweep(&store, &events, lab.app.state.now()).await?,
+        0
+    );
+    let r = expect!(lab.claim().await, StatusCode::OK);
+    assert_eq!(id(&r.json), s.id.to_string());
+    assert_eq!(r.json["incident"]["id"], inc.id.to_string());
+    Ok(())
+}
+
+#[tokio::test]
+async fn an_incident_that_recovers_within_the_start_delay_gets_no_session() -> R {
+    let mut lab = lab("report").await;
+    set_delay(&mut lab, 300).await;
+    let dest = destination(&mut lab).await;
+    let store = lab.app.state.store.clone();
+    let events = lab.app.state.events.clone();
+    let ping = lab.ping.clone();
+    let (inc, s) = lab.incident_paging(&ping, &[dest]).await;
+    assert!(s.is_none());
+
+    // A backup takes the host away for two minutes.
+    lab.app.clock.advance(TimeDelta::minutes(2));
+    store.incidents().close(inc.id, lab.app.state.now()).await?;
+    wardens::incident_closed(&store, &events, inc.id, lab.app.state.now()).await?;
+    let said = skipped(&lab).await;
+    assert_eq!(
+        said,
+        vec![
+            "No Warden session: the incident closed before the Warden delay of 5 minutes was \
+             over"
+                .to_owned()
+        ]
+    );
+
+    // Long after the delay nothing is queued, claimed or sent.
+    lab.app.clock.advance(TimeDelta::hours(1));
+    assert!(
+        wardens::start_deferred(&store, &events, lab.app.state.now())
+            .await?
+            .is_empty()
+    );
+    assert_eq!(session_count(&lab).await, 0);
+    expect!(lab.claim().await, StatusCode::NO_CONTENT);
+    assert!(warden_notifications(&lab, inc.id).await.is_empty());
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_start_delay_of_zero_queues_at_once_and_the_bounds_are_checked() -> R {
+    let mut lab = lab("report").await;
+    set_delay(&mut lab, 0).await;
+    let ping = lab.ping.clone();
+    let (inc, s) = lab.incident_on(&ping).await;
+    let s = s.ok_or("no session queued at once")?;
+    assert_eq!(s.incident_id, inc.id);
+    assert_eq!(s.created_at, inc.opened_at);
+
+    let group = lab.group.clone();
+    for bad in [json!(86_401), json!(-1), json!("5m")] {
+        let r = lab
+            .settings(
+                "group",
+                &group,
+                json!({"warden": {"mode": "report", "start_delay_secs": bad}}),
+            )
+            .await;
+        assert_eq!(r.status, StatusCode::BAD_REQUEST, "{bad}: {}", r.text);
+    }
+    expect!(
+        lab.settings(
+            "group",
+            &group,
+            json!({"warden": {"mode": "report", "start_delay_secs": 86_400}})
+        )
+        .await,
+        StatusCode::OK
+    );
+    // Without the field, the default of five minutes.
+    expect!(
+        lab.settings("group", &group, json!({"warden": {"mode": "report"}}))
+            .await,
+        StatusCode::OK
+    );
+    let g = lab
+        .a(Method::GET, &format!("/api/v1/groups/{group}"), None)
+        .await;
+    assert!(g.text.contains("\"start_delay_secs\":300"), "{}", g.text);
+    Ok(())
+}
+
+#[tokio::test]
+async fn the_busy_device_and_the_limits_are_checked_when_the_delay_is_over() -> R {
+    let mut lab = lab("report").await;
+    set_delay(&mut lab, 300).await;
+    let store = lab.app.state.store.clone();
+    let events = lab.app.state.events.clone();
+    let (device, db) = (lab.device.clone(), lab.db.clone());
+
+    // The web device is busy when its incident opens, and free again before the delay is over.
+    let first = new_sensor(&mut lab, &device, "first").await;
+    let busy = stored_session(&lab, &first, None).await;
+    let ping = lab.ping.clone();
+    let (freed, s) = lab.incident_on(&ping).await;
+    assert!(s.is_none());
+    assert!(skipped(&lab).await.is_empty());
+    store
+        .maintenance_sessions()
+        .transition(
+            busy,
+            &[SessionState::Queued],
+            &wardens::ending(SessionState::Cancelled, "test", lab.app.state.now()),
+        )
+        .await?;
+
+    // The db device is free when its incident opens, and busy when the delay is over.
+    let other = new_sensor(&mut lab, &db, "db").await;
+    let (blocked, s) = lab.incident_on(&other).await;
+    assert!(s.is_none());
+    let late = new_sensor(&mut lab, &db, "late").await;
+    stored_session(&lab, &late, None).await;
+
+    lab.app.clock.advance(TimeDelta::minutes(5));
+    let started = wardens::start_deferred(&store, &events, lab.app.state.now()).await?;
+    let incidents: Vec<IncidentId> = started.iter().map(|s| s.incident_id).collect();
+    assert_eq!(incidents, vec![freed.id]);
+    let said = skipped(&lab).await;
+    assert_eq!(said.len(), 1, "{said:?}");
+    assert!(said[0].contains("already under way"));
+    let on_blocked: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM timeline WHERE incident_id = $1 AND kind = 'warden'",
+    )
+    .bind(blocked.id.0)
+    .fetch_one(lab.app.db.pool())
+    .await?;
+    assert_eq!(on_blocked, 1);
     Ok(())
 }

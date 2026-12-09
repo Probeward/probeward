@@ -12,9 +12,16 @@ import type {
   WardenMode,
 } from '@/api/types'
 import AppButton from '@/components/ui/AppButton.vue'
+import AppInput from '@/components/ui/AppInput.vue'
 import AppSelect from '@/components/ui/AppSelect.vue'
 import { describeSource } from '@/lib/inherit'
-import { HARNESSES, MODES, policyText } from '@/lib/warden'
+import {
+  DEFAULT_START_DELAY_SECS,
+  HARNESSES,
+  MAX_START_DELAY_SECS,
+  MODES,
+  policyText,
+} from '@/lib/warden'
 import { useSubmit } from '@/lib/useSubmit'
 import { useSessionStore } from '@/stores/session'
 import { useToastStore } from '@/stores/toast'
@@ -75,13 +82,18 @@ const editing = ref(false)
 const mode = ref<WardenMode>('off')
 const playbook = ref('')
 const harness = ref<'' | HarnessKind>('')
+// Minutes in the form, seconds in the policy.
+const delayMinutes = ref<string | number>(DEFAULT_START_DELAY_SECS / 60)
+const delayError = ref('')
 
 function startEdit() {
   form.reset()
+  delayError.value = ''
   const p = policy.value
   mode.value = p?.mode ?? 'report'
   playbook.value = p?.playbook ?? ''
   harness.value = p?.harness ?? ''
+  delayMinutes.value = (p?.start_delay_secs ?? DEFAULT_START_DELAY_SECS) / 60
   editing.value = true
   void loadPlaybooks()
 }
@@ -102,13 +114,29 @@ async function send(warden: NodeSettings['warden'], done: string) {
   }
 }
 
+/** The delay in seconds, or `null` when the field does not hold a number of minutes in range. */
+function delaySecs(): number | null {
+  const raw = String(delayMinutes.value).trim()
+  const minutes = raw === '' ? NaN : Number(raw)
+  if (!Number.isFinite(minutes)) return null
+  const secs = Math.round(minutes * 60)
+  return secs >= 0 && secs <= MAX_START_DELAY_SECS ? secs : null
+}
+
 function save() {
   const off = mode.value === 'off'
+  const delay = off ? DEFAULT_START_DELAY_SECS : delaySecs()
+  if (delay === null) {
+    delayError.value = `The start delay must be between 0 and ${MAX_START_DELAY_SECS / 60} minutes.`
+    return
+  }
+  delayError.value = ''
   return send(
     {
       mode: mode.value,
       ...(!off && playbook.value ? { playbook: playbook.value } : {}),
       ...(!off && harness.value ? { harness: harness.value } : {}),
+      start_delay_secs: delay,
     },
     `Warden policy set on ${props.name}.`,
   )
@@ -174,15 +202,42 @@ const modeHint = computed(() => MODES.find((m) => m.value === mode.value)?.hint 
                 class="max-w-56"
                 data-testid="warden-harness"
               />
+              <label class="flex items-center gap-2 whitespace-nowrap">
+                <span class="text-muted-foreground text-[0.88rem]">Start after</span>
+                <AppInput
+                  v-model="delayMinutes"
+                  type="number"
+                  :min="0"
+                  :max="MAX_START_DELAY_SECS / 60"
+                  :invalid="Boolean(delayError)"
+                  aria-label="Start delay in minutes"
+                  class="w-20"
+                  data-testid="warden-delay"
+                />
+                <span class="text-muted-foreground text-[0.88rem]">minutes open</span>
+              </label>
             </template>
           </div>
           <p class="text-muted-foreground text-[0.88rem]">
-            {{ modeHint }} A policy set here replaces the inherited one as a whole.
+            {{ modeHint }}
+            <template v-if="mode !== 'off'"
+              >No session is queued until the incident has been open this long, so a blip that heals
+              by itself costs nothing; 0 starts at once.</template
+            >
+            A policy set here replaces the inherited one as a whole.
             <template v-if="(mode === 'propose' || mode === 'fix') && !playbook"
               >Without a playbook the session only reports.</template
             >
           </p>
-          <p v-if="form.error.value" class="text-destructive" role="alert">
+          <p
+            v-if="delayError"
+            class="text-destructive"
+            role="alert"
+            data-testid="warden-delay-error"
+          >
+            {{ delayError }}
+          </p>
+          <p v-else-if="form.error.value" class="text-destructive" role="alert">
             {{
               form.error.value.fields.find((f) => f.field.includes('warden'))?.message ??
               form.error.value.message

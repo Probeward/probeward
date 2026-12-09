@@ -95,6 +95,20 @@ pub struct WardenPolicy {
     /// `None` leaves the choice to the Warden (the first harness in its configuration).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub harness: Option<HarnessKind>,
+    /// How long an incident must stay open before a session is queued for it, so that a blip
+    /// that heals by itself (a backup, a reboot, a failover) costs nothing. 0 queues at once.
+    #[serde(default = "WardenPolicy::default_start_delay_secs")]
+    pub start_delay_secs: u32,
+}
+
+impl WardenPolicy {
+    pub const DEFAULT_START_DELAY_SECS: u32 = 300;
+    /// The longest start delay the API accepts: a day.
+    pub const MAX_START_DELAY_SECS: u32 = 86_400;
+
+    fn default_start_delay_secs() -> u32 {
+        Self::DEFAULT_START_DELAY_SECS
+    }
 }
 
 pub const MAX_PLAYBOOK_NAME_CHARS: usize = 120;

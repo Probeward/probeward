@@ -385,6 +385,7 @@ mod tests {
                 mode: WardenMode::Fix,
                 playbook: Some(book),
                 harness: Some(HarnessKind::Codex),
+                start_delay_secs: 0,
             }),
             ..Default::default()
         };
@@ -393,6 +394,7 @@ mod tests {
                 mode: WardenMode::Report,
                 playbook: None,
                 harness: None,
+                start_delay_secs: 0,
             }),
             ..Default::default()
         };

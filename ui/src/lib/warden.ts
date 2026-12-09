@@ -11,6 +11,7 @@ import type {
   WardenMode,
   WardenPolicy,
 } from '@/api/types'
+import { formatDuration } from './format'
 import type { Level } from './status'
 
 export const MODES: { value: WardenMode; label: string; hint: string }[] = [
@@ -51,7 +52,18 @@ export function policyText(
   if (p.playbook) parts.push(`playbook ${playbookName(p.playbook)}`)
   else if (p.mode !== 'report') parts.push('no playbook, so it only reports')
   parts.push(p.harness ? harnessLabel(p.harness) : 'first harness the Warden has')
+  parts.push(delayText(p.start_delay_secs ?? DEFAULT_START_DELAY_SECS))
   return parts.join(', ')
+}
+
+/** The start delay the server applies when a policy does not give one. */
+export const DEFAULT_START_DELAY_SECS = 300
+/** The longest start delay the server accepts, in seconds: a day. */
+export const MAX_START_DELAY_SECS = 86400
+
+/** When a session starts, in words: how long an incident must stay open first. */
+export function delayText(secs: number): string {
+  return secs > 0 ? `starts after ${formatDuration(secs)} open` : 'starts at once'
 }
 
 const STATE_TEXT: Record<SessionState, string> = {
