@@ -27,3 +27,6 @@ af651a7f206656b572ea9b7421b6d7fa37be6dd3:crates/probeward-sensors/tests/receiver
 c4add2a7da96649724cb2c71bcac8d34af87ae95:crates/probeward-server/src/dto.rs:generic-api-key:1795
 c4add2a7da96649724cb2c71bcac8d34af87ae95:crates/probeward-server/src/dto.rs:generic-api-key:1804
 678b27ba14db5388dbc7768bead8a479444fb798:crates/probeward-sensors/tests/k8s_live.rs:jwt:168
+
+# Made-up SSH password stored in a throwaway OpenBao dev server inside the test.
+155b3ae5cb0affcb3a3763c7b924d3696ed6ead2:crates/probeward-server/tests/runtime/openbao.rs:generic-api-key:353
